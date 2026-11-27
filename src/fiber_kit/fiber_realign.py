@@ -673,7 +673,12 @@ def realign(base, elec, nsamp, nch, clu_path=None, max_shift=None, iters=2,
     if freeze.any():
         off = np.asarray(off).copy(); ioff = np.asarray(ioff).copy()
         off[freeze] = 0; ioff[freeze] = 0
-    res_corr = res + ioff.astype(np.int64)
+    # the .res stays in time order: a spike that would pass the spike of the row before or after it
+    # has slipped onto a colliding spike, and stays where it is (keep_in_order; Klusters does the same)
+    res_corr, held = keep_in_order(res, res + ioff.astype(np.int64))
+    if held.any():
+        off = np.asarray(off).copy(); ioff = np.asarray(ioff).copy()
+        off[held] = 0; ioff[held] = 0
     if verbose:
         nz = np.count_nonzero(ioff)
         up = f" upsample={upsample}x" if (method == "klusters" and upsample > 1) else ""
@@ -687,7 +692,37 @@ def realign(base, elec, nsamp, nch, clu_path=None, max_shift=None, iters=2,
         _det("input", f"{n:,} spikes · {np.unique(labels[labels > 1]).size:,} units · {spk_path}")
         _det("offsets", f"{nz:,} nonzero ({100 * nz / n:.1f}%) · mean {off.mean():+.3f} · "
                         f"std {off.std():.3f} · max {int(np.abs(ioff).max())} samp")
+        if held.any():
+            _det("slipped", f"{int(held.sum()):,} spikes left where they were: moved, they would have passed "
+                            "the spike of the row before or after them (the .res stays in time order)")
     return res, off, ioff, res_corr, spk, spk_path, labels
+
+
+def keep_in_order(res, new):
+    """(new times, held): `new` with every moved spike that would pass the spike of the row before or
+    after it -- each neighbour where it ends -- put back at its time in `res`, until none is left;
+    `held` marks them.  A realign moves times and never rows, so this keeps the .res in time order:
+    a spike that would pass a neighbour has slipped onto a colliding spike.  A neighbour the spike was
+    already out of order with in `res` (a .res written before this rule) does not hold it back.
+    Two neighbours that would swap are both put back (Klusters' resorder.h, which goes row by row,
+    keeps one of them moved when that is in order)."""
+    res = np.asarray(res, np.int64)
+    new = np.asarray(new, np.int64).copy()
+    n = res.size
+    held = np.zeros(n, bool)
+    if n < 2:
+        return new, held
+    lo, hi = np.iinfo(np.int64).min, np.iinfo(np.int64).max
+    was_prev = np.r_[True, res[1:] >= res[:-1]]          # in order with the row before, as it was
+    was_next = np.r_[res[:-1] <= res[1:], True]
+    while True:
+        prev = np.r_[lo, new[:-1]]
+        nxt = np.r_[new[1:], hi]
+        bad = (new != res) & (((new < prev) & was_prev) | ((new > nxt) & was_next))
+        if not bad.any():
+            return new, held
+        new[bad] = res[bad]
+        held |= bad
 
 
 def time_coincidences(times, labels, reserve=(0, 1)):

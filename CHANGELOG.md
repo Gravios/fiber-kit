@@ -4,6 +4,17 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.72.2] — a realign keeps the .res in time order
+- `fiber_realign.realign()` (fiber-realign, fiber-session's end-of-run commit) moves a spike only as far
+  as the spikes of the rows on either side of it, each where it ends (`keep_in_order`).  A spike that
+  would pass a neighbour has slipped onto a colliding spike: its offset is set to 0 and the log's
+  `slipped` line counts it.  Rows are never reordered, so a commit no longer leaves inversions in the
+  `.res`; an inversion already there does not hold a spike back.  Klusters applies the same rule
+  (neurosuite-3 ns-0151).  Two neighbours that would swap are both held back here; Klusters, going row
+  by row, keeps one of them moved when that is in order.
+- `test_realign_res_order`: 9 checks (negative control: the alignment's offsets applied to every spike
+  leave the `.res` out of order).
+
 ## [0.72.1] — fiber-tune takes the truth from a clu stage of the session
 - `--truth-stage <tag>` (every fiber-tune command; or `truth: {stage: <tag>, method: <m>}` in the spec)
   scores against `<base>.clu.<method>.<elec>.<tag>`: the stage's one `.clu`, or the one `--truth-method`

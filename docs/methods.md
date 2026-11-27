@@ -692,6 +692,13 @@ its `.clc`/`.clp` (and fiber-session's `--out-variant` copy of them); a side-by-
 removed or reordered: every stage's `.clu` is row-aligned with the shared `.res`.  g6 after one commit:
 71 same-unit pairs in 63 units, 14 cross-unit pairs, 22 inversions (2 inside a unit).
 
+Since 0.72.2 a commit makes no inversion: since rows are never reordered, the `.res` stays in time
+order only if no spike is moved past the spike of the row before or after it (each neighbour where
+it ends).  One that would be has slipped -- the alignment locked onto another unit's spike colliding
+with it -- and keeps offset 0 (`keep_in_order`; Klusters' realign and nudge do the same since
+neurosuite-3 ns-0151).  The log's `slipped` line counts them.  An inversion already in the `.res` does
+not hold a spike back; Klusters' Sort Spikes by Time removes it.
+
 ## Low-amplitude mixtures (`fiber_lowmix`, 0.39)
 
 Measured on the g6 reference run (fix_final: the re-run from anchor-link with the reserve fix).
