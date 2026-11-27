@@ -2,8 +2,8 @@
 # test_profiles.py -- the shipped config profiles, `fk list config`, `fk set config`, `fk completion`.
 #
 #   * fiber-kit-best.yaml lists exactly fiber-kit-exp.yaml's knobs, once each, and differs from it in
-#     exactly the exp-search winner (5 knobs) and the plan (psame-chunk dropped, link reads fs_clean,
-#     psame carries theta 0.9 / chunk-aware 1); every step of its plan has a unique name;
+#     exactly the exp-search winner (the knobs below); since 0.72.0 both run the same plan, the collision
+#     plan, and best keeps the plan its knobs were tuned on commented under it; every step has a unique name;
 #   * a profile is named by short name, file name (with/without .yaml) or a path; an unknown one fails;
 #   * `fk set config --profile best` writes ./fiber-kit.yaml, refuses to overwrite without --force,
 #     `fk list config` marks it (exact, then edited); `--names` lists the short names;
@@ -68,13 +68,19 @@ def main():
             "FK_SESSION_RKK_REALIGN_ITERS": (5, 2), "FK_SESSION_RKK_REALIGN_MAXLAG": (12, 6),
             "FK_SESSION_RKK_DIMS": (9, 6)}
     check(diff == want, f"best differs from exp in exactly the winner's 11 knobs + the 3 held ones ({diff})")
-    pe = [s["name"] for s in exp["pipeline"]]; pb = [s["name"] for s in best["pipeline"]]
-    check(pb == [n for n in pe if n not in ("psame-chunk", "polish", "rdr-polish", "merge-resid", "psame-resid")],
-          f"best's plan is exp's without psame-chunk and without the exp-only branches ({pb})")
-    link = next(s for s in best["pipeline"] if s["name"] == "link")
-    psame = next(s for s in best["pipeline"] if s["name"] == "psame")
-    check(link["in"] == "fs_clean", "link reads fs_clean (the dropped step's input)")
-    check(psame.get("params") == {"theta": 0.9, "chunk-aware": 1}, f"psame carries the tuned params ({psame.get('params')})")
+    pb = [s["name"] for s in best["pipeline"]]
+    check(best["pipeline"] == exp["pipeline"] and pb == ["flag", "flag-collisions", "session", "polish", "clean", "merge", "unmix"],
+          f"best runs exp's plan, the collision plan ({pb})")
+    polish = next(s for s in best["pipeline"] if s["name"] == "polish")
+    check(polish.get("params") == {"realign-topch": 2}, f"polish realigns on the top two channels ({polish.get('params')})")
+    btext = read(os.path.join(PKG, "fiber-kit-best.yaml"))
+    check("# - {stage: fiber-psame-merge,    name: psame,           in: exp_xcm, out: exp_psame, params: {theta: 0.9, chunk-aware: 1}}"
+          in btext and "name: psame-chunk" not in btext.split("pipeline:")[1].split("# ====")[0],
+          "best keeps, commented, the plan it was tuned on: no psame-chunk, psame at theta 0.9 / chunk-aware 1")
+    base = load("fiber-kit.yaml")
+    check(base["pipeline"] == exp["pipeline"], "the default profile runs the collision plan too")
+    for k in ("FK_SESSION_EXCLUDE", "FK_SESSION_LINK"):
+        check(str(base[k]) == "1", f"the default profile's {k} is 1: the collision plan has no linker, and flag-collisions needs the exclusion")
     try:
         steps = ps.load_steps(os.path.join(PKG, "fiber-kit-best.yaml"))
         check(all(s["name"] for s in steps) and len({s["name"] for s in steps}) == len(steps), "best's plan names every step uniquely")
@@ -117,13 +123,21 @@ def main():
         check(r.returncode == 2 and "no profile 'nope'" in r.stderr, "fk set config refuses an unknown profile")
         r = fk("set", "nothing", "--profile", "exp", cwd=tmp)
         check(r.returncode == 2 and "knows `config` only" in r.stderr, "fk set refuses anything but config")
-        r = fk("list", cwd=tmp)      # the exp plan now sits in ./fiber-kit.yaml
-        check(r.returncode == 0 and "psame-chunk" in r.stdout, "fk list reads the plan of the written profile")
-        # fk run --profile / --config choose the config for the run (dry run: the best plan has no psame-chunk)
+        # ./fiber-kit.yaml is now the exp profile with a plan of its own, to tell the configs apart
+        mine = os.path.join(tmp, "fiber-kit.yaml")
+        with open(mine) as fh:
+            txt = fh.read()
+        with open(mine, "w") as fh:
+            fh.write(txt.replace("  - {stage: fiber-unmix,           name: unmix,",
+                                 "  - {stage: fiber-psame-merge,     name: psame-mine, in: fc_xcm, out: fc_psame}\n"
+                                 "  - {stage: fiber-unmix,           name: unmix,", 1))
+        r = fk("list", cwd=tmp)
+        check(r.returncode == 0 and "psame-mine" in r.stdout, "fk list reads the plan of ./fiber-kit.yaml")
+        # fk run --profile / --config choose the config for the run (dry run)
         r = fk("run", "6", "--profile", "best", "--dry-run", cwd=tmp)
-        check(r.returncode == 0 and "psame-chunk" not in r.stdout and "[plan 1/" in r.stdout, "fk run --profile best runs the best plan, not ./fiber-kit.yaml's")
-        r = fk("run", "6", "--config", os.path.join(tmp, "fiber-kit.yaml"), "--dry-run", cwd=tmp)
-        check(r.returncode == 0 and "psame-chunk" in r.stdout, "fk run --config <file> runs that file's plan")
+        check(r.returncode == 0 and "psame-mine" not in r.stdout and "[plan 1/" in r.stdout, "fk run --profile best runs the best plan, not ./fiber-kit.yaml's")
+        r = fk("run", "6", "--config", mine, "--dry-run", cwd=tmp)
+        check(r.returncode == 0 and "psame-mine" in r.stdout, "fk run --config <file> runs that file's plan")
         r = fk("run", "6", "--profile", "nope", "--dry-run", cwd=tmp)
         check(r.returncode == 2 and "no profile" in r.stderr, "fk run --profile refuses an unknown profile")
         # fk install klusters-plugin
@@ -156,7 +170,7 @@ def main():
             restored = "FK_CHUNKS: \"0-1\"" not in fh.read()
         check(r.returncode == 0 and "wrote" in r.stdout and restored, "--force overwrites both, the profile back to the shipped one")
         r = fk("run", "6", "--profile", "klusters", "--dry-run", cwd=tmp)
-        check(r.returncode == 0 and "fiber-rdr" not in r.stdout and "realign-final" in r.stdout, "fk run --profile klusters: the plan without rdr")
+        check(r.returncode == 0 and "fiber-rdr" not in r.stdout and "fiber-unmix" in r.stdout, "fk run --profile klusters: the collision plan, no rdr")
         # the manifold plugin: its descriptor and profile are installed beside the recluster one
         mxml = os.path.join(tmp, "plug", "fiber-kit-manifold.xml"); mcfg = os.path.join(tmp, "plug", "fiber-kit-klusters-manifold.yaml")
         with open(mxml) as fh:
@@ -202,7 +216,7 @@ t fk ""; t fk set ""; t fk set config --profile ""; t fk run 6 --from ""; t fk l
             check(len(lines) == 5 and lines[0].split() == ["list", "run", "set", "subsession", "install", "completion"], f"completes the subcommands ({lines[:1]})")
             check(len(lines) == 5 and lines[1] == "config", "completes `fk set` -> config")
             check(len(lines) == 5 and lines[2].split()[:3] == ["base", "exp", "best"], f"completes --profile with the profiles ({lines[2:3]})")
-            check(len(lines) == 5 and "psame-chunk" in lines[3].split() and "realign-final" in lines[3].split(),
+            check(len(lines) == 5 and "psame-mine" in lines[3].split() and "unmix" in lines[3].split(),
                   "completes --from with the plan's step names")
             check(len(lines) == 5 and lines[4].split()[0] == "config" and "session" in lines[4].split(), "completes `fk list` with config + steps")
     finally:

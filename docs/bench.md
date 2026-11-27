@@ -108,6 +108,12 @@ what is kept, keep precision at 0.95, prefer keeping more); or count them: `"pyr
 fine-split feature space (`FK_SESSION_FEAT_HYBRID` / `HYBRID_SCALE` / `HYBRID_PCS` / `FEAT_LAG`) and the rkk
 effort knobs (`FK_SESSION_RKK_STARTS` / `RKK_MIN` / `RKK_REALIGN_ITERS`), upstream first.
 
+`plans/tune/collision-search.yaml` (0.72.0) searches the collision plan, the shipped profiles' plan since
+0.72.0, which no search has scored yet: fiber-session's rkk effort (best's 2 / 6 / 6 against exp's
+polish-route 5 / 12 / 9), the flag-collisions threshold, the polish realign and merge, the clean, the cosine
+merge and the unmix, scored at `unmix`.  Tune it on a truth that does not come from this plan (the 0316 g6
+one); the 0312 g8 curation started from its output.
+
 Without truth (every run): `n_clusters`, `frac_c0`/`frac_c1` (shares in clusters 0 and 1),
 `median_size`, `frac_small`, refractory violations (`isi_viol_median`, `frac_isi_over_1pct`),
 `rdr_median`/`rdr_flagged` (fiber-rdr score, lower-envelope line), `gain_iqr_median`, `rvu_median`,

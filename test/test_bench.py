@@ -31,6 +31,12 @@ def check(ok, what):
 
 def main():
     cfg = fb.load_config(os.path.join(HERE, "..", "src", "fiber_kit", "fiber-kit-exp.yaml"))
+    _, sc, _ = fb.build_run(cfg)
+    check([s["stage"] for s in sc] == ["fiber-flag-artifacts", "fiber-flag-collisions", "fiber-session"],
+          "the shipped collision plan: the default run is flag, flag-collisions, session")
+    # The cases below need in-place realigns and a linker: the exp plan before 0.72.0.
+    with open(os.path.join(HERE, "..", "plans", "tune", "plan-exp-0.71.24.yaml")) as fh:
+        cfg["pipeline"] = fb._yaml_load(fh)["pipeline"]
     c0, s0, h0 = fb.build_run(cfg)
     check([s["stage"] for s in s0] == ["fiber-flag-artifacts", "fiber-session"] and h0 == s0[-1]["hash"],
           f"default run = the plan up to fiber-session ({[s.get('out_tag') for s in s0]})")
@@ -180,6 +186,8 @@ def main():
     # an annotating step (the exp plan's `cpos-clean: in: fs_clean, out: fs_clean`) keeps its input's tag, so
     # the next step reads the labelling consensus wrote, and its output file is the cpos table, not a .clu
     exp = fb.load_config(os.path.join(os.path.dirname(fb.__file__), "fiber-kit-exp.yaml"))
+    with open(os.path.join(HERE, "..", "plans", "tune", "plan-exp-0.71.24.yaml")) as fh:   # the exp plan before 0.72.0
+        exp["pipeline"] = fb._yaml_load(fh)["pipeline"]
     _, st_, _ = fb.build_run(exp, "link", allow_inplace=True)
     by = {s.get("name"): s for s in st_}
     check(by["cpos-clean"]["out_tag"] == by["clean"]["out_tag"] and by["cpos-clean"].get("annotates") == "cpos",

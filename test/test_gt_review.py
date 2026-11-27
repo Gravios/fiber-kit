@@ -137,7 +137,7 @@ def main():
         okk = False; print("   ", e)
     check(okk, "hybrid-search.yaml: every knob is in fiber-kit-best.yaml, every step parameter names a step")
     check(spec["config"].endswith("fiber-kit-best.yaml") and not any(st.get("name") == "psame-chunk" for st in plans_h["best"]),
-          "hybrid-search.yaml starts from the best profile (the previous fk-tune winner, psame-chunk dropped)")
+          "hybrid-search.yaml starts from the best profile, on the plan it was tuned on (psame-chunk dropped)")
     kn = [k for st in spec["stages"] for k in st["knobs"]]
     check(all(k in kn for k in ("FK_SESSION_FEAT_HYBRID", "FK_SESSION_NEIGH_PASSES", "FK_SESSION_NEIGH_K",
                                 "FK_SESSION_NEIGH_COS", "FK_SESSION_RKK_PTS_PER_START", "FK_SESSION_RKK_STARTS",

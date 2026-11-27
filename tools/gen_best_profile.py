@@ -44,11 +44,30 @@ KLUSTERS_OVERRIDES = {
     "FK_SESSION_SKIP_EXTANT": ("0",  "never resume: the sub-session is fresh every run"),
     "FK_REALIGN_VARIANT":     ('""', "no fixed variant: the plugin's `method` (the open clustering's) decides"),
 }
-KLUSTERS_DROP_STEPS = ("rdr",)      # QC table only
-# The exp plan's BRANCHES -- fiber-polish (0.67.33), fiber-residual-merge + its psame (0.67.34) -- are not
-# part of the tuned winner: the profile's numbers were confirmed without them, so both generated profiles
-# carry them commented out.
-BRANCH_DROP_STEPS = ("polish", "rdr-polish", "merge-resid", "psame-resid")
+KLUSTERS_DROP_STEPS = ("rdr",)      # QC table only (no rdr step in the collision plan: kept for a plan that has one)
+# Steps of the exp plan the generated profiles carry commented out (an exp-only branch).  The collision
+# plan (0.72.0) has none: both profiles run exp's plan as it is.
+BRANCH_DROP_STEPS = ()
+# Since 0.72.0 the profiles run the COLLISION plan (fiber-kit-exp.yaml's), which the winner below was
+# NOT tuned on.  The plan it was tuned and confirmed on -- exp's main line up to 0.71.24 with the
+# plan-level part of the winner applied -- is kept, commented, in place of exp's copy of that main line.
+OLD_MAIN_LINE = "  # the plan up to 0.71.24 (consensus clean, per-chunk P(same), anchor-link, xcorr-merge, P(same), realigns, rdr; and two branches):"
+TUNED_PLAN = [
+    "  # the plan this profile's knobs were tuned and confirmed on (up to 0.71.24; the exp main line with the",
+    "  # winner's plan part: no psame-chunk, psame at theta 0.9 / chunk-aware 1, the two exp branches out):",
+    "  # - {stage: fiber-flag-artifacts, name: flag}",
+    "  # - {stage: fiber-session,        name: session,         out: fiber_session}",
+    "  # - {stage: fiber-realign,        name: realign-1,       in: fiber_session}",
+    "  # - {stage: fiber-consensus,      name: clean,           in: fiber_session, out: fs_clean, params: {quarantine-only: 1}}",
+    "  # - {stage: fiber-realign,        name: realign-2,       in: fs_clean}",
+    "  # - {stage: fiber-cpos,           name: cpos-clean,      in: fs_clean, out: fs_clean, spk: standard}",
+    "  # - {stage: fiber-anchor-link,    name: link,            in: fs_clean, out: exp_linked, params: {frag-layer: units}}",
+    "  # - {stage: fiber-realign,        name: realign-3,       in: exp_linked}",
+    "  # - {stage: fiber-xcorr-merge,    name: merge,           in: exp_linked, out: exp_xcm}",
+    "  # - {stage: fiber-psame-merge,    name: psame,           in: exp_xcm, out: exp_psame, params: {theta: 0.9, chunk-aware: 1}}",
+    "  # - {stage: fiber-realign,        name: realign-final,   in: exp_psame}",
+    "  # - {stage: fiber-rdr,            name: rdr,             in: exp_psame}",
+]
 # exp values the profiles do NOT inherit: the winner was confirmed with these, and the exp file moved
 # them for the fiber-polish route (finer splitting that only pays with a merge after it).
 HELD = {
@@ -97,10 +116,12 @@ RUN_CONTROL = ["FK_CHUNKS", "FK_REALIGN_VARIANT", "FK_SESSION_SKIP_EXTANT", "FK_
                "FK_SESSION_OVERLAP_MIN", "FK_SESSION_REALIGN", "FK_REALIGN_FINAL_MODE", "FK_REALIGN_AFTER_MODE",
                "FK_REALIGN_AFTER", "FK_SESSION_WHITEN_SOURCE", "FK_REFINE_CHUNK_JOBS"]
 # the plan's stages, in plan order, as (section id, subsection name or None)
-IN_PLAN = [("B", "fiber-flag-artifacts"), ("1", None), ("6", None), ("2", None), ("C", None), ("3", None),
-           ("5", None), ("B", "fiber-xcorr-merge"), ("F", None), ("E", None)]
-NOT_IN_PLAN = [("4", None), ("A", None), ("B", "fiber-refine"), ("B", "fiber-peel"), ("B", "fiber-backbone-link"),
-               ("B", "fiber-stochastic"), ("D", None), ("G", None), ("H", None), ("I", None)]
+# (the collision plan: fiber-flag-collisions, fiber-clean and fiber-unmix read no FK_* knob)
+IN_PLAN = [("B", "fiber-flag-artifacts"), ("1", None), ("6", None), ("2", None), ("H", None),
+           ("B", "fiber-xcorr-merge")]
+NOT_IN_PLAN = [("C", None), ("3", None), ("5", None), ("F", None), ("E", None), ("4", None), ("A", None),
+               ("B", "fiber-refine"), ("B", "fiber-peel"), ("B", "fiber-backbone-link"), ("B", "fiber-stochastic"),
+               ("D", None), ("G", None), ("I", None)]
 
 BANNER_OPEN = re.compile(r"^# =+\s*$")
 BANNER = re.compile(r"^#\s+\[([A-Z0-9])\]\s+(.*\S)\s*$")
@@ -190,10 +211,30 @@ def retune(knob, value, exp_value, why):
 
 
 def plan_block(plan_lines, drop_steps=()):
-    """The exp plan with the winner applied: psame-chunk dropped, the final psame step's params set;
-    `drop_steps` (by name) commented out for the klusters profile."""
+    """The exp plan as the profiles run it: the steps of BRANCH_DROP_STEPS and (klusters) `drop_steps`
+    commented out; exp's commented copy of its main line up to 0.71.24 replaced by TUNED_PLAN, the plan
+    the winner was tuned on.  (Until 0.72.0 the winner's plan part -- psame-chunk dropped, the final
+    psame step's params -- was applied to exp's ACTIVE steps here; the rules below still do that should
+    exp's plan be that main line again.)"""
     out = []
+    skipping = False
     for ln in plan_lines:
+        if ln == OLD_MAIN_LINE:
+            out += TUNED_PLAN
+            skipping = True
+            continue
+        if skipping:
+            if ln.startswith("  # - {"):
+                continue
+            skipping = False
+        # exp's note on restoring psame-chunk: the tuned plan above already runs without it
+        if ln.startswith("  # without the per-chunk P(same) merge (the 0.58.3 plan): drop psame-chunk and"):
+            continue
+        if ln.startswith("  # - {stage: fiber-anchor-link,    name: link,            in: fs_clean,"):
+            continue
+        if not ln.lstrip().startswith("- {"):                # a comment: as it is
+            out.append(ln)
+            continue
         if any(f"name: {d}," in ln for d in BRANCH_DROP_STEPS) and ln.lstrip().startswith("- {"):
             out.append("  # " + ln.split("#")[0].strip() + "   # NOT in this profile: an exp-only branch (untuned)")
             continue
@@ -257,6 +298,11 @@ HEADER = """# ==================================================================
 #  ~0.005 are within chunk noise.  Round 2 searched chunks 2-7 WITH the realign steps and its ranking
 #  then reproduced exactly on the full plan -- the first search winner here to survive a confirm.
 #
+#  THE PLAN (0.72.0) is NOT the one the winner was found on.  The profile runs fiber-kit-exp.yaml's
+#  COLLISION plan (flag -> flag-collisions -> session -> polish -> clean -> merge -> unmix), the chain that
+#  sorted 20120312 group 8 for curation; the plan the knobs above were tuned and confirmed on is kept,
+#  commented, under it.  The collision plan has not been tuned: plans/tune/collision-search.yaml.
+#
 #  USE.  In a session folder:   fk set config --profile best     (writes ./fiber-kit.yaml, this file)
 #        then                   fiber-pipeline <elec>   or   fk run <elec>
 #        fk list config         lists the shipped profiles and which one ./fiber-kit.yaml is.
@@ -268,21 +314,23 @@ HEADER = """# ==================================================================
 #    [T1] TUNED      the knobs the search moved (value, and the exp value it replaced)
 #    [T2] SEARCHED   tried by the search, inert at the winner (exp values)
 #    [T3] RUN        set per session / machine: chunks, variant, resume, chunking, realign modes
-#    IN THE PLAN, in plan order:  flag [B] -> session [1] + in-stage curator [6] -> realign [2]
-#        -> consensus [C] -> cpos [3] -> anchor-link [5] -> xcorr-merge [B] -> psame [F] -> rdr [E]
-#    NOT IN THE PLAN (direct CLI runs, other plans):  intrachunk [4], fiber-link [A], refine / peel /
-#        backbone-link / stochastic [B], lowmix [D]
+#    IN THE PLAN, in plan order:  flag [B] -> session [1] + in-stage curator [6] + its realign [2]
+#        -> polish [H] -> xcorr-merge [B]   (flag-collisions, clean and unmix read no FK_* knob)
+#    NOT IN THE PLAN (direct CLI runs, other plans; the plan the knobs were tuned on runs the first
+#        five):  consensus [C], cpos [3], anchor-link [5], psame [F], rdr [E], intrachunk [4],
+#        fiber-link [A], refine / peel / backbone-link / stochastic [B], lowmix [D], manifold [G],
+#        residual-merge [I]
 #  The section tags [1]..[F] are fiber-kit-exp.yaml's, so docs/config.md's sections apply to both files.
 #  Each comment gives:  DEFAULT | useful RANGE | the reasoning.
 # ============================================================================
 
 
 # ============================================================================
-#  PRIMARY PLAN (embedded) -- fiber-kit-exp.yaml's plan WITHOUT the per-chunk P(same) step
-#  (`@plan no-psame-chunk`), the final `psame` step at theta 0.9, chunk-aware.  `fiber-pipeline <elec>`
+#  PRIMARY PLAN (embedded) -- fiber-kit-exp.yaml's COLLISION plan (0.72.0).  `fiber-pipeline <elec>`
 #  runs this by default when this file is the active config; `fk list` names the steps.
-#    flag -> session -> realign-1 -> clean (consensus, quarantine-only) -> realign-2 -> cpos-clean
-#      -> link (anchor-link, units) -> realign-3 -> merge (xcorr) -> psame -> realign-final -> rdr
+#    flag -> flag-collisions -> session -> polish (realign-topch 2) -> clean (junk residue)
+#      -> merge (xcorr) -> unmix (children: fc_unmix_h for Klusters)
+#  Under it, commented: the plan the knobs were tuned on (up to 0.71.24), and exp's older plans.
 # ============================================================================
 """
 
@@ -307,7 +355,8 @@ KLUSTERS_HEADER = """# =========================================================
 #      FK_CHUNKS               ""     every chunk of the sub-session (a selection is reclustered whole)
 #      FK_SESSION_SKIP_EXTANT  0      never resume: the sub-session is fresh every run
 #      FK_REALIGN_VARIANT      ""     the plugin's `method` (the open clustering's variant) decides
-#      plan                    fiber-rdr dropped (a QC table nobody reads in a recluster)
+#      plan                    a fiber-rdr step dropped (a QC table nobody reads in a recluster; the
+#                              collision plan has none)
 #
 #  WHERE IT LIVES.  `fk install klusters-plugin` copies this file next to the plugin descriptor in
 #  Klusters' plugin directory (~/.local/share/neurosuite-3/klusters/plugins/descriptions/) and points the
@@ -321,10 +370,10 @@ KLUSTERS_HEADER = """# =========================================================
 
 
 # ============================================================================
-#  PRIMARY PLAN (embedded) -- the best profile's plan without fiber-rdr:
-#    flag -> session -> realign-1 -> clean (consensus, quarantine-only) -> realign-2 -> cpos-clean
-#      -> link (anchor-link, units) -> realign-3 -> merge (xcorr) -> psame -> realign-final
-#  The final .clu (and .clc/.clp) is what Klusters reads back (--final-clu).
+#  PRIMARY PLAN (embedded) -- the best profile's plan, the COLLISION plan (0.72.0):
+#    flag -> flag-collisions -> session -> polish (realign-topch 2) -> clean (junk residue)
+#      -> merge (xcorr) -> unmix
+#  The final .clu (fc_unmix, the plan's last `out`) is what Klusters reads back (--final-clu).
 # ============================================================================
 """
 
@@ -357,7 +406,8 @@ def render(target="best"):
     # T1
     out += tier_banner("T1", "TUNED -- the knobs the search moved (fiber-tune, g6 0316, 2026-11-07 + 2026-11-15)", [
         "Each line carries the exp value it replaced and what the move did to the accuracy objective.  The",
-        "plan-level part of the winner (no psame-chunk step; psame theta 0.9, chunk-aware 1) is in the plan above."])
+        "plan-level part of the winner (no psame-chunk step; psame theta 0.9, chunk-aware 1) belongs to the plan it",
+        "was tuned on, commented under the plan above: the collision plan the profile runs has no psame step."])
     for n, (v, ev, why) in WINNER.items():
         k = by_name[n]
         out += retune(k, v, ev, why); used.add(n)
@@ -415,12 +465,11 @@ def render(target="best"):
         return blk
 
     out += ["", "# " + "#" * 76, "#  STAGES THE PLAN RUNS, in plan order", "# " + "#" * 76]
-    notes = {("B", "fiber-flag-artifacts"): "plan step `flag`", ("1", None): "plan step `session`",
-             ("6", None): "in-stage curator of `session`", ("2", None): "plan steps `realign-1..3`, `realign-final`",
-             ("C", None): "plan step `clean`", ("3", None): "plan step `cpos-clean`", ("5", None): "plan step `link`",
-             ("B", "fiber-xcorr-merge"): "plan step `merge`",
-             ("F", None): "plan step `psame`; its params {theta: 0.9, chunk-aware: 1} in the plan OVERRIDE FK_PSAME_THETA / _CHUNK_AWARE below",
-             ("E", None): "plan step `rdr`"}
+    notes = {("B", "fiber-flag-artifacts"): "plan step `flag` (FK_SESSION_EXCLUDE: `flag-collisions` too)",
+             ("1", None): "plan step `session`", ("6", None): "in-stage curator of `session`",
+             ("2", None): "the end-of-run realign of `session` (FK_SESSION_REALIGN); no fiber-realign step",
+             ("H", None): "plan step `polish`; its params {realign-topch: 2} in the plan OVERRIDE FK_POLISH_REALIGN_TOPCH below",
+             ("B", "fiber-xcorr-merge"): "plan step `merge`"}
     for sid, sub in IN_PLAN:
         out += section(sid, sub, "IN THE PLAN: " + notes[(sid, sub)])
     out += ["", "", "# " + "#" * 76, "#  STAGES NOT IN THE PLAN (direct CLI runs and other plans)", "# " + "#" * 76]

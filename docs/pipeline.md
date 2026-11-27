@@ -110,7 +110,26 @@ hierarchy is carried (fiber-intrachunk and the linkers consume the triple).  The
 clusters are written to a separate `<out>_qreview` stage for review in Klusters, and the per-spike
 record to `<sess>.qrn.<elec>.<out>`.
 
-The embedded plan of `fiber-kit-exp.yaml` (0.60.0), in order:
+The embedded plan of every shipped profile since 0.72.0 (`fiber-kit.yaml`, `fiber-kit-exp.yaml`,
+`fiber-kit-best.yaml`, `fiber-kit-klusters.yaml`; also `plans/12-collisions.yaml`) is the **collision plan**,
+the chain that sorted sirotaA-jg-000005-20120312 group 8 for curation:
+
+| # | step | stage | in -> out | what |
+|---|---|---|---|---|
+| 1 | flag | fiber-flag-artifacts | -> artifact mask | acquisition artifacts from the unwhitened derivative |
+| 2 | flag-collisions | fiber-flag-collisions | -> the same mask (collisions as 2) | probable two-spike windows; with `FK_SESSION_EXCLUDE=1` they stay out of the sort as cluster 0 |
+| 3 | session | fiber-session | -> fc_session | per-chunk over-clustering, linked across chunks; its end-of-run realign (`FK_SESSION_REALIGN`) |
+| 4 | polish | fiber-polish `realign-topch: 2` | fc_session -> fc_polish | residual strip + pooled rkk, t-SNE islands, reverse-strip merge, each cluster realigned in memory on its two largest channels |
+| 5 | clean | fiber-clean `junk: residue` | fc_polish -> fc_clean | core cut and quality value; the polish residue cluster to the noise whole |
+| 6 | merge | fiber-xcorr-merge | fc_clean -> fc_xcm | roll-shift cosine merge (after the clean: it cannot leave a cluster out) |
+| 7 | unmix | fiber-unmix `children: 1` | fc_xcm -> fc_unmix (+ fc_unmix_h `.clu/.clc/.clp`) | clusters 0 and 1 explained on the `.fil` against the kept units; the hierarchical copy is for Klusters |
+
+No `fiber-realign` step: fiber-polish realigns each cluster in memory.  It needs the `.fil` (flag, unmix).
+The knobs are each profile's own (the default profile takes fiber-kit-best.yaml's for these stages); the
+plan as a whole has not been tuned: `plans/tune/collision-search.yaml`.  The plans below are kept,
+commented, in the profiles.
+
+The embedded plan of `fiber-kit-exp.yaml` from 0.60.0 to 0.71.24, in order:
 
 | # | step | stage | in -> out | what |
 |---|---|---|---|---|
@@ -437,9 +456,10 @@ defaults, which for fiber-session, fiber-refine, fiber-link and fiber-stochastic
 runner's in 23 settings (the list is in `test/test_runner_knobs.py`); run them through
 `fiber-pipeline`, or beside a profile.
 
-The two shipped templates embed different plans.  `fiber-kit-exp.yaml` links with fiber-anchor-link (see
-its "SINCE 0.60.0" notes).  `fiber-kit.yaml` links with fiber-link off intrachunk's units, and since
-0.60.1 it carries the same two P(same) merges:
+Up to 0.71.24 the two shipped templates embedded different plans (since 0.72.0 both run the collision
+plan, above).  `fiber-kit-exp.yaml` linked with fiber-anchor-link (see its "SINCE 0.60.0" notes).
+`fiber-kit.yaml` linked with fiber-link off intrachunk's units, and from 0.60.1 it carried the same two
+P(same) merges:
 
 ```
 session -> psame-chunk (per-chunk: 1) -> cpos-session -> chunk -> realign-chunk -> cpos-chunk -> link

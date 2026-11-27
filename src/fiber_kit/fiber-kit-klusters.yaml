@@ -10,7 +10,8 @@
 #      FK_CHUNKS               ""     every chunk of the sub-session (a selection is reclustered whole)
 #      FK_SESSION_SKIP_EXTANT  0      never resume: the sub-session is fresh every run
 #      FK_REALIGN_VARIANT      ""     the plugin's `method` (the open clustering's variant) decides
-#      plan                    fiber-rdr dropped (a QC table nobody reads in a recluster)
+#      plan                    a fiber-rdr step dropped (a QC table nobody reads in a recluster; the
+#                              collision plan has none)
 #
 #  WHERE IT LIVES.  `fk install klusters-plugin` copies this file next to the plugin descriptor in
 #  Klusters' plugin directory (~/.local/share/neurosuite-3/klusters/plugins/descriptions/) and points the
@@ -24,32 +25,33 @@
 
 
 # ============================================================================
-#  PRIMARY PLAN (embedded) -- the best profile's plan without fiber-rdr:
-#    flag -> session -> realign-1 -> clean (consensus, quarantine-only) -> realign-2 -> cpos-clean
-#      -> link (anchor-link, units) -> realign-3 -> merge (xcorr) -> psame -> realign-final
-#  The final .clu (and .clc/.clp) is what Klusters reads back (--final-clu).
+#  PRIMARY PLAN (embedded) -- the best profile's plan, the COLLISION plan (0.72.0):
+#    flag -> flag-collisions -> session -> polish (realign-topch 2) -> clean (junk residue)
+#      -> merge (xcorr) -> unmix
+#  The final .clu (fc_unmix, the plan's last `out`) is what Klusters reads back (--final-clu).
 # ============================================================================
 pipeline:
-  - {stage: fiber-flag-artifacts, name: flag}
-  - {stage: fiber-session,        name: session,         out: fiber_session}
-  - {stage: fiber-realign,        name: realign-1,       in: fiber_session}
-  - {stage: fiber-consensus,      name: clean,           in: fiber_session, out: fs_clean, params: {quarantine-only: 1}}
-  - {stage: fiber-realign,        name: realign-2,       in: fs_clean}
-  - {stage: fiber-cpos,           name: cpos-clean,      in: fs_clean, out: fs_clean, spk: standard}
-  # psame-chunk (fiber-psame-merge per chunk before the linker) is DROPPED here: the exp-search's
-  # second pass took it out once psame:theta was 0.9 (acc 0.375 -> 0.409; the two P(same) merges
-  # interact).  To restore it, re-add the step and point `link` at fs_psc:
-  # - {stage: fiber-psame-merge,    name: psame-chunk,     in: fs_clean, out: fs_psc, params: {per-chunk: 1}}   # section [F]
-  - {stage: fiber-anchor-link,    name: link,            in: fs_clean, out: exp_linked, params: {frag-layer: units}}
-  - {stage: fiber-realign,        name: realign-3,       in: exp_linked}
-  - {stage: fiber-xcorr-merge,    name: merge,           in: exp_linked, out: exp_xcm}
-  # - {stage: fiber-residual-merge, name: merge-resid,     in: exp_linked, out: exp_rsm}   # NOT in this profile: an exp-only branch (untuned)
-  - {stage: fiber-psame-merge,    name: psame,           in: exp_xcm, out: exp_psame, params: {theta: 0.9, chunk-aware: 1}}   # section [F]; TUNED theta 0.9, chunk-aware 1 (exp: the stage's defaults)
-  # - {stage: fiber-psame-merge,    name: psame-resid,     in: exp_rsm, out: exp_rsm_psame}   # NOT in this profile: an exp-only branch (untuned)
-  - {stage: fiber-realign,        name: realign-final,   in: exp_psame}
-  # - {stage: fiber-rdr,            name: rdr,             in: exp_psame}    # QC table only: <SESS>.rdr.<method>.<group>.exp_psame.tsv   # DROPPED in the klusters profile: a QC table nobody reads in a recluster
-  # - {stage: fiber-polish,         name: polish,          in: fiber_session, out: fs_polish}   # NOT in this profile: an exp-only branch (untuned)
-  # - {stage: fiber-rdr,            name: rdr-polish,      in: fs_polish}   # NOT in this profile: an exp-only branch (untuned)
+  - {stage: fiber-flag-artifacts,  name: flag}
+  - {stage: fiber-flag-collisions, name: flag-collisions}                                  # adds collisions (2) to the artifact mask; FK_SESSION_EXCLUDE=1 keeps them out of the sort as cluster 0
+  - {stage: fiber-session,         name: session, out: fc_session}
+  - {stage: fiber-polish,          name: polish,  in: fc_session,  out: fc_polish, params: {realign-topch: 2}}   # section [H]; each cluster realigned on its two largest channels
+  - {stage: fiber-clean,           name: clean,   in: fc_polish,   out: fc_clean,  params: {junk: residue}}      # core cut + quality value; the polish residue cluster goes to the noise whole
+  - {stage: fiber-xcorr-merge,     name: merge,   in: fc_clean,    out: fc_xcm}                                  # after the clean: xcorr-merge cannot leave a cluster out, so the residue would be a candidate on fc_polish
+  - {stage: fiber-unmix,           name: unmix,   in: fc_xcm,      out: fc_unmix,  params: {children: 1}}       # explains clusters 0 and 1 on the .fil against the kept units; also writes fc_unmix_h (.clu/.clc/.clp) for Klusters
+  # the plan this profile's knobs were tuned and confirmed on (up to 0.71.24; the exp main line with the
+  # winner's plan part: no psame-chunk, psame at theta 0.9 / chunk-aware 1, the two exp branches out):
+  # - {stage: fiber-flag-artifacts, name: flag}
+  # - {stage: fiber-session,        name: session,         out: fiber_session}
+  # - {stage: fiber-realign,        name: realign-1,       in: fiber_session}
+  # - {stage: fiber-consensus,      name: clean,           in: fiber_session, out: fs_clean, params: {quarantine-only: 1}}
+  # - {stage: fiber-realign,        name: realign-2,       in: fs_clean}
+  # - {stage: fiber-cpos,           name: cpos-clean,      in: fs_clean, out: fs_clean, spk: standard}
+  # - {stage: fiber-anchor-link,    name: link,            in: fs_clean, out: exp_linked, params: {frag-layer: units}}
+  # - {stage: fiber-realign,        name: realign-3,       in: exp_linked}
+  # - {stage: fiber-xcorr-merge,    name: merge,           in: exp_linked, out: exp_xcm}
+  # - {stage: fiber-psame-merge,    name: psame,           in: exp_xcm, out: exp_psame, params: {theta: 0.9, chunk-aware: 1}}
+  # - {stage: fiber-realign,        name: realign-final,   in: exp_psame}
+  # - {stage: fiber-rdr,            name: rdr,             in: exp_psame}
   # without the final P(same) merge:
   # - {stage: fiber-realign,        name: realign-final,   in: exp_xcm}
   # - {stage: fiber-rdr,            name: rdr,             in: exp_xcm}
@@ -79,7 +81,8 @@ pipeline:
 # ============================================================================
 #  [T1] TUNED -- the knobs the search moved (fiber-tune, g6 0316, 2026-11-07 + 2026-11-15)
 #  Each line carries the exp value it replaced and what the move did to the accuracy objective.  The
-#  plan-level part of the winner (no psame-chunk step; psame theta 0.9, chunk-aware 1) is in the plan above.
+#  plan-level part of the winner (no psame-chunk step; psame theta 0.9, chunk-aware 1) belongs to the plan it
+#  was tuned on, commented under the plan above: the collision plan the profile runs has no psame step.
 # ============================================================================
 # TUNED 0.90 -> 0.85: looser within-fiber shape veto: acc 0.328 -> 0.343 with psame-chunk theta 0.7
 FK_SESSION_CFIBER_Q:             0.85     # 0.90 | 0.85-0.95.  Within-fiber shape veto: reject a candidate whose cfiber
@@ -270,7 +273,7 @@ FK_REFINE_CHUNK_JOBS:    1        # 1 | 1-N (processes).  Parallel worker proces
 # ############################################################################
 
 
-# ----- [B] fiber-flag-artifacts : IN THE PLAN: plan step `flag` -----------
+# ----- [B] fiber-flag-artifacts : IN THE PLAN: plan step `flag` (FK_SESSION_EXCLUDE: `flag-collisions` too) ---
 # Runs BEFORE fiber-session so a glitch cannot shape the cluster it would land in.  The per-cluster
 # |z| test cannot be used here: "far from the unit it was assigned to" needs an assignment, and the
 # cluster-free version of it either flags 33k spikes to reach 1.5k or recovers 3% of them (measured,
@@ -305,7 +308,7 @@ FK_ALINK_FEAT_LAG:       0        # 0 | 3.  fiber-anchor-link: score the cosine 
 
 
 # ============================================================================
-#  [1] FIBER-SESSION -- initial over-clustering  (plan step `session` -> .fiber_session)
+#  [1] FIBER-SESSION -- initial over-clustering  (plan step `session` -> .fc_session)
 #  IN THE PLAN: plan step `session`
 # ============================================================================
 # (listed above, in [T1]-[T3]: FK_SESSION_SKIP_EXTANT, FK_CHUNKS, FK_SESSION_CHUNK_MIN, FK_SESSION_OVERLAP_MIN, FK_SESSION_WHITEN_SOURCE, FK_SESSION_REALIGN, FK_SESSION_DECONV_ASSIGN, FK_SESSION_NEIGH_PASSES, FK_SESSION_NEIGH_COS, FK_SESSION_INCL_ASSIGN, FK_SESSION_CFIBER_Q, FK_SESSION_INCLUSION_K, FK_SESSION_DIP_ALPHA, FK_SESSION_FEAT_HYBRID, FK_SESSION_HYBRID_PCS, FK_SESSION_HYBRID_SCALE)
@@ -684,8 +687,8 @@ FK_CONS_RESID_QUIET:     0        # 0 | 1.  1 = no per-cluster [resid] log lines
 
 
 # ============================================================================
-#  [2] FIBER-REALIGN -- per-spike align + in-place commit  (plan step `realign-final`)
-#  IN THE PLAN: plan steps `realign-1..3`, `realign-final`
+#  [2] FIBER-REALIGN -- per-spike align + in-place commit  (fiber-session's end-of-run realign; no step)
+#  IN THE PLAN: the end-of-run realign of `session` (FK_SESSION_REALIGN); no fiber-realign step
 # ============================================================================
 # (listed above, in [T1]-[T3]: FK_REALIGN_AFTER, FK_REALIGN_AFTER_MODE, FK_REALIGN_FINAL_MODE, FK_REALIGN_VARIANT, FK_REALIGN_MIN_SCORE)
 FK_REALIGN_RECENTER_RMS: 1        # 1 | 0/1.  klusters algo: Klusters realign MODE 2 (--recenter-rms).  After the xcorr
@@ -726,8 +729,143 @@ FK_REALIGN_ALGO:         klusters # klusters | template | centroid.  Per-spike a
 
 
 # ============================================================================
+#  [H] FIBER-POLISH -- strip + pooled rkk, small-leaf t-SNE islands, reverse-strip merge
+#  IN THE PLAN: plan step `polish`; its params {realign-topch: 2} in the plan OVERRIDE FK_POLISH_REALIGN_TOPCH below
+#  (plan step `polish`: .fc_session -> .fc_polish; the plan's `realign-topch: 2` overrides REALIGN_TOPCH)
+#  Four operations on a finished .clu, all scored on the RAW windows at their stored alignment:
+#    loop    x LOOPS   strip every cluster >= STRIP_MIN (gain-free on/off residual), pool the parked
+#                      spikes with every cluster < POOL_MAX, re-cluster the pool with a FULL-dimensional rkk
+#    rounds  x ROUNDS  islands: cut each cluster into <= LEAF-spike leaves along its first two PCs, t-SNE
+#                      consensus per leaf, move a non-core community only if its median fits another
+#                      cluster ISLAND_MARGIN better than its parent;  merge: greedy reverse strip (share of
+#                      each cluster surviving the other's strip >= MERGE_THR), re-templated after each union
+#  Measured 2026-11-18 against the curators' labels (`good` = kept spikes in a >=50 cluster of their own
+#  unit): 0312 g6 chunk 19 standard 62.7% -> 78.7% (178 -> 80 clusters), hybrid 63.5% -> 77.9% (110 -> 63,
+#  completeness 71.8% -> 56.4%: the island pass costs completeness); 0316 g6 59.6% -> 77.1% (750 -> 322).
+#  UNTUNED: every value below is the one those runs used.  Writes a FLAT .clu (no .clc/.clp).
+#  The island pass needs the [consensus] extra.  See claude/refined-chain-standard-vs-hybrid-2026-11-18.md.
+# ============================================================================
+FK_POLISH_LOOPS:         2        # 2 | 0-5.  strip -> pool -> rkk rounds.  Round 1 carries most of the gain; rounds 3-5
+                                  #   moved `good` by <= 0.5 pt.  On 0316 (5 chunks, session-wide pool) the loop cost
+                                  #   6.6 pt of purity; on single-chunk windows none.  0 = skip.
+FK_POLISH_STRIP_K_ON:    3.0      # 3.0 | 2.5-4.  strip: robust-tail multiplier, on-channel residual (0 = term off).
+FK_POLISH_STRIP_K_OFF:   3.0      # 3.0 | 2.5-4.  strip: robust-tail multiplier, off-channel residual (0 = term off).
+FK_POLISH_STRIP_MIN:     100      # 100.  strip: smallest cluster that is stripped.
+FK_POLISH_CORE_CUT:      0        # 0 | 0/1/2.  strip: 0 = the residual strip alone, 1 = Klusters' core cut as well
+                                  #   (fiber_corecut, "Split Off Spurious Spikes": a spike either of them parks is
+                                  #   parked), 2 = the core cut in its place.  On 0312 g8: +2 pt purity for a quarter
+                                  #   of the spikes (1), worse than the strip (2) -- fiber_polish.py's header.
+FK_POLISH_CC_MIN:        200      # 200.  strip: smallest cluster the core cut runs on.
+FK_POLISH_CC_MAX:        40000    # 40000.  strip: most spikes of a cluster the core cut orders (an even subset above it).
+FK_POLISH_POOL_MAX:      50       # 50.  pool: clusters below this many spikes join the pool whole.
+FK_POLISH_POOL_MIN:      50       # 50.  pool: smallest cluster the pool rkk may create; smaller -> the run's residue
+                                  #   cluster (a real cluster id, never 0 or 1).
+FK_POLISH_POOL_K:        50       # 50.  pool: starting cluster count of the full-dimensional rkk.
+FK_POLISH_POOL_CAP:      30000    # 30000.  pool: most spikes the rkk runs on.
+FK_POLISH_ROUNDS:        2        # 2 | 0-3.  island -> merge rounds.  Round 2 added +3 pt `good` on the standard sort
+                                  #   and ~0 on the hybrid, at -5 pt completeness.  0 = skip both.
+FK_POLISH_ISLAND:        1        # 1 | 0.  0 = merge only (keeps completeness; the island pass is the slow step,
+                                  #   ~1 s per leaf).
+FK_POLISH_LEAF:          300      # 300 | 200-300.  islands: most spikes per t-SNE leaf.
+FK_POLISH_ISLAND_RUNS:   8        # 8.  islands: resampled t-SNE runs per leaf.
+FK_POLISH_ISLAND_MIN:    10       # 10.  islands: smallest community treated as an island.
+FK_POLISH_ISLAND_MIN_CLU: 60      # 60.  islands: smallest cluster (and leaf) embedded.
+FK_POLISH_ISLAND_MARGIN: 0.5      # 0.5 | 0.3-0.8.  islands: move only if residual-to-target < MARGIN x residual-to-parent.
+                                  #   0.8 moved 38-67% of all spikes; 0.5 kept completeness on the hybrid.
+FK_POLISH_MERGE:         1        # 1 | 0.  0 = islands only.
+FK_POLISH_MERGE_THR:     0.7      # 0.7 | 0.7-0.9.  merge: min share of each cluster surviving the other's strip.
+                                  #   DO NOT go below 0.7 unexamined: 0.3 separated clean pairs at AUC 0.99 and
+                                  #   collapsed a whole sort to 9 clusters.  0.9 for a standard-space sort.
+FK_POLISH_MERGE_MIN:     50       # 50.  merge: smallest cluster that takes part.
+FK_POLISH_MERGE_Q:       -1       # -1 | 0-0.05.  merge: the quality guard.  A union is refused when its quality value
+                                  #   (Klusters' quality dot, on the raw windows) exceeds the worse of its two parts'
+                                  #   by more than this.  -1 = no guard.  Did not separate wrong unions from right
+                                  #   ones on 0312 g8 (AUC 0.48; fiber_polish.py's header).
+FK_POLISH_MERGE_Q_MAX:   0        # 0 | 0.1-0.5.  merge: the quality bound.  A union whose quality value exceeds this is
+                                  #   refused, whatever its parts'.  0 = no bound.  0.2 moved purity by 0.2 pt on
+                                  #   0312 g8 (measured in fiber_polish.py's header); no gain there.
+FK_POLISH_REALIGN_TOPCH: 0        # 0 | 1-3, or the channel count for all.  realign: > 0 = before every loop and every round
+                                  #   each cluster is realigned to its own median, only its N largest channels voting
+                                  #   (Klusters' Realign top-ch); the strip, the pool, the islands and the merge then read
+                                  #   the windows at that alignment.  0 = the stored alignment.  On two chunks of 0312 g8
+                                  #   (islands off) 2 was the best of off / 1 / 2 / all, by a small margin over all
+                                  #   (fiber_polish.py's header).
+FK_POLISH_REALIGN_MAXLAG: 3       # 3 | 1-6.  realign: furthest a spike is moved from its stored position (samples).
+FK_POLISH_REALIGN_MIN:   20       # 20.  realign: smallest cluster that is realigned; smaller ones stay as stored.
+FK_POLISH_JOBS:          1        # 1 | 0 or 2-N (processes).  Worker processes for the island pass: each cluster's kd leaves, t-SNE runs and
+                                  #   co-neighbour communities (95% of the pass, 81% of the stage on the 0312 g8 test) run in a worker;
+                                  #   0 = one per core.  The labels are the same with any count: a cluster's random subsets come from a
+                                  #   generator seeded by its id.  Workers are spawned (~1.5 s each) and run one BLAS thread.
+FK_POLISH_COS:           0.5      # 0.5.  template cosine a pair needs to be a candidate (islands and merge).
+FK_POLISH_TPL_CAP:       1000     # 1000.  spikes per cluster used for a template and its tails.
+FK_POLISH_HYBRID_PCS:    3        # 3 | 1-3.  features: standard-basis components per channel in the raw block.  The stage's
+                                  #   OWN knob (not FK_SESSION_HYBRID_PCS): 3 / 2.0 is what the measurements used.
+FK_POLISH_HYBRID_SCALE:  2.0      # 2.0 | 0.5-2.  features: weight of the raw block.
+FK_POLISH_SEED:          0
+
+
+# ----- [B] fiber-xcorr-merge : IN THE PLAN: plan step `merge` -------------
+# (listed above, in [T1]-[T3]: FK_XCM_COS_THR)
+FK_XCM_SHIFT:            4        # 4 | 2-6 (samples).  +/- circular-shift half-window (Klusters xcorr).
+FK_XCM_REFRAC_MS:        2.0      # 2.0 | 1.5-3.0.  Refractory window; 0 disables the CCG veto.
+FK_XCM_REFRAC_THR:       0.3      # 0.3.  CCG obs/exp ratio above which a powered pair is vetoed as two cells.
+FK_XCM_REFRAC_MIN_EXP:   5.0      # 5.0.  Min expected coincidences for the veto to have power (else it abstains).
+FK_XCM_MIN_N:            15       # 40 | 8-100.  Min spikes for a cluster to participate (else carried as-is).  15 since
+                                  #   0.52.0 (on the fibers: min-n 8 / 15 / 25 / 40 -> 0.387 / 0.405 / 0.389 / 0.372).
+FK_XCM_SPK_CAP:          300      # 300.  Spikes per cluster used to build/realign the template.
+FK_XCM_SAMPLE_KEYED:     1        # 1.  The SPK_CAP sample keyed by the cluster's own spikes, so a cosine depends on the two clusters alone; 0 = the run's shared stream, where a borderline merge flipped with changes elsewhere in the sort (g6 0316: 34+32+33).
+FK_XCM_BAND_THR:         0.5      # 0.5 | 0.0-0.8.  Median+/-sigma BAND-OVERLAP co-gate (fiber-backbone-link's method), ON:
+                                  #   a candidate merge must also have band-overlap IoU >= this.  0=off (roll-cosine only).
+FK_XCM_RVU_THR:          0.5      # 0 | 0.45-0.6 (0 = off).  Per-channel RESIDUAL-VARIANCE uniformity: residual = each
+                                  #   aligned spike minus the merged candidate's template, within +/- FK_XCM_RVU_WIN
+                                  #   samples of the peak; on each channel the residual variance across those samples
+                                  #   should be flat (noise).  Two co-shaped cells of different amplitude leave a
+                                  #   residual that peaks with the spike.  Non-uniformity = std/mean of that profile;
+                                  #   ANY channel above this fails the candidate (each channel has its own veto).  This
+                                  #   absolute test also catches a fragment that is ALREADY mixed.  Measured: pure
+                                  #   single clusters 0.21 / 0.29 / 0.53 (p10/50/90), same-unit merged pairs
+                                  #   <= 0.41 (p90); the merged look-alike pairs on group 7: 0.43-0.70.
+FK_XCM_RVU_RISE:         0.05     # 0 | 0.03-0.10 (0 = off).  The same test relative to the parts: fail if any channel's
+                                  #   non-uniformity rises above the larger of the two clusters' by more than this.
+                                  #   Same-unit pairs: rise <= 0.045 (p90, median 0.001); look-alike pairs 0.10-0.43.
+FK_XCM_RVU_WIN:          12       # 12 (samples).  Half-window around the peak for the residual-variance profile.
+FK_XCM_RVU_KNN:          1        # 0 | 0/1.  1 = a candidate failing RVU is not simply vetoed: each of its two clusters is
+                                  #   WAVEFORM-KNN-SPLIT (fiber_consolidate.knn_pass, Klusters' split-by-knn-vs-references)
+                                  #   against the other and its nearest clusters; spike buckets that vote for a reference
+                                  #   fold into it when they match it in shape AND amplitude, else become new clusters;
+                                  #   the merge is retried once, then vetoed.  0 = plain veto.  On minutes 168-204 of
+                                  #   group 7 (fiber-session fibers, cos 0.96, min-n 15): no test 0.293 / 4 merges,
+                                  #   rise-veto only 0.310 / 2, RVU_THR 0.45 + knn 0.358 / 3, RVU_THR 0.5 + knn
+                                  #   0.365 / 0 (this setting), rise-only + knn 0.343 / 2.
+FK_XCM_RVU_KNN_K:        10       # 10.  Neighbours per spike in the vote (Klusters default).
+FK_XCM_RVU_KNN_VOTE:     0.6      # 0.6.  Fraction of the K that must agree (Klusters default).
+FK_XCM_RVU_KNN_REFS:     8        # 8.  Reference clusters per split: the partner + the nearest by roll cosine.
+FK_XCM_RVU_KNN_FOLD:     0.9      # 0.9.  Amplitude-sensitive template match a bucket needs to fold into its winner.
+FK_XCM_RVU_KNN_MAX:      20000    # 20000.  Clusters larger than this are not knn-split (memory); the pair is vetoed.
+FK_XCM_GIQR_THR:         0        # 0 = off | 0.2-0.4.  Own-gain IQR veto (Klusters strip gain, raw waveforms).  Off: on
+                                  #   the same data 0.3 gave 0.370 / 2 merges but 7.4 clusters per unit; the RVU test
+                                  #   with knn gets there without vetoing as much.
+FK_XCM_GIQR_RISE:        0        # 0 = off.  The gain-IQR test relative to the parts.
+FK_XCM_CX_SCALE:         0.0      # 0.0 | 0.0-1.0.  COMPLEXITY scaling: raise the required cosine for LOW-complexity
+                                  #   (shift-insensitive) pairs -- their high roll-shift cosine is weak evidence (the best
+                                  #   circular shift inflates it).  0=off.  Moderate signal on g5 (AUC 0.73 correct-vs-
+                                  #   over-merge) but a MILD practical effect; opt-in and tune on review.
+FK_XCM_MERGE_ALIGN:      peak     # peak | klusters.  How each cluster's template sample is aligned: peak = every
+                                  #   spike to its own peak; klusters = every spike to the cluster template by xcorr, as
+                                  #   Klusters' realign does (a merged cluster gets one consistent alignment).
+FK_XCM_MERGE_ALIGN_MIN_SCORE: 0.10 # 0.10 | 0.10-0.70.  xcorr threshold of --merge-align klusters: a spike below it
+                                  #   stays put.  0.70 is Klusters' factory value, at which 26-94% of the spikes of large
+                                  #   or dirty g6 units stayed 2-3 samples behind (0.53.0).
+
+
+# ############################################################################
+#  STAGES NOT IN THE PLAN (direct CLI runs and other plans)
+# ############################################################################
+
+
+# ============================================================================
 #  [C] FIBER-CONSENSUS -- clean before merging (.fiber_session -> .fs_clean, quarantine-only), or review
-#  IN THE PLAN: plan step `clean`
+#  NOT IN THE PLAN
 # ============================================================================
 # (listed above, in [T1]-[T3]: FK_CONSENSUS_THETA_CELL)
 # The algorithmic counterpart of the curator's t-SNE lasso.  Per NEIGHBOURHOOD of similar units (envelope
@@ -862,13 +1000,13 @@ FK_CONSENSUS_SEED:       0        # subsampling, initialisation and Louvain seed
 
 # ============================================================================
 #  [3] FIBER-CPOS -- cluster localization (not in the embedded plan; no FK_* knobs)
-#  IN THE PLAN: plan step `cpos-clean`
+#  NOT IN THE PLAN
 # ============================================================================
 
 
 # ============================================================================
 #  [5] FIBER-ANCHOR-LINK -- linker  (not in the embedded plan since 0.52.0)
-#  IN THE PLAN: plan step `link`
+#  NOT IN THE PLAN
 # ============================================================================
 # (listed above, in [T1]-[T3]: FK_ALINK_AMP_THR, FK_ALINK_MAX_GAP)
 # Sibling to fiber-backbone-link, same inputs (fiber-session hierarchy + standard .spk), three differences:
@@ -908,63 +1046,9 @@ FK_ALINK_ANCHOR_STAGE:   fiber_session  # fiber_session | fs_clean.  Stage whose
 FK_ALINK_ANCHOR_MAJORITY: 0.6     # 0.6 | 0.5-0.8.
 
 
-# ----- [B] fiber-xcorr-merge : IN THE PLAN: plan step `merge` -------------
-# (listed above, in [T1]-[T3]: FK_XCM_COS_THR)
-FK_XCM_SHIFT:            4        # 4 | 2-6 (samples).  +/- circular-shift half-window (Klusters xcorr).
-FK_XCM_REFRAC_MS:        2.0      # 2.0 | 1.5-3.0.  Refractory window; 0 disables the CCG veto.
-FK_XCM_REFRAC_THR:       0.3      # 0.3.  CCG obs/exp ratio above which a powered pair is vetoed as two cells.
-FK_XCM_REFRAC_MIN_EXP:   5.0      # 5.0.  Min expected coincidences for the veto to have power (else it abstains).
-FK_XCM_MIN_N:            15       # 40 | 8-100.  Min spikes for a cluster to participate (else carried as-is).  15 since
-                                  #   0.52.0 (on the fibers: min-n 8 / 15 / 25 / 40 -> 0.387 / 0.405 / 0.389 / 0.372).
-FK_XCM_SPK_CAP:          300      # 300.  Spikes per cluster used to build/realign the template.
-FK_XCM_SAMPLE_KEYED:     1        # 1.  The SPK_CAP sample keyed by the cluster's own spikes, so a cosine depends on the two clusters alone; 0 = the run's shared stream, where a borderline merge flipped with changes elsewhere in the sort (g6 0316: 34+32+33).
-FK_XCM_BAND_THR:         0.5      # 0.5 | 0.0-0.8.  Median+/-sigma BAND-OVERLAP co-gate (fiber-backbone-link's method), ON:
-                                  #   a candidate merge must also have band-overlap IoU >= this.  0=off (roll-cosine only).
-FK_XCM_RVU_THR:          0.5      # 0 | 0.45-0.6 (0 = off).  Per-channel RESIDUAL-VARIANCE uniformity: residual = each
-                                  #   aligned spike minus the merged candidate's template, within +/- FK_XCM_RVU_WIN
-                                  #   samples of the peak; on each channel the residual variance across those samples
-                                  #   should be flat (noise).  Two co-shaped cells of different amplitude leave a
-                                  #   residual that peaks with the spike.  Non-uniformity = std/mean of that profile;
-                                  #   ANY channel above this fails the candidate (each channel has its own veto).  This
-                                  #   absolute test also catches a fragment that is ALREADY mixed.  Measured: pure
-                                  #   single clusters 0.21 / 0.29 / 0.53 (p10/50/90), same-unit merged pairs
-                                  #   <= 0.41 (p90); the merged look-alike pairs on group 7: 0.43-0.70.
-FK_XCM_RVU_RISE:         0.05     # 0 | 0.03-0.10 (0 = off).  The same test relative to the parts: fail if any channel's
-                                  #   non-uniformity rises above the larger of the two clusters' by more than this.
-                                  #   Same-unit pairs: rise <= 0.045 (p90, median 0.001); look-alike pairs 0.10-0.43.
-FK_XCM_RVU_WIN:          12       # 12 (samples).  Half-window around the peak for the residual-variance profile.
-FK_XCM_RVU_KNN:          1        # 0 | 0/1.  1 = a candidate failing RVU is not simply vetoed: each of its two clusters is
-                                  #   WAVEFORM-KNN-SPLIT (fiber_consolidate.knn_pass, Klusters' split-by-knn-vs-references)
-                                  #   against the other and its nearest clusters; spike buckets that vote for a reference
-                                  #   fold into it when they match it in shape AND amplitude, else become new clusters;
-                                  #   the merge is retried once, then vetoed.  0 = plain veto.  On minutes 168-204 of
-                                  #   group 7 (fiber-session fibers, cos 0.96, min-n 15): no test 0.293 / 4 merges,
-                                  #   rise-veto only 0.310 / 2, RVU_THR 0.45 + knn 0.358 / 3, RVU_THR 0.5 + knn
-                                  #   0.365 / 0 (this setting), rise-only + knn 0.343 / 2.
-FK_XCM_RVU_KNN_K:        10       # 10.  Neighbours per spike in the vote (Klusters default).
-FK_XCM_RVU_KNN_VOTE:     0.6      # 0.6.  Fraction of the K that must agree (Klusters default).
-FK_XCM_RVU_KNN_REFS:     8        # 8.  Reference clusters per split: the partner + the nearest by roll cosine.
-FK_XCM_RVU_KNN_FOLD:     0.9      # 0.9.  Amplitude-sensitive template match a bucket needs to fold into its winner.
-FK_XCM_RVU_KNN_MAX:      20000    # 20000.  Clusters larger than this are not knn-split (memory); the pair is vetoed.
-FK_XCM_GIQR_THR:         0        # 0 = off | 0.2-0.4.  Own-gain IQR veto (Klusters strip gain, raw waveforms).  Off: on
-                                  #   the same data 0.3 gave 0.370 / 2 merges but 7.4 clusters per unit; the RVU test
-                                  #   with knn gets there without vetoing as much.
-FK_XCM_GIQR_RISE:        0        # 0 = off.  The gain-IQR test relative to the parts.
-FK_XCM_CX_SCALE:         0.0      # 0.0 | 0.0-1.0.  COMPLEXITY scaling: raise the required cosine for LOW-complexity
-                                  #   (shift-insensitive) pairs -- their high roll-shift cosine is weak evidence (the best
-                                  #   circular shift inflates it).  0=off.  Moderate signal on g5 (AUC 0.73 correct-vs-
-                                  #   over-merge) but a MILD practical effect; opt-in and tune on review.
-FK_XCM_MERGE_ALIGN:      peak     # peak | klusters.  How each cluster's template sample is aligned: peak = every
-                                  #   spike to its own peak; klusters = every spike to the cluster template by xcorr, as
-                                  #   Klusters' realign does (a merged cluster gets one consistent alignment).
-FK_XCM_MERGE_ALIGN_MIN_SCORE: 0.10 # 0.10 | 0.10-0.70.  xcorr threshold of --merge-align klusters: a spike below it
-                                  #   stays put.  0.70 is Klusters' factory value, at which 26-94% of the spikes of large
-                                  #   or dirty g6 units stayed 2-3 samples behind (0.53.0).
-
-
 # ============================================================================
 #  [F] FIBER-PSAME-MERGE -- merge by a calibrated P(same cell)  (opt-in plan step; docs/methods.md
-#  IN THE PLAN: plan step `psame`; its params {theta: 0.9, chunk-aware: 1} in the plan OVERRIDE FK_PSAME_THETA / _CHUNK_AWARE below
+#  NOT IN THE PLAN
 #  "P(same cell)").  Each cluster gets a cell model whose expected amplitude comes from its own preceding
 #  spikes (EWMA adaptation state + burst term) and whose shape follows the amplitude; a pair's evidence is
 #  the BIC of one model of the union against two.  P = logistic(BIAS + W_RC*roll-cos + W_DBIC*dbic),
@@ -1020,8 +1104,8 @@ FK_PSAME_ALIGN_PAIRS:    1        # 1 | 0/1.  1 = the dbic evidence is scored wi
 
 
 # ============================================================================
-#  [E] FIBER-RDR -- contamination QC from the residual's temporal derivative  (plan step `rdr`, last)
-#  IN THE PLAN: plan step `rdr`
+#  [E] FIBER-RDR -- contamination QC from the residual's temporal derivative  (opt-in step; not in the plan)
+#  NOT IN THE PLAN
 #  Per cluster: Klusters alignment (0.10), one median template per chunk, D = RMS of diff(spike - template)
 #  per spike and channel in units of the noise derivative RMS (.nst, else the windows' lead-in).  A clean
 #  cell's median D^2 = D0^2 + k A^2 (A = channel amplitude in noise SD); the score is the largest
@@ -1045,11 +1129,6 @@ FK_RDR_FIT_QUANTILE:     0.25     # 0.25 | 0.15-0.35.  Lower = more clusters fla
 FK_RDR_LINE:             ""       # "" = fit.  D0SQ,K fixes the line (e.g. from a clean session).
 FK_RDR_ALIGN_MIN_SCORE:  0.10     # 0.10.  Klusters realign threshold; 0.70 leaves low-correlation spikes behind.
 FK_RDR_CAP:              4000     # 4000.  Spikes sampled per cluster.
-
-
-# ############################################################################
-#  STAGES NOT IN THE PLAN (direct CLI runs and other plans)
-# ############################################################################
 
 
 # ============================================================================
@@ -1631,82 +1710,6 @@ FK_MANIFOLD_JOBS:        0        # 0 = one process per CPU over the units; 1 = 
                                   #   matched-filter products on the GPU (CuPy) instead.
 FK_MANIFOLD_SIGNAL:      ""       # "" = the group's .nst | path to the .fil: per-window spike-free snippets for the
                                   #   noise covariance instead of the .nst (fiber-pipeline passes it as --signal).
-
-
-# ============================================================================
-#  [H] FIBER-POLISH -- strip + pooled rkk, small-leaf t-SNE islands, reverse-strip merge
-#  NOT IN THE PLAN
-#  (plan step `polish`: a BRANCH off .fiber_session -> .fs_polish, to compare against .exp_psame)
-#  Four operations on a finished .clu, all scored on the RAW windows at their stored alignment:
-#    loop    x LOOPS   strip every cluster >= STRIP_MIN (gain-free on/off residual), pool the parked
-#                      spikes with every cluster < POOL_MAX, re-cluster the pool with a FULL-dimensional rkk
-#    rounds  x ROUNDS  islands: cut each cluster into <= LEAF-spike leaves along its first two PCs, t-SNE
-#                      consensus per leaf, move a non-core community only if its median fits another
-#                      cluster ISLAND_MARGIN better than its parent;  merge: greedy reverse strip (share of
-#                      each cluster surviving the other's strip >= MERGE_THR), re-templated after each union
-#  Measured 2026-11-18 against the curators' labels (`good` = kept spikes in a >=50 cluster of their own
-#  unit): 0312 g6 chunk 19 standard 62.7% -> 78.7% (178 -> 80 clusters), hybrid 63.5% -> 77.9% (110 -> 63,
-#  completeness 71.8% -> 56.4%: the island pass costs completeness); 0316 g6 59.6% -> 77.1% (750 -> 322).
-#  UNTUNED: every value below is the one those runs used.  Writes a FLAT .clu (no .clc/.clp).
-#  The island pass needs the [consensus] extra.  See claude/refined-chain-standard-vs-hybrid-2026-11-18.md.
-# ============================================================================
-FK_POLISH_LOOPS:         2        # 2 | 0-5.  strip -> pool -> rkk rounds.  Round 1 carries most of the gain; rounds 3-5
-                                  #   moved `good` by <= 0.5 pt.  On 0316 (5 chunks, session-wide pool) the loop cost
-                                  #   6.6 pt of purity; on single-chunk windows none.  0 = skip.
-FK_POLISH_STRIP_K_ON:    3.0      # 3.0 | 2.5-4.  strip: robust-tail multiplier, on-channel residual (0 = term off).
-FK_POLISH_STRIP_K_OFF:   3.0      # 3.0 | 2.5-4.  strip: robust-tail multiplier, off-channel residual (0 = term off).
-FK_POLISH_STRIP_MIN:     100      # 100.  strip: smallest cluster that is stripped.
-FK_POLISH_CORE_CUT:      0        # 0 | 0/1/2.  strip: 0 = the residual strip alone, 1 = Klusters' core cut as well
-                                  #   (fiber_corecut, "Split Off Spurious Spikes": a spike either of them parks is
-                                  #   parked), 2 = the core cut in its place.  On 0312 g8: +2 pt purity for a quarter
-                                  #   of the spikes (1), worse than the strip (2) -- fiber_polish.py's header.
-FK_POLISH_CC_MIN:        200      # 200.  strip: smallest cluster the core cut runs on.
-FK_POLISH_CC_MAX:        40000    # 40000.  strip: most spikes of a cluster the core cut orders (an even subset above it).
-FK_POLISH_POOL_MAX:      50       # 50.  pool: clusters below this many spikes join the pool whole.
-FK_POLISH_POOL_MIN:      50       # 50.  pool: smallest cluster the pool rkk may create; smaller -> the run's residue
-                                  #   cluster (a real cluster id, never 0 or 1).
-FK_POLISH_POOL_K:        50       # 50.  pool: starting cluster count of the full-dimensional rkk.
-FK_POLISH_POOL_CAP:      30000    # 30000.  pool: most spikes the rkk runs on.
-FK_POLISH_ROUNDS:        2        # 2 | 0-3.  island -> merge rounds.  Round 2 added +3 pt `good` on the standard sort
-                                  #   and ~0 on the hybrid, at -5 pt completeness.  0 = skip both.
-FK_POLISH_ISLAND:        1        # 1 | 0.  0 = merge only (keeps completeness; the island pass is the slow step,
-                                  #   ~1 s per leaf).
-FK_POLISH_LEAF:          300      # 300 | 200-300.  islands: most spikes per t-SNE leaf.
-FK_POLISH_ISLAND_RUNS:   8        # 8.  islands: resampled t-SNE runs per leaf.
-FK_POLISH_ISLAND_MIN:    10       # 10.  islands: smallest community treated as an island.
-FK_POLISH_ISLAND_MIN_CLU: 60      # 60.  islands: smallest cluster (and leaf) embedded.
-FK_POLISH_ISLAND_MARGIN: 0.5      # 0.5 | 0.3-0.8.  islands: move only if residual-to-target < MARGIN x residual-to-parent.
-                                  #   0.8 moved 38-67% of all spikes; 0.5 kept completeness on the hybrid.
-FK_POLISH_MERGE:         1        # 1 | 0.  0 = islands only.
-FK_POLISH_MERGE_THR:     0.7      # 0.7 | 0.7-0.9.  merge: min share of each cluster surviving the other's strip.
-                                  #   DO NOT go below 0.7 unexamined: 0.3 separated clean pairs at AUC 0.99 and
-                                  #   collapsed a whole sort to 9 clusters.  0.9 for a standard-space sort.
-FK_POLISH_MERGE_MIN:     50       # 50.  merge: smallest cluster that takes part.
-FK_POLISH_MERGE_Q:       -1       # -1 | 0-0.05.  merge: the quality guard.  A union is refused when its quality value
-                                  #   (Klusters' quality dot, on the raw windows) exceeds the worse of its two parts'
-                                  #   by more than this.  -1 = no guard.  Did not separate wrong unions from right
-                                  #   ones on 0312 g8 (AUC 0.48; fiber_polish.py's header).
-FK_POLISH_MERGE_Q_MAX:   0        # 0 | 0.1-0.5.  merge: the quality bound.  A union whose quality value exceeds this is
-                                  #   refused, whatever its parts'.  0 = no bound.  0.2 moved purity by 0.2 pt on
-                                  #   0312 g8 (measured in fiber_polish.py's header); no gain there.
-FK_POLISH_REALIGN_TOPCH: 0        # 0 | 1-3, or the channel count for all.  realign: > 0 = before every loop and every round
-                                  #   each cluster is realigned to its own median, only its N largest channels voting
-                                  #   (Klusters' Realign top-ch); the strip, the pool, the islands and the merge then read
-                                  #   the windows at that alignment.  0 = the stored alignment.  On two chunks of 0312 g8
-                                  #   (islands off) 2 was the best of off / 1 / 2 / all, by a small margin over all
-                                  #   (fiber_polish.py's header).
-FK_POLISH_REALIGN_MAXLAG: 3       # 3 | 1-6.  realign: furthest a spike is moved from its stored position (samples).
-FK_POLISH_REALIGN_MIN:   20       # 20.  realign: smallest cluster that is realigned; smaller ones stay as stored.
-FK_POLISH_JOBS:          1        # 1 | 0 or 2-N (processes).  Worker processes for the island pass: each cluster's kd leaves, t-SNE runs and
-                                  #   co-neighbour communities (95% of the pass, 81% of the stage on the 0312 g8 test) run in a worker;
-                                  #   0 = one per core.  The labels are the same with any count: a cluster's random subsets come from a
-                                  #   generator seeded by its id.  Workers are spawned (~1.5 s each) and run one BLAS thread.
-FK_POLISH_COS:           0.5      # 0.5.  template cosine a pair needs to be a candidate (islands and merge).
-FK_POLISH_TPL_CAP:       1000     # 1000.  spikes per cluster used for a template and its tails.
-FK_POLISH_HYBRID_PCS:    3        # 3 | 1-3.  features: standard-basis components per channel in the raw block.  The stage's
-                                  #   OWN knob (not FK_SESSION_HYBRID_PCS): 3 / 2.0 is what the measurements used.
-FK_POLISH_HYBRID_SCALE:  2.0      # 2.0 | 0.5-2.  features: weight of the raw block.
-FK_POLISH_SEED:          0
 
 
 # ============================================================================

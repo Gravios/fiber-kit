@@ -22,6 +22,7 @@ own `.clu.stderiv.<elec>.<ns>_*` and `.units.npz` files under a per-branch prefi
 | `07-curated-refit` | `cur_` | `cur_refit.units.npz` | post manual-curation: re-localize + refit (template) |
 | `10-session-xcorr` | `session_xcm` | `session_xcm` | fiber-session fibers -> one roll-cosine merge (cos 0.96, min-n 15); tuned on g7 of the reference session, scores in the file |
 | `11-session-residual` | `session_rsm` | `session_rsm` | fiber-session fibers -> one reverse-residual-strip merge (fiber-residual-merge, tuned defaults); tuned and measured beside fiber-xcorr-merge on g6 of 0316, scores in the file |
+| `12-collisions` | `fc_` | `fc_unmix` (+ `fc_unmix_h`) | the collision plan, the shipped profiles' plan since 0.72.0: flag, flag-collisions, session, polish (top-2 realign), clean, xcorr-merge, unmix; measured on two chunks of 0312 g8, not yet tuned (`tune/collision-search.yaml`) |
 
 No two clu-producing or units-producing stages share a tag, so nothing overwrites anything (verified).
 

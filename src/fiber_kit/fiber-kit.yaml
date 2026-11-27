@@ -16,13 +16,17 @@
 #     An empty value ("")  means "fall back to the next layer down / built-in default".
 #
 #  Copy next to a session (or point FK_CONFIG at it) and edit.  Values below are the
-#  pipeline's EFFECTIVE defaults (the bash built-ins, and the `recommended` profile for
-#  the typed intrachunk stage), so an unedited copy reproduces current pipeline behaviour.
+#  RECOMMENDED settings, not the runner's built-in defaults: where a knob is left out, the
+#  built-in default applies, and several listed values differ from it (e.g. FK_SESSION_LINK,
+#  FK_EBAND, FK_LINK_BUNDLE).  A run with this file is therefore not a run without it.
 #  Structural data-flow flags (--method, --*-stage, --variants, --out-tag) are NOT exposed:
 #  they define the file-naming contract, not tuning.
 #
 #  Each comment gives:  DEFAULT | useful RANGE | the reasoning.
-#  Canonical stage order:
+#  The plan (0.72.0, the embedded pipeline below): the COLLISION plan, as in fiber-kit-exp.yaml:
+#    fiber-flag-artifacts -> fiber-flag-collisions -> fiber-session -> fiber-polish -> fiber-clean
+#    -> fiber-xcorr-merge -> fiber-unmix
+#  Canonical stage order of a stage-list run (no plan):
 #    fiber-session -> fiber-realign -> fiber-refine -> fiber-peel -> fiber-cpos -> fiber-psame-merge (per chunk)
 #    -> fiber-intrachunk -> fiber-link -> fiber-psame-merge
 #  (fiber-session commits its own realign at the end of its run, FK_SESSION_REALIGN; the stage-list run
@@ -42,7 +46,15 @@
 #  PRIMARY PLAN (embedded).  `fiber-pipeline <elec>` runs THIS by default when this
 #  file is the active $FK_CONFIG; an explicit `--plan <file>` still overrides it.
 #
-#  The fiber-link route: fiber-link (driven off intrachunk's units.npz backbone,
+#  SINCE 0.72.0 -- the COLLISION plan, the same as fiber-kit-exp.yaml's (its notes there):
+#  flag -> flag-collisions -> session -> polish (each cluster realigned on its two largest channels)
+#  -> clean (the polish residue to the noise) -> merge (xcorr) -> unmix (+ fc_unmix_h for Klusters).
+#  The knobs of those stages are fiber-kit-best.yaml's (the section at the end of this file, and the
+#  values marked `# 0.72.0:`); the combination has not been tuned (plans/tune/collision-search.yaml).
+#  The fiber-link route below was this file's plan up to 0.71.24; its steps are kept, commented, and
+#  the knobs of the stages only it runs (intrachunk, fiber-link, psame) are unchanged.
+#
+#  UP TO 0.71.24 -- the fiber-link route: fiber-link (driven off intrachunk's units.npz backbone,
 #  --from-units) as the linker; fiber-kit-exp.yaml uses fiber-anchor-link.  Run both
 #  templates on one session to COMPARE THE LINKERS (fk_* tags here, exp_*/fs_* there;
 #  the shared fiber_session tag and the in-place realign commits reflect whichever
@@ -65,15 +77,23 @@
 #  intrachunk falls back to the position-free 'ms' linkage.
 # ============================================================================
 pipeline:
-  - {stage: fiber-session,        name: session,         out: fiber_session}
-  - {stage: fiber-psame-merge,    name: psame-chunk,     in: fiber_session, out: fk_psc, params: {per-chunk: 1}}   # section [F]
-  - {stage: fiber-cpos,           name: cpos-session,    in: fk_psc, out: fk_psc, spk: standard}
-  - {stage: fiber-intrachunk,     name: chunk,           in: fk_psc, out: fk_chunk}
-  - {stage: fiber-realign,        name: realign-chunk,   in: fk_chunk}
-  - {stage: fiber-cpos,           name: cpos-chunk,      in: fk_chunk, out: fk_chunk, spk: standard}
-  - {stage: fiber-link,           name: link,            in: fk_chunk, units: fk_chunk, out: fk_linked}
-  - {stage: fiber-psame-merge,    name: psame,           in: fk_linked, out: fk_psame}   # section [F]
-  - {stage: fiber-realign,        name: realign-final,   in: fk_psame}
+  - {stage: fiber-flag-artifacts,  name: flag}
+  - {stage: fiber-flag-collisions, name: flag-collisions}                                  # adds collisions (2) to the artifact mask; FK_SESSION_EXCLUDE=1 keeps them out of the sort as cluster 0
+  - {stage: fiber-session,         name: session, out: fc_session}
+  - {stage: fiber-polish,          name: polish,  in: fc_session,  out: fc_polish, params: {realign-topch: 2}}   # each cluster realigned on its two largest channels
+  - {stage: fiber-clean,           name: clean,   in: fc_polish,   out: fc_clean,  params: {junk: residue}}      # core cut + quality value; the polish residue cluster goes to the noise whole
+  - {stage: fiber-xcorr-merge,     name: merge,   in: fc_clean,    out: fc_xcm}                                  # after the clean: xcorr-merge cannot leave a cluster out, so the residue would be a candidate on fc_polish
+  - {stage: fiber-unmix,           name: unmix,   in: fc_xcm,      out: fc_unmix,  params: {children: 1}}       # explains clusters 0 and 1 on the .fil against the kept units; also writes fc_unmix_h (.clu/.clc/.clp) for Klusters
+  # the fiber-link route (this file's plan up to 0.71.24):
+  # - {stage: fiber-session,        name: session,         out: fiber_session}
+  # - {stage: fiber-psame-merge,    name: psame-chunk,     in: fiber_session, out: fk_psc, params: {per-chunk: 1}}   # section [F]
+  # - {stage: fiber-cpos,           name: cpos-session,    in: fk_psc, out: fk_psc, spk: standard}
+  # - {stage: fiber-intrachunk,     name: chunk,           in: fk_psc, out: fk_chunk}
+  # - {stage: fiber-realign,        name: realign-chunk,   in: fk_chunk}
+  # - {stage: fiber-cpos,           name: cpos-chunk,      in: fk_chunk, out: fk_chunk, spk: standard}
+  # - {stage: fiber-link,           name: link,            in: fk_chunk, units: fk_chunk, out: fk_linked}
+  # - {stage: fiber-psame-merge,    name: psame,           in: fk_linked, out: fk_psame}   # section [F]
+  # - {stage: fiber-realign,        name: realign-final,   in: fk_psame}
   # without the P(same) merges (the plan before 0.60.1):
   # - {stage: fiber-session,        name: session,         out: fiber_session}
   # - {stage: fiber-cpos,           name: cpos-session,    in: fiber_session, out: fiber_session, spk: standard}
@@ -106,15 +126,18 @@ FK_CHUNKS:               ""       # "" = every chunk | e.g. 14-16 or 3,7,10-12 (
                                   #   no allocator hands them out).  fiber-pipeline SHIELDS the stages that only relabel
                                   #   spikes (cpos, intrachunk, link, anchor-link, backbone-link, consensus, lowmix,
                                   #   peel, refit); fiber-refine and fiber-stochastic refuse to run while it is set.
-FK_SESSION_CHUNK_MIN:    12       # 12 | 8-20 (min).  Drift must be ~stationary within a chunk: choose so the
+# 0.72.0: 12 -> 18, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_CHUNK_MIN:    18       # 12 | 8-20 (min).  Drift must be ~stationary within a chunk: choose so the
                                   #   probe drifts << site pitch (20 um) per chunk.  Too long smears templates
                                   #   across drift; too short starves per-chunk templates of spikes.
-FK_SESSION_OVERLAP_MIN:  4        # 4 | 0 or 3-8 (min).  Overlap between adjacent chunks for OVERLAP-ANCHOR cross-chunk
+# 0.72.0: 4 -> 8, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_OVERLAP_MIN:  8        # 4 | 0 or 3-8 (min).  Overlap between adjacent chunks for OVERLAP-ANCHOR cross-chunk
                                   #   linking: the same physical spikes fall in both chunks' overlap, so two fibers that
                                   #   share those spikes are the same unit (drift-free identity).  Needs enough shared
                                   #   spikes (~>=50 for the slowest cells) so keep it a few minutes; 0 DISABLES cross-chunk
                                   #   linking (fragments stay per-chunk).  Read by fiber-session and fiber-backbone-link.
-FK_SESSION_EXCLUDE:      0        # 0 | 0/1.  1 = pass --exclude-clu <mask> to fiber-session: the masked spikes
+# 0.72.0: 0 -> 1, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_EXCLUDE:      1        # 0 | 0/1.  1 = pass --exclude-clu <mask> to fiber-session: the masked spikes
                                   #   never enter a chunk, so they cannot shape a cluster, and are emitted as
                                   #   cluster 0.  The mask is any per-spike .clu (nonzero = drop) aligned to the
                                   #   .res -- typically fiber-flag-artifacts' output (FK_FLAG_*, experimental
@@ -128,8 +151,10 @@ FK_SESSION_MERGE_METHOD: sliding  # sliding | template | profile.  Coarse merge 
 FK_SESSION_MERGE_CORR:   0        # 0 | 0 or 0.88-0.93.  0 = session does NOT merge across chunks -- fiber-intrachunk
                                   #   stitches later WITH its refractory gate.  Set 0.90 to restore the old session
                                   #   sliding merge (premature: it welds co-active cells before refine can clean).
-FK_SESSION_RESPLIT_PASSES: 0     # 0 | 1-5.  Iterative within-chunk re-split (em_swap on target-channel residual) + merge.  0 = off.
-FK_SESSION_COARSE_DR: 0.15       # coarse radial (whitened-amplitude) band half-width for spike->seed association.
+# 0.72.0: 0 -> 3, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_RESPLIT_PASSES: 3     # 0 | 1-5.  Iterative within-chunk re-split (em_swap on target-channel residual) + merge.  0 = off.
+# 0.72.0: 0.15 -> 0.09, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_COARSE_DR: 0.09       # coarse radial (whitened-amplitude) band half-width for spike->seed association.
                                  #   Lower -> tighter amplitude bands -> more, smaller coarse fibers (amplitude-distinct
                                  #   cells stay separate for the fine splitter); higher -> fewer, fatter coarse groups.
 FK_SESSION_NO_WHITEN: 0          # 0 | 1.  1 = cluster in the RAW mask-selected (mean-centred) feature space instead of
@@ -158,12 +183,14 @@ FK_SESSION_REFIT_ITERS: 0             # extra {realign fiber spikes -> refit tem
                                  #   passes.  Recovers true members rejected for a bad sub-sample offset; marginal on
                                  #   clean fibers (existing per-fiber realign already handles most), helps contaminated
                                  #   ones.  0 = single pass.
-FK_SESSION_DECONV: 0                 # 0 | 1.  Detection-anchored sub-sample template deconvolution per chunk
+# 0.72.0: 0 -> 1, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_DECONV: 1                 # 0 | 1.  Detection-anchored sub-sample template deconvolution per chunk
                                  #   (fiber_deconv).  Writes deconv_agree into .fibers -- the fraction of a fiber's
                                  #   spikes the pursuit explains with its own (or an indistinguishable) template, a
                                  #   contamination measure -- and a .deconv.tsv manifest of labels, collision partners
                                  #   and undetected spikes.  Changes no label by itself.
-FK_SESSION_DECONV_ASSIGN: 0      # 0 | 1.  With DECONV: park noise / collision-cluster spikes the pursuit attributes to
+# 0.72.0: 0 -> 1, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_DECONV_ASSIGN: 1      # 0 | 1.  With DECONV: park noise / collision-cluster spikes the pursuit attributes to
                                  #   a corroborated fiber with a calibrated margin as a new child atom of that fiber.
                                  #   0: its precision fell to 70-90 percent on synthetic sessions with look-alike cells.
                                  #   >0 draws ridge seeds toward CONCENTRATED modes of the waveform space
@@ -175,11 +202,13 @@ FK_SESSION_RESPLIT_RESIDUAL_THR: 0.08  # re-split fibers with amplitude-scaled m
 FK_SESSION_RESPLIT_TOPCH: 3      # channels fed to em_swap (top residual variance)
 FK_SESSION_RESPLIT_MIN_REDUCTION: 0.20 # keep a split only if it cuts target-channel variance by >= this
 FK_SESSION_RESPLIT_MERGE_CORR: 0.99    # correlation merge threshold inside the loop
-FK_SESSION_RESPLIT_DETREND_EPISODE: 0  # 0 | 1.  Strip the episode-position axis before each em_swap so a split cannot
+# 0.72.0: 0 -> 1, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_RESPLIT_DETREND_EPISODE: 1  # 0 | 1.  Strip the episode-position axis before each em_swap so a split cannot
                                  #   cut a cell along its own temporal gradient (which fakes an asymmetric CCG).
 FK_SESSION_RESPLIT_DETREND_WIN: 90.0   # half-window (ms) for the episode-position count
 FK_SESSION_RESPLIT_DETREND_MIN_N: 100  # skip the detrend below this many spikes
-FK_SESSION_NEIGH_PASSES: 0        # 0 | 0-2.  Block N, the neighbourhood re-cluster: rkk over the UNION of a random
+# 0.72.0: 0 -> 2, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_NEIGH_PASSES: 2        # 0 | 0-2.  Block N, the neighbourhood re-cluster: rkk over the UNION of a random
                                   #   set of neighbouring clusters, seeded from the current labels, adopted only when
                                   #   KlustaKwik's own penalised score improves.  Per-cluster rkk can only split; a
                                   #   boundary the coarse pass drew through one unit is never revisited.  0312 g6
@@ -188,7 +217,8 @@ FK_SESSION_NEIGH_PASSES: 0        # 0 | 0-2.  Block N, the neighbourhood re-clus
                                   #   > 0.01; the big interneuron 0.67 -> 0.85 from 2 fragments to 1.  Each pass
                                   #   adds one seeded CEM per neighbourhood (~10-20 % of the session's time).
 FK_SESSION_NEIGH_K:      3        # 3 | 1-4.  Most neighbours drawn per seed cluster (1..K at random).
-FK_SESSION_NEIGH_COS:    0.7      # 0.7 | 0.5-0.9.  Template cosine (masked channels, each cluster realigned) above
+# 0.72.0: 0.7 -> 0.6, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_NEIGH_COS:    0.6      # 0.7 | 0.5-0.9.  Template cosine (masked channels, each cluster realigned) above
                                   #   which two clusters are neighbours.
 FK_SESSION_NEIGH_SEED:   0        # 0.  Seed of the neighbourhood draw.
 FK_SESSION_RKK_PTS_PER_START: 0   # retry a died-out rkk start with K capped at N // 21 (see fiber-kit-best.yaml)
@@ -209,16 +239,19 @@ FK_STOCH_WRITE_CLU: 0        # 1 = also write a Klusters clu/clc/clp triplet fro
                              #   single = transitive union-find, CHAINS anticorrelated co-located sub-modes into one
                              #   component (undercounts units ~6x on g5); average/complete are agglomerative and do not.
 FK_STOCH_SEED: 0
-FK_SESSION_LINK:         0        # 0 | 0/1.  0 = --no-link: fiber-session does NOT assemble per-chunk fragments across
+# 0.72.0: 0 -> 1, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_LINK:         1        # 0 | 0/1.  0 = --no-link: fiber-session does NOT assemble per-chunk fragments across
                                   #   chunks; the downstream stages (intrachunk/link) do all the stitching.  1 = restore the
                                   #   overlap-anchor per-fiber set-up linking (fiber SET-UP, not cross-fiber merging).
 FK_SESSION_CFIBER_GATE:  1        # 1 | 0/1.  cfiber affine-invariant SHAPE veto on coarse fragment merges (precision).
-FK_SESSION_OFF_THR:      0        # 0 | 0 or 0.2-0.25 (xcorr LAG samples).  Inter-channel TIMING veto on Block-A merges --
+# 0.72.0: 0 -> 0.2, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_OFF_THR:      0.2      # 0 | 0 or 0.2-0.25 (xcorr LAG samples).  Inter-channel TIMING veto on Block-A merges --
                                   #   the drift-robust complement to the CFIBER shape gate above (footprint+shape can match
                                   #   while per-channel spike timing differs).  Reads .spk.standard (stderiv timing is
                                   #   channel-mixed); inert if absent.  g5: same-cell ~0.11, distinct co-located ~0.26.  0 = off.
 FK_SESSION_OFF_AMP_FRAC: 0.3      # channels below this fraction of the dominant peak-to-peak carry no reliable timing.
-FK_XCM_OFF_THR:          0        # 0 | 0 or 0.2-0.25.  Same inter-channel TIMING veto in fiber-xcorr-merge (the post-link
+# 0.72.0: 0 -> 0.2, fiber-kit-best.yaml's value, for the collision plan
+FK_XCM_OFF_THR:          0.2      # 0 | 0 or 0.2-0.25.  Same inter-channel TIMING veto in fiber-xcorr-merge (the post-link
                                   #   cosine merge); complements its footprint cosine.  Same scale/calibration as above.  0 = off.
 FK_XCM_OFF_AMP_FRAC:     0.3      # as FK_SESSION_OFF_AMP_FRAC, for fiber-xcorr-merge.
 FK_XCM_EMIT_DRIFT:       1        # 0 = off, 1 = on.  ON by default: fit the drift transform from fiber-xcorr-merge's OWN
@@ -235,7 +268,8 @@ FK_SESSION_INCL_ASSIGN:  1        # 1 | 0/1.  1 = keep spikes beyond the per-fib
                                   #   that fiber (kept in the sort) instead of dropping them to the unsorted/artifact bin.
                                   #   FK_SESSION_INCLUSION_K still sets the pure CORE used for geometry/templates; this only stops
                                   #   the good high-amplitude tail (~6-7% of spikes here) being lost.  0 = legacy drop.
-FK_SESSION_CFIBER_Q:             0.90     # 0.90 | 0.85-0.95.  Within-fiber shape veto: reject a candidate whose cfiber
+# 0.72.0: 0.90 -> 0.85, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_CFIBER_Q:             0.85     # 0.90 | 0.85-0.95.  Within-fiber shape veto: reject a candidate whose cfiber
                                   #   (affine-invariant Fourier descriptor) distance exceeds the Q-quantile of the
                                   #   fiber's OWN split-half null.  0.90 = tolerate up to the 90th-pct self-jitter.
                                   #   Higher = stricter veto (purer, fewer accepted).
@@ -244,19 +278,23 @@ FK_SESSION_FEATURE_ALIGN:        xcorr    # xcorr | centroid | off.  Sub-sample 
                                   #   ~(d/W)^2 (W = spike width); for narrow interneurons (W~4 samp) even d=1 hurts.
                                   #   The #1 lever for separating subtle look-alike shapes.  xcorr aligns to the
                                   #   summed template; centroid uses the energy centroid; off disables.
-FK_SESSION_INCLUSION_K:          2.5      # 2.5 | 2.0-3.0.  Per-fiber core radius = median + k*MAD of within-fiber distance.
+# 0.72.0: 2.5 -> 3.0, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_INCLUSION_K:          3.0      # 2.5 | 2.0-3.0.  Per-fiber core radius = median + k*MAD of within-fiber distance.
                                   #   Gaussian MAD=0.6745*sigma, so k=2.5 -> median+1.69*sigma (~91% of a unimodal
                                   #   core).  Lower k = purer cores (drop contaminant tails); higher = more inclusive.
-FK_SESSION_DIP_DIM:              6        # 6 | 4-8.  PCA dims the Hartigan dip test runs on.  More dims expose footprint /
+# 0.72.0: 6 -> 4, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_DIP_DIM:              4        # 6 | 4-8.  PCA dims the Hartigan dip test runs on.  More dims expose footprint /
                                   #   secondary PCs that separate co-located pairs; too many adds pure-noise dims.
-FK_SESSION_DIP_ALPHA:            0.02     # 0.02 | 0.01-0.03.  Dip-test p to REJECT unimodality and bisect.  Statistical gate:
+# 0.72.0: 0.02 -> 0.03, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_DIP_ALPHA:            0.03     # 0.02 | 0.01-0.03.  Dip-test p to REJECT unimodality and bisect.  Statistical gate:
                                   #   >0.05 starts splitting on sampling noise; <0.01 misses real bimodality.
 FK_SESSION_DIP_MIN:              30       # 30 | 30-60.  Min spikes to attempt a dip bisection (need enough for a stable dip
                                   #   statistic; below this the test is underpowered).
 # energy-band split: partition an energy-CONFOUNDED coarse fiber into log10-energy bands, cluster per
 # band, relink by overlap-anchor.  Surfaces shape sub-units the amplitude/drift axis masks.
 FK_EBAND:                1        # 1=on (validated) | 0=off (falls back to --fine-method per fiber).
-FK_SESSION_EBAND_WIDTH:          0.45     # 0.45 | 0.35-0.60 (decades).  Band width; 0.45 dec ~ factor 2.8 in amplitude.
+# 0.72.0: 0.45 -> 0.40, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_EBAND_WIDTH:          0.40     # 0.45 | 0.35-0.60 (decades).  Band width; 0.45 dec ~ factor 2.8 in amplitude.
                                   #   Narrower = more, finer but sparser bands.
 FK_SESSION_EBAND_OVERLAP:        0.2      # 0.20 | 0.15-0.25 (decades).  Band overlap so the overlap-anchor relink has shared
                                   #   spikes to stitch adjacent bands.
@@ -570,7 +608,8 @@ FK_CONS_MODE:            "off"    # off | off/strip/knn/both.  Shared default fo
                                   #   refine's KNN split; both = strip then knn.  knn at the session layer
                                   #   measured net-NEGATIVE directed-vs-GT (+175 fixed / -371 broken) and
                                   #   drags 'both' below strip-only -- prefer strip.
-FK_SESSION_CONS_MODE:    ""       # "" | off/strip/knn/both.  Stage-scoped override for fiber-session ("" =
+# 0.72.0: "" -> strip, fiber-kit-best.yaml's value, for the collision plan
+FK_SESSION_CONS_MODE:    strip    # "" | off/strip/knn/both.  Stage-scoped override for fiber-session ("" =
                                   #   inherit FK_CONS_MODE).  strip at defaults measured +0.7pp GT purity at
                                   #   the session layer and +1.3pp at the next (intrachunk) layer, ARI
                                   #   unchanged, on g6; with ITERS + CAP_AMP (the iterate-and-adjust loop)
@@ -588,10 +627,12 @@ FK_CONS_GMIN:            0        # 0 | 0-0.5.  Matched-gain lower bound on a cl
 FK_CONS_GMAX:            10       # 10 | 2-10.  Matched-gain upper bound.
 FK_CONS_CHAN:            0        # 0 | 0 or 1.0-2.0.  Per-channel worst-distance uniformity gate; 0 = off.
                                   #   Measured INERT on g6 (4,216 vs 4,220 moves at 1.5) -- leave off.
-FK_CONS_MARGIN:          0.85     # 0.85 | 0.60-0.95.  A claim needs D_target <= margin * D_own, so a template
+# 0.72.0: 0.85 -> 0.90, fiber-kit-best.yaml's value, for the collision plan
+FK_CONS_MARGIN:          0.90     # 0.85 | 0.60-0.95.  A claim needs D_target <= margin * D_own, so a template
                                   #   cannot strip-mine an energy-level look-alike's core (load-bearing in the
                                   #   test suite: without it the mining demonstrably happens).
-FK_CONS_OWN_Q:           0.90     # 0.90 | 0.75-0.99.  Strippable at D_own >= this quantile of the cluster's
+# 0.72.0: 0.90 -> 0.85, fiber-kit-best.yaml's value, for the collision plan
+FK_CONS_OWN_Q:           0.85     # 0.90 | 0.75-0.99.  Strippable at D_own >= this quantile of the cluster's
                                   #   OWN spike distances: a <=10% per-cell churn budget by construction.
                                   #   Session-calibrated, replacing absolute floors (D_own median ~0.54 here;
                                   #   absolute floors conflate noise level with misfit and moved 49% of the
@@ -612,7 +653,8 @@ FK_CONS_TPL_CAP:         1024     # 1024 | 256-4096.  Spikes per median template
 FK_CONS_MIN_TPL:         8        # 8 | 5-20.  Below this many spikes a cluster carries no template.  It can
                                   #   still be stripped FROM: sub-min fragments absorb whole (kk-fold
                                   #   philosophy).
-FK_CONS_ITERS:           1        # 1 | 1-10.  Strip ROUNDS per chunk: strip, re-template on the result,
+# 0.72.0: 1 -> 10, fiber-kit-best.yaml's value, for the collision plan
+FK_CONS_ITERS:           10       # 1 | 1-10.  Strip ROUNDS per chunk: strip, re-template on the result,
                                   #   re-calibrate, strip again -- the curator's iterate-and-adjust loop,
                                   #   automated: every round refits templates AND quantiles on the updated
                                   #   membership, so each cluster's floor and radius tighten as it
@@ -621,7 +663,8 @@ FK_CONS_ITERS:           1        # 1 | 1-10.  Strip ROUNDS per chunk: strip, re
                                   #   under CAP_AMP 0.5 every round measured stays net-positive through
                                   #   convergence (10-round cap: +1,639 fixed / -335 broken total, GT
                                   #   purity 0.779 -> 0.791) -- raise iters only together with CAP_AMP.
-FK_CONS_CAP_AMP:         0        # 0 | 0-0.7; 0.5 measured best (0.3 under-corrects, 0.7 over-tightens).
+# 0.72.0: 0 -> 0.5, fiber-kit-best.yaml's value, for the collision plan
+FK_CONS_CAP_AMP:         0.5      # 0 | 0-0.7; 0.5 measured best (0.3 under-corrects, 0.7 over-tightens).
                                   #   AMPLITUDE-AWARE claim cap.  D is normalized by the template's kernel
                                   #   RMS, so with additive noise D_own ~ 1/amplitude -- measured on g6:
                                   #   corr(log amp, log q90 D_own) = -0.80, faint-tercile q90 D_own 1.07
@@ -634,7 +677,8 @@ FK_CONS_CAP_AMP:         0        # 0 | 0-0.7; 0.5 measured best (0.3 under-corr
                                   #   equal purity (+1,089/-209), and it is what makes iteration and
                                   #   looser quantiles safe (own_q 0.85 holds 4.1:1 with it, 1.6:1
                                   #   without).
-FK_CONS_PURE_IQR:        0        # 0 | 0 or 0.2-0.4; 0 = every templated cluster claims.  The
+# 0.72.0: 0 -> 0.3, fiber-kit-best.yaml's value, for the collision plan
+FK_CONS_PURE_IQR:        0.3      # 0 | 0 or 0.2-0.4; 0 = every templated cluster claims.  The
                                   #   curator's only-strip-with-PURE-clusters rule: a cluster may CLAIM
                                   #   only while the IQR of its own spikes' matched gain g is <= this.
                                   #   Own-gain spread is the best GT-purity predictor measured (AUC 0.84,
@@ -650,7 +694,8 @@ FK_CONS_PURE_IQR:        0        # 0 | 0 or 0.2-0.4; 0 = every templated cluste
                                   #   looser quantiles PAY: with OWN_Q 0.85 / MARGIN 0.90 the combo is
                                   #   the best of the 39 settings measured (+1,781/-400 at 4.5:1, GT
                                   #   purity 0.779 -> 0.791, and +1.9pp at the next intrachunk layer).
-FK_CONS_AGG_IQR:         0        # 0 | 0 or 0.5-0.8; 0 = off.  The MELTING POT: after each round, a
+# 0.72.0: 0 -> 0.6, fiber-kit-best.yaml's value, for the collision plan
+FK_CONS_AGG_IQR:         0.6      # 0 | 0 or 0.5-0.8; 0 = off.  The MELTING POT: after each round, a
                                   #   cluster whose remainder is hopeless (own-gain IQR above this) is
                                   #   dissolved into ONE per-chunk aggregate -- the strip has pulled out
                                   #   what it could classify, and what is left stops posing as a unit.
@@ -695,7 +740,8 @@ FK_CONS_TPL_ALIGN:       0        # 0 | 0/1.  1 = SELF-ALIGN each cluster's temp
                                   #   dissolve equilibrium slightly negative (+3,633/-2,399 vs
                                   #   +3,425/-2,038) -- so it stays off by default and off in the exp
                                   #   combo; worth 1 on strip-only runs where the last few claims matter.
-FK_CONS_PARK_MIN:        0        # 0 | 0 or 3-8.  Parking floor for the strip's per-spike moves: a
+# 0.72.0: 0 -> 5, fiber-kit-best.yaml's value, for the collision plan
+FK_CONS_PARK_MIN:        5        # 0 | 0 or 3-8.  Parking floor for the strip's per-spike moves: a
                                   #   (source atom -> destination fiber) bucket below this many spikes
                                   #   collapses into ONE shared sweep atom per DESTINATION instead of its
                                   #   own tree entry.  An iterated strip parks mostly 1-2-spike buckets
@@ -1026,3 +1072,261 @@ FK_RSM_EMIT_DRIFT:       1        # 0 = off, 1 = on.  Fit + write the drift tabl
                                   #   unions, exactly as FK_XCM_EMIT_DRIFT.
 FK_RSM_DRIFT_K:          6        # 6.  Dimensionality of the fitted drift transform.
 FK_RSM_DRIFT_CHUNK_MIN:  12.0     # 12.0 (min).  Chunk length used to bin clusters for the drift fit.
+
+
+# ============================================================================
+#  THE COLLISION PLAN'S STAGES (0.72.0): the knobs this file did not list, copied from
+#  fiber-kit-best.yaml (values and comments), so that each stage of the plan runs as it does there.
+#  Knobs it already listed were set to fiber-kit-best.yaml's value where they differed (marked
+#  `# 0.72.0:` above, with the value they had), except the run controls FK_SESSION_SKIP_EXTANT,
+#  FK_REALIGN_VARIANT, FK_REALIGN_AFTER and FK_REALIGN_AFTER_MODE.  fiber-flag-collisions,
+#  fiber-clean and fiber-unmix read no FK_* knob: their settings are the plan's `params`.
+# ============================================================================
+
+# ----- fiber-flag-artifacts (plan step `flag`; FK_SESSION_EXCLUDE: `flag-collisions`) ---
+# Runs BEFORE fiber-session so a glitch cannot shape the cluster it would land in.  The per-cluster
+# |z| test cannot be used here: "far from the unit it was assigned to" needs an assignment, and the
+# cluster-free version of it either flags 33k spikes to reach 1.5k or recovers 3% of them (measured,
+# sirotaA-jg-000005-20120312 g4).  These are per-spike intrinsics instead -- window only.
+FK_FLAG_HF_FRAC:         0.90     # 0.90 | 0.75-0.95.  RMS(dx/dt)/RMS(x) on the channel with the largest |dx|,
+                                  #   from the UNWHITENED first difference.  A glitch is high-frequency and
+                                  #   shape-incoherent; a spike is smooth and repeatable.  At 0.90: 30 spikes,
+                                  #   split-half template cosine 0.060 (they share NO waveform -- the artifact
+                                  #   signature) and ISI co-occurrence ~12,000x Poisson.  At 0.75: 412 spikes,
+                                  #   cosine 0.435 -- still artifact-dominated but beginning to mix.
+FK_FLAG_D_CREST:         0.0      # 0.0 = off | 4.5-5.2.  Optional AND-gate on peak(dx)/RMS(dx).  Off by default:
+                                  #   hf_frac alone is already specific at 0.90 and the two overlap heavily.
+FK_FLAG_SAT_ADU:         32000    # 32000 | 0 = off.  Saturation is unambiguous, so it is OR-ed in regardless.
+                                  #   The ONLY amplitude condition here: the flagged events are SMALL (median
+                                  #   peak 0.34x normal), and every amplitude rule tried instead removed the
+                                  #   high-amplitude tail of real units (|peak|>8000: split-half 0.974, zero
+                                  #   refractory violations -- a clean cell, not an artifact).
+FK_FLAG_BATCH:           50000    # 50000.  Spikes per pass over the .spk memmap.
+FK_FLAG_STAGE:           artifact # stage tag of the emitted mask .clu (0 = keep, 1 = artifact).
+FK_FLAG_SPK:             standard # waveform axis the flagger measures; the mask is named for it.
+FK_ALINK_ARTIFACT:       0        # 0 | 0/1.  1 = fiber-anchor-link passes --artifact-clu <mask>, withholding the
+                                  #   masked spikes from --promote-noise so a promoted cell is the genuine
+                                  #   unassigned population only.  Set together with FK_SESSION_EXCLUDE.
+FK_ALINK_FEAT_LAG:       0        # 0 | 3.  fiber-anchor-link: score the cosine term in the lagged-PC1 feature space at
+                                  #   this lag (global .pca basis) instead of on the raw template.  0 = raw template.
+                                  #   Lag 3 on the reference session: AUC 0.931 -> 0.990 against its overlap anchors.
+
+# ----- fiber-session (plan step `session`) -----------------------------------
+FK_SESSION_RKK_SPLITS:   1        # 1 | 0/1.  rkk (klustakwik.py) tries split moves in its EM loop, as kiloklustakwik's
+                                  #   classic branch does.  0 = no split moves.
+FK_SESSION_RKK_PENALTY_MIX: 0.0   # 0.0 | 0-1.  rkk model-selection penalty: 0 = AIC (kiloklustakwik parity), 1 = BIC
+                                  #   (the pre-parity rkk; fewer clusters).
+FK_SESSION_RKK_STARTS:   1        # 1 | 1-4.  Random restarts of the rkk CEM per starting K (the best AIC/BIC score
+                                  #   wins).  The CEM itself always runs to convergence; this and RKK_MIN are the
+                                  #   "let rkk work harder on a coarse fiber" knobs.  Each restart is one full CEM.
+FK_SESSION_RKK_MIN:      0        # 0 | 0 or 10-50.  >0 = also sweep the STARTING cluster count from this value up
+                                  #   to --rkk-max (50), as the classic KlustaKwik driver does (every K up to a span
+                                  #   of 12, then geometric), keeping the best-scoring run.  0 = one start at
+                                  #   --rkk-max (the behaviour so far).  Costs one CEM per K tried.
+# TUNED 5 -> 2: fiber-kit-best.yaml's value
+FK_SESSION_RKK_REALIGN_ITERS: 2   # 2 | 2-6.  cluster<->realign passes of the rkk fine split: each pass realigns
+                                  #   every cluster to its own median, re-featurises and re-runs the CEM; stops
+                                  #   early once the cluster count stops changing.
+# TUNED 12 -> 6: fiber-kit-best.yaml's value
+FK_SESSION_RKK_REALIGN_MAXLAG: 6   # 6 | 4-12 (samples).  Half-width of the lag search in the rkk realign loop and Block N's
+                                  #   per-cluster alignment.  A cluster whose spikes sit further than this from their
+                                  #   own median cannot be brought in, however many passes run.  Was a literal 6.
+# TUNED 9 -> 6: fiber-kit-best.yaml's value
+FK_SESSION_RKK_DIMS:     6         # 6 | 6-12.  SVD components of the fine-split feature space the rkk CEM sees.
+                                  #   Measured with REALIGN_ITERS 5 and MAXLAG 12 on 0312 g6 chunk 19 (2026-11-18):
+                                  #   248 -> 325 fibers, pure clusters 46 -> 59, `good` 62.7% -> 62.1%, 345 s -> 597 s
+                                  #   -- FINER splitting, not more correct spikes.  Worth it only with a merge after
+                                  #   (fiber-polish, section [H]).
+FK_SESSION_KEEP_SMALL:   1       # 0 | 0/1.  1 = a fine group below FK_SESSION_FINE_MIN_GROUP (or whose inclusion
+                                  #   core falls below it) becomes a fiber of its own -- all its spikes -- instead of
+                                  #   going to the chunk's unsorted fiber (cluster 0 until 0.56.3).  These skips are where sparse cells were lost (any cell with
+                                  #   < 40 spikes in a 12-min chunk).  Over-split is recoverable downstream; a dropped
+                                  #   unit is not.
+FK_SESSION_KEEP_SMALL_MIN: 5     # 5.  Smallest group KEEP_SMALL keeps as a fiber; smaller ones go to ASSIGN_UNSORTED.
+FK_SESSION_ASSIGN_UNSORTED: 0    # 0 | 0/1.  1 = place every spike still unsorted at the end of a chunk (coarse-
+                                  #   unassigned, groups too small to keep), in the chunk's whitened realigned features:
+                                  #   inside its nearest fiber's own spread (median + INCLUSION_K x MAD) -> that fiber;
+                                  #   outside every fiber's spread -> GMM groups of their own (>= KEEP_SMALL_MIN); the
+                                  #   rest -> the nearest fiber.  With FK_SESSION_EXCLUDE=1 only flagged artifacts
+                                  #   reach cluster 0.
+FK_SESSION_NO_NOISE:     0        # 0 | 0/1.  1 = sweep every remaining noise spike (below the inclusion radius /
+                                  #   rejected / collision junk) into a single UNDEFINED FIBER -- a real cluster, not the
+                                  #   noise cluster -- instead of dropping it.  For clean stderiv data; the undefined fiber
+                                  #   is heterogeneous and gets cleaned/re-split in later steps.  0 = what the sort leaves
+                                  #   unplaced goes to the chunk's unsorted fiber (never cluster 0, since 0.56.3).
+# Replaces the (PC1,PC2,PC3) columns of the .fet with PC1 sampled at three time lags plus PC2, so the
+# sub-sample SHIFT structure is explicit instead of leaking into a shape component.  On the reference
+# session the classic PC3 is almost pure alignment jitter (|cos| 0.82 with the template derivative, 7.8%
+# of between-cluster difference variance), which is why it is the one dropped and PC2 is not.
+FK_SESSION_FEAT_LAG:     0        # 0 = classic (PC1,PC2,PC3) | 2-4 (samples).  >0 switches the fine-split
+                                  #   shape features to PC1 at -N/0/+N plus PC2 = 4 per channel.  Pick on the
+                                  #   BASIS TIMEBASE, not by copying: the triple must span a real derivative
+                                  #   basis, not three near-duplicates.  At 32552 Hz / 25-sample window the
+                                  #   basis condition number is 10.6 at lag 1, 2.4 at lag 2, 1.8 at lag 3.
+                                  #   MEASURED, and the two directions disagree -- cross-chunk template
+                                  #   matching improves sharply (AUC 0.931 -> 0.990, TPR@1%FPR 45% -> 79%
+                                  #   against 62 overlap-verified anchors) while WITHIN-chunk splitting does
+                                  #   not: on 2 small chunks it reached the same or more clusters with more
+                                  #   near-duplicate templates and dropped the lowest-amplitude units.  Treat
+                                  #   as a linking-side win under test on the splitting side.
+# TUNED 0 -> 1: fiber-kit-best.yaml's value
+FK_SESSION_FEAT_HYBRID:  1        # 0 | 1.  1 = HYBRID fine-split features: the stderiv features as configured
+                                  #   (lag space under FEAT_LAG, else PC1-3) PLUS the leading standard-basis PCs of
+                                  #   the paired RAW .spk.standard window of each spike, one realign shifting both
+                                  #   blocks (the stderiv channels vote, the raw block follows).  WHY: the
+                                  #   derivative spaces lose broad, low-energy units -- on 20120312 g6, d'(C5)/d'(std)
+                                  #   = 0.93 / 0.61 / 0.44 / 0.26 at 1x / 1.5x / 2x / 3x the pyramidal width, at
+                                  #   every amplitude, and the C5 operator is near-singular so the raw window
+                                  #   cannot be recovered from the stderiv one.  Needs .spk.standard and a standard
+                                  #   .pca beside the stderiv ones; otherwise logged OFF.  With --emit-fet the space
+                                  #   is named <method>_D<lag><per+pcs> (stderiv_C5_D36 at lag 3, 2 PCs); it has no
+                                  #   .pca (two bases), so Klusters shows it but cannot refeaturize/realign in it.
+                                  #   UNTUNED: see claude/hybrid-feature-tuning-plan-2026-11-11.md.
+# TUNED 2 -> 3: fiber-kit-best.yaml's value
+FK_SESSION_HYBRID_PCS:   3        # 2 | 1-3.  Standard-basis components per channel in the raw block.  PC1 carries
+                                  #   the width/energy the derivative loses; PC2 adds raw shape; 3 is the classic
+                                  #   raw space (PC3 ~ alignment jitter).
+# TUNED 1.0 -> 2.0: fiber-kit-best.yaml's value
+FK_SESSION_HYBRID_SCALE: 2.0      # 1.0 | 0.5-2.  Weight of the raw block after both blocks are put on equal total
+                                  #   feature variance (gain fit on 20k spikes).  <1 derivative-led (the raw block
+                                  #   only breaks ties), >1 raw-led.
+FK_SESSION_HYBRID_GAIN_FIT: all   # all | low | high.  Energy half of the spikes the block-equalising gain is
+                                  #   fit over.  Over all, the top quartile (4x the per-spike feature variance of
+                                  #   the bottom one) sets the gain and the low three quartiles load more on the
+                                  #   derivative block than the nominal share (0.45 vs 0.50 at scale 1, 0312 g6).
+FK_SESSION_HYBRID_DERIV_BASIS: session  # session | high.  Basis of the derivative block: the .pca.<method> basis,
+                                  #   or refit per channel on the high-energy half of a 20k sample -- the low
+                                  #   half's derivative variance is nearly flat across components (noise).
+
+# ----- fiber-consolidate (fiber-session's in-stage curator) ------------------
+FK_CONS_SHED_K:          3.0      # 3.0.  shed pass (FK_CONS_MODE shed, opt-in): a cluster's own spikes whose distance
+                                  #   to its template exceeds median + K x 1.4826 x MAD of the cluster's own distances
+                                  #   are parked in the reserve (cluster 1).  Terminal-curation dial only.
+FK_CONS_SHED_MIN:        40       # 40.  shed pass: clusters below this many spikes are not shed.
+FK_CONS_RESID_K_ON:      0        # 0 | 0 or 2.5-4.  residual strip (resid_pass; independent of FK_CONS_MODE): robust-tail
+                                  #   multiplier of the ON-channel gain-free residual.  0 = term off; both 0 = pass off.
+                                  #   Per cluster: per-spike gain fitted on the template's own channels, r = x - a*T,
+                                  #   residual power split by each channel's share of the template (on / off), a
+                                  #   separate tail per term, flagged sets unioned -> the reserve (cluster 1).
+FK_CONS_RESID_K_OFF:     0        # 0 | 0 or 2.5-4.  the same for the OFF-channel term (signal where the cell has none).
+FK_CONS_RESID_WIN:       0        # 0 | samples.  Hamming taper width centred on the template peak; 0 = half the
+                                  #   record, < 0 = no taper.
+FK_CONS_RESID_MINGAIN:   0.25     # 0.25.  A spike whose fitted gain is below this carries no template-shaped signal
+                                  #   and is parked outright (load-bearing: near-zero gains reach scores of 1e6).
+FK_CONS_RESID_MIN:       200      # 200.  Clusters below this many spikes are not stripped.
+FK_CONS_RESID_IQR_MAX:   0        # 0 | 0 or 0.2-0.4.  Gate: strip only clusters whose own-gain IQR is at or below this.
+                                  #   0 = no ceiling.  On a curated sort a ceiling HALVED precision (0.49 -> 0.27); on a
+                                  #   fresh over-split sort it removes the past-breakdown fibers.  Population-dependent.
+FK_CONS_RESID_IQR_MIN:   0        # 0 | 0 or 0.1-0.2.  Gate: ... and at or above this.  0 = no floor.
+FK_CONS_RESID_ALIGN:     chunk    # chunk | cluster | stored.  The alignment the strip scores in: the per-chunk
+                                  #   mixture realign every pass gets, a per-cluster realign on top, or the STORED
+                                  #   windows (use for a .spk that already carries a curated realign: precision 0.43
+                                  #   -> 0.49 there; a self-derived realign spends the timing offset that marks
+                                  #   contamination).
+FK_CONS_RESID_QUIET:     0        # 0 | 1.  1 = no per-cluster [resid] log lines (they carry the sited tails).
+
+# ----- fiber-realign (fiber-session's end-of-run realign) --------------------
+FK_REALIGN_RECENTER_RMS: 1        # 1 | 0/1.  klusters algo: Klusters realign MODE 2 (--recenter-rms).  After the xcorr
+                                  #   passes each unit is shifted as a whole so the circular centroid of its channel-
+                                  #   summed energy lands on the peak sample (skipped when the profile's mean resultant
+                                  #   length < FK_REALIGN_RMIN).  0 = Klusters' default mode (xcorr only).  Parity with
+                                  #   the compiled Klusters code: identical shift on every spike of the g6 36-47 min
+                                  #   sort (19,543), standard and stderiv_C5_D34, in both modes.
+FK_REALIGN_RMIN:         0.4      # 0.4.  Klusters --rmin: minimum mean resultant length to trust the energy centroid.
+FK_REALIGN_KERNEL:       hamming  # hamming | hann | gauss | template | none.  Klusters --kernel (Preferences > Realignment >
+                                  #   Correlation window): the part of the window the xcorr scores and normalises on.  A bell of
+                                  #   FK_REALIGN_KERNEL_WIDTH samples each side of the peak sample (hamming: 0.54 + 0.46 cos);
+                                  #   template = the cluster template's own energy profile; none = every sample (the pre-0.67.9
+                                  #   kernel, parity with Klusters' GPU back ends).  Under a window a second spike in the tail or
+                                  #   lead-in (a collision) neither feeds the score nor its normalisation, so it cannot steer
+                                  #   the lag.  0312 g6, 21 curated units, standard space: trough-position SD 0.80 -> 0.78
+                                  #   samples (+-16), 0.76 (+-10), 0.74 (template); on the 11 % of spikes with a second trough in
+                                  #   their window 1.08 -> 1.05 / 1.01 / 0.98; 81-90 % of units tighter.  Stderiv space: no change.
+FK_REALIGN_KERNEL_WIDTH: 16       # 16 | 1-.  Half-width in samples of the recording (16 = 0.49 ms at 32,552 Hz; 0 = half the peak
+                                  #   position).  +-10 measured slightly tighter than +-16 on 0312; keep the width near the
+                                  #   spike's own extent at the session's rate (~10 at 20 kHz).
+# TUNED 0.10 -> 0.70: fiber-kit-best.yaml's value
+FK_REALIGN_MIN_SCORE:    0.70     # 0.70 (Klusters factory default, and the TUNED value in -best) | 0.10 (the
+                                  #   curator's Klusters setting; the exp value here).
+                                  #   Klusters --threshold: a spike whose best normalised xcorr is below this is not moved
+                                  #   in that pass.  g6 36-47 min, RMS mode: 0.10 moves 30.6 % (stderiv) / 93.6 %
+                                  #   (standard) of spikes, mean template correlation 0.618 / 0.707; 0.70 moves 8.6 % /
+                                  #   63.4 % at 0.592 / 0.652.  Parity with the compiled Klusters code holds at both.
+                                  #   The gate is LABEL-CONDITIONED: the template is the mean of whatever currently
+                                  #   carries the label, so at 0.10 a mis-assigned spike is rolled onto the foreign
+                                  #   template and the error is written into the window and the .res.  On 0316 g6 a 0.70
+                                  #   gate freezes 61.3 % of foreign-seated spikes against 34.4 % of own-unit ones, and
+                                  #   it is selective for the low-amplitude broad units (89.3 % of unit 2's foreign-
+                                  #   seated spikes score below 0.70, 96.5 % of unit 6's, against 9.5 % for unit 13):
+                                  #   claude/realign-label-conditioning-2026-11-14.md.
+FK_REALIGN_ITERS:        2        # 2.  Klusters --iterations: template / xcorr passes; shifts accumulate across passes.
+FK_REALIGN_MAX_SHIFT:    ""       # "" = Klusters' max(1, (peakSampleIndex-1) // 2) (10 on a 42-sample window) | N.
+
+# ----- fiber-xcorr-merge (plan step `merge`) ---------------------------------
+# Runs AFTER fiber-backbone-link: the highest roll-shift-cosine pair (max cosine over circular time shifts of
+# the two mean waveforms) at/above cos-thr fuses first, the combined spikes are RE-ALIGNED and the merged
+# template recomputed before the next pick (confidence-ordered, realign-after-merge), gated by the refractory
+# CCG veto.  Default cos-thr is a conservative 0.99: scored on a curated g5 sort, lower floors fused co-located
+# same-site fragments (near-identical footprints; the refractory gate is powerless on sparse g5).  That GT is
+# INCOMPLETE, so treat the reported purity as a lower bound and tune cos-thr on your own review.  Knobs FK_XCM_*.
+# TUNED 0.96 -> 0.94: fiber-kit-best.yaml's value
+FK_XCM_COS_THR:          0.94     # 0.99 | 0.93-0.999.  Min roll-shift cosine to merge.  0.96 since 0.52.0, where the
+                                  #   merge runs on fiber-session's fibers: tuned on group 7 of the reference session
+                                  #   against 29 clean units of the old curation (plans/10-session-xcorr.yaml: 0.97 /
+                                  #   0.96 / 0.95 / 0.94 / 0.93 -> 0.377 / 0.405 / 0.396 / 0.350 / 0.343).  Earlier, as
+                                  #   the step after anchor-link, 0.98 was measured
+                                  #   on the lab session's recovered chain (2026-09-30): after anchor-link,
+                                  #   cosine grid 0.995/0.99/0.985/0.98/0.975 gave cmp 0.51/0.55/0.58/0.61/0.61
+                                  #   at purity 0.734/0.734/0.733/0.731/0.724 -- 0.98 is the knee (ARI 0.433,
+                                  #   +14pp completeness over the linker alone, purity -0.3pp; the CCG veto and
+                                  #   band co-gate carry the precision).  Below 0.975 purity starts paying.
+FK_XCM_SHIFT:            4        # 4 | 2-6 (samples).  +/- circular-shift half-window (Klusters xcorr).
+FK_XCM_REFRAC_MS:        2.0      # 2.0 | 1.5-3.0.  Refractory window; 0 disables the CCG veto.
+FK_XCM_REFRAC_THR:       0.3      # 0.3.  CCG obs/exp ratio above which a powered pair is vetoed as two cells.
+FK_XCM_REFRAC_MIN_EXP:   5.0      # 5.0.  Min expected coincidences for the veto to have power (else it abstains).
+FK_XCM_MIN_N:            15       # 40 | 8-100.  Min spikes for a cluster to participate (else carried as-is).  15 since
+                                  #   0.52.0 (on the fibers: min-n 8 / 15 / 25 / 40 -> 0.387 / 0.405 / 0.389 / 0.372).
+FK_XCM_SPK_CAP:          300      # 300.  Spikes per cluster used to build/realign the template.
+FK_XCM_SAMPLE_KEYED:     1        # 1.  The SPK_CAP sample keyed by the cluster's own spikes, so a cosine depends on the two clusters alone; 0 = the run's shared stream, where a borderline merge flipped with changes elsewhere in the sort (g6 0316: 34+32+33).
+FK_XCM_BAND_THR:         0.5      # 0.5 | 0.0-0.8.  Median+/-sigma BAND-OVERLAP co-gate (fiber-backbone-link's method), ON:
+                                  #   a candidate merge must also have band-overlap IoU >= this.  0=off (roll-cosine only).
+FK_XCM_RVU_THR:          0.5      # 0 | 0.45-0.6 (0 = off).  Per-channel RESIDUAL-VARIANCE uniformity: residual = each
+                                  #   aligned spike minus the merged candidate's template, within +/- FK_XCM_RVU_WIN
+                                  #   samples of the peak; on each channel the residual variance across those samples
+                                  #   should be flat (noise).  Two co-shaped cells of different amplitude leave a
+                                  #   residual that peaks with the spike.  Non-uniformity = std/mean of that profile;
+                                  #   ANY channel above this fails the candidate (each channel has its own veto).  This
+                                  #   absolute test also catches a fragment that is ALREADY mixed.  Measured: pure
+                                  #   single clusters 0.21 / 0.29 / 0.53 (p10/50/90), same-unit merged pairs
+                                  #   <= 0.41 (p90); the merged look-alike pairs on group 7: 0.43-0.70.
+FK_XCM_RVU_RISE:         0.05     # 0 | 0.03-0.10 (0 = off).  The same test relative to the parts: fail if any channel's
+                                  #   non-uniformity rises above the larger of the two clusters' by more than this.
+                                  #   Same-unit pairs: rise <= 0.045 (p90, median 0.001); look-alike pairs 0.10-0.43.
+FK_XCM_RVU_WIN:          12       # 12 (samples).  Half-window around the peak for the residual-variance profile.
+FK_XCM_RVU_KNN:          1        # 0 | 0/1.  1 = a candidate failing RVU is not simply vetoed: each of its two clusters is
+                                  #   WAVEFORM-KNN-SPLIT (fiber_consolidate.knn_pass, Klusters' split-by-knn-vs-references)
+                                  #   against the other and its nearest clusters; spike buckets that vote for a reference
+                                  #   fold into it when they match it in shape AND amplitude, else become new clusters;
+                                  #   the merge is retried once, then vetoed.  0 = plain veto.  On minutes 168-204 of
+                                  #   group 7 (fiber-session fibers, cos 0.96, min-n 15): no test 0.293 / 4 merges,
+                                  #   rise-veto only 0.310 / 2, RVU_THR 0.45 + knn 0.358 / 3, RVU_THR 0.5 + knn
+                                  #   0.365 / 0 (this setting), rise-only + knn 0.343 / 2.
+FK_XCM_RVU_KNN_K:        10       # 10.  Neighbours per spike in the vote (Klusters default).
+FK_XCM_RVU_KNN_VOTE:     0.6      # 0.6.  Fraction of the K that must agree (Klusters default).
+FK_XCM_RVU_KNN_REFS:     8        # 8.  Reference clusters per split: the partner + the nearest by roll cosine.
+FK_XCM_RVU_KNN_FOLD:     0.9      # 0.9.  Amplitude-sensitive template match a bucket needs to fold into its winner.
+FK_XCM_RVU_KNN_MAX:      20000    # 20000.  Clusters larger than this are not knn-split (memory); the pair is vetoed.
+FK_XCM_GIQR_THR:         0        # 0 = off | 0.2-0.4.  Own-gain IQR veto (Klusters strip gain, raw waveforms).  Off: on
+                                  #   the same data 0.3 gave 0.370 / 2 merges but 7.4 clusters per unit; the RVU test
+                                  #   with knn gets there without vetoing as much.
+FK_XCM_GIQR_RISE:        0        # 0 = off.  The gain-IQR test relative to the parts.
+FK_XCM_CX_SCALE:         0.0      # 0.0 | 0.0-1.0.  COMPLEXITY scaling: raise the required cosine for LOW-complexity
+                                  #   (shift-insensitive) pairs -- their high roll-shift cosine is weak evidence (the best
+                                  #   circular shift inflates it).  0=off.  Moderate signal on g5 (AUC 0.73 correct-vs-
+                                  #   over-merge) but a MILD practical effect; opt-in and tune on review.
+FK_XCM_MERGE_ALIGN:      peak     # peak | klusters.  How each cluster's template sample is aligned: peak = every
+                                  #   spike to its own peak; klusters = every spike to the cluster template by xcorr, as
+                                  #   Klusters' realign does (a merged cluster gets one consistent alignment).
+FK_XCM_MERGE_ALIGN_MIN_SCORE: 0.10 # 0.10 | 0.10-0.70.  xcorr threshold of --merge-align klusters: a spike below it
+                                  #   stays put.  0.70 is Klusters' factory value, at which 26-94% of the spikes of large
+                                  #   or dirty g6 units stayed 2-3 samples behind (0.53.0).

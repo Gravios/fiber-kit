@@ -45,9 +45,10 @@ min_gain: 0.002
 search_realign: false
 set: {}                                           # fixed overrides for every trial, e.g. {FK_SESSION_DECONV: 0}
 start: {}                                         # where the search starts (default: the base config)
-plans:
-  psame-chunk: base                               # the 0.60.0 exp plan: per-chunk P(same) before the linker
-  no-psame-chunk: {drop: [psame-chunk]}           # the 0.58.3 plan: the linker reads fs_clean directly
+plans:                                            # (0.72.0: the profile's plan is now the collision plan; this
+                                                  #   search ran on the plan before it, kept in plan-exp-0.71.24.yaml)
+  psame-chunk: {file: plan-exp-0.71.24.yaml}      # the 0.60.0 exp plan: per-chunk P(same) before the linker
+  no-psame-chunk: {file: plan-exp-0.71.24.yaml, drop: [psame-chunk]}   # the 0.58.3 plan: the linker reads fs_clean directly
 stages:
   - name: plan
     knobs:

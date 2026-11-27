@@ -1,0 +1,86 @@
+# fiber-tune search spec: the COLLISION plan (0.72.0) -- flag -> flag-collisions -> session -> polish
+# -> clean -> merge -> unmix -- searched against a curated ground truth.  No search has been run on it yet.
+#
+#   fiber-tune search  <session> <elec> --spec plans/tune/collision-search.yaml          # resumable; --max-trials N
+#   fiber-tune show    <session> <elec> --spec plans/tune/collision-search.yaml
+#   fiber-tune confirm <session> <elec> --spec plans/tune/collision-search.yaml --top 3 --chunks all
+#
+# Results: <session dir>/fk-bench/tune/collision-search/{trials.jsonl, trials.tsv, summary.md, best.yaml}.
+#
+# START.  `config:` is fiber-kit-best.yaml, whose plan is the collision plan since 0.72.0.  Its knobs are the
+# exp-search / hybrid-search winner, found on the plan BEFORE it (consensus, anchor-link, P(same)); the
+# stages that plan did not run -- polish, clean, unmix, flag-collisions -- are at their exp or built-in
+# values, and nothing of this plan has been searched.
+#
+# TRUTH.  Use a curation that does NOT come from this plan.  The 20120312 group 8 curation (fc_unmix_t2_h)
+# was curated starting from this chain's own output: scored against it, a setting that changes the sort
+# least looks best.  The 20120316 group 6 truth of the earlier searches (33 units, curated from an older
+# sort) is the one to use; the 0312 g8 curation is fine for a second look at the winner, not to choose it.
+#
+# WHAT IS SEARCHED, upstream first (every later group is tuned on the upstream winner):
+#   1. session  the rkk effort the exp profile moved FOR the polish route (ITERS 5, MAXLAG 12, DIMS 9:
+#               finer splitting that "only pays with a merge after it") against best's confirmed 2 / 6 / 6.
+#               The polish is now in the plan, so this is the first time those values can be judged on it.
+#               Each value re-sorts the chunks (the expensive group); flag-collisions' threshold too, since
+#               what it masks never enters the sort.
+#   2. polish   the per-cluster realign (topch 2 was measured against 0 / 1 / all on two chunks of 0312 g8:
+#               ARI 0.68 -> 0.756-0.757 for 1-2 channels, claude/fiber-session-top-channels-2026-11-25),
+#               its reach, the island margin and the reverse-strip merge threshold (0.7; below it a sort
+#               collapsed, so only higher is tried).
+#   3. clean    how dirty a cluster may be (the quality value) and whether the core cut runs.
+#   4. merge    the roll-cosine threshold (best 0.94; exp 0.96) and the kNN split of a non-uniform pair.
+#   5. unmix    how much of clusters 0 and 1 is placed: the pursuit's gain floor and null quantile.
+#
+# COST.  A session or flag-collisions knob re-sorts the chunks and re-runs everything after it; a polish knob
+# re-runs polish onward (the island pass is ~1 s per leaf); clean, merge and unmix are cheap.  Coordinate
+# ascent tries each knob's other values: 21 trials a pass after the start row, 4 of them re-sorting.
+name: collision-search
+config: ../../src/fiber_kit/fiber-kit-best.yaml  # the collision plan with the tuned profile's knobs
+truth:
+  clu: /path/to/curated.clu.6                     # e.g. the 20120316 g6 truth (gt.clu / gt.res); see TRUTH above
+  res: /path/to/curated.res.6                     # the .res the .clu indexes (same spike count)
+  units: ""                                       # "" = every unit > 1; or e.g. "2-34"
+  exclude: ""
+  tol: 5
+  int_rate: 5.0
+  # core: {k: 3.0, min_n: 50}                     # clean-core scoring (docs/bench.md, "Truth core")
+chunks: "2-7"                                     # six chunks, as the hybrid-search: two leave the merges no
+                                                  #   cross-chunk work, and its winners reversed on the full plan
+score_at: unmix                                   # the plan's final sort (fc_unmix)
+objective: "all_acc - 0.005*merges"
+passes: 2
+min_gain: 0.002
+search_realign: true                              # the plan's only realign is fiber-session's end-of-run commit
+                                                  #   (FK_SESSION_REALIGN auto); false would turn it off and tune
+                                                  #   a pipeline that never moves the data
+set: {}
+start: {}                                         # the start row is fiber-kit-best.yaml as it ships
+plans:
+  collision: base                                 # fiber-kit-best.yaml's plan
+stages:
+  - name: session                                 # each value re-sorts the chunks
+    knobs:
+      FK_SESSION_RKK_REALIGN_ITERS:  [2, 5]       # best 2 (confirmed); exp 5 for the polish route
+      FK_SESSION_RKK_REALIGN_MAXLAG: [6, 12]      # best 6; exp 12
+      FK_SESSION_RKK_DIMS:           [6, 9]       # best 6; exp 9
+      "flag-collisions:score-min":   [12.0, 16.0] # the collision score a spike needs to be masked (default 12):
+                                                  #   higher keeps more collisions IN the sort
+  - name: polish
+    knobs:
+      "polish:realign-topch":        [2, 1, 3]    # channels that vote in each cluster's realign
+      FK_POLISH_REALIGN_MAXLAG:      [3, 6]       # furthest a spike is moved (samples)
+      FK_POLISH_ISLAND_MARGIN:       [0.5, 0.3, 0.8]
+      FK_POLISH_MERGE_THR:           [0.7, 0.8]   # reverse-strip merge: below 0.7 a sort collapsed (2026-11-18)
+      FK_POLISH_LOOPS:               [2, 1, 3]
+  - name: clean
+    knobs:
+      "clean:q-dirty":               [0.52, 0.45, 0.60]   # quality value above which a cluster is cut to its core
+      "clean:core-cut":              [1, 0]
+  - name: merge
+    knobs:
+      FK_XCM_COS_THR:                [0.94, 0.92, 0.96]
+      FK_XCM_RVU_KNN:                [1, 0]       # 1 = kNN-split a non-uniform candidate pair, then retry
+  - name: unmix
+    knobs:
+      "unmix:floor":                 [16.0, 12.0, 20.0]   # lowest pursuit gain threshold
+      "unmix:null-q":                [0.995, 0.99]        # quantile of the off-spike gain taken as threshold

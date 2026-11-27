@@ -43,9 +43,9 @@ start:
   FK_XCM_COS_THR: 0.94
   "psame:theta": 0.9
   "psame:chunk-aware": 1
-plans:
-  psame-chunk: base
-  no-psame-chunk: {drop: [psame-chunk]}
+plans:                                            # (0.72.0: the plan this search ran on, no longer the profile's)
+  psame-chunk: {file: plan-exp-0.71.24.yaml}
+  no-psame-chunk: {file: plan-exp-0.71.24.yaml, drop: [psame-chunk]}
 stages:
   - name: plan
     knobs:

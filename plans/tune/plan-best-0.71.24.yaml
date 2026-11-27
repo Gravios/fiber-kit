@@ -1,0 +1,19 @@
+# ============================================================================
+#  The best profile's plan up to 0.71.24: the plan its knobs were tuned and confirmed on (the exp
+#  plan above without psame-chunk, the final psame at theta 0.9 / chunk-aware 1), for
+#  hybrid-search.yaml (`plans: {best: {file: plan-best-0.71.24.yaml}}`).  fiber-kit-best.yaml keeps
+#  the same steps, commented, under its pipeline.
+# ============================================================================
+pipeline:
+  - {stage: fiber-flag-artifacts, name: flag}
+  - {stage: fiber-session,        name: session,         out: fiber_session}
+  - {stage: fiber-realign,        name: realign-1,       in: fiber_session}
+  - {stage: fiber-consensus,      name: clean,           in: fiber_session, out: fs_clean, params: {quarantine-only: 1}}
+  - {stage: fiber-realign,        name: realign-2,       in: fs_clean}
+  - {stage: fiber-cpos,           name: cpos-clean,      in: fs_clean, out: fs_clean, spk: standard}
+  - {stage: fiber-anchor-link,    name: link,            in: fs_clean, out: exp_linked, params: {frag-layer: units}}
+  - {stage: fiber-realign,        name: realign-3,       in: exp_linked}
+  - {stage: fiber-xcorr-merge,    name: merge,           in: exp_linked, out: exp_xcm}
+  - {stage: fiber-psame-merge,    name: psame,           in: exp_xcm, out: exp_psame, params: {theta: 0.9, chunk-aware: 1}}
+  - {stage: fiber-realign,        name: realign-final,   in: exp_psame}
+  - {stage: fiber-rdr,            name: rdr,             in: exp_psame}

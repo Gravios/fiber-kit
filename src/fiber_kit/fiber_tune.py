@@ -40,7 +40,8 @@ KNOBS.  Three kinds of name, all searched the same way:
     @plan            which of `plans:` the trial runs
 PLANS.  `plans:` maps a name to: `base` (the config's plan), an explicit list of steps, {file: x.yaml}
 (that file's `pipeline:`), or {drop: [step names]} (the base plan without those steps, each later `in:`
-that named a dropped step's output re-wired to that step's input).  Every plan must contain `score_at`.
+that named a dropped step's output re-wired to that step's input); {file: x.yaml, drop: [...]} drops from
+that file's plan.  Every plan must contain `score_at`.
 A step parameter is ignored by a plan that lacks the step.
 
 SEARCH.  Coordinate ascent: from `start`, each knob in turn is tried at each of its listed values with
@@ -259,7 +260,10 @@ def derive_plan(base_plan, d, here="."):
     if isinstance(d, dict) and "file" in d:
         f = d["file"] if os.path.isabs(d["file"]) else os.path.join(here, d["file"])
         with open(f) as fh:
-            return [dict(s) for s in (fb._yaml_load(fh) or {}).get("pipeline") or []]
+            steps = [dict(s) for s in (fb._yaml_load(fh) or {}).get("pipeline") or []]
+        if "drop" not in d:
+            return steps
+        base_plan, d = steps, {"drop": d["drop"]}         # {file: x, drop: [...]}: that plan, less those steps
     if isinstance(d, dict) and "drop" in d:
         drop = set(d["drop"] if isinstance(d["drop"], list) else [d["drop"]])
         names = {s.get("name") or s["stage"] for s in base_plan}

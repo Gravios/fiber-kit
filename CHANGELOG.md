@@ -4,6 +4,39 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.72.0] — the shipped profiles run the collision plan
+The chain that sorted sirotaA-jg-000005-20120312 group 8 for curation (2026-11-25..27) is now the plan of
+every shipped profile: flag (fiber-flag-artifacts) -> flag-collisions -> session -> polish (each cluster
+realigned on its two largest channels, `realign-topch: 2`) -> clean (`junk: residue`) -> merge
+(fiber-xcorr-merge) -> unmix (`children: 1`: also fc_unmix_h for Klusters).  Tags `fc_*`; the final sort is
+`fc_unmix`.  No fiber-realign step; it needs the `.fil`.
+
+- `fiber-kit-exp.yaml`: the collision plan; its plan up to 0.71.24 (consensus, per-chunk P(same),
+  anchor-link, xcorr-merge, P(same), realigns, rdr, the polish and residual-merge branches) is kept
+  commented under it, with the older ones.  Header, layout and section banners say which stages run.
+- `fiber-kit-best.yaml` / `-klusters.yaml` (`tools/gen_best_profile.py`): the same plan.  The knobs stay the
+  exp-search / hybrid-search winner, which was found on the plan before: that plan, with the winner's plan
+  part (no psame-chunk; psame theta 0.9, chunk-aware 1), is kept commented under the new one.  The
+  generated layout lists the collision plan's stages as in the plan.
+- `fiber-kit.yaml` (the default profile): the same plan.  Its knobs for the plan's stages are
+  fiber-kit-best.yaml's: 26 changed in place (each marked `# 0.72.0:` with its old value; among them
+  FK_SESSION_LINK 0 -> 1, since the plan has no other linker, and FK_SESSION_EXCLUDE 0 -> 1, which
+  flag-collisions needs), 66 added at the end (fiber-flag-artifacts, fiber-session, the in-stage curator,
+  the realign, fiber-xcorr-merge).  Run controls kept: FK_SESSION_SKIP_EXTANT, FK_REALIGN_VARIANT,
+  FK_REALIGN_AFTER, FK_REALIGN_AFTER_MODE.  The fiber-link route is kept commented; the knobs of the
+  stages only it runs are unchanged.  The header no longer claims its values are the built-in defaults.
+- `plans/12-collisions.yaml`: the plan as a plan file, with the two-chunk measurements it rests on.
+- `plans/tune/collision-search.yaml`: a fiber-tune spec for the plan (rkk effort, flag-collisions, polish,
+  clean, merge, unmix; scored at `unmix`), 21 trials a pass.  Not run.  Tune on a truth that does not come
+  from this plan: the 0312 g8 curation started from its output.
+- `plans/tune/plan-exp-0.71.24.yaml`, `plan-best-0.71.24.yaml`: the plans the earlier searches ran on;
+  exp-search, core-search and hybrid-search read them (`plans: {name: {file: ...}}`; an entry may now
+  also drop steps from a file's plan, `{file: x.yaml, drop: [...]}`), so they still search that plan.
+- Not measured: the plan as a whole on a ground truth; the default profile's new combination.
+- `test_profiles`, `test_plan_steps`, `test_bench`, `test_gt_review`, `test_tune`: the new plans; the
+  fiber-bench and fiber-tune mechanics cases (in-place realigns, a linker, a stage run twice) run on the
+  plan before.
+
 ## [0.71.24] — a dedup moves Klusters' residual tables of the group aside
 `.spkx`, `.spkr` and `.fetr` (neurosuite-3 doc/ndmanager-plugins/formats/) are Klusters' sparse tables
 that name `.spk` rows: the extended records of a residual stage, and the residual spike of a collision

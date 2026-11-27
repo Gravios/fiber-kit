@@ -1,0 +1,24 @@
+# ============================================================================
+#  The exp profile's plan from 0.60.0 to 0.71.24 (fiber-kit-exp.yaml's main line before the collision
+#  plan), for the fiber-tune specs that searched it: exp-search.yaml and core-search.yaml
+#  (`plans: {<name>: {file: plan-exp-0.71.24.yaml}}`).  The profile keeps the same steps, commented,
+#  under its pipeline.
+# ============================================================================
+pipeline:
+  - {stage: fiber-flag-artifacts, name: flag}
+  - {stage: fiber-session,        name: session,         out: fiber_session}
+  - {stage: fiber-realign,        name: realign-1,       in: fiber_session}
+  - {stage: fiber-consensus,      name: clean,           in: fiber_session, out: fs_clean, params: {quarantine-only: 1}}
+  - {stage: fiber-realign,        name: realign-2,       in: fs_clean}
+  - {stage: fiber-cpos,           name: cpos-clean,      in: fs_clean, out: fs_clean, spk: standard}
+  - {stage: fiber-psame-merge,    name: psame-chunk,     in: fs_clean, out: fs_psc, params: {per-chunk: 1}}   # section [F]
+  - {stage: fiber-anchor-link,    name: link,            in: fs_psc, out: exp_linked, params: {frag-layer: units}}
+  - {stage: fiber-realign,        name: realign-3,       in: exp_linked}
+  - {stage: fiber-xcorr-merge,    name: merge,           in: exp_linked, out: exp_xcm}
+  - {stage: fiber-residual-merge, name: merge-resid,     in: exp_linked, out: exp_rsm}   # section [I]; a BRANCH: the reverse residual strip in fiber-xcorr-merge's place, from the same linker output
+  - {stage: fiber-psame-merge,    name: psame,           in: exp_xcm, out: exp_psame}   # section [F]
+  - {stage: fiber-psame-merge,    name: psame-resid,     in: exp_rsm, out: exp_rsm_psame}   # the branch's P(same): compare exp_rsm_psame with exp_psame
+  - {stage: fiber-realign,        name: realign-final,   in: exp_psame}
+  - {stage: fiber-rdr,            name: rdr,             in: exp_psame}    # QC table only: <SESS>.rdr.<method>.<group>.exp_psame.tsv
+  - {stage: fiber-polish,         name: polish,          in: fiber_session, out: fs_polish}   # section [H]; a BRANCH: compare fs_polish with exp_psame
+  - {stage: fiber-rdr,            name: rdr-polish,      in: fs_polish}

@@ -22,25 +22,27 @@
 #  they define the file-naming contract, not tuning.
 #
 #  Each comment gives:  DEFAULT | useful RANGE | the reasoning.
-#  Plan order (the embedded pipeline below, since 0.60.0; fiber-rdr since 0.54.0):
-#    fiber-flag-artifacts -> fiber-session -> realign -> fiber-consensus (quarantine-only) -> realign
-#      -> fiber-cpos -> fiber-psame-merge (per chunk) -> fiber-anchor-link (units) -> realign
-#      -> fiber-xcorr-merge -> fiber-psame-merge -> realign -> fiber-rdr (QC table)
-#  (the 0.52.0 plan and the plan before it are kept, commented, under the pipeline section)
+#  Plan order (the embedded pipeline below: the COLLISION plan, since 0.72.0):
+#    fiber-flag-artifacts -> fiber-flag-collisions -> fiber-session (+ its end-of-run realign)
+#      -> fiber-polish (each cluster realigned on its two largest channels) -> fiber-clean
+#      -> fiber-xcorr-merge -> fiber-unmix (+ the hierarchical fc_unmix_h for Klusters)
+#  (the plan up to 0.71.24 -- consensus, anchor-link, P(same), rdr -- and the ones before it are kept,
+#  commented, under the pipeline section)
 #
 #  LAYOUT -- knob sections follow the plan order:
 #    [1] fiber-session   [2] fiber-realign   [3] fiber-cpos   [4] fiber-intrachunk
 #    [5] fiber-anchor-link (the linker)   [6] fiber-consolidate (in-stage curator)
 #    [A] ALTERNATE LINKER: fiber-link (production A/B)
-#    [B] STAGES NOT IN THE PLAN: refine / peel / xcorr-merge / backbone-link /
-#        stochastic / flag-artifacts  (kept for direct CLI runs)
-#    [C] fiber-consensus: CLEANING right after fiber-session (quarantine-only, in the plan) or a late
-#        merge-mode review pass (not in `all`)
+#    [B] OTHER STAGES: flag-artifacts and xcorr-merge (in the plan, steps `flag` and `merge`);
+#        refine / peel / backbone-link / stochastic (kept for direct CLI runs)
+#    [C] fiber-consensus: CLEANING right after fiber-session (quarantine-only; the plan up to 0.71.24)
+#        or a late merge-mode review pass (not in the plan)
 #    [D] fiber-lowmix: post-sort split of low-amplitude MIXTURE units (opt-in plan step, not in `all`)
-#    [E] fiber-rdr: post-sort contamination QC table (in the plan, last; writes no .clu)
+#    [E] fiber-rdr: post-sort contamination QC table (writes no .clu; the plan up to 0.71.24, last)
 #    [F] fiber-psame-merge: merge by a calibrated P(same cell) from history-conditioned cell models
-#        (in the plan twice: per chunk before the linker, step `psame-chunk`; after the cosine merge,
-#        step `psame`)
+#        (the plan up to 0.71.24 ran it twice: per chunk before the linker, and after the cosine merge)
+#    [H] fiber-polish: in the plan, step `polish`.  fiber-flag-collisions, fiber-clean and fiber-unmix
+#        read no FK_* knob: their settings are the plan's `params`.
 #
 #  OPTIONAL embedded primary plan: this file may also carry a `pipeline:` section (an ordered list of
 #  steps, as written by `fiber-plan-edit` -> Make Primary).  When present, `fiber-pipeline <elec>` runs
@@ -55,6 +57,31 @@
 # ============================================================================
 #  PRIMARY PLAN (embedded).  `fiber-pipeline <elec>` runs THIS by default when this
 #  file is the active $FK_CONFIG; an explicit `--plan <file>` still overrides it.
+#
+#  SINCE 0.72.0 -- the COLLISION plan, the chain that sorted sirotaA-jg-000005-20120312 group 8 for
+#  curation (2026-11-25..27; fc_unmix_t2_h is the hierarchical session that was curated):
+#    * flag            : fiber-flag-artifacts -> the artifact mask (cluster 0).
+#    * flag-collisions : adds the collisions (2) to that mask; FK_SESSION_EXCLUDE=1 keeps them out of the
+#                        sort, as cluster 0.
+#    * session         : fiber-session -> fc_session; its end-of-run realign is FK_SESSION_REALIGN.
+#    * polish          : fiber-polish -> fc_polish, each cluster realigned in memory on its two largest
+#                        channels (realign-topch 2) before every loop and round.  On two midpoint chunks of
+#                        that group, scored against the 15:34 curation: ARI 0.68 -> 0.76 against polish
+#                        without the realign (claude/fiber-session-top-channels-2026-11-25).
+#    * clean           : fiber-clean -> fc_clean, the core cut and quality value; the polish residue cluster
+#                        goes to the noise whole (junk residue).
+#    * merge           : fiber-xcorr-merge -> fc_xcm.  After the clean: xcorr-merge cannot leave a cluster
+#                        out, so on fc_polish the residue cluster would be a merge candidate.  On the same two
+#                        chunks, straight on the polish output (without the clean): 161 -> 82 clusters, ARI
+#                        0.757 -> 0.823.
+#    * unmix           : fiber-unmix -> fc_unmix, clusters 0 and 1 explained on the .fil against the kept
+#                        units; children 1 also writes fc_unmix_h (.clu/.clc/.clp) for Klusters.
+#  No fiber-realign step: fiber-polish realigns each cluster in memory.  NOT TUNED as a whole: the knobs
+#  are the exp values the earlier plans were tuned with (plans/tune/collision-search.yaml searches it).
+#  The plan as numbered plan files: plans/12-collisions.yaml.
+# ============================================================================
+#  THE EARLIER PLANS (each note below describes the plan of its time; their steps are kept, commented,
+#  under the pipeline section):
 #
 #  NO-REFINE, FULL-REEXTRACT route: fiber-session (with the in-stage curator combo --
 #  strip + melting pot, FK_SESSION_CONS_MODE below) already emits clean enough atoms
@@ -174,23 +201,31 @@
 #  sheds to reserve; lowers the perfect-linker ceiling 0.49 -> 0.44), anchor-link, backbone-link after the
 #  merge (0.372 -> 0.353).
 pipeline:
-  - {stage: fiber-flag-artifacts, name: flag}
-  - {stage: fiber-session,        name: session,         out: fiber_session}
-  - {stage: fiber-realign,        name: realign-1,       in: fiber_session}
-  - {stage: fiber-consensus,      name: clean,           in: fiber_session, out: fs_clean, params: {quarantine-only: 1}}
-  - {stage: fiber-realign,        name: realign-2,       in: fs_clean}
-  - {stage: fiber-cpos,           name: cpos-clean,      in: fs_clean, out: fs_clean, spk: standard}
-  - {stage: fiber-psame-merge,    name: psame-chunk,     in: fs_clean, out: fs_psc, params: {per-chunk: 1}}   # section [F]
-  - {stage: fiber-anchor-link,    name: link,            in: fs_psc, out: exp_linked, params: {frag-layer: units}}
-  - {stage: fiber-realign,        name: realign-3,       in: exp_linked}
-  - {stage: fiber-xcorr-merge,    name: merge,           in: exp_linked, out: exp_xcm}
-  - {stage: fiber-residual-merge, name: merge-resid,     in: exp_linked, out: exp_rsm}   # section [I]; a BRANCH: the reverse residual strip in fiber-xcorr-merge's place, from the same linker output
-  - {stage: fiber-psame-merge,    name: psame,           in: exp_xcm, out: exp_psame}   # section [F]
-  - {stage: fiber-psame-merge,    name: psame-resid,     in: exp_rsm, out: exp_rsm_psame}   # the branch's P(same): compare exp_rsm_psame with exp_psame
-  - {stage: fiber-realign,        name: realign-final,   in: exp_psame}
-  - {stage: fiber-rdr,            name: rdr,             in: exp_psame}    # QC table only: <SESS>.rdr.<method>.<group>.exp_psame.tsv
-  - {stage: fiber-polish,         name: polish,          in: fiber_session, out: fs_polish}   # section [H]; a BRANCH: compare fs_polish with exp_psame
-  - {stage: fiber-rdr,            name: rdr-polish,      in: fs_polish}
+  - {stage: fiber-flag-artifacts,  name: flag}
+  - {stage: fiber-flag-collisions, name: flag-collisions}                                  # adds collisions (2) to the artifact mask; FK_SESSION_EXCLUDE=1 keeps them out of the sort as cluster 0
+  - {stage: fiber-session,         name: session, out: fc_session}
+  - {stage: fiber-polish,          name: polish,  in: fc_session,  out: fc_polish, params: {realign-topch: 2}}   # section [H]; each cluster realigned on its two largest channels
+  - {stage: fiber-clean,           name: clean,   in: fc_polish,   out: fc_clean,  params: {junk: residue}}      # core cut + quality value; the polish residue cluster goes to the noise whole
+  - {stage: fiber-xcorr-merge,     name: merge,   in: fc_clean,    out: fc_xcm}                                  # after the clean: xcorr-merge cannot leave a cluster out, so the residue would be a candidate on fc_polish
+  - {stage: fiber-unmix,           name: unmix,   in: fc_xcm,      out: fc_unmix,  params: {children: 1}}       # explains clusters 0 and 1 on the .fil against the kept units; also writes fc_unmix_h (.clu/.clc/.clp) for Klusters
+  # the plan up to 0.71.24 (consensus clean, per-chunk P(same), anchor-link, xcorr-merge, P(same), realigns, rdr; and two branches):
+  # - {stage: fiber-flag-artifacts, name: flag}
+  # - {stage: fiber-session,        name: session,         out: fiber_session}
+  # - {stage: fiber-realign,        name: realign-1,       in: fiber_session}
+  # - {stage: fiber-consensus,      name: clean,           in: fiber_session, out: fs_clean, params: {quarantine-only: 1}}
+  # - {stage: fiber-realign,        name: realign-2,       in: fs_clean}
+  # - {stage: fiber-cpos,           name: cpos-clean,      in: fs_clean, out: fs_clean, spk: standard}
+  # - {stage: fiber-psame-merge,    name: psame-chunk,     in: fs_clean, out: fs_psc, params: {per-chunk: 1}}   # section [F]
+  # - {stage: fiber-anchor-link,    name: link,            in: fs_psc, out: exp_linked, params: {frag-layer: units}}
+  # - {stage: fiber-realign,        name: realign-3,       in: exp_linked}
+  # - {stage: fiber-xcorr-merge,    name: merge,           in: exp_linked, out: exp_xcm}
+  # - {stage: fiber-residual-merge, name: merge-resid,     in: exp_linked, out: exp_rsm}   # section [I]; a BRANCH: the reverse residual strip in fiber-xcorr-merge's place, from the same linker output
+  # - {stage: fiber-psame-merge,    name: psame,           in: exp_xcm, out: exp_psame}   # section [F]
+  # - {stage: fiber-psame-merge,    name: psame-resid,     in: exp_rsm, out: exp_rsm_psame}   # the branch's P(same): compare exp_rsm_psame with exp_psame
+  # - {stage: fiber-realign,        name: realign-final,   in: exp_psame}
+  # - {stage: fiber-rdr,            name: rdr,             in: exp_psame}    # QC table only: <SESS>.rdr.<method>.<group>.exp_psame.tsv
+  # - {stage: fiber-polish,         name: polish,          in: fiber_session, out: fs_polish}   # section [H]; a BRANCH: compare fs_polish with exp_psame
+  # - {stage: fiber-rdr,            name: rdr-polish,      in: fs_polish}
   # without the per-chunk P(same) merge (the 0.58.3 plan): drop psame-chunk and
   # - {stage: fiber-anchor-link,    name: link,            in: fs_clean, out: exp_linked, params: {frag-layer: units}}
   # without the final P(same) merge:
@@ -222,7 +257,7 @@ pipeline:
 
 
 # ============================================================================
-#  [1] FIBER-SESSION -- initial over-clustering  (plan step `session` -> .fiber_session)
+#  [1] FIBER-SESSION -- initial over-clustering  (plan step `session` -> .fc_session)
 # ============================================================================
 # Deliberately OVER-clusters (many small, clean fragments) so the downstream merge
 # (intrachunk + link, or fiber-defrag) can reassemble units; over-split is recoverable,
@@ -490,7 +525,7 @@ FK_SESSION_HYBRID_DERIV_BASIS: session  # session | high.  Basis of the derivati
 
 
 # ============================================================================
-#  [2] FIBER-REALIGN -- per-spike align + in-place commit  (plan step `realign-final`)
+#  [2] FIBER-REALIGN -- per-spike align + in-place commit  (fiber-session's end-of-run realign; no step)
 # ============================================================================
 # No tuning knobs: Klusters-style per-spike alignment, then re-extract raw+stderiv from the .fil and
 # re-featurize, committed in place (reads the INPUT .spk of the variant, so NO --out-variant).
@@ -1551,7 +1586,7 @@ FK_LOWMIX_SIGNAL:        ""       # "" = <session>.fil | path.  The continuous f
                                   #   the noise on (fiber-pipeline passes it as --signal).
 
 # ============================================================================
-#  [E] FIBER-RDR -- contamination QC from the residual's temporal derivative  (plan step `rdr`, last)
+#  [E] FIBER-RDR -- contamination QC from the residual's temporal derivative  (opt-in step; not in the plan)
 #  Per cluster: Klusters alignment (0.10), one median template per chunk, D = RMS of diff(spike - template)
 #  per spike and channel in units of the noise derivative RMS (.nst, else the windows' lead-in).  A clean
 #  cell's median D^2 = D0^2 + k A^2 (A = channel amplitude in noise SD); the score is the largest
@@ -1761,7 +1796,7 @@ FK_MANIFOLD_SIGNAL:      ""       # "" = the group's .nst | path to the .fil: pe
 
 # ============================================================================
 #  [H] FIBER-POLISH -- strip + pooled rkk, small-leaf t-SNE islands, reverse-strip merge
-#  (plan step `polish`: a BRANCH off .fiber_session -> .fs_polish, to compare against .exp_psame)
+#  (plan step `polish`: .fc_session -> .fc_polish; the plan's `realign-topch: 2` overrides REALIGN_TOPCH)
 #  Four operations on a finished .clu, all scored on the RAW windows at their stored alignment:
 #    loop    x LOOPS   strip every cluster >= STRIP_MIN (gain-free on/off residual), pool the parked
 #                      spikes with every cluster < POOL_MAX, re-cluster the pool with a FULL-dimensional rkk

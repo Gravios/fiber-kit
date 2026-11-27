@@ -2,7 +2,7 @@
 # test_plan_steps.py -- unique plan step names (plan_steps), `fk list` / `fk run`, and
 # fiber-pipeline's step selection (--step / --from / --to / positional step names).
 #
-#   * ids: <stage>-<k>, the k-th run of a stage in plan order (fiber-kit.yaml: fiber-realign-1..2);
+#   * ids: <stage>-<k>, the k-th run of a stage in plan order (a plan below: fiber-realign-1..2);
 #   * explicit `name:` aliases; malformed, duplicate, numeric names and a name that is another
 #     step's id are refused (plan_steps and fiber-plan-lint);
 #   * selectors: id, name, position, a stage that runs once, ranges A..B (open ends), comma lists;
@@ -80,18 +80,15 @@ def main():
     print("ids and names:")
     steps = ps.load_steps(EXP)
     ids = [s["id"] for s in steps]
-    check(ids == ["fiber-flag-artifacts-1", "fiber-session-1", "fiber-realign-1", "fiber-consensus-1",
-                   "fiber-realign-2", "fiber-cpos-1", "fiber-psame-merge-1", "fiber-anchor-link-1",
-                   "fiber-realign-3", "fiber-xcorr-merge-1", "fiber-residual-merge-1", "fiber-psame-merge-2",
-                   "fiber-psame-merge-3", "fiber-realign-4", "fiber-rdr-1", "fiber-polish-1", "fiber-rdr-2"],
-          "fiber-kit-exp.yaml: <stage>-<k> ids (" + ", ".join(ids[:3]) + ", ...)")
+    check(ids == ["fiber-flag-artifacts-1", "fiber-flag-collisions-1", "fiber-session-1", "fiber-polish-1",
+                   "fiber-clean-1", "fiber-xcorr-merge-1", "fiber-unmix-1"],
+          "fiber-kit-exp.yaml: <stage>-<k> ids of the collision plan (" + ", ".join(ids[:3]) + ", ...)")
     check(len(set(ids)) == len(ids), "every id unique")
     dflt = [s["name"] for s in ps.load_steps(os.path.join(ROOT, "src", "fiber_kit", "fiber-kit.yaml"))]
-    check(dflt == ["session", "psame-chunk", "cpos-session", "chunk", "realign-chunk", "cpos-chunk", "link",
-                   "psame", "realign-final"],
-          "fiber-kit.yaml: P(same) per chunk before intrachunk, P(same) after the linker")
-    for f, rname, rid in (("fiber-kit.yaml", "realign-chunk", "fiber-realign-1"),
-                          ("fiber-kit-exp.yaml", "realign-final", "fiber-realign-4")):
+    check(dflt == ["flag", "flag-collisions", "session", "polish", "clean", "merge", "unmix"],
+          "fiber-kit.yaml: the collision plan (0.72.0)")
+    for f, rname, rid in (("fiber-kit.yaml", "merge", "fiber-xcorr-merge-1"),
+                          ("fiber-kit-exp.yaml", "unmix", "fiber-unmix-1")):
         sh = ps.load_steps(os.path.join(ROOT, "src", "fiber_kit", f))
         nm = [s["name"] for s in sh]
         rc_ = ps.resolve(sh, [rname])

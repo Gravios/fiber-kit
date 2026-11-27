@@ -4,7 +4,8 @@
   1. The objective: arithmetic on metric names; a missing name or NaN gives -inf; anything but
      arithmetic (a call outside min/max/abs, an attribute) is refused.
   2. The search plan: cut at score_at, in-place fiber-realign steps dropped (they rewrite the shared
-     .res/.spk), steps with `out:` kept; the default score_at of the shipped exp plan is psame.
+     .res/.spk), steps with `out:` kept; the default score_at of the shipped (collision) plan is unmix, of the plan
+     before it psame.
   3. Override values survive fiber-bench's --set round trip with their types, so the trial's hash (computed
      here) is the hash fiber-bench run gives its outputs -- otherwise the scored tag would not exist.
   4. Coordinate search on a known objective whose best A depends on B reaches the optimum through a
@@ -47,9 +48,21 @@ for bad in ("__import__('os')", "all_acc.real", "[all_acc][0]", "open('x')"):
 
 # 2. search plan
 exp = fb.load_config(os.path.join(os.path.dirname(ft.__file__), "fiber-kit-exp.yaml"))
+check("default score_at of the shipped collision plan is unmix", ft.default_score_at(exp["pipeline"]) == "unmix")
+# The cases below need in-place realigns and a stage run twice: exp's plan up to 0.71.24, kept commented
+# under its pipeline (read from there, so it is the plan the earlier searches ran).
+with open(os.path.join(os.path.dirname(ft.__file__), "fiber-kit-exp.yaml")) as _fh:
+    _txt = _fh.read()
+_blk = _txt.split("  # the plan up to 0.71.24", 1)[1].split("\n")[1:]
+_old = []
+for _ln in _blk:
+    if not _ln.startswith("  # - {"):
+        break
+    _old.append(fb._yaml_load(_ln[len("  # - "):].split("   #")[0]))
+exp = dict(exp, pipeline=_old)
 plan = exp["pipeline"]
 sa = ft.default_score_at(plan)
-check("default score_at of the exp plan is psame", sa == "psame", sa)
+check("default score_at of the exp plan up to 0.71.24 is psame", sa == "psame", sa)
 sp = ft.search_plan(plan, sa)
 check("search plan ends at score_at", (sp[-1].get("name") or sp[-1]["stage"]) == "psame")
 check("search plan has no in-place realign", not any(s["stage"] == "fiber-realign" and not s.get("out") for s in sp))

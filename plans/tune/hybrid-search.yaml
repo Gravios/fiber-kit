@@ -132,7 +132,8 @@ start: {}                                         # 2026-11-15: EMPTY.  The roun
 # The confirm rejected them on the full plan: 0.3701 / acc 0.420 / ARI 0.280 / 10 merges against the start's
 # 0.3892 / 0.429 / 0.378 / 8.  Both raise the cluster size on two chunks and over-merge across twelve.
 plans:
-  best: base                                      # fiber-kit-best.yaml's plan (psame-chunk already dropped)
+  best: {file: plan-best-0.71.24.yaml}            # fiber-kit-best.yaml's plan up to 0.71.24 (psame-chunk already dropped;
+                                                  #   since 0.72.0 the profile runs the collision plan)
 stages:
   - name: realign                                 # the alignment the later stages inherit (each value re-sorts)
     knobs:
