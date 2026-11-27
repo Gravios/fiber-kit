@@ -250,6 +250,59 @@ tn.trials = [dict(phase="search", note="start", ok=True, objective=0.5, truth=T.
 L = tn.latest_search()
 check("latest_search is the last run only", [r["objective"] for r in L] == [0.3, 0.35])
 
+# 7b. truth by clu stage: <base>.clu.<method>.<elec>.<stage>, with the stage's own .res or the shared one
+sd = tempfile.mkdtemp(); sb = os.path.join(sd, "sess")
+nio.write_res_file(sb + ".res.stderiv_S3.8", times)
+nio.write_clu_file(sb + ".clu.stderiv_C5.8.cur", labs)
+r_ = ft.truth_from_stage(sb, 8, "cur")
+check("truth stage: the stage's one .clu, with the shared .res",
+      r_ == {"clu": sb + ".clu.stderiv_C5.8.cur", "res": sb + ".res.stderiv_S3.8"}, str(r_))
+nio.write_res_file(sb + ".res.stderiv_S3.8.cur_rs", np.sort(np.concatenate([times, times[:5] + 7])))
+nio.write_clu_file(sb + ".clu.stderiv_C5.8.cur_rs", np.concatenate([labs, np.full(5, 9)]))
+r_ = ft.truth_from_stage(sb, 8, "cur_rs")
+check("truth stage with rows of its own: its own .res",
+      r_ == {"clu": sb + ".clu.stderiv_C5.8.cur_rs", "res": sb + ".res.stderiv_S3.8.cur_rs"}, str(r_))
+Tst = ft.Truth(r_, 20000.0)
+check("... a Truth of it scores the session's spikes", (Tst.matched(times) >= 0).sum() == times.size)
+nio.write_clu_file(sb + ".clu.standard.8.cur", labs)
+try:
+    ft.truth_from_stage(sb, 8, "cur")
+    check("two .clu of a stage: the method must be named", False, "no error")
+except SystemExit as e:
+    check("two .clu of a stage: the method must be named", "standard, stderiv_C5" in str(e) and "--truth-method" in str(e), str(e))
+check("... and naming it picks it", ft.truth_from_stage(sb, 8, "cur", "standard")["clu"] == sb + ".clu.standard.8.cur")
+try:
+    ft.truth_from_stage(sb, 8, "nope")
+    check("NEGATIVE CONTROL: a stage the session does not have is refused", False, "no error")
+except SystemExit as e:
+    check("NEGATIVE CONTROL: a stage the session does not have is refused", "no sess.clu.<method>.8.nope" in str(e), str(e))
+plan_ = [{"stage": "fiber-session", "out": "fc_session"}, {"stage": "fiber-unmix", "in": "fc_xcm", "out": "fc_unmix"}]
+check("a truth stage derived from the plan's output is recognised",
+      ft.truth_of_plan_output("fc_unmix_t2_h", plan_) == "fc_unmix" and ft.truth_of_plan_output("cur", plan_) == "")
+# the CLI: --truth-stage replaces the spec's clu / res; --truth-method alone is refused
+spec_p = os.path.join(sd, "spec.yaml")
+with open(spec_p, "w") as fh:
+    fh.write("config: %s\ntruth: {clu: /x.clu, res: /x.res, tol: 3}\n" % os.path.join(os.path.dirname(ft.__file__), "fiber-kit-best.yaml"))
+seen = {}
+class _T:
+    def __init__(self, session, elec, spec, **kw):
+        seen.update(spec["truth"]); raise SystemExit("stop")
+_real = ft.Tuner; ft.Tuner = _T
+try:
+    try:
+        ft.main(["show", sb, "8", "--spec", spec_p, "--truth-stage", "cur", "--truth-method", "standard"])
+    except SystemExit:
+        pass
+    check("--truth-stage replaces the spec's clu / res, keeps its other truth keys",
+          seen == {"tol": 3, "stage": "cur", "method": "standard"}, str(seen))
+    try:
+        ft.main(["show", sb, "8", "--spec", spec_p, "--truth-method", "standard"])
+        check("--truth-method without --truth-stage is refused", False, "no error")
+    except SystemExit as e:
+        check("--truth-method without --truth-stage is refused", "needs --truth-stage" in str(e), str(e))
+finally:
+    ft.Tuner = _real
+
 # confirm's pick list: the start, the top-N by objective, then any --extra configurations verbatim
 tn.spec = {"chunks": "2-3"}; tn.score_at = "psame"; tn.log = lambda *a, **k: None
 tn._line = lambda rec: ""

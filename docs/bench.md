@@ -114,6 +114,13 @@ polish-route 5 / 12 / 9), the flag-collisions threshold, the polish realign and 
 merge and the unmix, scored at `unmix`.  Tune it on a truth that does not come from this plan (the 0316 g6
 one); the 0312 g8 curation started from its output.
 
+The truth can be a clu stage of the session itself: `--truth-stage <tag>` on any `fiber-tune` command (or
+`truth: {stage: <tag>}` in the spec) scores against `<base>.clu.<method>.<elec>.<tag>`, with the stage's own
+`.res` when it has rows of its own (decollide, Add Residual Spikes) and the group's shared `.res`
+otherwise; `--truth-method` names the `.clu`'s method when the stage has more than one.  A stage whose name
+begins with one of the plan's output tags (`fc_unmix_t2_h` after a plan writing `fc_unmix`) is reported as
+derived from the plan.
+
 Without truth (every run): `n_clusters`, `frac_c0`/`frac_c1` (shares in clusters 0 and 1),
 `median_size`, `frac_small`, refractory violations (`isi_viol_median`, `frac_isi_over_1pct`),
 `rdr_median`/`rdr_flagged` (fiber-rdr score, lower-envelope line), `gain_iqr_median`, `rvu_median`,

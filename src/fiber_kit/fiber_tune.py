@@ -14,6 +14,8 @@ SPEC (yaml):
     name:      exp-g6                  # results go to <session dir>/fk-bench/tune/<name>/
     config:    fiber-kit-exp.yaml      # base config with a `pipeline:` plan (relative to the spec file)
     truth:     {clu: gt.clu, res: gt.res, units: "2-34", exclude: "", tol: 5, int_rate: 5.0}
+                                       # or {stage: curated, method: stderiv_C5}: a clu stage of the session
+                                       # itself (TRUTH BY STAGE, below); --truth-stage / --truth-method too
     chunks:    "2-3"                   # FK_CHUNKS of the search (0-based session chunks; "" = all)
     score_at:  psame                   # plan step whose output is scored (default: the last step with `out:`)
     objective: "all_acc - 0.01*merges" # expression over the metric names below
@@ -74,6 +76,14 @@ METRICS (per trial, truth spikes in chunks not run are left out, as fiber-bench 
     unsorted n_clusters       share of truth spikes in clusters 0/1; clusters >= 2
 The objective is an arithmetic expression over these names (+ - * /, numbers, min, max, abs); a NaN or
 missing name makes it -inf.
+
+TRUTH BY STAGE.  `truth: stage: <tag>` (or --truth-stage <tag>, which replaces the spec's clu / res) takes the
+truth from the session's own files: the .clu is <base>.clu.<method>.<elec>.<tag> -- `method:` (or
+--truth-method) names its token, else the one .clu of that stage there is -- and the .res is the stage's own
+<base>.res.<token>.<elec>.<tag> when it has one (a stage that adds rows: decollide, Add Residual Spikes), else
+the group's shared .res.  A stage whose name begins with one of the plan's own output tags (fc_unmix_t2_h
+after a plan writing fc_unmix) is reported: a curation that started from the plan's output favours the
+settings that change that output least.
 
 TRUTH CHECKS.  The truth .clu and .res must hold the same number of spikes, and at least 20% of the
 truth's unit spikes must match the session's .res within `tol`; otherwise fiber-tune stops before scoring
@@ -380,6 +390,53 @@ def truth_core(glab, gres, units, spk, res, tol, k=3.0, min_n=50, per_unit=4000,
     return core, rows
 
 
+def truth_from_stage(base, elec, stage, method=""):
+    """{clu, res} of the clu stage `stage` of the session at `base` (TRUTH BY STAGE in the module doc)."""
+    tag = str(stage).replace(".", "_")
+    d = os.path.dirname(os.path.abspath(base)) or "."
+    name = os.path.basename(base)
+    tail = f".{int(elec)}.{tag}"
+
+    def tokens(type_):
+        head = f"{name}.{type_}."
+        try:
+            names = sorted(os.listdir(d))
+        except OSError:
+            names = []
+        return [n[len(head):len(n) - len(tail)] for n in names
+                if n.startswith(head) and n.endswith(tail) and n[len(head):len(n) - len(tail)]
+                and "." not in n[len(head):len(n) - len(tail)]]
+    if method:
+        clu = nio.session_path(base, "clu", int(elec), variant=method, tag=tag)
+        if not os.path.exists(clu):
+            raise SystemExit(f"{_LP} · truth stage {tag!r}: no {os.path.basename(clu)}"
+                             + (f" (the stage's .clu here: {', '.join(tokens('clu'))})" if tokens("clu") else ""))
+    else:
+        toks = tokens("clu")
+        if len(toks) != 1:
+            raise SystemExit(f"{_LP} · truth stage {tag!r}: " + (
+                f"no {name}.clu.<method>{tail} in {d}" if not toks else
+                f"{len(toks)} .clu of that stage ({', '.join(toks)}): name one with `method:` / --truth-method"))
+        clu = nio.session_path(base, "clu", int(elec), variant=toks[0], tag=tag)
+    own = tokens("res")
+    if len(own) > 1:
+        raise SystemExit(f"{_LP} · truth stage {tag!r}: {len(own)} .res of that stage ({', '.join(own)})")
+    if own:
+        res = nio.session_path(base, "res", int(elec), variant=own[0], tag=tag)
+    else:
+        r = nio.resolve_any(base, "res", int(elec))
+        if not r.found:
+            raise SystemExit(f"{_LP} · truth stage {tag!r}: the group has no .res ({os.path.basename(r.path)})")
+        res = r.path
+    return {"clu": clu, "res": res}
+
+
+def truth_of_plan_output(stage, plan):
+    """The plan output tag `stage` begins with (it was derived from that output), or ""."""
+    outs = sorted({str(s.get("out")) for s in plan if s.get("out")}, key=len, reverse=True)
+    return next((o for o in outs if len(o) >= 3 and str(stage).startswith(o)), "")
+
+
 class Truth:
     """The truth file matched to one .res (re-matched when a workspace's realigned .res differs).
 
@@ -517,6 +574,15 @@ class Tuner:
         self._write_yaml(self.cfg_confirm_path, cfg, f"fiber-tune {spec['name']}: confirm base (full plan)")
         self.cfg_confirm = fb.load_config(self.cfg_confirm_path)
         self.objective = compile_objective(spec["objective"])
+        tr = spec["truth"]
+        if tr.get("stage"):                               # TRUTH BY STAGE
+            tr = dict(tr, **truth_from_stage(self.base, self.elec, tr["stage"], tr.get("method") or ""))
+            spec["truth"] = tr
+            self.log(f"{_LP} · truth: stage {tr['stage']}: {os.path.basename(tr['clu'])} with {os.path.basename(tr['res'])}")
+            src = truth_of_plan_output(tr["stage"], plan)
+            if src:
+                self.log(f"{_LP} · WARNING the truth stage {tr['stage']!r} begins with {src!r}, an output of this plan: "
+                         "a curation that started from the plan's own sort favours the settings that change it least")
         self.truth = None if dry_run else Truth(spec["truth"], self.sr,
                                                 spk_of=(self.base, self.elec, sp["nsamp"], sp["nchan"]), log=self.log)
         self.trials = self._read_trials()
@@ -924,6 +990,11 @@ def main(argv=None):
         p.add_argument("--spec", required=True, help="search spec (yaml; see the module docstring)")
         p.add_argument("--clu-method", default="stderiv_C5_D34",
                        help="method token when the config sets no FK_REALIGN_VARIANT (default stderiv_C5_D34)")
+        p.add_argument("--truth-stage", default=None, metavar="TAG",
+                       help="score against the session's own clu stage TAG (<base>.clu.<method>.<elec>.TAG, with the "
+                            "stage's own .res or the shared one); replaces the spec's truth clu / res")
+        p.add_argument("--truth-method", default=None, metavar="TOKEN",
+                       help="method token of the --truth-stage .clu (default: the one .clu of that stage)")
     p = sub.add_parser("search", help="coordinate search over the spec's knobs (no in-place realign)")
     common(p)
     p.add_argument("--max-trials", type=int, default=None, help="stop after this many trials (resumable)")
@@ -947,6 +1018,11 @@ def main(argv=None):
     common(p)
     a = ap.parse_args(argv)
     spec = load_spec(a.spec)
+    if a.truth_method and not a.truth_stage:
+        raise SystemExit(f"{_LP} · --truth-method needs --truth-stage")
+    if a.truth_stage:
+        tr = {k: v for k, v in spec["truth"].items() if k not in ("clu", "res", "stage", "method")}
+        spec["truth"] = dict(tr, stage=a.truth_stage, **({"method": a.truth_method} if a.truth_method else {}))
     t = Tuner(a.session, a.elec, spec, clu_method=a.clu_method, dry_run=getattr(a, "dry_run", False))
     if a.cmd == "search":
         if a.dry_run:

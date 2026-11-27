@@ -39,6 +39,10 @@ config: ../../src/fiber_kit/fiber-kit-best.yaml  # the collision plan with the t
 truth:
   clu: /path/to/curated.clu.6                     # e.g. the 20120316 g6 truth (gt.clu / gt.res); see TRUTH above
   res: /path/to/curated.res.6                     # the .res the .clu indexes (same spike count)
+  # or a clu stage of the session itself, in place of clu / res (or --truth-stage <tag> [--truth-method <m>]):
+  # stage: curated                                #   <base>.clu.<method>.<elec>.curated, with the stage's own .res
+  # method: stderiv_C5                            #   when it has one, else the group's; method: when the stage has
+                                                  #   .clu of more than one method
   units: ""                                       # "" = every unit > 1; or e.g. "2-34"
   exclude: ""
   tol: 5

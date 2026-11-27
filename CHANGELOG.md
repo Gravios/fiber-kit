@@ -4,6 +4,17 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.72.1] — fiber-tune takes the truth from a clu stage of the session
+- `--truth-stage <tag>` (every fiber-tune command; or `truth: {stage: <tag>, method: <m>}` in the spec)
+  scores against `<base>.clu.<method>.<elec>.<tag>`: the stage's one `.clu`, or the one `--truth-method`
+  names when it has several; with the stage's own `.res` when it has rows of its own (decollide, Add
+  Residual Spikes), the group's shared `.res` otherwise.  It replaces the spec's `clu` / `res` and keeps
+  its other truth keys (units, tol, core, ...).  A stage the session does not have, or two `.res` of it,
+  stop the run.
+- A truth stage whose name begins with one of the plan's output tags is reported: a curation that started
+  from the plan's own sort favours the settings that change that sort least.
+- `test_tune`: 9 checks (negative control: a stage the session does not have is refused).
+
 ## [0.72.0] — the shipped profiles run the collision plan
 The chain that sorted sirotaA-jg-000005-20120312 group 8 for curation (2026-11-25..27) is now the plan of
 every shipped profile: flag (fiber-flag-artifacts) -> flag-collisions -> session -> polish (each cluster
