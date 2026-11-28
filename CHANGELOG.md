@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.73.2] — the EMG files stay at the session
+- `neuro_io.group_of_file`: `ndm_extractemg`'s files are named by probe, not by spike group, so they are
+  the session's in every layout. These are `.emg.<id>` and any type with the method `emg`
+  (`.res.emg.<id>`, `.spk.emg.<id>`). New helper `is_session_method_for_layout`. Before this, a probe's
+  `.res.emg.1` counted as spike group 1's file, and a migration would have moved it into that group's
+  directory. This mirrors neurosuite-3 ns-0167.
+- `test/databank_vectors.tsv`, neurosuite-3's table byte for byte, gains the EMG rows, and the
+  `contract.yaml` hash is updated.
+
 ## [0.73.1] — every file of a group belongs to it, not only custody's types
 - `neuro_io.group_of_file(file_name, name)`: a file of session `<name>` is group *g*'s when it is named
   `<name>.<type>[.<method>…].<g>[.<stage>…]`.

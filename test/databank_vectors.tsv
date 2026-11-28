@@ -82,7 +82,7 @@ group_files	databank: {layout: units, version: 1}	units/probe_0001/spk_group_000
 # ── flat_files: a new session YAML beside flat group files is flat ──
 flat_files	s.dat,s.xml,s.fil	s	0
 flat_files	s.dat,s.wti.2	s	1
-flat_files	s.dat,s.dat.drift.1,s.probe.0.probe,s.evt.1	s	0
+flat_files	s.dat,s.dat.drift.1,s.probe.0.probe,s.evt.1,s.res.emg.1,s.emg.1	s	0
 flat_files	s.dat,s.clu.standard.3	s	1
 flat_files	s.dat,s.res.4	s	1
 flat_files	s.dat,s.spk.standard.2.pending	s	1
@@ -110,6 +110,12 @@ group_of_file	s.dat.drift.2	s	-
 group_of_file	s.probe.0.probe	s	-
 group_of_file	s.evt.3	s	-
 group_of_file	s.ica.evt	s	-
+group_of_file	s.emg.0	s	-
+group_of_file	s.res.emg.1	s	-
+group_of_file	s.spk.emg.2	s	-
+group_of_file	s.res.emg.1.pending	s	-
+group_of_file	s.emgclean	s	-
+group_of_file	s.res.emgfit.3	s	3
 group_of_file	s.drift	s	-
 group_of_file	s.nrs	s	-
 group_of_file	s.lfp.slice.2	s	-
