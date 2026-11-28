@@ -17,6 +17,7 @@
 #                   (session C/s, its yaml C/s.yaml; the probe map set as a reader of the YAML would)
 #   group_files     <yaml text>  <files csv>  <group>  <basenames csv, in byte order>
 #                   (session C/s; what belongs to the group in its directory)
+#   group_of_file   <file name>  <session name>  <group, or - when not a group's>
 #   flat_files      <files csv>  <session name>  <0|1>
 #                   (C holds a group file of that session in the flat layout: a new YAML there is flat)
 #
@@ -77,8 +78,11 @@ group_base	databank: {layout: units, version: 1}	units/probe_0002/spk_group_0003
 # ── group_files: what belongs to a group ──
 group_files	databank: {layout: units, version: 1}	units/probe_0001/spk_group_0003/s.clu.standard.3,units/probe_0001/spk_group_0003/s.spk.standard.3,units/probe_0001/spk_group_0003/s.clu.standard.3.pending,units/probe_0001/spk_group_0003/s.res.standard.3.fc_unmix,units/probe_0001/spk_group_0003/other.clu.standard.3,units/probe_0001/spk_group_0003/notes.txt,s.fil	3	s.clu.standard.3,s.clu.standard.3.pending,s.res.standard.3.fc_unmix,s.spk.standard.3
 group_files		s.clu.standard.3,s.clu.standard.4,s.spk.3,s.fil,s.clu.standard.13	3	s.clu.standard.3,s.spk.3
+group_files	databank: {layout: units, version: 1}	units/probe_0001/spk_group_0003/s.clu.standard.3,units/probe_0001/spk_group_0003/s.shadowmark.standard.3,units/probe_0001/spk_group_0003/s.strip.3,units/probe_0001/spk_group_0003/s.wti.3,units/probe_0001/spk_group_0003/s.clu.standard.4,s.fil,s.dat.drift.1	3	s.clu.standard.3,s.shadowmark.standard.3,s.strip.3,s.wti.3
 # ── flat_files: a new session YAML beside flat group files is flat ──
 flat_files	s.dat,s.xml,s.fil	s	0
+flat_files	s.dat,s.wti.2	s	1
+flat_files	s.dat,s.dat.drift.1,s.probe.0.probe,s.evt.1	s	0
 flat_files	s.dat,s.clu.standard.3	s	1
 flat_files	s.dat,s.res.4	s	1
 flat_files	s.dat,s.spk.standard.2.pending	s	1
@@ -87,3 +91,31 @@ flat_files	jg.05.res.standard.1	jg.05	1
 flat_files	jg.05.res.standard.1	jg	0
 flat_files	units/probe_0001/spk_group_0001/s.res.standard.1	s	0
 flat_files		s	0
+# ── group_of_file: which files are a group's (custody's types and the writers' own) ──
+group_of_file	s.clu.standard.3	s	3
+group_of_file	s.res.3	s	3
+group_of_file	s.clu.standard.3.pending	s	3
+group_of_file	s.res.standard.1.prealign	s	1
+group_of_file	s.shadowmark.standard.2	s	2
+group_of_file	s.strip.4	s	4
+group_of_file	s.wti.2.fc_unmix	s	2
+group_of_file	s.eap.2	s	2
+group_of_file	s.fibers.stderiv.5.refine	s	5
+group_of_file	s.spk.stderiv_C5_U4.12	s	12
+group_of_file	s.chunks.2	s	2
+group_of_file	s.res.ic.7	s	7
+group_of_file	s.fil	s	-
+group_of_file	s.yaml	s	-
+group_of_file	s.dat.drift.2	s	-
+group_of_file	s.probe.0.probe	s	-
+group_of_file	s.evt.3	s	-
+group_of_file	s.ica.evt	s	-
+group_of_file	s.drift	s	-
+group_of_file	s.nrs	s	-
+group_of_file	s.lfp.slice.2	s	-
+group_of_file	t.clu.standard.3	s	-
+group_of_file	s-unmatched-1.fet.standard.1	s	-
+group_of_file	.s.clu.standard.3.autosave	s	-
+group_of_file	jg.05.clu.standard.3	jg.05	3
+group_of_file	jg.05.clu.standard.3	jg	-
+group_of_file	s.clu.standard	s	-

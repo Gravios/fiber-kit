@@ -81,6 +81,10 @@ def run_row(f, c):
         s = cst.session_of_base(os.path.join(c, "s"))
         got = ",".join(os.path.basename(p) for p in cst.group_files(s, int(f[3])))
         check(got == f[4], "group_files [%s] %s -> %s (got %s)" % (f[2], f[3], f[4], got))
+    elif kind == "group_of_file":
+        g = cst.group_of_file(f[1], f[2])
+        got = "-" if g < 0 else str(g)
+        check(got == f[3], "group_of_file %s (%s) -> %s (got %s)" % (f[1], f[2], f[3], got))
     elif kind == "flat_files":
         for p in csv(f[1]):
             touch(os.path.join(c, p))

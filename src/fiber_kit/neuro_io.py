@@ -65,7 +65,7 @@ __all__ = [
     # the databank layout: which directory a session's files are in
     "Databank", "read_databank", "read_databank_text", "databank_line", "make_layout",
     "Session", "session_of_base", "locate_session", "group_files", "probes_from_yaml",
-    "flat_group_files_exist", "strip_working_suffix",
+    "flat_group_files_exist", "strip_working_suffix", "group_of_file",
 ]
 
 # ── dtypes (little-endian, NeuroSuite on-disk) ──────────────────────────────
@@ -2333,14 +2333,38 @@ def locate_session(path, read_probes=True):
     return s
 
 
+def is_session_type_for_layout(type_):
+    """The session's own types, which stay in the session directory in every layout: the
+    session-wide ones, .yml, the probes' geometry (.probe.<id>.probe), NeuroScope's events."""
+    return type_ in (_SESSION_WIDE_TYPES | {"yml", "probe", "evt"})
+
+
+def group_of_file(file_name, name):
+    """The spike group of the file named ``file_name`` in session ``name``, or -1: it is the
+    group's when named <name>.<type>[.<method>...].<g>[.<stage>...] -- the type starting with a
+    letter and not one of the session's own, the first all-digit token after it the group.
+    Custody's types and the writers' own (.shadowmark, .strip, .wti, .eap, ...) alike."""
+    fn = strip_working_suffix(file_name)
+    if not name or len(fn) <= len(name) + 1 or not fn.startswith(name + "."):
+        return -1
+    parts = fn[len(name) + 1:].split(".")
+    if len(parts) < 2 or not parts[0] or not parts[0][0].isalpha() or not parts[0][0].isascii() \
+            or is_session_type_for_layout(parts[0]):
+        return -1
+    for p in parts[1:]:
+        if _digits(p) and len(p) <= 9:
+            return int(p)
+    return -1
+
+
 def _group_files_in(d, name, group=None):
     out = []
     for n in (os.listdir(d or ".") if os.path.isdir(d or ".") else []):
         full = os.path.join(d or ".", n)
         if not os.path.isfile(full):
             continue
-        a = _parse_anchor(strip_working_suffix(n))
-        if a.ok and a.base == name and a.type in _PER_GROUP_TYPES and (group is None or a.group == group):
+        g = group_of_file(n, name)
+        if g >= 0 and (group is None or g == group):
             out.append(full)
     return sorted(out)
 

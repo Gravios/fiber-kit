@@ -4,6 +4,18 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.73.1] — every file of a group belongs to it, not only custody's types
+- `neuro_io.group_of_file(file_name, name)`: a file of session `<name>` is group *g*'s when it is named
+  `<name>.<type>[.<method>…].<g>[.<stage>…]`.
+  - The type starts with a letter and is not one of the session's own: the session-wide types, `.yml`,
+    `.probe.<id>.probe` or `.evt.<id>`.
+  - The first all-digit token after the type is the group.
+- `group_files` and `flat_group_files_exist` use it, so the writers' own types count with their group:
+  `.shadowmark`, `.wti`, `.eap`, `.fibers` and so on. Until now only custody's types did. This mirrors
+  neurosuite-3 ns-0162.
+- `test/databank_vectors.tsv`, neurosuite-3's table byte for byte, gains the `group_of_file` rows, and the
+  `contract.yaml` hash is updated. `test_databank_conformance` passes 92 checks.
+
 ## [0.73.0] — the databank layout: which directory a session's files are in
 - `neuro_io` mirrors neurosuite-3's `databank.hpp` (and its `ndm_resolve_io`). It reads the session YAML's
   `databank: {layout, version}` key: `read_databank`, `read_databank_text`. A session without the key is
