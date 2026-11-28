@@ -1556,10 +1556,10 @@ def main():
             _cp, _pp = emit_identity_hierarchy(base, elec, ids, variant=a.out_method, tag=a.out_stage)
             _det("clc", _cp); _det("clp", _pp)
         if tracks is not None:
-            gpath = write_chunk_geometry(tracks, f"{base}.geomchunk.{elec}.npz")
+            gpath = write_chunk_geometry(tracks, f"{nio.layout_base(base, 'geomchunk', elec)}.geomchunk.{elec}.npz")
             _det("geom", f"{gpath}   ({len(tracks):,} fibers across windows)")
         if bundles is not None:
-            bpath = write_bundles(bundles, f"{base}.bundles.{elec}.npz")
+            bpath = write_bundles(bundles, f"{nio.layout_base(base, 'bundles', elec)}.bundles.{elec}.npz")
             _det("bundles", f"{bpath}   ({len(np.unique(bundles[0])):,} bundles) [fiber-view-gui]")
         _log(f"done · {nglob:,} global fibers · {time.time()-t0:.0f}s")
         return
@@ -1601,7 +1601,7 @@ def main():
     ids = np.where(lab < 0, 0, lab + 1).astype(np.int64)   # 0 = noise, clusters 1..K
     clu_path = nio.write_clu(base, elec, ids, variant=a.out_method, tag=a.out_stage)
     res_path = nio.write_res(base, elec, res, variant=a.out_method, tag=a.out_stage)
-    tsv = f"{base}.refine.{elec}.tsv"
+    tsv = f"{nio.layout_base(base, 'refine', elec)}.refine.{elec}.tsv"
     with open(tsv, "w") as f:
         f.write("iter\tnfib\tmedBand\tpct<2\tswBand\tswDup\tenCV\tnbig\trkk\tdip\tiso\tfold\tkept\n")
         for s in stats:
@@ -1615,7 +1615,7 @@ def main():
         _det("clc", _cp); _det("clp", _pp)
     if snaps is not None:
         tracks = geometry_tracks(snaps, waves, W, nmean, mask)
-        gpath = write_geometry_tracks(tracks, f"{base}.geom.{elec}.npz")
+        gpath = write_geometry_tracks(tracks, f"{nio.layout_base(base, 'geom', elec)}.geom.{elec}.npz")
         _det("geom", f"{gpath}   ({len(tracks):,} fibers × {len(snaps)} snapshots)")
     _log(f"done · {time.time()-t0:.0f}s")
 

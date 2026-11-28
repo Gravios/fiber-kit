@@ -276,6 +276,7 @@ def _same_family_variants(base, elec, req):
     themselves (cluster_features via _lag) would double-expand an alias, so the alias is
     reachable only when it is all the family has."""
     fam = req.split("_", 1)[0]
+    base = nio.layout_base(base, "pca", elec)             # the group's directory in a units session
     d = os.path.dirname(os.path.abspath(base)) or "."
     stem = os.path.basename(base) + ".pca."
     tail = "." + str(elec)

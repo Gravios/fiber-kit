@@ -262,7 +262,7 @@ def main():
         if a.out and os.path.isdir(a.out):
             out = os.path.join(a.out, f"{os.path.basename(base)}.chansvd.{elec}.u{a.within}.png")
         else:
-            out = a.out or f"{base}.chansvd.{elec}.u{a.within}.png"
+            out = a.out or f"{nio.layout_base(base, 'chansvd', elec)}.chansvd.{elec}.u{a.within}.png"
         fig.savefig(out, dpi=120); plt.close(fig)
         print(f"  wrote {out}")
         return
@@ -310,7 +310,7 @@ def main():
     elif a.out:
         out = a.out
     else:
-        out = f"{base}.chansvd.{elec}.png"
+        out = f"{nio.layout_base(base, 'chansvd', elec)}.chansvd.{elec}.png"
     fig.savefig(out, dpi=120); plt.close(fig)
     print(f"  wrote {out}")
 

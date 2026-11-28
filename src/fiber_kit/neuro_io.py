@@ -2196,6 +2196,40 @@ def databank_line(layout, version):
     return "%s: {layout: %s, version: %d}" % (DATABANK_KEY, layout, version)
 
 
+def set_databank_text(text, layout, version):
+    """The YAML text with its databank key set to ``layout``/``version``: the key it has
+    (flow form, or block form with its indented lines) replaced in place, else one line
+    added at the top; the rest of the text as it is.  Mirror of ndm_resolve_io's."""
+    lines = text.split("\n")
+    out, i, placed = [], 0, False
+    new = databank_line(layout, version)
+    while i < len(lines):
+        if lines[i].startswith(DATABANK_KEY + ":"):
+            i += 1
+            while i < len(lines) and lines[i][:1] in (" ", "\t"):
+                i += 1
+            if not placed:
+                out.append(new)
+                placed = True
+            continue
+        out.append(lines[i])
+        i += 1
+    if not placed:
+        out.insert(0, new)
+    return "\n".join(out)
+
+
+def write_flat_copy(src, dst):
+    """A copy of the session YAML ``src`` at ``dst`` that names the flat layout: for a
+    session of its own whose files are all beside its YAML (a sub-session, a workspace)."""
+    with open(src, encoding="utf-8") as fh:
+        text = fh.read()
+    tmp = dst + ".nstmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(set_databank_text(text, "flat", 1))
+    os.replace(tmp, dst)
+
+
 def _numbered(name, prefix):
     if len(name) < len(prefix) + 4 or not name.startswith(prefix):
         return -1

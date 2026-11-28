@@ -184,7 +184,7 @@ with tempfile.TemporaryDirectory() as td:
     for n_ in names:
         with open(os.path.join(src, n_), "w") as fh:
             fh.write(n_)
-    t = object.__new__(ft.Tuner); t.base = os.path.join(src, "s"); t.dir = os.path.join(td, "tune")
+    t = object.__new__(ft.Tuner); t.base = os.path.join(src, "s"); t.dir = os.path.join(td, "tune"); t.elec = 6
     ws, nb = t.make_workspace("abc")
     kind = {n_: ("link" if os.path.islink(os.path.join(ws, n_)) else "copy" if os.path.exists(os.path.join(ws, n_)) else "none")
             for n_ in names}
@@ -197,6 +197,30 @@ with tempfile.TemporaryDirectory() as td:
         fh.write("moved")
     with open(os.path.join(src, "s.res.stderiv_S3.6")) as fh:
         check("writing the workspace .res leaves the session's alone", fh.read() == "s.res.stderiv_S3.6")
+
+# 5b. workspace of a units session (neurosuite-3 databank.md): the group's files are in its directory; the
+# workspace is flat, the group's files beside the session's, its YAML a copy that says so
+with tempfile.TemporaryDirectory() as td:
+    src = os.path.join(td, "sess"); gd = os.path.join(src, "units", "probe_0001", "spk_group_0006"); os.makedirs(gd)
+    top = ["s.fil", "p.probe"]
+    grp = ["s.res.stderiv_S3.6", "s.spk.stderiv_C5.6", "s.nst.stderiv_C5.6", "s.clu.stderiv_C5_D34.6.fs_clean"]
+    with open(os.path.join(src, "s.yaml"), "w") as fh:
+        fh.write("databank: {layout: units, version: 1}\nacquisitionSystem: {nChannels: 4}\n")
+    for d_, ns_ in ((src, top), (gd, grp)):
+        for n_ in ns_:
+            with open(os.path.join(d_, n_), "w") as fh:
+                fh.write(n_)
+    t = object.__new__(ft.Tuner); t.base = os.path.join(src, "s"); t.dir = os.path.join(td, "tune"); t.elec = 6
+    ws, nb = t.make_workspace("abc")
+    kind = {n_: ("link" if os.path.islink(os.path.join(ws, n_)) else "copy" if os.path.exists(os.path.join(ws, n_)) else "none")
+            for n_ in top + grp + ["s.yaml"]}
+    want = {"s.fil": "link", "p.probe": "link", "s.res.stderiv_S3.6": "copy", "s.spk.stderiv_C5.6": "copy",
+            "s.nst.stderiv_C5.6": "link", "s.clu.stderiv_C5_D34.6.fs_clean": "none", "s.yaml": "copy"}
+    wb = os.path.join(ws, "s")
+    check("units workspace: the group's files beside the session's, the YAML a flat copy",
+          kind == want and nio.read_databank(wb + ".yaml").layout == "flat" and not os.path.isdir(os.path.join(ws, "units"))
+          and nio.layout_base(wb, "res", 6) == wb and nio.resolve_any(wb, "res", 6).found,
+          str({k: (kind[k], want[k]) for k in want if kind[k] != want[k]}))
 
 # 6. scoring
 rng = np.random.default_rng(0)

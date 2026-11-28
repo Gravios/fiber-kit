@@ -4,6 +4,34 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.74.1] — the tools that name a group's files by hand, in a units session
+- These output files were named from the session base. They are now named in the group's directory, through
+  `neuro_io.layout_base`: `.calib`, `.cfiber`, `.chansvd`, `.qrn`, `.env`, `.nco`, `.envmerge`, `.gtreview`,
+  `.localize`, `.lmx`, `.mft`, `.position`, `.psame`, `.geom`, `.geomchunk`, `.bundles`, `.refine` (tsv),
+  `.rsm`, `.merge_candidates`, `.fiberens`, `.fiberview`. Also `fiber_realign`'s own scans and outputs (the
+  `.spk`/`.pca` token scans, `.res.<g>.realigned`, `.offsets.<g>.npy`), `fiber_cpos`'s untagged `.spk`,
+  `fiber_pca`'s alias scan, `fiber_tune`'s clu paths and truth stage, `fiber_unmix_children`'s `.spkc`, and
+  `fiber_bench`'s output check and input fingerprint. The fingerprint reads the group's directory first,
+  then the session's for the `.yaml`/`.xml`; its keys are file names, so they match a flat session's.
+- `fiber-pipeline` computes `$GSESS` once: the group's base, from `neuro_io.layout_base`. It uses it for every
+  group file it names itself: the method-token scan, clu paths, plan in-stage checks, banners, `--drift-fibers`
+  and the chunk-shield state. The stages are still given `$SESS`. A layout this fiber-kit does not know
+  stops the run.
+- `fiber_subsession export` reads the group's files from its directory and links them with relative paths.
+  A sub-session is flat, so when the session's YAML names another layout, the copy says flat
+  (`neuro_io.write_flat_copy`, new, beside `set_databank_text`; mirrors of `ndm_resolve_io`'s). A flat session's
+  YAML is still copied byte for byte.
+- `fiber_tune`'s workspace of a units session is flat: the group's files beside the session's, and the YAML a
+  flat copy instead of a link.
+- Tests:
+  - `test_neuro_io_units_layout.py` runs `fiber-pipeline` with a one-step plan (`fiber-clean`) on a flat and
+    a units copy. The step's `.clu` and report land in the group's directory, byte for byte the flat ones.
+    With 0.74.0's runner the plan stops: its in-stage "is not on disk".
+  - It also exports a sub-session from a units session and runs a stage on it.
+  - `test_tune.py`: a units workspace. With 0.74.0's `fiber_tune` its group files are missing and its YAML
+    is a link.
+- `docs/pipeline.md`: the layout under *Running it* and *Reclustering a selection*.
+
 ## [0.74.0] — the tools read and write a units session's group files
 - `neuro_io.layout_base(base, type, group[, variant])` gives the base under which the session's databank
   layout keeps a group's file. In a units session that is the group's directory,

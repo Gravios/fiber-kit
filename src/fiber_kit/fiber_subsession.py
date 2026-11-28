@@ -46,9 +46,11 @@ COPIED_EXT = (".yaml", ".yml", ".xml")                      # parameter files: c
 
 
 def _group_files(base, kind, group):
-    """<base>.<kind>.<g> and <base>.<kind>.<variant>.<g> on disk (not stage-tagged), with their variant."""
+    """<base>.<kind>.<g> and <base>.<kind>.<variant>.<g> on disk (not stage-tagged), with their variant.
+    In a units session they are in the group's directory (neuro_io.layout_base)."""
     out = []
     g = str(int(group))
+    base = nio.layout_base(base, kind, group)
     for p in sorted(glob.glob(f"{glob.escape(base)}.{kind}.*")):
         tail = p[len(base) + len(kind) + 2:]               # after "<base>.<kind>."
         toks = tail.split(".")
@@ -121,21 +123,28 @@ def export(base, group, rows, out, seed_ids=None, seed_variant="", seed_tag="", 
         if seed_tag:
             q = nio.session_path(out, "clu", group, variant=seed_variant, tag=seed_tag)
             nio.write_clu_file(q, seed); put(q)
-    # parameter files: copies
+    # parameter files: copies.  The sub-session's files are all beside its YAML, so a copy of a
+    # YAML that names another layout says flat (a units copy would send its stages to units/...).
     for ext in COPIED_EXT:
         if os.path.isfile(base + ext):
-            shutil.copyfile(base + ext, out + ext); put(out + ext)
+            db = nio.read_databank(base + ext) if ext in (".yaml", ".yml") else None
+            if db is not None and db.present and db.layout != "flat":
+                nio.write_flat_copy(base + ext, out + ext)
+            else:
+                shutil.copyfile(base + ext, out + ext)
+            put(out + ext)
     # the recording and the per-group models: symlinks (relative, within the directory)
     if links:
         for kind in LINKED:
+            src = base if kind in ("fil", "dat") else nio.layout_base(base, kind, group)
             cands = [base + "." + kind] if kind in ("fil", "dat") else [p for p, _ in _group_files(base, kind, group)]
             for p in cands:
                 if not os.path.exists(p):
                     continue
-                q = out + p[len(base):]
+                q = out + p[len(src):]
                 if os.path.lexists(q):
                     os.remove(q)
-                os.symlink(os.path.basename(p), q); put(q)
+                os.symlink(os.path.relpath(p, os.path.dirname(os.path.abspath(q))), q); put(q)
     return written
 
 

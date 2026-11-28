@@ -272,7 +272,7 @@ def main(argv=None):
     else:
         print(f"{_LP} · no {os.path.basename(sp)}: no cosine (refractory evidence only)")
     rows, sets = review(clu, g_all, units, res, sr, spk=spk, min_n=a.min_n, frac=a.frac)
-    out = f"{base}.gtreview.{a.elec}.{a.clu_stage}.tsv"
+    out = f"{nio.layout_base(base, 'gtreview', a.elec)}.gtreview.{a.elec}.{a.clu_stage}.tsv"
     fb._tsv_write(out, rows, COLS)
     from collections import Counter
     cnt = Counter((r["kind"], r["verdict"]) for r in rows)

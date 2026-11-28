@@ -606,7 +606,7 @@ def main():
     n_in = len(np.unique(clu[clu > 1])); n_out = len(np.unique(new[new > 1]))
     print(f"{_LP} · {len(merges)} merges ({n_in} -> {n_out} clusters); wrote "
           f"{os.path.basename(nio.session_path(base, 'clu', a.elec, variant=a.clu_method, tag=a.out_tag))}")
-    log_path = f"{base}.psame.{a.elec}.{a.out_tag}.tsv"
+    log_path = f"{nio.layout_base(base, 'psame', a.elec)}.psame.{a.elec}.{a.out_tag}.tsv"
     with open(log_path, "w") as fh:
         fh.write("\n".join(merge_table_rows(merges)) + "\n")
     print(f"{_LP} · wrote {os.path.basename(log_path)}")

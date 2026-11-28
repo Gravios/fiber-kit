@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.74.0"
+FK_RUNNER_VERSION="0.74.1"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -467,11 +467,11 @@ infer_session_variant() {   # stdout: the session's stderiv-family method token 
     # same method at another sampling and never the one the pipeline sorts on, so it is left out
     # too.  0 or >=2 candidates after the exclusions: no inference (the caller falls back out
     # loud); guessing here is how a wrong token would end up baked into every composed filename.
-    [ -e "$SESS.spk.stderiv.$ELEC" ] && { echo stderiv; return 0; }
+    [ -e "$GSESS.spk.stderiv.$ELEC" ] && { echo stderiv; return 0; }
     local m t tok="" n=0
-    for m in "$SESS.spk.stderiv_"*".$ELEC"; do
+    for m in "$GSESS.spk.stderiv_"*".$ELEC"; do
         [ -e "$m" ] || continue                        # unmatched glob
-        t="${m#"$SESS.spk."}"; t="${t%".$ELEC"}"
+        t="${m#"$GSESS.spk."}"; t="${t%".$ELEC"}"
         case "$t" in *.*) continue ;; esac             # dotted = an off-slot name, not a method token
         case "$t" in *_D[0-9]*) continue ;; esac       # a _D feature-space alias never names the method
         case "$t" in *_U[0-9]*) continue ;; esac       # a super-sampled copy (_U<f>) is another geometry of the
@@ -488,11 +488,11 @@ FLAG_STAGE="${FK_FLAG_STAGE:-artifact}"                 # stage tag of the emitt
 FLAG_SPK="${FK_FLAG_SPK:-standard}"                     # waveform axis the flagger reads
 SESSION_EXCLUDE="${FK_SESSION_EXCLUDE:-0}"              # 1 = fiber-session drops the masked spikes to cluster 0
 ALINK_ARTIFACT="${FK_ALINK_ARTIFACT:-0}"                # 1 = fiber-anchor-link withholds them from --promote-noise
-mask_path() { echo "$SESS.clu.$FLAG_SPK.$ELEC.$FLAG_STAGE"; }
+mask_path() { echo "$GSESS.clu.$FLAG_SPK.$ELEC.$FLAG_STAGE"; }
 
 clu_path() {   # $1 = clu stage tag ('' = base over-cluster).
     local _v="$(clu_variant)"
-    if [ -z "${1:-}" ]; then echo "$SESS.clu.$_v.$ELEC"; else echo "$SESS.clu.$_v.$ELEC.$1"; fi
+    if [ -z "${1:-}" ]; then echo "$GSESS.clu.$_v.$ELEC"; else echo "$GSESS.clu.$_v.$ELEC.$1"; fi
 }
 
 # ------------------------------- stages -------------------------------------
@@ -545,7 +545,7 @@ fiber_session() {     # 1. initial over-clustering -> <SESS>.clu.stderiv.<ELEC> 
 }
 
 fiber_stochastic() {  # DIAGNOSTIC: ensemble/consensus fibering over resampled draws -> <SESS>.fiberens.<ELEC>.npz
-    echo "== fiber-stochastic  (diagnostic -> $SESS.fiberens.$ELEC.npz) =="
+    echo "== fiber-stochastic  (diagnostic -> $GSESS.fiberens.$ELEC.npz) =="
     local st_args=()
     _on "${STOCH_VERBOSE:-0}" STOCH_VERBOSE && st_args+=(--stochastic-verbose)
     _run fiber-stochastic "$SESS" "$ELEC" \
@@ -736,7 +736,7 @@ fiber_backbone_link() {   # link fiber-session fragments on the invariant backbo
     # (fiber-xcorr-merge with FK_XCM_EMIT_DRIFT writes .fibers.<tok>.<elec>.<its out tag>), so the
     # fitted chunk-pair transforms are actually APPLIED instead of defaulting to the untagged
     # session .fibers.  Composed here because plan params take literal values, not session paths.
-    [ -n "${STEP_DRIFT:-}" ] && drift_args+=(--drift-fibers "$SESS.fibers.$(clu_variant).$ELEC.${STEP_DRIFT}")
+    [ -n "${STEP_DRIFT:-}" ] && drift_args+=(--drift-fibers "$GSESS.fibers.$(clu_variant).$ELEC.${STEP_DRIFT}")
     _run fiber-backbone-link "$SESS" "$ELEC" \
         --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-fiber_session}" \
         --out-stage "${STEP_OUT:-backbone_linked}" \
@@ -760,7 +760,7 @@ fiber_anchor_link() {   # link fiber-session fragments seeded by the overlap anc
 }
 
 fiber_psame_merge() {   # merge by calibrated P(same cell) from history-conditioned cell models -> .psame_merged
-    echo "== fiber-psame-merge  (.${STEP_IN:-xcorr_merged} -> .${STEP_OUT:-psame_merged} + $SESS.psame.$ELEC.${STEP_OUT:-psame_merged}.tsv) =="
+    echo "== fiber-psame-merge  (.${STEP_IN:-xcorr_merged} -> .${STEP_OUT:-psame_merged} + $GSESS.psame.$ELEC.${STEP_OUT:-psame_merged}.tsv) =="
     _run fiber-psame-merge "$SESS" "$ELEC" --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-xcorr_merged}" --out-stage "${STEP_OUT:-psame_merged}" "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
 }
 
@@ -770,7 +770,7 @@ fiber_xcorr_merge() {   # merge clusters by Klusters roll-shift cosine (realign 
 }
 
 fiber_residual_merge() {   # merge clusters by the reverse residual strip (re-template after each merge) -> .resid_merged
-    echo "== fiber-residual-merge  (.${STEP_IN:-backbone_linked} -> .${STEP_OUT:-resid_merged} + $SESS.rsm.$ELEC.${STEP_OUT:-resid_merged}.tsv) =="
+    echo "== fiber-residual-merge  (.${STEP_IN:-backbone_linked} -> .${STEP_OUT:-resid_merged} + $GSESS.rsm.$ELEC.${STEP_OUT:-resid_merged}.tsv) =="
     _run fiber-residual-merge "$SESS" "$ELEC" --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-backbone_linked}" --out-stage "${STEP_OUT:-resid_merged}" "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
 }
 
@@ -779,7 +779,7 @@ fiber_consensus() {   # post-sort review: resampled t-SNE consensus + quarantine
     # method for the embeddings, and the clu at STEP_IN.  FK_CONSENSUS_* knobs come from $FK_CONFIG /
     # the exported env; per-step plan `params:` (e.g. units, window, ws-runs) override last-wins.
     # Needs the optional extra: pip install fiber-kit[consensus].
-    echo "== fiber-consensus  (.${STEP_IN:-exp_final} -> .${STEP_OUT:-consensus} + $SESS.qrn.$ELEC.${STEP_OUT:-consensus}; a --clu-stage / --out-tag override wins) =="
+    echo "== fiber-consensus  (.${STEP_IN:-exp_final} -> .${STEP_OUT:-consensus} + $GSESS.qrn.$ELEC.${STEP_OUT:-consensus}; a --clu-stage / --out-tag override wins) =="
     _run fiber-consensus "$SESS" "$ELEC" \
         --signal "${FK_CONSENSUS_SIGNAL:-$SESS.fil}" \
         --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-exp_final}" \
@@ -790,7 +790,7 @@ fiber_consensus() {   # post-sort review: resampled t-SNE consensus + quarantine
 fiber_lowmix() {   # post-sort: split low-amplitude mixture units -> .<in>_lowmix + .lmx table
     # Reads the continuous .fil for spike-free noise snippets (the whitening covariance), the standard
     # .spk, and the clu at STEP_IN.  FK_LOWMIX_* knobs come from $FK_CONFIG / the exported env.
-    echo "== fiber-lowmix  (.${STEP_IN:-exp_final} -> .${STEP_OUT:-${STEP_IN:-exp_final}_lowmix} + $SESS.lmx.$ELEC.${STEP_OUT:-${STEP_IN:-exp_final}_lowmix}) =="
+    echo "== fiber-lowmix  (.${STEP_IN:-exp_final} -> .${STEP_OUT:-${STEP_IN:-exp_final}_lowmix} + $GSESS.lmx.$ELEC.${STEP_OUT:-${STEP_IN:-exp_final}_lowmix}) =="
     _run fiber-lowmix "$SESS" "$ELEC" \
         --signal "${FK_LOWMIX_SIGNAL:-$SESS.fil}" \
         --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-exp_final}" \
@@ -840,7 +840,7 @@ fiber_manifold() {   # refinement: the off-spike-channel field manifold of each 
     # STEP_IN (a direct `fiber-pipeline <elec> fiber-manifold`) defaults to exp_final.
     local min; if [ -n "${STEP_IN+x}" ]; then min="$STEP_IN"; else min="exp_final"; fi
     local mout="${STEP_OUT:-${min:+${min}_}manifold}"
-    echo "== fiber-manifold  ($(clu_path "$min") -> .$mout + $SESS.fet.manifold.$ELEC + $SESS.mft.$(clu_variant).$ELEC.$mout.tsv) =="
+    echo "== fiber-manifold  ($(clu_path "$min") -> .$mout + $GSESS.fet.manifold.$ELEC + $GSESS.mft.$(clu_variant).$ELEC.$mout.tsv) =="
     local sigargs=()
     [ -n "${FK_MANIFOLD_SIGNAL:-}" ] && sigargs=(--signal "$FK_MANIFOLD_SIGNAL")
     _run fiber-manifold "$SESS" "$ELEC" \
@@ -854,7 +854,7 @@ fiber_rdr() {   # post-sort QC: residual-derivative contamination score per clus
     # Reads the clu at STEP_IN, the standard .spk and the group's .nst (or the windows' lead-in when there is
     # none).  Writes a table only -- no .clu, nothing moves.  FK_RDR_* knobs come from $FK_CONFIG / the env;
     # per-step plan `params:` override last-wins.
-    echo "== fiber-rdr  (.${STEP_IN:-exp_final} -> $SESS.rdr.$(clu_variant).$ELEC.${STEP_IN:-exp_final}.tsv) =="
+    echo "== fiber-rdr  (.${STEP_IN:-exp_final} -> $GSESS.rdr.$(clu_variant).$ELEC.${STEP_IN:-exp_final}.tsv) =="
     _run fiber-rdr "$SESS" "$ELEC" \
         --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-exp_final}" \
         "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
@@ -901,7 +901,7 @@ _shielded() {       # $1 = stage, $2.. = the command that runs it.  In a subshel
     local stage="$1"; shift   # unshields even when the stage fails under set -e) is this step's own.
     local tags; tags="$(_shield_tags "$stage")"
     local tin="${tags%% *}" tout="${tags##* }"
-    local state="$SESS.chunkshield.$ELEC.json"
+    local state="$GSESS.chunkshield.$ELEC.json"
     if [ -n "${FK_DRYRUN:-}" ]; then
         echo "    (chunk shield: FK_CHUNKS=$FK_CHUNKS -- .$tin's other chunks hidden, back in reserved clusters in .$tout)"
         "$@"; return
@@ -1044,10 +1044,10 @@ PYPLAN
 
 _pf_on_disk() {   # $1 = kind (in/units/cpos/drift), $2 = tag: is that input already on disk (any method token)?
     case "$1" in
-        in)    compgen -G "$SESS.clu.*.$ELEC.$2" >/dev/null ;;
-        units) compgen -G "$SESS.clu.*.$ELEC.$2.units.npz" >/dev/null ;;
-        cpos)  compgen -G "$SESS.cpos.*.$ELEC.$2*" >/dev/null ;;
-        drift) compgen -G "$SESS.fibers.*.$ELEC.$2*" >/dev/null ;;
+        in)    compgen -G "$GSESS.clu.*.$ELEC.$2" >/dev/null ;;
+        units) compgen -G "$GSESS.clu.*.$ELEC.$2.units.npz" >/dev/null ;;
+        cpos)  compgen -G "$GSESS.cpos.*.$ELEC.$2*" >/dev/null ;;
+        drift) compgen -G "$GSESS.fibers.*.$ELEC.$2*" >/dev/null ;;
     esac
 }
 
@@ -1320,11 +1320,18 @@ main() {
     fi
 
     # resolve session config
-    local DIR SESS
+    local DIR SESS GSESS
     DIR="${FK_DIR:-$PWD}"
     SESS="${FK_SESS:-$(basename "$DIR")}"
     [ -d "$DIR" ]  || { echo "error: session dir not found: $DIR (set FK_DIR)" >&2; exit 2; }
     cd "$DIR"
+    # The base of the group's files (neurosuite-3 doc/ndmanager-plugins/formats/databank.md): $SESS in a
+    # flat session, units/probe_<PPPP>/spk_group_<GGGG>/$SESS in a units one.  The stages are given
+    # $SESS and find the group's directory themselves; the paths this runner names use $GSESS.
+    GSESS="$("${FK_PYTHON:-python3}" -c 'import sys
+from fiber_kit import neuro_io as n
+print(n.layout_base(sys.argv[1], "clu", sys.argv[2]))' "$SESS" "$ELEC")" || {
+        echo "error: $SESS: the session's databank layout is not known to this fiber-kit" >&2; exit 2; }
 
     # A single-stage CLI override may name the variant two ways: --variant <v> (fiber-realign's flag) or
     # --method <v> (fiber-session's flag for the same token).  Honour BOTH for the clu path, not merely as
@@ -1348,8 +1355,8 @@ main() {
     if [ -z "${REALIGN_VARIANT:-}" ]; then
         REALIGN_VARIANT="$(infer_session_variant)"
         if [ -n "$REALIGN_VARIANT" ] && [ "$REALIGN_VARIANT" != stderiv ]; then
-            echo "fiber-pipeline: method token '$REALIGN_VARIANT' read off $SESS.spk.$REALIGN_VARIANT.$ELEC (FK_REALIGN_VARIANT / --method overrides)" >&2
-        elif [ -z "$REALIGN_VARIANT" ] && compgen -G "$SESS.spk.stderiv_*.$ELEC" >/dev/null; then
+            echo "fiber-pipeline: method token '$REALIGN_VARIANT' read off $GSESS.spk.$REALIGN_VARIANT.$ELEC (FK_REALIGN_VARIANT / --method overrides)" >&2
+        elif [ -z "$REALIGN_VARIANT" ] && compgen -G "$GSESS.spk.stderiv_*.$ELEC" >/dev/null; then
             echo "fiber-pipeline: cannot pin ONE method token from the stderiv-family .spk set for group $ELEC; naming falls back to 'stderiv' -- set FK_REALIGN_VARIANT or pass --method" >&2
         fi
     fi

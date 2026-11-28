@@ -473,7 +473,7 @@ def main():
     rows = localize(a.base, a.elec, nsamp, nchan, xy, a.clu,
                     dipole=not a.no_dipole, min_n=a.min_n, nboot=a.nboot, max_resid=a.max_resid,
                     amp_method=a.amp_method, amp_basis=("none" if a.no_amp_basis else a.amp_basis))
-    out = a.out or f"{a.base}.localize.{a.elec}.tsv"
+    out = a.out or f"{nio.layout_base(a.base, 'localize', a.elec)}.localize.{a.elec}.tsv"
     write_localizations(rows, out)
     print(f"[localize] wrote {out}")
 

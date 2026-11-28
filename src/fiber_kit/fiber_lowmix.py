@@ -420,7 +420,7 @@ def main(argv=None):
                         for g in big + small))
     tag = a.out_tag or (f"{a.clu_stage}_lowmix" if a.clu_stage else "lowmix")
     p = write_output(base, a.elec, a.clu_method, a.clu_stage, tag, clu, new, moves, log=log)
-    tp = f"{base}.lmx.{a.elec}.{tag}"
+    tp = f"{nio.layout_base(base, 'lmx', a.elec)}.lmx.{a.elec}.{tag}"
     cols = ["unit", "group", "n", "ptp", "gain", "gain_null", "cos", "target", "shift", "refrac", "verdict", "dest"]
     with open(tp, "w") as f:
         f.write("\t".join(cols) + "\n")

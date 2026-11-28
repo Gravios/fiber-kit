@@ -143,10 +143,18 @@ def input_fingerprint(base, elec):
     the cheap side to err on."""
     out = {}
     d, stem = os.path.dirname(base) or ".", os.path.basename(base)
-    try:
-        names = os.listdir(d)
-    except OSError:
+    # the group's files are in its directory in a units session (looked at first); the .xml/.yaml at the session's
+    gd = os.path.dirname(nio.layout_base(base, "spk", elec)) or "."
+    where = {}
+    for dd in dict.fromkeys((gd, d)):
+        try:
+            for n in os.listdir(dd):
+                where.setdefault(n, dd)
+        except OSError:
+            pass
+    if not where:
         return out
+    names = list(where)
     pre = stem + "."
     for n in sorted(names):
         if not n.startswith(pre):
@@ -158,7 +166,7 @@ def input_fingerprint(base, elec):
         if not ok:
             continue
         try:
-            st = os.stat(os.path.join(d, n))
+            st = os.stat(os.path.join(where[n], n))
         except OSError:
             continue
         out[n] = [st.st_size, st.st_mtime_ns]
@@ -309,7 +317,8 @@ def cmd_run(a):
         todo = []
         for s in steps:
             spk_m = cfg_run.get("FK_FLAG_SPK", "standard") if s["stage"] == "fiber-flag-artifacts" else meth
-            path = (f"{base}.{s.get('annotates', 'clu')}.{spk_m}.{a.elec}.{s['out_tag']}" if s.get("out_tag")
+            path = (f"{nio.layout_base(base, s.get('annotates', 'clu'), a.elec)}.{s.get('annotates', 'clu')}.{spk_m}.{a.elec}.{s['out_tag']}"
+                    if s.get("out_tag")
                     else None)
             s["path"] = path
             if path is None or not os.path.exists(path) or a.force:

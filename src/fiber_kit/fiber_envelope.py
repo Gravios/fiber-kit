@@ -773,7 +773,8 @@ def write_tables(base, elec, tag, envs, table, res_abs):
     """<base>.env.<elec>[.<tag>]  one row per unit;  <base>.nco.<elec>[.<tag>]  one row per scored
     spike (near-collision table).  Both TAB-separated with a header."""
     sfx = f".{elec}" + (f".{tag}" if tag else "")
-    p_env = f"{base}.env{sfx}"
+    gb = nio.layout_base(base, "env", elec)             # the group's directory in a units session
+    p_env = f"{gb}.env{sfx}"
     with open(p_env, "w") as f:
         nc = next(iter(envs.values())).sigma.shape[1]
         f.write("unit\tn\tn_clean\tflag_frac\tthreshold\tsd_amp\tsd_deriv\tnaive_over_robust\t"
@@ -789,7 +790,7 @@ def write_tables(base, elec, tag, envs, table, res_abs):
                        if e.meta.get("type") else "-\t-\t-\t")
                     + "\t".join(f"{x:.3f}" for x in e.excess_ratio()) + "\t"
                     + "\t".join(f"{x:.3f}" for x in e.channel_ratio()) + "\n")
-    p_nco = f"{base}.nco{sfx}"
+    p_nco = f"{gb}.nco{sfx}"
     with open(p_nco, "w") as f:
         f.write("spike\ttime\tunit\tscore\tflagged\tbump_pos\tpartner\tshift\tcoef\texplained\n")
         for i in range(table["idx"].size):
@@ -912,7 +913,7 @@ def main(argv=None):
         out = np.where(inwin, new, clu)
         tag = a.merge_tag or (f"{a.clu_stage}.envmerge" if a.clu_stage else "envmerge")
         p_clu = nio.write_clu(a.base, a.elec, out, variant=a.clu_method, tag=tag)
-        p_tab = write_merge_table(f"{a.base}.envmerge.{a.elec}" + (f".{a.out_tag}" if a.out_tag else ""), rows)
+        p_tab = write_merge_table(f"{nio.layout_base(a.base, 'envmerge', a.elec)}.envmerge.{a.elec}" + (f".{a.out_tag}" if a.out_tag else ""), rows)
         print(f"merged: {np.unique(clu[inwin & (clu > 1)]).size} -> {np.unique(out[inwin & (out > 1)]).size} units "
               f"in the window; wrote {p_clu} and {p_tab}")
     if a.eap:

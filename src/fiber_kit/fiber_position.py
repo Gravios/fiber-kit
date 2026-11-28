@@ -237,10 +237,10 @@ def run(base, elec, fibers_file, nsamp, nchan, ntotal, gch, sr, clu_path=None,
 def write_positions(out, base, elec):
     """Bare per-spike position as binary float32 (parallel to .res) + an
     analysis .npz with all columns (res, unit, s, conf, energy, chunk)."""
-    pos_path = f"{base}.position.{elec}"
+    pos_path = f"{nio.layout_base(base, 'position', elec)}.position.{elec}"
     with nio.atomic_write(pos_path) as _f:
         np.asarray(out["s"], dtype="<f4").tofile(_f)
-    npz_path = f"{base}.position.{elec}.npz"
+    npz_path = f"{nio.layout_base(base, 'position', elec)}.position.{elec}.npz"
     np.savez(npz_path, **out)
     return pos_path, npz_path
 

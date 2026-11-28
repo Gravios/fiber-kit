@@ -393,8 +393,9 @@ def truth_core(glab, gres, units, spk, res, tol, k=3.0, min_n=50, per_unit=4000,
 def truth_from_stage(base, elec, stage, method=""):
     """{clu, res} of the clu stage `stage` of the session at `base` (TRUTH BY STAGE in the module doc)."""
     tag = str(stage).replace(".", "_")
-    d = os.path.dirname(os.path.abspath(base)) or "."
-    name = os.path.basename(base)
+    gb = nio.layout_base(base, "clu", elec)                # the group's directory in a units session
+    d = os.path.dirname(os.path.abspath(gb)) or "."
+    name = os.path.basename(gb)
     tail = f".{int(elec)}.{tag}"
 
     def tokens(type_):
@@ -698,7 +699,7 @@ class Tuner:
                                 force=False, keep_going=True, dry_run=self.dry_run, chunks=self.spec["chunks"] or None)
         fb.cmd_run(ns)
         meth = cfg_run.get("FK_REALIGN_VARIANT") or self.method
-        path = f"{self.base}.clu.{meth}.{self.elec}.{tag}"
+        path = f"{nio.layout_base(self.base, 'clu', self.elec)}.clu.{meth}.{self.elec}.{tag}"
         cid, csurf = self.cfg_of(cfg_run)
         rec = dict(trial=len([r for r in self.trials if r.get("phase") == phase]) + 1, phase=phase, hash=h, tag=tag,
                    overrides=overrides, note=note, when=datetime.datetime.now().isoformat(timespec="seconds"),
@@ -784,9 +785,19 @@ class Tuner:
     def make_workspace(self, h):
         src = os.path.dirname(os.path.abspath(self.base)); ws = os.path.join(self.dir, "ws", h)
         os.makedirs(ws, exist_ok=True); copied = 0
-        for f in sorted(os.listdir(src)):
-            p = os.path.join(src, f); q = os.path.join(ws, f)
+        # A units session keeps the group's files in its directory: the workspace is flat, the group's
+        # files beside the session's, and its YAML a copy that says so.
+        gdir = os.path.dirname(os.path.abspath(nio.layout_base(self.base, "spk", self.elec)))
+        flat = gdir == src
+        entries = [(src, f) for f in sorted(os.listdir(src))]
+        if not flat:
+            entries = [(gdir, f) for f in sorted(os.listdir(gdir))] + entries
+        for d, f in entries:
+            p = os.path.join(d, f); q = os.path.join(ws, f)
             if os.path.isdir(p) or os.path.lexists(q) or _WS_SKIP.search(f):
+                continue
+            if not flat and f == os.path.basename(self.base) + ".yaml":
+                nio.write_flat_copy(p, q)
                 continue
             if _WS_COPY.search(f):
                 if subprocess.run(["cp", "--reflink=auto", "-p", p, q], capture_output=True).returncode != 0:
@@ -821,7 +832,7 @@ class Tuner:
                    when=datetime.datetime.now().isoformat(timespec="seconds"), fiber_kit=fb._fk_version(),
                    truth=self.truth.id if getattr(self, "truth", None) else None, inputs=self._inputs,
                    cfg_id=cid, cfg=csurf, **(extra or {}))
-        path = f"{wbase}.clu.{meth}.{self.elec}.{tag}"
+        path = f"{nio.layout_base(wbase, 'clu', self.elec)}.clu.{meth}.{self.elec}.{tag}"
         if self.dry_run:
             return dict(rec, ok=False, objective=float("-inf"), metrics={})
         if os.path.exists(path):
@@ -895,7 +906,7 @@ class Tuner:
                 continue
             if r.get("inputs") not in (None, self._inputs) and self._inputs is not None:
                 continue                                   # sorted from other session files: another experiment
-            path = r.get("clu_path") or f"{self.base}.clu.{meth}.{self.elec}.{r['tag']}"
+            path = r.get("clu_path") or f"{nio.layout_base(self.base, 'clu', self.elec)}.clu.{meth}.{self.elec}.{r['tag']}"
             if not os.path.exists(path):
                 miss += 1; continue
             _, clu = nio.read_clu_file(path, n_spikes=res.size)

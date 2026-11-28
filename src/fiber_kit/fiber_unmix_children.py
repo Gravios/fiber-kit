@@ -154,7 +154,7 @@ def copy_collision_files(base, elec, stage, out, log):
     import glob
     made = []
     src = [nio.session_path(base, "eap", elec, tag=stage)]
-    src += sorted(glob.glob(glob.escape(base) + ".spkc.*." + f"{elec}.{stage}"))
+    src += sorted(glob.glob(glob.escape(nio.layout_base(base, "spkc", elec)) + ".spkc.*." + f"{elec}.{stage}"))
     for s in src:
         if not os.path.exists(s):
             continue

@@ -665,7 +665,7 @@ def main(argv=None):
         fp = nio.write_fet(base, a.elec, fet, variant=a.fet_method)
         log(f"[manifold] wrote {os.path.basename(fp)}: columns snr*100 | lag_us | position*100 | decay*100 | amplitude | "
             f"window | class | isi_flag | amp_dom | time")
-    tp = f"{base}.mft.{a.clu_method}.{a.elec}.{tag}.tsv"
+    tp = f"{nio.layout_base(base, 'mft', a.elec)}.mft.{a.clu_method}.{a.elec}.{tag}.tsv"
     with open(tp, "w") as f:
         f.write("# children\natom\tunit\ttime_bin\tclass\tn\n")
         for row in table:

@@ -76,7 +76,7 @@ def main():
     a.base = cfg["base"]; a.elec = a.group; a.sr = cfg["sr"] if cfg["sr"] is not None else 32552.0
     res = read_res(a.base, a.elec); clu = read_clu(a.base, a.elec)
     assert len(res) == len(clu), f".res {len(res)} vs .clu {len(clu)}"
-    cand_path = a.cand or f"{a.base}.merge_candidates.{a.elec}.tsv"
+    cand_path = a.cand or f"{nio.layout_base(a.base, 'merge_candidates', a.elec)}.merge_candidates.{a.elec}.tsv"
     with open(cand_path) as fh:
         lines = fh.read().splitlines()
     head = lines[0].split("\t") if lines else []

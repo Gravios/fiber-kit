@@ -438,7 +438,7 @@ def main():
     nio.write_clu(base, elec, new, variant=a.clu_method, tag=a.out_tag)
     print(f"{_LP} · wrote {os.path.basename(nio.session_path(base, 'clu', elec, variant=a.clu_method, tag=a.out_tag))}")
 
-    log_path = f"{base}.rsm.{elec}.{a.out_tag}.tsv"
+    log_path = f"{nio.layout_base(base, 'rsm', elec)}.rsm.{elec}.{a.out_tag}.tsv"
     with nio.atomic_write(log_path, "w") as fh:
         fh.write("\n".join(table_lines(_st["pairs"], settings)) + "\n")
     print(f"{_LP} · wrote {os.path.basename(log_path)}  ({len(_st['pairs'])} pairs at acceptance >= {a.acc_thr:g})")

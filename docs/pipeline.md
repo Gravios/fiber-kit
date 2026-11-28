@@ -226,6 +226,9 @@ cosine/descriptor criteria.
 
 `fiber-pipeline` (a shell wrapper installed on PATH; also runnable as `scripts/fiber-pipeline`) drives
 the stages.  `<elec>` is the group; `$FK_DIR`/`$FK_SESS` locate the session (default `$PWD` / basename).
+The session may be flat or in the `units` databank layout (neurosuite-3 `databank.md`). Either
+way the stages are given the session's base, and `neuro_io` finds the group's directory
+(`layout_base`). A layout this fiber-kit does not know stops the run before anything is written.
 
 ```
 fiber-pipeline 5                       # whole pipeline (embedded plan if $FK_CONFIG has one, else canonical stages)
@@ -355,6 +358,12 @@ fk subsession clean <sub>                                        # remove it and
 | `<sub>.clu.<v>.<g>[.<tag>]` | the SEED: the selected spikes' current ids (a plan step with `in:` can start from the curation) |
 | `<sub>.yaml` / `.yml` / `.xml` | copies of the parameter files (geometry, rate, `sdiffPairs`) |
 | `<sub>.fil`, `.dat`, `.nst.<v>.<g>`, `.pca.<v>.<g>`, `.eap.*`, `.tcl.*` | **symlinks** to the session's: `fiber-realign --reextract`, deconv, the consensus envelope and refeaturize read the real recording; nothing large is copied |
+
+In a session whose YAML names the `units` databank layout (neurosuite-3
+`doc/ndmanager-plugins/formats/databank.md`: each group's files in
+`units/probe_<id+1>/spk_group_<g>/`), the export reads the group's files from its directory. The
+sub-session is still flat, all its files beside its YAML, so the YAML copy says
+`databank: {layout: flat, version: 1}`.
 
 **From Klusters** this is *Recluster → Recluster with fiber-kit* (`Shift+Q`), or `Shift+R`
 with fiber-kit as the active engine, through the `fiber-kit-recluster` plugin.  `fk install

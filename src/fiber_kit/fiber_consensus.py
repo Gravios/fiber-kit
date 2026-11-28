@@ -959,12 +959,12 @@ def main(argv=None):
             Q[r["idx"][r["quarantine"]]] = True
         p_clu = carry_quarantine(a.base, a.elec, a.clu_method, a.clu_stage, tag, clu, Q, log=log)
         p_rev = nio.write_clu(a.base, a.elec, review, variant=a.clu_method, tag=f"{tag}_qreview")
-        p_q = write_quarantine_table(f"{a.base}.qrn.{a.elec}.{tag}", results, res_abs, clu, review, cell_ids=cmaps)
+        p_q = write_quarantine_table(f"{nio.layout_base(a.base, 'qrn', a.elec)}.qrn.{a.elec}.{tag}", results, res_abs, clu, review, cell_ids=cmaps)
         print(f"{ngroups} neighbourhood(s); {nq} spikes quarantined to noise (review clusters "
               f"{' '.join(qclu) or 'none'}); wrote {p_clu}, {p_rev} and {p_q}")
         return
     p_clu = nio.write_clu(a.base, a.elec, out, variant=a.clu_method, tag=tag)
-    p_q = write_quarantine_table(f"{a.base}.qrn.{a.elec}.{tag}", results, res_abs, clu, out, cell_ids=cmaps)
+    p_q = write_quarantine_table(f"{nio.layout_base(a.base, 'qrn', a.elec)}.qrn.{a.elec}.{tag}", results, res_abs, clu, out, cell_ids=cmaps)
     print(f"{ngroups} neighbourhood(s); {nq} spikes quarantined (clusters {' '.join(qclu) or 'none'}); "
           f"wrote {p_clu} and {p_q}")
 

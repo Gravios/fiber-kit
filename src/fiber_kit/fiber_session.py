@@ -3104,7 +3104,7 @@ def main():
 
     # ── .merge_candidates.<elec>.tsv : proposed same-neuron merges (curation) ──
     if a.emit_merge_candidates or a.merge_method == "profile":
-        cand_out = f"{a.base}.merge_candidates.{a.elec}.tsv"
+        cand_out = f"{nio.layout_base(a.base, 'merge_candidates', a.elec)}.merge_candidates.{a.elec}.tsv"
         ncand = 0
         with open(cand_out, "w") as f:
             f.write("chunk\tgid_a\tgid_b\tlocal_a\tlocal_b\tprofile_dist\tthreshold\tclu_a\tclu_b\n")

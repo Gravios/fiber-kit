@@ -573,7 +573,7 @@ def main():
     def _path(tag):
         if a.out and outdir is None and a.mode != "all":
             return a.out
-        stem = os.path.join(outdir, os.path.basename(base)) if outdir else base
+        stem = os.path.join(outdir, os.path.basename(base)) if outdir else nio.layout_base(base, "fiberview", elec)
         return f"{stem}.fiberview.{elec}.{tag}.png"
 
     modes = ["templates", "manifold", "stats"] if a.mode == "all" else [a.mode]

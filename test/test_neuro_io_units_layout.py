@@ -17,7 +17,11 @@ units/probe_<id+1>/spk_group_<g>/.  The same calls on a flat copy (no key) use t
   * a layout version not known: ValueError, nothing written;
   * a real stage, fiber_clean, given the session base of a flat and a units copy of one
     synthetic group 2: its .clu and .tsv report in probe_0002/spk_group_0002/ of the units
-    copy, byte for byte the flat run's at the top.
+    copy, byte for byte the flat run's at the top;
+  * the same through scripts/fiber-pipeline (a one-step plan, fiber-clean): the runner names the
+    group's files under the group's directory too (its banner, its clu path);
+  * fiber_subsession export from a units session reads the group's files from its directory, and
+    its YAML copy says flat, so a stage on the sub-session finds the sub-session's files.
 """
 import os
 import shutil
@@ -76,6 +80,80 @@ def tree(d):
             with open(p, "rb") as fh:
                 out[os.path.relpath(p, d)] = fh.read()
     return out
+
+
+def synth_session(d, key, rng):
+    ns, nc, n = 52, 4, 900
+    t = np.arange(ns) - 26
+    lab = rng.integers(2, 5, n)
+    lab[:60] = 1
+    shape = np.exp(-0.5 * (t / 2.0) ** 2)[:, None]
+    gain = {1: (0, 0, 0, 0), 2: (300, 150, 60, 20), 3: (40, 280, 160, 30), 4: (20, 60, 150, 320)}
+    wav = np.stack([-shape * np.array(gain[k]) for k in lab]) + rng.normal(0, 12, (n, ns, nc))
+    yaml = YAML.replace("nSamples: 8", "nSamples: 52\n      peakSampleIndex: 26")
+    os.makedirs(d)
+    with open(os.path.join(d, "s.yaml"), "w") as fh:
+        fh.write(yaml.format(key=key).replace("samplingRate: 20000", "samplingRate: 32552"))
+    base = os.path.join(d, "s")
+    nio.write_res(base, 2, np.arange(n, dtype=np.int64) * 200 + 1000)
+    nio.write_spk(base, 2, np.clip(np.rint(wav), -32768, 32767).astype(np.int16), variant="standard")
+    nio.write_clu(base, 2, lab, variant="standard", tag="in")
+    return base, lab
+
+
+def _env():
+    env = {k: v for k, v in os.environ.items() if not k.startswith("FK_")}
+    env["PYTHONPATH"] = os.pathsep.join([os.path.join(HERE, "..", "src"), env.get("PYTHONPATH", "")]).rstrip(os.pathsep)
+    return env
+
+
+def runner(td):
+    """A one-step plan (fiber-clean) through scripts/fiber-pipeline on a flat and a units copy."""
+    out = {}
+    for name, key in (("pf", ""), ("pu", UNITS)):
+        d = os.path.join(td, name)
+        synth_session(d, key, np.random.default_rng(5))
+        plan = os.path.join(td, name + ".plan.yaml")
+        with open(plan, "w") as fh:
+            fh.write("pipeline:\n  - {stage: fiber-clean, name: clean, in: in, out: cl}\n")
+        bind = os.path.join(td, "bin")
+        if not os.path.isdir(bind):                      # the stage command, as an installed fiber-kit has it
+            os.makedirs(bind)
+            with open(os.path.join(bind, "fiber-clean"), "w") as fh:
+                fh.write(f"#!/bin/sh\nexec {sys.executable} -m fiber_kit.fiber_clean \"$@\"\n")
+            os.chmod(os.path.join(bind, "fiber-clean"), 0o755)
+        env = dict(_env(), FK_DIR=d, FK_SESS="s", FK_REALIGN_VARIANT="standard")
+        env["PATH"] = os.pathsep.join([bind, env.get("PATH", "")])
+        r = subprocess.run(["bash", os.path.join(HERE, "..", "scripts", "fiber-pipeline"), "2", "--plan", plan],
+                           cwd=d, env=env, capture_output=True, text=True, timeout=900)
+        out[name] = (r.returncode, r.stdout + r.stderr, tree(d))
+    (rf, _, tf), (ru, lu, tu) = out["pf"], out["pu"]
+    g2 = "units/probe_0002/spk_group_0002/"
+    mine = [n for n in tf if n.startswith("s.") and n != "s.yaml" and (".cl" in n)]
+    check(rf == 0 and ru == 0 and "s.clu.standard.2.cl" in mine
+          and all(tu.get(g2 + n) == tf[n] for n in mine)
+          and not any(n.startswith(("s.clu.", "s.clean.")) for n in tu),
+          "fiber-pipeline (fiber-clean) on the units copy: the step's .clu and report in group 2's directory, "
+          "the flat run's bytes", (rf, ru, sorted(tu)[:20], lu[-1200:]))
+
+
+def subsession(td):
+    """fiber_subsession export from a units session."""
+    from fiber_kit import fiber_subsession as fss
+    base, lab = synth_session(os.path.join(td, "ss"), UNITS, np.random.default_rng(7))
+    rows = np.flatnonzero(lab == 3)
+    out = base + "--3--sub"
+    written = fss.export(base, 2, rows, out, seed_ids=lab[rows], seed_variant="standard", seed_tag="in")
+    names = sorted(os.path.basename(p) for p in written)
+    y = out + ".yaml"
+    check(os.path.isfile(out + ".res.2") and os.path.isfile(out + ".spk.standard.2") and "s--3--sub.yaml" in names
+          and nio.read_databank(y).layout == "flat" and len(nio.read_res(out, 2)) == rows.size,
+          "fiber_subsession export: the group's files read from its directory; the sub-session flat, beside its YAML",
+          names)
+    r = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_clean", out, "2", "--clu-method", "standard",
+                        "--clu-stage", "in"], capture_output=True, text=True, env=_env(), timeout=900)
+    check(r.returncode == 0 and os.path.isfile(out + ".clu.standard.2.in_clean"),
+          "a stage on the sub-session finds and writes its files beside its YAML", (r.stdout + r.stderr)[-800:])
 
 
 def clean_stage(td):
@@ -178,6 +256,8 @@ def main():
             raised = "version 9" in str(e)
         check(raised and tree(os.path.join(td, "u")) == before, "a layout version not known: ValueError, nothing written")
         clean_stage(td)
+        runner(td)
+        subsession(td)
     finally:
         shutil.rmtree(td, ignore_errors=True)
     print("test_neuro_io_units_layout: " + ("FAILED" if fails else "PASS") + f" ({fails} failed)")

@@ -141,7 +141,7 @@ def main():
         rows.append((int(u), len(idx), len(bshape), float(flat), float(rot_drift), scale_cv))
 
     rows.sort(key=lambda x: -x[4])
-    out = a.out or f"{base}.cfiber.{elec}.tsv"
+    out = a.out or f"{nio.layout_base(base, 'cfiber', elec)}.cfiber.{elec}.tsv"
     with open(out, "w") as f:
         f.write("unit\tn\tnbins\tshape_flatness\trot_drift_deg\tscale_cv\n")
         for rrow in rows:

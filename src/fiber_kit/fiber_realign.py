@@ -349,6 +349,7 @@ def _refresh_lag_alias_fets(base, group, refreshed, res_corr, out_tag=""):
     alias .spk is ever written: the alias names a feature space, not a waveform space, and
     a second same-family .spk would make every bare-family resolve ambiguous."""
     g = str(group)
+    base = nio.layout_base(base, "pca", group)             # the group's directory in a units session
     stem, tail = f"{base}.pca.", f".{g}"
     for pth in sorted(glob.glob(f"{stem}*{tail}")):
         tok = pth[len(stem):-len(tail)]
@@ -404,6 +405,7 @@ def supersampled_variants_on_disk(base, group):
     under a _U4 name and left the tick .res behind (found on g6 0316, 2026-11-12, the day the session
     first had _U4 spaces beside the ones fiber-session commits)."""
     g = str(group)
+    base = nio.layout_base(base, "spk", group)             # the group's directory in a units session
     stem, tail = f"{base}.spk.", f".{g}"
     out = []
     for pth in sorted(glob.glob(f"{stem}*{tail}")):
@@ -420,6 +422,7 @@ def _variants_on_disk(base, group):
     The `--variants all` set: a realign re-extracts EVERY base-rate waveform space from the .fil, so
     none is left stale against the corrected .res."""
     g = str(group)
+    base = nio.layout_base(base, "spk", group)             # the group's directory in a units session
     stem, tail = f"{base}.spk.", f".{g}"
     toks = []
     for pth in sorted(glob.glob(f"{stem}*{tail}")):
@@ -630,7 +633,7 @@ def realign(base, elec, nsamp, nch, clu_path=None, max_shift=None, iters=2,
     spk, r = open_waveforms(base, elec, nsamp, nch, variant or "standard")
     spk_path = r.path
     res = nio.read_res(base, elec)
-    _, labels = _read_clu(clu_path or f"{base}.clu.{elec}")
+    _, labels = _read_clu(clu_path or nio.session_path(base, "clu", elec))
     if not (len(res) == len(labels) == spk.shape[0]):
         # The commit rewrites the SHARED .res and every .spk/.fet at the length aligned here, so
         # aligning "the first n" would cut every file of the group down to a stale clu's length.
@@ -873,8 +876,8 @@ def write_coincidences(path, times, labels, same, cross, parked):
 
 
 def write_outputs(base, elec, off, res_corr, out_res=None, out_off=None):
-    out_res = out_res or f"{base}.res.{elec}.realigned"
-    out_off = out_off or f"{base}.offsets.{elec}.npy"
+    out_res = out_res or nio.session_path(base, "res", elec, tag="realigned")
+    out_off = out_off or nio.session_path(base, "offsets", elec) + ".npy"
     nio.write_res_file(out_res, res_corr)               # binary LE int64, same as .res
     np.save(out_off, off.astype(np.float32))            # sub-sample per-spike offsets
     return out_res, out_off
@@ -1319,7 +1322,7 @@ def main(argv=None):
     _rr = nio.resolve_any(base, "res", group)
     _res_variant = _rr.variant if getattr(_rr, "found", False) else out_variant
     res_out = nio.write_res(base, group, res_corr, variant=_res_variant, tag=a.out_tag)
-    np.save(a.out_off or f"{base}.offsets.{group}.npy", off.astype(np.float32))
+    np.save(a.out_off or nio.session_path(base, "offsets", group) + ".npy", off.astype(np.float32))
     if a.out_res:                                          # optional extra explicit copy
         nio.write_res_file(a.out_res, res_corr)
     if os.path.exists(J):

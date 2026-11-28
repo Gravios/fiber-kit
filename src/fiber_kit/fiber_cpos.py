@@ -242,7 +242,7 @@ def main():
     # window and channel-map are fixed at extraction.  Fall back to windowing the .fil.
     spk_path = a.spk
     if spk_path is None:
-        for cand in (nio.session_path(base, "spk", elec, variant=a.spk_method), f"{base}.spk.{elec}"):
+        for cand in (nio.session_path(base, "spk", elec, variant=a.spk_method), nio.session_path(base, "spk", elec)):
             if os.path.exists(cand):
                 spk_path = cand; break
     nsamp = cfg["nsamp"]                                # from <session>.yaml (CLI --nsamp overrides via cfg)

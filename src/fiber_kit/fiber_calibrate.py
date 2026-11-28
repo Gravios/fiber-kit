@@ -107,7 +107,7 @@ def main():
             print("  --floor: no distinct curated pair survives the cos+warp gate; "
                   "falling back to within-unit p95")
 
-    out = a.out if a.out else f"{base}.calib.{elec}.npz"
+    out = a.out if a.out else f"{nio.layout_base(base, 'calib', elec)}.calib.{elec}.npz"
     np.savez(out, B=B, mu=mu, allow=allow, k=a.n_pc, amp_gate=amp_gate,
              p95=p95, floor=floor, n_units=len(ids))
     print(f"calibrated on {len(ids)} curated units ({spkpath})")

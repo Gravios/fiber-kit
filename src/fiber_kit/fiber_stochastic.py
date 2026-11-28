@@ -660,7 +660,7 @@ def _ensemble_summary(a, rows):
 
 
 def _dump_ensemble(a, rows, peel_log, mask, gch):
-    out = f"{a.base}.fiberens.{a.elec}.npz"
+    out = f"{nio.layout_base(a.base, 'fiberens', a.elec)}.fiberens.{a.elec}.npz"
     M = len(rows)
     p = len(mask) * a.nchan
 
