@@ -186,6 +186,61 @@ def prefer_canonical():
     return ["", "stderiv", "D"]
 
 
+# ── the databank layout, at the path functions ───────────────────────────────
+# Every path function below that names a group's file asks layout_base() for its base, so a
+# tool that passes the SESSION base (<session dir>/<session>) reads and writes a units
+# session's group files in units/probe_<PPPP>/spk_group_<GGGG>/ (the databank layout, at the
+# end of this module).  A group's base, or any base in a flat session, is returned as it is.
+
+_LAYOUT_SESSIONS = {}
+
+
+def layout_base(base, type_, group, variant=""):
+    """The base under which the session's databank layout keeps group ``group``'s file of
+    ``type_``: the group's directory in a units session, ``base`` itself otherwise -- a flat
+    session, a base without a session YAML beside it (a group's base, a sub-session), a type
+    that is the session's own (.yaml, .evt, the EMG files) or a ``group`` that is not a
+    number.  ValueError for a session in a layout or version this program does not know:
+    guessing its paths would scatter its files."""
+    if base is None:
+        return base
+    try:
+        g = int(group)
+    except (TypeError, ValueError):
+        return base
+    if g < 0 or is_session_type_for_layout(str(type_)) or is_session_method_for_layout(str(variant)):
+        return base
+    b = os.fspath(base)
+    y = b + ".yaml"
+    try:
+        stamp = os.stat(y).st_mtime_ns
+    except OSError:
+        return base                      # no session YAML here: flat, or a group's own base
+    key = (os.path.abspath(b), stamp)
+    s = _LAYOUT_SESSIONS.get(key)
+    if s is None:
+        s = session_of_base(b)
+        if len(_LAYOUT_SESSIONS) > 256:
+            _LAYOUT_SESSIONS.clear()
+        _LAYOUT_SESSIONS[key] = s
+    if not s.ok:
+        raise ValueError(f"{b}: {s.problem}")
+    if s.layout.name == "flat":
+        return base
+    return s.group_base(g)
+
+
+_UNITS_GROUP_DIR = re.compile(r"(^|/)units/probe_\d{4,}/spk_group_\d{4,}$")
+
+
+def _ensure_units_dir(path):
+    """Make the units group directory a writer's ``path`` is in, when it is one that does not
+    exist yet (a group's first file).  Any other missing directory is left to fail."""
+    d = os.path.dirname(os.path.abspath(os.fspath(path))).replace(os.sep, "/")
+    if not os.path.isdir(d) and _UNITS_GROUP_DIR.search(d):
+        os.makedirs(d, exist_ok=True)
+
+
 def resolve_input(base, type_, group, prefer_variants):
     """Return the first existing variant of <base>.<type>[.<variant>].<group>.
 
@@ -197,6 +252,7 @@ def resolve_input(base, type_, group, prefer_variants):
 
     Faithful port of neurofileio::resolveInput / KK_io's pickInputPath.
     """
+    base = layout_base(base, type_, group)
     g = str(group)
     canonical = f"{base}.{type_}.{g}"
     for v in prefer_variants:
@@ -242,6 +298,7 @@ def atomic_write(path, mode="wb"):
     Windows the replace of a file another handle has open fails, and the old file stays.  The new
     file gets default permissions, and a symlinked target is replaced by a regular file."""
     path = os.fspath(path)
+    _ensure_units_dir(path)
     d = os.path.dirname(os.path.abspath(path))
     tmp = os.path.join(d, f".{os.path.basename(path)}.tmp{os.getpid()}")
     f = open(tmp, mode)  # noqa: SIM115 -- closed on both paths below
@@ -330,7 +387,9 @@ def session_path(base, type_, group, variant="", tag=""):
     it.  Empty slots are omitted.  The tag axis is method-pinned (built directly,
     never probed by resolve_input), so e.g. the refined stderiv sort of group 5 is
         <base>.clu.stderiv.5.refine
-    -- variant `stderiv` before the group, fiber stage `refine` after it."""
+    -- variant `stderiv` before the group, fiber stage `refine` after it.
+    In a units session the base is the group's directory's (layout_base)."""
+    base = layout_base(base, type_, group, variant)
     p = f"{base}.{type_}"
     if variant:
         p += f".{variant}"
@@ -490,6 +549,7 @@ def resolve(base, type_, group, method):
     if k == "SessionWide":
         path = f"{base}.{type_}"
         return ResolvedInput(path, "", False, os.path.exists(path))
+    base = layout_base(base, type_, group, method)
     g = str(group)
     if k == "MethodSpecific":
         path = f"{base}.{type_}.{method}.{g}"
@@ -538,6 +598,7 @@ def resolve_any(base, type_, group, preferred=""):
     # The ONE base-rate copy: a _U preferred is tried as its base-rate token and a _U-tagged copy is
     # never scanned to (ticks / another geometry; base_rate_token).
     preferred = base_rate_token(preferred) if preferred else preferred
+    base = layout_base(base, type_, group, preferred)
     order = [preferred] if preferred else []
     order += [m for m in ("standard", "stderiv", "sdiff") if m != preferred]
     for m in order:
@@ -575,6 +636,7 @@ def supersampled_res(base, group, factor, preferred=""):
     untagged one) with _U<factor>: <base>.res.<resToken>_U<factor>.<group>, int64 ticks (sample x factor
     + phase).  Mirrors custody::supersampledRes / supersampled_res (ndm_resolve_io) / ndm_supersampled_res.
     Returns ResolvedInput(path, variant, dotted, found)."""
+    base = layout_base(base, "res", group)
     shared = resolve_any(base, "res", group, preferred)
     tok = shared.variant if shared.found else base_rate_token(preferred)
     tok = tok or "standard"
@@ -611,6 +673,7 @@ def sibling_variants(base, type_, group, tag="", family=None):
 
     @param family  if set, only tokens of that family are returned.
     """
+    base = layout_base(base, type_, group)
     g = str(group)
     suffix = f".{str(tag).replace('.', '_')}" if tag else ""
     pat = f"{base}.{type_}.*.{g}{suffix}"
@@ -845,6 +908,7 @@ def spk_variant(path, base, group):
     the legacy glued <base>.spk<v>.<g> (.spkD) -> v, the untagged <base>.spk.<g> -> ''.  The
     space of what a stage actually opened, whatever token it asked for (open_spkD may fall back
     along the family walk).  ValueError for a path that is not a waveform file of (base, group)."""
+    base = layout_base(base, "spk", group)
     p, head, tail = str(path), f"{base}.spk", f".{group}"
     if not (p.startswith(head) and p.endswith(tail) and len(p) >= len(head) + len(tail)):
         raise ValueError(f"{path} is not a waveform file of {base} group {group}")
@@ -1634,6 +1698,7 @@ def apply_spike_keep(base, elec, keep, n_orig, nsamp, nchan,
     nkeep = int(keep.sum()) if keep.dtype == bool else len(keep)
     policy = stale if stale in ("error", "skip", "quarantine") else ("quarantine" if strict else "skip")
     elec = str(elec)
+    base = layout_base(base, "spk", elec)                  # the group's directory in a units session
     bname = os.path.basename(base)
 
     variant_of = {}                                        # path -> its variant token ('' when none)
@@ -2045,8 +2110,9 @@ def fibers_path(base, method, elec, stage=""):
 #   units 1   <session dir>/units/probe_<PPPP>/spk_group_<GGGG>/<session>.<type>.<method>.<group>
 #             PPPP = the group's probe id + 1, GGGG = the spike group, 4 digits at least.
 #
-# Session-wide files (.dat .fil .yaml .nrs ...) stay in the session directory.  A tool passes
-# ``Session.group_base(g)`` wherever the functions above want a base for a group's files.
+# Session-wide files (.dat .fil .yaml .nrs ...) stay in the session directory.  The path
+# functions above take the session base and find the group's directory themselves
+# (layout_base); a tool that builds a group file's name by hand asks layout_base() for its base.
 # test/databank_vectors.tsv (shared byte for byte with neurosuite-3) holds it to the same
 # answers: test_databank_conformance.py.
 

@@ -4,6 +4,28 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.74.0] — the tools read and write a units session's group files
+- `neuro_io.layout_base(base, type, group[, variant])` gives the base under which the session's databank
+  layout keeps a group's file. In a units session that is the group's directory,
+  `units/probe_<id+1>/spk_group_<g>/<session>`. Otherwise it is `base` itself: a flat session, a base with no
+  YAML beside it (a group's base, a sub-session), a type that is the session's own (`.evt`, the EMG files) or a
+  group that is not a number. A layout or version neuro_io does not know raises `ValueError`, so nothing is
+  guessed or written. The session is cached by the YAML's path and modification time.
+- The path functions ask it: `session_path`, `resolve_input`, `resolve`, `resolve_any`, `supersampled_res`,
+  `sibling_variants`, `spk_variant`, `apply_spike_keep`. So does everything built on them: `read_res`,
+  `read_clu_at`, `write_clu`, `open_spk`, `write_fet` and the rest. A tool that passes the session base therefore
+  works in a units session unchanged.
+- `atomic_write` makes a units group directory that does not exist yet (a group's first file). It makes no
+  other missing directory.
+- Tools that build a group file's name by hand are not converted yet: `fiber_realign`, `fiber_tune`,
+  `fiber_cpos`, `fiber_subsession`, `fiber_unmix_children`, `fiber_bench`'s input fingerprint and `fiber_pca`'s
+  alias scan.
+- `test/test_neuro_io_units_layout.py` (new) covers the writers and readers with the session base: group 2 lands
+  in `probe_0002`, and a flat copy's files are byte for byte the same. It also covers the pass-through cases.
+  Negative control: with the key removed the group's `.res` is not found. A `version: 9` session raises and
+  nothing is written. `fiber_clean` on group 2 of a flat and a units copy writes the same bytes in the group's
+  directory. With 0.73.2's `neuro_io`, 7 of the checks fail. `run_all --fast`: 108/108 before this test.
+
 ## [0.73.2] — the EMG files stay at the session
 - `neuro_io.group_of_file`: `ndm_extractemg`'s files are named by probe, not by spike group, so they are
   the session's in every layout. These are `.emg.<id>` and any type with the method `emg`
