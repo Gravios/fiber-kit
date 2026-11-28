@@ -4,6 +4,24 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.73.0] — the databank layout: which directory a session's files are in
+- `neuro_io` mirrors neurosuite-3's `databank.hpp` (and its `ndm_resolve_io`). It reads the session YAML's
+  `databank: {layout, version}` key: `read_databank`, `read_databank_text`. A session without the key is
+  flat, version 1.
+- It has two layouts, `FlatLayout` and `UnitsLayout`. `units` 1 keeps each spike group's files in
+  `units/probe_<probeId+1>/spk_group_<g>/`, at least 4 digits each. `make_layout` returns None for a layout
+  or version it does not know; such a session is not `ok`, with the reason.
+- `Session` has `base()`, `group_base(g)`, `base_for(type, g)`, `ensure_group_dir(g)`, `path(type, g, variant,
+  tag)`, `resolve`, `resolve_any` and `supersampled_res`. `session_of_base` and `locate_session` read each group's
+  probe from `spikeDetection`. Also `group_files`, and `flat_group_files_exist`: a new session YAML next to flat
+  group files names the flat layout.
+- `test/databank_vectors.tsv` is a copy of neurosuite-3's, byte for byte. It is in `test_shared_contract`, and
+  `test_databank_conformance` runs it: 60 checks.
+- The contract goes to 4 with session schema 1.1 (`SESSION_SCHEMA`, `ndm_fiber_kit.CONTRACT`), matching
+  neurosuite-3: a 1.1 session YAML may carry the key.
+- Not yet: the fiber-kit tools still build flat paths from the session base. A `units` session needs them moved
+  onto `Session`, which comes in the next releases.
+
 ## [0.72.2] — a realign keeps the .res in time order
 - `fiber_realign.realign()` (fiber-realign, fiber-session's end-of-run commit) moves a spike only as far
   as the spikes of the rows on either side of it, each where it ends (`keep_in_order`).  A spike that

@@ -27,7 +27,7 @@ except ImportError:
 # The ndm-plugin-protocol this plugin speaks; contract.yaml `plugin_protocol`.
 PROTOCOL = "1"
 # contract.yaml `contract`: bumped when plugin_protocol, session_schema or formats change.
-CONTRACT = 3
+CONTRACT = 4
 
 
 def formats():

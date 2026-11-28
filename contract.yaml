@@ -16,10 +16,10 @@
 # (vectors; with a neurosuite-3 checkout, against neurosuite-3's
 # contract.yaml).  Kept flat, in this layout, so both are read without a YAML
 # library.  How to change it: neurosuite-3 doc/dev/RECIPES.md §2.5.
-contract: 3
+contract: 4
 repository: fiber-kit
 plugin_protocol: 1
-session_schema: '1.0'
+session_schema: '1.1'
 formats:
   pca: {read: 2, write: 2}
   wti: {read: 2, write: 2}
@@ -30,6 +30,7 @@ formats:
   nst: {read: 1, write: 1}
 vectors:
   custody_vectors.tsv: 76c7d581a265de43cf123e7ff3142fae
+  databank_vectors.tsv: c0942137341db9e6463b6b445e2130d1
   pca_method_vectors.tsv: f3f475f25582f3d9518b1ac7f5c36908
   sdiff_expr_vectors.tsv: a067fcdf129af0f2184cdbb0a3d2697d
   sdiff_grammar_vectors.tsv: 25f9cbf4f82e952a6e533ab29ca83702

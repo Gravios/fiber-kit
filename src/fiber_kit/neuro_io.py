@@ -62,6 +62,10 @@ __all__ = [
     "fibers_path",
     "add_clu_args",
     "resolve_clu",
+    # the databank layout: which directory a session's files are in
+    "Databank", "read_databank", "read_databank_text", "databank_line", "make_layout",
+    "Session", "session_of_base", "locate_session", "group_files", "probes_from_yaml",
+    "flat_group_files_exist", "strip_working_suffix",
 ]
 
 # ── dtypes (little-endian, NeuroSuite on-disk) ──────────────────────────────
@@ -2028,3 +2032,326 @@ def fibers_path(base, method, elec, stage=""):
     and a name fiber_session's could never be matched against.
     """
     return session_path(base, "fibers", elec, variant=method, tag=stage)
+
+
+
+# ── the databank layout: WHICH DIRECTORY a session's files are in ────────────
+#
+# Mirror of neurosuite-3's databank.hpp (and ndm_resolve_io's Session): the session YAML
+# names the layout, ``databank: {layout: units, version: 1}``; without the key a session
+# is flat, version 1 (neurosuite-3 doc/ndmanager-plugins/formats/databank.md).
+#
+#   flat  1   <session dir>/<session>.<type>.<method>.<group>
+#   units 1   <session dir>/units/probe_<PPPP>/spk_group_<GGGG>/<session>.<type>.<method>.<group>
+#             PPPP = the group's probe id + 1, GGGG = the spike group, 4 digits at least.
+#
+# Session-wide files (.dat .fil .yaml .nrs ...) stay in the session directory.  A tool passes
+# ``Session.group_base(g)`` wherever the functions above want a base for a group's files.
+# test/databank_vectors.tsv (shared byte for byte with neurosuite-3) holds it to the same
+# answers: test_databank_conformance.py.
+
+DATABANK_KEY = "databank"
+Databank = namedtuple("Databank", "layout version present ok")
+_PER_GROUP_TYPES = _SHARED_TYPES | _METHOD_SPECIFIC_TYPES
+_WORKING_SUFFIXES = (".pending.sync", ".pending.tmp", ".pending", ".saving")
+
+
+def strip_working_suffix(path):
+    """The file a Klusters working copy or staging file stands for (custody.hpp)."""
+    for suf in _WORKING_SUFFIXES:
+        if len(path) > len(suf) and path.endswith(suf):
+            return path[:-len(suf)]
+    return path
+
+
+def _digits(s):
+    return bool(s) and all("0" <= c <= "9" for c in s)
+
+
+_Anchor = namedtuple("_Anchor", "base type method group suffix ok")
+
+
+def _parse_anchor(path):
+    """<base>.<type>[.<method>].<group>[.<suffix>] (custody.hpp parseAnchor)."""
+    p = os.path.basename(path).split(".")
+    known = _PER_GROUP_TYPES | _SESSION_WIDE_TYPES
+    ti = next((i for i in range(len(p) - 2, 0, -1) if p[i] in known), -1)
+    if ti < 0:
+        return _Anchor("", "", "", -1, "", False)
+    idx, method = ti + 1, ""
+    if idx < len(p) and not _digits(p[idx]):
+        method, idx = p[idx], idx + 1
+    if idx >= len(p) or not _digits(p[idx]) or len(p[idx]) > 9:
+        return _Anchor(".".join(p[:ti]), p[ti], method, -1, "", False)
+    return _Anchor(".".join(p[:ti]), p[ti], method, int(p[idx]), ".".join(p[idx + 1:]), True)
+
+
+def _databank_of(doc):
+    if not isinstance(doc, dict) or DATABANK_KEY not in doc:
+        return Databank("flat", 1, False, True)
+    v = doc[DATABANK_KEY]
+    if not isinstance(v, dict):
+        return Databank("flat", 1, True, False)
+    layout, version, ok, saw_layout, saw_version = "flat", 1, True, False, False
+    if v.get("layout") is not None:
+        layout, saw_layout = str(v["layout"]), True
+    if "version" in v:
+        ver = v["version"]
+        if isinstance(ver, int) and not isinstance(ver, bool) and ver >= 0:
+            version, saw_version = ver, True
+        elif isinstance(ver, str) and _digits(ver) and len(ver) <= 9:
+            version, saw_version = int(ver), True
+        else:
+            ok = False
+    if not saw_layout or not saw_version or not layout:
+        ok = False
+    return Databank(layout, version, True, ok)
+
+
+def read_databank_text(text):
+    """The databank key of a session YAML's text."""
+    import yaml
+    try:
+        doc = yaml.safe_load(text) if text.strip() else None
+    except yaml.YAMLError:
+        return Databank("flat", 1, False, False)
+    return _databank_of(doc)
+
+
+def read_databank(yaml_path):
+    if not os.path.isfile(yaml_path):
+        return Databank("flat", 1, False, True)
+    with open(yaml_path, encoding="utf-8") as fh:
+        return read_databank_text(fh.read())
+
+
+def databank_line(layout, version):
+    """The key as the session YAML writers put it."""
+    return "%s: {layout: %s, version: %d}" % (DATABANK_KEY, layout, version)
+
+
+def _numbered(name, prefix):
+    if len(name) < len(prefix) + 4 or not name.startswith(prefix):
+        return -1
+    d = name[len(prefix):]
+    return int(d) if _digits(d) and len(d) <= 9 else -1
+
+
+def _parent(d):
+    return os.path.dirname(d) or "."
+
+
+class FlatLayout:
+    name, version = "flat", 1
+
+    def group_dir(self, group, probe_id):
+        return ""
+
+    def existing_group_dirs(self, session_dir, group):
+        return [""]
+
+    def session_dir_of(self, d):
+        return d
+
+
+class UnitsLayout:
+    name, version = "units", 1
+
+    def group_dir(self, group, probe_id):
+        return "units/probe_%04d/spk_group_%04d" % (max(int(probe_id), 0) + 1, max(int(group), 0))
+
+    def existing_group_dirs(self, session_dir, group):
+        out = []
+        units = os.path.join(session_dir, "units")
+        for probe in (os.listdir(units) if os.path.isdir(units) else []):
+            pd = os.path.join(units, probe)
+            if _numbered(probe, "probe_") < 1 or not os.path.isdir(pd):
+                continue
+            for leaf in os.listdir(pd):
+                if _numbered(leaf, "spk_group_") == group and os.path.isdir(os.path.join(pd, leaf)):
+                    out.append("units/%s/%s" % (probe, leaf))
+        return sorted(out)
+
+    def session_dir_of(self, d):
+        probe_dir = _parent(d)
+        units_dir = _parent(probe_dir)
+        if (_numbered(os.path.basename(d), "spk_group_") < 0 or _numbered(os.path.basename(probe_dir), "probe_") < 1
+                or os.path.basename(units_dir) != "units"):
+            return None
+        return _parent(units_dir)
+
+
+_LAYOUTS = {("flat", 1): FlatLayout, ("units", 1): UnitsLayout}
+
+
+def make_layout(name, version):
+    """The layout called ``name`` at ``version``; None when not known here."""
+    cls = _LAYOUTS.get((name, version))
+    return cls() if cls else None
+
+
+def probes_from_yaml(doc):
+    """{spike group: probe id} from a session YAML document (as neurosuite-3's reader:
+    probeId an int or a rounded number, else 0)."""
+    out = {}
+    try:
+        groups = (doc or {}).get("spikeDetection", {}).get("channelGroups") or []
+    except AttributeError:
+        return out
+    for i, g in enumerate(groups, 1):
+        pid = g.get("probeId", 0) if isinstance(g, dict) else 0
+        if isinstance(pid, bool) or not isinstance(pid, (int, float)) or pid != pid or abs(pid) >= 2.0e9:
+            pid = 0
+        out[i] = int(round(pid))
+    return out
+
+
+def _join(a, b):
+    if not b:
+        return a
+    if not a or a == ".":
+        return b
+    return a.rstrip("/") + "/" + b
+
+
+class Session:
+    """Where one session's files are: its directory, name and layout."""
+
+    def __init__(self, dir_, name, layout=None):
+        self.dir = dir_
+        self.name = name
+        self.layout = layout or FlatLayout()
+        self.ok = True
+        self.problem = ""
+        self.probe_of_group = {}
+
+    def base(self):
+        """<dir>/<name>: the base of the session-wide files."""
+        return _join(self.dir, self.name)
+
+    def yaml_path(self):
+        return self.base() + ".yaml"
+
+    def group_dir_rel(self, group):
+        if group in self.probe_of_group:
+            return self.layout.group_dir(group, self.probe_of_group[group])
+        there = self.layout.existing_group_dirs(self.dir, group)
+        return there[0] if there else self.layout.group_dir(group, 0)
+
+    def group_dir(self, group):
+        return _join(self.dir, self.group_dir_rel(group))
+
+    def group_base(self, group):
+        """What the functions above want as the base of group ``group``'s files."""
+        return _join(self.group_dir(group), self.name)
+
+    def base_for(self, type_, group):
+        return self.base() if type_ in _SESSION_WIDE_TYPES else self.group_base(group)
+
+    def ensure_group_dir(self, group):
+        os.makedirs(self.group_dir(group), exist_ok=True)
+        return os.path.isdir(self.group_dir(group))
+
+    def path(self, type_, group, variant="", tag=""):
+        """session_path() in the session's layout."""
+        return session_path(self.group_base(group), type_, group, variant=variant, tag=tag)
+
+    def resolve(self, type_, group, method):
+        return resolve(self.base_for(type_, group), type_, group, method)
+
+    def resolve_any(self, type_, group, preferred=""):
+        return resolve_any(self.base_for(type_, group), type_, group, preferred)
+
+    def supersampled_res(self, group, factor, preferred=""):
+        return supersampled_res(self.group_base(group), group, factor, preferred)
+
+
+def _apply_databank(s, d):
+    if not d.ok:
+        s.ok, s.problem = False, "the session's databank key is not understood"
+        return
+    layout = make_layout(d.layout, d.version)
+    if layout is None:
+        s.ok = False
+        s.problem = "databank layout '%s' version %d is not known to this program" % (d.layout, d.version)
+        return
+    s.layout = layout
+
+
+def _load_yaml(path):
+    import yaml
+    try:
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError:
+        return None, ""
+    try:
+        return (yaml.safe_load(text) if text.strip() else None), text
+    except yaml.YAMLError:
+        return None, text
+
+
+def session_of_base(base, read_probes=True):
+    """The session whose base is ``base`` (<session dir>/<session>): its layout and (with
+    read_probes) each spike group's probe from <base>.yaml."""
+    s = Session(os.path.dirname(base) or ".", os.path.basename(base))
+    if os.path.isfile(s.yaml_path()):
+        doc, text = _load_yaml(s.yaml_path())
+        _apply_databank(s, read_databank_text(text))
+        if read_probes:
+            s.probe_of_group = probes_from_yaml(doc)
+    return s
+
+
+def locate_session(path, read_probes=True):
+    """The session a file belongs to: a group's file in any layout, or a session-wide one."""
+    p = strip_working_suffix(path)
+    d = os.path.dirname(p) or "."
+    a = _parse_anchor(p)
+    if a.ok:
+        name = a.base
+    else:
+        name = os.path.basename(p)
+        if name.rfind(".") > 0:
+            name = name[:name.rfind(".")]
+    s = Session(d, name)
+    # a session YAML beside the file: its directory is the session's (no layout keeps the YAML
+    # in a group directory -- a sub-session or a copy there is a session of its own)
+    for layout in ([] if os.path.isfile(os.path.join(d, name + ".yaml")) else
+                    (UnitsLayout(), FlatLayout())):   # most specific first
+        sd = layout.session_dir_of(d)
+        if sd is not None:
+            s.dir, s.layout = sd, layout
+            break
+    if os.path.isfile(s.yaml_path()):
+        doc, text = _load_yaml(s.yaml_path())
+        db = read_databank_text(text)
+        if db.present or s.layout.name == "flat":
+            _apply_databank(s, db)
+        if read_probes:
+            s.probe_of_group = probes_from_yaml(doc)
+    return s
+
+
+def _group_files_in(d, name, group=None):
+    out = []
+    for n in (os.listdir(d or ".") if os.path.isdir(d or ".") else []):
+        full = os.path.join(d or ".", n)
+        if not os.path.isfile(full):
+            continue
+        a = _parse_anchor(strip_working_suffix(n))
+        if a.ok and a.base == name and a.type in _PER_GROUP_TYPES and (group is None or a.group == group):
+            out.append(full)
+    return sorted(out)
+
+
+def group_files(session, group):
+    """Every file of group ``group`` in its directory, working copies and stages included,
+    sorted (full paths)."""
+    return _group_files_in(session.group_dir(group), session.name, group)
+
+
+def flat_group_files_exist(d, name):
+    """True when ``d`` holds a group file of session ``name`` in the flat layout: a NEW
+    session YAML written there names the flat layout."""
+    return bool(_group_files_in(d, name))

@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.72.2-orange)
+![version](https://img.shields.io/badge/version-0.73.0-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -157,6 +157,21 @@ the variant, when present, sits between the type and the group:
 probing the dotted form before the legacy glued form. Waveform reads default to
 `prefer_derived()`; the `.fet` reader defaults to `prefer_canonical()` to match
 KlustaKwik's `pickInputPath`.
+
+**Databank layout** (which directory the files are in). The session YAML can
+name one: `databank: {layout: units, version: 1}` keeps each spike group's files
+in `units/probe_<PPPP>/spk_group_<GGGG>/` (the group's `probeId` + 1 and the
+group), with the session-wide files (`.dat`, `.fil`, `.yaml`) at the top. A
+session without the key is `flat`, with every file in the session directory.
+
+`neuro_io.session_of_base(base)` and `locate_session(path)` give a `Session`,
+and `Session.group_base(g)` is the base the functions above want for a group's
+files. neurosuite-3's `formats/databank.md` describes the layout, and
+`test/databank_vectors.tsv`, shared with neurosuite-3, holds the two to the
+same answers.
+
+The fiber-kit tools do not follow the layout yet: they still build flat paths
+from the session base.
 
 **Suffixed variant tokens.** neurosuite-3 qualifies the stderiv variant when the
 transform is not the plain all-pairs derivative:

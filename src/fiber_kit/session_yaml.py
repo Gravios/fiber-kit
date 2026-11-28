@@ -15,8 +15,9 @@ import os
 from dataclasses import dataclass, fields as _dc_fields
 
 # parameters.version of the session YAMLs this code is written against (the
-# version neurosuite-3 writes); contract.yaml `session_schema`.
-SESSION_SCHEMA = "1.0"
+# version neurosuite-3 writes); contract.yaml `session_schema`.  1.1: the databank
+# key names the directory layout of the session's files (neuro_io.Session).
+SESSION_SCHEMA = "1.1"
 
 _LP = "\u25b8 session"
 def _log(m=""): print(f"{_LP} \u00b7 {m}" if m else _LP)

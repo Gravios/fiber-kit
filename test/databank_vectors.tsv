@@ -1,0 +1,89 @@
+# databank_vectors.tsv — the databank layout (databank.hpp), one table for every mirror:
+#   C++      : databank_conformance_test.cpp   (databank.hpp)
+#   Python   : test_databank_conformance.py    (ndm_resolve_io.py)
+#   bash     : test_databank_conformance.sh     (ndm_custody, through ndm_resolve_io)
+#   fiber-kit: test_databank_conformance.py    (neuro_io)
+#
+# Tab-separated; empty fields are empty strings.  In YAML text "\n" is a newline.
+# Paths are relative to a fresh directory per row (C); "" is C itself.
+#
+#   databank        <yaml text>  <present 0|1>  <ok 0|1>  <layout>  <version>  <known 0|1>
+#                   (what the key says; known: this program has that layout at that version)
+#   group_dir       <layout>  <version>  <group>  <probe id>  <group directory>
+#   session_dir_of  <layout>  <directory>  <session directory, or - when it is not a group directory>
+#   locate          <yaml path or ->  <yaml text>  <file>  <session dir>  <session name>  <layout>  <ok 0|1>
+#                   (the yaml and the file are made; the session is located from the file)
+#   group_base      <yaml text>  <existing dirs csv>  <group>  <probe map g:p,...>  <group base>
+#                   (session C/s, its yaml C/s.yaml; the probe map set as a reader of the YAML would)
+#   group_files     <yaml text>  <files csv>  <group>  <basenames csv, in byte order>
+#                   (session C/s; what belongs to the group in its directory)
+#   flat_files      <files csv>  <session name>  <0|1>
+#                   (C holds a group file of that session in the flat layout: a new YAML there is flat)
+#
+# ── databank: the key, read ──
+databank		0	1	flat	1	1
+databank	acquisitionSystem: {nBits: 16}	0	1	flat	1	1
+databank	databank: {layout: units, version: 1}	1	1	units	1	1
+databank	databank: {layout: flat, version: 1}	1	1	flat	1	1
+databank	databank: {layout: "units", version: 1}  # per spike group	1	1	units	1	1
+databank	databank:\n  layout: units   # per spike group\n  version: 1\nacquisitionSystem:\n  nBits: 16	1	1	units	1	1
+databank	acquisitionSystem:\n  nBits: 16\ndatabank:\n  version: 1\n  layout: 'units'	1	1	units	1	1
+# a layout or version not known: read, but not known
+databank	databank: {layout: units, version: 2}	1	1	units	2	0
+databank	databank: {layout: hives, version: 1}	1	1	hives	1	0
+# the key there but not understood
+databank	databank: {layout: units}	1	0	units	1	0
+databank	databank: {version: 1}	1	0	flat	1	0
+databank	databank: units	1	0	flat	1	0
+databank	databank: {layout: units, version: one}	1	0	units	1	0
+# only the top-level key counts
+databank	generalInfo:\n  databank: {layout: units, version: 1}	0	1	flat	1	1
+# ── group_dir ──
+group_dir	units	1	1	0	units/probe_0001/spk_group_0001
+group_dir	units	1	9	1	units/probe_0002/spk_group_0009
+group_dir	units	1	12345	0	units/probe_0001/spk_group_12345
+group_dir	flat	1	9	1	
+# ── session_dir_of ──
+session_dir_of	units	/d/s/units/probe_0001/spk_group_0009	/d/s
+session_dir_of	units	/d/s/units/probe_0012/spk_group_10001	/d/s
+session_dir_of	units	/d/s/units/probe_0000/spk_group_0009	-
+session_dir_of	units	/d/s/units/probe_01/spk_group_0009	-
+session_dir_of	units	/d/s/probe_0001/spk_group_0009	-
+session_dir_of	units	/d/s/units/probe_0001	-
+session_dir_of	units	/d/s	-
+session_dir_of	flat	/d/s	/d/s
+# ── locate: the session of a file ──
+locate	s.yaml		s.clu.standard.3		s	flat	1
+locate	-		jg.05.clu.standard.3		jg.05	flat	1
+locate	s.yaml	databank: {layout: units, version: 1}	units/probe_0001/spk_group_0003/s.clu.standard.3		s	units	1
+locate	s.yaml	databank: {layout: units, version: 1}	units/probe_0002/spk_group_0009/s.clu.standard.9.pending		s	units	1
+locate	s.yaml	databank: {layout: units, version: 1}	units/probe_0002/spk_group_0009/s.spk.stderiv_C5.9.fc_unmix		s	units	1
+locate	s.yaml	databank: {layout: units, version: 1}	s.fil		s	units	1
+locate	s.yaml		units/probe_0001/spk_group_0003/s.clu.standard.3		s	units	1
+locate	-		units/probe_0001/spk_group_0003/s.clu.standard.3		s	units	1
+locate	sub/s.yaml	databank: {layout: units, version: 1}	sub/units/probe_0001/spk_group_0003/s.res.standard.3	sub	s	units	1
+locate	s.yaml	databank: {layout: units, version: 2}	units/probe_0001/spk_group_0001/s.spk.standard.1		s	units	0
+locate	s.yaml	databank: {layout: hives, version: 1}	s.dat		s	flat	0
+# a session YAML beside the file: a session of its own there, even in a group directory
+locate	units/probe_0001/spk_group_0003/t.yaml		units/probe_0001/spk_group_0003/t.clu.standard.3	units/probe_0001/spk_group_0003	t	flat	1
+locate	units/probe_0001/spk_group_0003/t.yaml	databank: {layout: flat, version: 1}	units/probe_0001/spk_group_0003/t.fet.klusters.3	units/probe_0001/spk_group_0003	t	flat	1
+# ── group_base: where a group's files go ──
+group_base			3		s
+group_base	databank: {layout: units, version: 1}		3		units/probe_0001/spk_group_0003/s
+group_base	databank: {layout: units, version: 1}		3	3:1	units/probe_0002/spk_group_0003/s
+group_base	databank: {layout: units, version: 1}	units/probe_0002/spk_group_0003	3		units/probe_0002/spk_group_0003/s
+group_base	databank: {layout: units, version: 1}	units/probe_0002/spk_group_0013	3		units/probe_0001/spk_group_0003/s
+group_base	databank: {layout: units, version: 1}	units/probe_0002/spk_group_0003	3	3:0	units/probe_0001/spk_group_0003/s
+# ── group_files: what belongs to a group ──
+group_files	databank: {layout: units, version: 1}	units/probe_0001/spk_group_0003/s.clu.standard.3,units/probe_0001/spk_group_0003/s.spk.standard.3,units/probe_0001/spk_group_0003/s.clu.standard.3.pending,units/probe_0001/spk_group_0003/s.res.standard.3.fc_unmix,units/probe_0001/spk_group_0003/other.clu.standard.3,units/probe_0001/spk_group_0003/notes.txt,s.fil	3	s.clu.standard.3,s.clu.standard.3.pending,s.res.standard.3.fc_unmix,s.spk.standard.3
+group_files		s.clu.standard.3,s.clu.standard.4,s.spk.3,s.fil,s.clu.standard.13	3	s.clu.standard.3,s.spk.3
+# ── flat_files: a new session YAML beside flat group files is flat ──
+flat_files	s.dat,s.xml,s.fil	s	0
+flat_files	s.dat,s.clu.standard.3	s	1
+flat_files	s.dat,s.res.4	s	1
+flat_files	s.dat,s.spk.standard.2.pending	s	1
+flat_files	other.clu.standard.3,s.dat	s	0
+flat_files	jg.05.res.standard.1	jg.05	1
+flat_files	jg.05.res.standard.1	jg	0
+flat_files	units/probe_0001/spk_group_0001/s.res.standard.1	s	0
+flat_files		s	0
