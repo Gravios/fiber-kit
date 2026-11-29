@@ -39,6 +39,7 @@ try:
     from . import morpho_localize as mlz
     from . import neuro_io as nio
     from . import morpho_fetch as mfe
+    from . import morpho_probes as mpr, morpho_identify as mid
 except ImportError:
     import morpho_geom as mg, morpho_cable as mc, morpho_eap as me
     import morpho_input as mi, morpho_archetype as ma
@@ -49,6 +50,7 @@ except ImportError:
     import morpho_localize as mlz
     import neuro_io as nio
     import morpho_fetch as mfe
+    import morpho_probes as mpr, morpho_identify as mid
 
 
 # ── shared plumbing ─────────────────────────────────────────────────────────
@@ -1033,6 +1035,53 @@ def cmd_localize(args):
 
 
 # ── CLI ─────────────────────────────────────────────────────────────────────
+def cmd_identify(args):
+    """What each probe geometry can tell apart about a cell (morpho_identify):
+    morphology, orientation and position resolved from an average footprint, by
+    simulation alone.  Each cell is simulated once and reused for every geometry."""
+    cells = []
+    for spec in args.cells.split(","):
+        c = _load_cell(spec, args.d_lambda, args.max_comp)
+        try:
+            US, Vt = mid.lowrank_currents(c, mc.Biophys(gna=args.gna, gkdr=args.gkdr), dt=args.dt,
+                                          t_stop=args.t_stop, stim=args.stim)
+        except ValueError as e:
+            print(f"[identify] {spec}: {e}; left out", flush=True)
+            continue
+        # Labelled by the full spec: two archetype variants share a kind name, and a shared label
+        # would make every pair of them "resolved" by definition.
+        label = spec if spec.startswith("archetype:") else (getattr(c, "name", "") or spec)
+        if any(label == q[0] for q in cells):
+            label = f"{label}#{len(cells)}"
+        cells.append((label, c, US, Vt))
+        print(f"[identify] {cells[-1][0]}: {len(c.mid)} compartments, currents of rank {US.shape[1]}", flush=True)
+    if not cells:
+        raise SystemExit("[identify] no cell spiked")
+    zs = tuple(float(v) for v in args.zs.split(","))
+    rots = tuple(float(v) for v in args.rots.split(","))
+    saved = {}
+    for spec in args.geometries.split(";"):
+        g = mpr.geometry(spec.strip())
+        grid = mid.position_grid(g, dx=args.dx, dd=args.dd, d_span=args.d_span, zs=zs, rots=rots)
+        t0 = time.time()
+        table = mid.build(g, cells, grid, r_max=args.r_max, sigma=args.sigma)
+        rows, meta = mid.identify(table, g, noise_uv=args.noise_uv, n_spikes=args.n_spikes,
+                                  dprime=args.dprime, detect_uv=args.detect, n_test=args.n_test, seed=args.seed,
+                                  model_err=args.model_err)
+        print(mid.format_summary(g, meta, mid.summarise(rows))
+              + f"\n  ({len(grid)} positions x {len(cells)} cells in {time.time() - t0:.0f} s)", flush=True)
+        key = g.name.replace("/", "_")
+        for k in ("x", "depth", "z", "rot", "amp", "n_cand", "dx", "dd", "dz", "shanks"):
+            saved[f"{key}__{k}"] = np.array([r[k] for r in rows], float)
+        for k in ("morph_ok", "rot_ok"):
+            saved[f"{key}__{k}"] = np.array([r[k] for r in rows], bool)
+        saved[f"{key}__name"] = np.array([r["name"] for r in rows])
+    if args.out:
+        np.savez_compressed(args.out, **saved)
+        print(f"[identify] wrote {args.out}")
+    return 0
+
+
 def _common(p):
     p.add_argument("--cells", default="archetype:pyramidal",
                    help="comma-separated morphology paths and/or archetype:<kind>[:k=v,..]")
@@ -1181,6 +1230,33 @@ def main(argv=None):
     sp.add_argument("--lateral", type=float, default=30.0)
     sp.add_argument("--seed", type=int, default=0)
     sp.set_defaults(func=cmd_span)
+
+    idf = _common(sub.add_parser("identify",
+                                 help="what a probe geometry can tell apart: morphology, orientation and "
+                                      "position from an average footprint (Buzsaki64 vs Neuropixels 2.0)"))
+    idf.add_argument("--geometries", default="buzsaki64;np2-4shank-96x4;np2-4shank-384",
+                     help="';'-separated built-in names (" + ", ".join(mpr.BUILTIN) + ") or .probe paths")
+    idf.add_argument("--noise-uv", type=float, default=10.0, dest="noise_uv",
+                     help="noise of one spike's window on a site, uV (default 10)")
+    idf.add_argument("--n-spikes", type=int, default=2000, dest="n_spikes",
+                     help="spikes in the average (default 2000)")
+    idf.add_argument("--dprime", type=float, default=3.0,
+                     help="two footprints differing by less than this many noise units are indistinguishable")
+    idf.add_argument("--model-err", type=float, default=0.0, dest="model_err",
+                     help="norm of the model's own mismatch on the normalised profile (default 0 = noise only; "
+                          "~0.03 is what morphology.md measures on 8 channels)")
+    idf.add_argument("--detect", type=float, default=50.0, help="largest site must reach this, uV (default 50)")
+    idf.add_argument("--n-test", type=int, default=300, dest="n_test", help="entries taken as the truth")
+    idf.add_argument("--dx", type=float, default=10.0, help="x step of the position grid, um (default 10)")
+    idf.add_argument("--dd", type=float, default=10.0, help="depth step, um (default 10)")
+    idf.add_argument("--d-span", type=float, default=100.0, dest="d_span",
+                     help="depth range around the centre, um (default 100)")
+    idf.add_argument("--zs", default="10,20,30,40,50,60,70,80,90,100", help="distances from the probe plane, um")
+    idf.add_argument("--rots", default="0,90,180,270", help="rotations about the depth axis, deg")
+    idf.add_argument("--r-max", type=float, default=350.0, dest="r_max", help="sites farther than this see nothing, um")
+    idf.add_argument("--sigma", type=float, default=me.SIGMA_DEFAULT, help="S/m")
+    idf.add_argument("--seed", type=int, default=0)
+    idf.set_defaults(func=cmd_identify)
 
     lz = sub.add_parser("localize", help="fit positions to clusters/atoms; write a sidecar")
     lz.add_argument("--base", required=True); lz.add_argument("--group", type=int, required=True)

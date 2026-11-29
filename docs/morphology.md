@@ -110,6 +110,9 @@ fiber-morpho state --cells a.hoc --pathways ca3cell,eccell --drift 2,5,10,20
 
 fiber-morpho envelope --cells a.hoc --detect 50 --out envelope.npz
 fiber-morpho gate --envelope envelope.npz --templates candidates.npz
+
+fiber-morpho identify --cells a.swc,b.swc --geometries "buzsaki64;np2-4shank-96x4;np2-4shank-384" \
+    --noise-uv 10 --n-spikes 2000 --model-err 0.03 --out identify.npz
 ```
 
 Pass `--probe <session>.probe.0.probe --channels 24,25,...` to place the real
@@ -118,6 +121,59 @@ stand-in probe biases every distance-dependent quantity downstream.
 
 Every sub-command takes `--out results.npz` and writes the waveforms and factor
 labels, so a claim can be re-checked without re-running the simulation.
+
+## What a probe can resolve (`fiber-morpho identify`)
+
+A unit hops between morphologies when several (morphology, position, orientation) explain its
+footprint equally well. Whether they can be told apart is a property of the probe geometry and the
+noise, not of the sort, so `identify` answers it by simulation alone:
+
+1. each morphology's spike is simulated once and its transmembrane currents compressed to low rank
+   (`morpho_identify.lowrank_currents`; a few tens of components);
+2. the cell is placed on a grid around the probe's centre -- x across one shank pitch around the
+   middle shank, depth around the middle of the recorded span, distance z from the probe plane,
+   rotation about the depth axis -- and the peak-to-peak on every site of the WHOLE probe recorded
+   (the PositionTable profile of `morpho_localize`, extended to all shanks and to x);
+3. for a sample of entries taken as the truth, every entry whose normalised profile is within
+   `tol = sqrt((d' * sigma_avg / amp)^2 + model_err^2)` is indistinguishable, with `sigma_avg =
+   noise_uv / sqrt(n_spikes)` the noise of the average and `model_err` the model's own, systematic
+   mismatch (no averaging removes it);
+4. reported: the share of cells whose morphology and rotation are resolved, how far the
+   indistinguishable positions spread in x, depth and z, split by how many shanks see the cell.
+
+Geometries (`morpho_probes`), in the model's convention (x across the plane, y = depth from the top
+site, z out of the plane): `buzsaki64` (8 shanks 200 um apart, 8 staggered sites 20 um apart,
+160 um^2), `np2-4shank-96x4` and `np2-4shank-384` (Neuropixels 2.0 four-shank: 1,280 sites per
+shank in two columns 32 um apart, rows 15 um, 12 x 12 um sites, shanks 250 um apart; the two
+384-channel read-outs are 96 sites at one depth on each shank -- 720 um x 4 -- or 384 contiguous
+sites on one shank -- 2.88 mm), or a `.probe` path. Neuropixels 2.0 figures: Steinmetz et al.
+2021, *Science* 372:eabf4588, Methods.
+
+**What the numbers are.** A comparison of probes under one set of assumptions, not an accuracy for
+a recording: unfiltered model potential, isotropic medium, point sites, no insulating shank (so +z
+and -z are the same and z is a distance), canonical orientation assumed known, cells near the
+probe's ends and outer shanks not sampled, resolution bounded by the grid (an offset below one step
+is printed `<step`). The isotropic medium inflates far-channel amplitude, so how many shanks "see" a
+cell is optimistic.
+
+**A first check** (two pyramidal archetypes differing only in apical length; 10 um grid over 60 um
+of depth, z 20-50 um, two rotations, 200 cells; noise 10 uV per spike, 2,000 spikes; archetypes are
+factor-sweep instruments, not cells -- the run that counts is on the reconstructions):
+
+| model error | Buzsaki64 morphology / rotation resolved | NP 2.0 96x4 |
+|---|---|---|
+| 0.03 (morphology.md's fit on 8 channels) | 0.85 / 0.71 | 1.00 / 1.00 |
+| 0.3 | 0.00 / 0.01, x spread 30 um, ~66 candidates | 0.54 / 0.33, x spread 10-20 um, ~4 candidates |
+
+The direction is the expected one -- the 720 um column of the 96x4 read-out sees the dendrite, the
+150 um Buzsaki shank does not -- and the size of the effect depends on the model error, which is
+the number to measure (fit the 64-channel averages of `fiber-footprint` with the reconstruction
+library and take the residual).
+
+**For the Buzsaki64 sessions now:** `fiber-footprint` gives each unit's average on all 64 channels;
+units with signal on a second shank (`two_shank`) are the ones whose position the probe
+constrains. **For Neuropixels later:** `identify` runs unchanged on the probe's own `.probe` once a
+session exists; the 96x4 read-out is the one that covers the CA1 layers on four shanks at once.
 
 ## Results on the reference geometry
 

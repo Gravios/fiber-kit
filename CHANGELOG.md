@@ -4,6 +4,17 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.76.0] — fiber-morpho identify: what a probe geometry can resolve about a cell
+
+- **`fiber-morpho identify`** (`morpho_identify`, `morpho_probes`): by simulation, how often a
+  probe resolves a cell's morphology and orientation from its average footprint, and how far the
+  indistinguishable positions spread, at a given noise, spike count and model error. Geometries:
+  Buzsaki64, Neuropixels 2.0 four-shank in both 384-channel read-outs (96 x 4 at one depth, 384 on
+  one shank; Steinmetz et al. 2021), or a `.probe`. Currents simulated once per cell, low rank; the
+  grid is around the probe's centre. `test_morpho_identify`. docs/morphology.md has the method, the
+  limits and a first check on two archetypes; docs/neuropixels-plan.md's 4-shank spacing is now
+  sourced.
+
 ## [0.75.0] — fiber-footprint: each unit's average on every channel of the probe
 
 - **`fiber-footprint SESSION GROUP`**: each unit's average waveform on every channel of every spike

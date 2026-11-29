@@ -40,11 +40,11 @@ and ndmanager-plugins (section 7).
 | layout | 2 sites per row, checkerboard over 4 columns, rows ~20 um apart | 2 aligned columns 32 um apart, rows ~15 um apart |
 | 384 contiguous channels span | 192 rows, ~3.84 mm | 192 rows, ~2.88 mm (one shank) |
 | bands | spike band 30 kHz + LFP 2.5 kHz | one wideband stream, 30 kHz (to confirm) |
-| shanks | 1 | 1 or 4 (to confirm spacing; 250 um as I recall) |
+| shanks | 1 | 1 or 4, 250 um apart (Steinmetz et al. 2021, Methods); the 4-shank read-out is 384 contiguous sites on one shank or 96 at the same depth on each shank |
 
 Site counts, layouts and the 1.0 sampling rates are from the Allen description and Steinmetz et
 al. 2021 (sources at the end). Not verified here, and to be checked against the probe manual
-before any code depends on them: the 2.0 bit depth, the 4-shank spacing, and the per-channel ADC
+before any code depends on them: the 2.0 bit depth and the per-channel ADC
 sampling offsets (section 7).
 
 Two properties decide the design:
@@ -53,6 +53,10 @@ Two properties decide the design:
   be contiguous, or even on one shank. The site table must come from the recording's metadata.
 * **A unit covers a few rows of a long column.** A pyramidal footprint is roughly 60-100 um, i.e.
   4-7 rows, on 8-14 of 384 channels. The existing octrode (8 sites, 20 um pitch) is the same scale.
+
+The four-shank 2.0 geometry is in `morpho_probes` (`np2-4shank-96x4`, `np2-4shank-384`), and
+`fiber-morpho identify` compares what it and the Buzsaki64 can resolve about a cell
+([morphology.md](morphology.md#what-a-probe-can-resolve-fiber-morpho-identify)).
 
 ## 3. Tiles
 
