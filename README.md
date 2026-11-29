@@ -452,7 +452,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-bench` | Run, score and compare pipeline-parameter variants under a config hash. |
 | `fiber-tune` | Search a plan's knobs against a ground truth on a subset of chunks (coordinate search on fiber-bench), then confirm the best with the full plan. |
 | `fiber-profile` | Sample a command (or a running job) with py-spy, pool workers included, and summarise where the time goes: imports, waiting, pickling, computing by package and function. |
-| `fiber-footprint` | Each unit's average waveform on every channel of the probe, less co-firing (isolation from other detections, shifted-time control); which shanks carry the unit. |
+| `fiber-footprint` | Each unit's average waveform on every channel of the probe, less co-firing (isolation from other detections, shifted-time control); which shanks carry the unit. See docs/footprint.md. |
 | `fiber-gt-review` | Where a sort and a curated ground truth disagree, with waveform and refractory evidence for which one is wrong; a TSV and a review .clu to step through in Klusters. |
 | `fiber-defrag` | De-fragment an over-clustered sort: reunite a neuron's drift/amplitude fragments by mutual-nearest-neighbour template merging, gated by cosine AND ... |
 | `fiber-calibrate` | Learn the variance/energy envelope of a curated group's single units and write an .npz budget for `fiber-defrag --var-budget`. |
@@ -470,7 +470,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-config-edit` | Qt form editor for a fiber-kit.yaml: the file's sections as drop-downs, typed fields, off knobs greyed, each knob's comment in a help pane on hover; saves losslessly (only the edited values change). |
 | `fiber-kit-init` | Write a shipped config profile (`--profile base\|exp\|best`) into the current directory as fiber-kit.yaml; the same as `fk set config`. |
 | `fiber-clu-header` | Check or repair the header of .clu/.clc/.clp files (the number of distinct ids); repairs the chunk-run files of 0.56.0-0.57.2 that Klusters refuses. |
-| `fiber-morpho` | Morphology modelling experiments (sub-commands; each writes an .npz beside its report). |
+| `fiber-morpho` | Morphology modelling experiments (sub-commands; each writes an .npz beside its report), including `identify`: what a probe geometry (Buzsaki64, Neuropixels 2.0 four-shank) can resolve about a cell. |
 | `fiber-morpho-fetch` | Acquire, validate and record the provenance of neuron reconstructions. |
 | `ndm_fiber-kit` | The ndmanager plugin entry: runs fiber-kit steps from NDManager (`--ndm-version` prints the format versions). |
 

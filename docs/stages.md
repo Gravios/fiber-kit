@@ -1881,7 +1881,7 @@ and the average at `--shift-ms` before and after is subtracted.  A channel carri
 peak-to-peak of the footprint exceeds `--k` times a noise level from random times.  Writes
 `<base>.footprint.<method>.<group>[.<stage>].npz` (A, C, F per unit and channel) and `.tsv` (peak channel,
 control fraction, groups with signal, `two_shank`).  Limits: co-firing of undetected cells, and a cell
-firing within `--same-ms` of the unit, stay in the average.
+firing within `--same-ms` of the unit, stay in the average.  See [footprint.md](footprint.md).
 
 Positional: `base`, `elec`
 
@@ -2462,7 +2462,9 @@ Forward modelling, apart from the sort.  [morphology.md](morphology.md) is the m
 
 ### `fiber-morpho`
 
-Morphology modelling experiments, as sub-commands; each writes an `.npz` beside its report.
+Morphology modelling experiments, as sub-commands; each writes an `.npz` beside its report.  Sub-commands and their
+flags: [morphology.md](morphology.md#sub-commands) and `fiber-morpho <sub-command> -h`; `identify` compares
+probe geometries ([morphology.md](morphology.md#what-a-probe-can-resolve-fiber-morpho-identify)).
 
 Positional: `cmd`
 

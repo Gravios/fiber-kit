@@ -16,7 +16,11 @@ with the Qt/C++ **neurosuite-3** toolchain (klusters, neuroscope, ndmanager) for
 - **[morphology.md](morphology.md)** — biophysical **forward modelling** (`fiber-morpho`):
   reconstruction → compartmental simulation → extracellular footprint, the variance decomposition
   (position vs. morphology), back-propagation, and the CA1 afferent topology.  Answers questions the
-  sort itself cannot: how much waveform variance is the cell and how much is everything else.
+  sort itself cannot: how much waveform variance is the cell and how much is everything else.  Also what a probe geometry can resolve about a cell (`fiber-morpho identify`: Buzsaki64 against
+  Neuropixels 2.0 four-shank, by simulation).
+- **[footprint.md](footprint.md)** — `fiber-footprint`: each unit's average waveform on **every
+  channel of the probe**, with co-firing taken out (isolation from other detections, a shifted-time
+  control); which shanks carry the unit, and how to read the files.
 - **[bench.md](bench.md)** — `fiber-bench` and `fiber-tune`: run parameter variants of a plan under a config hash,
   score them (truth and truth-free metrics, pyramidal / interneuron) and compare them in an HTML report.
 - **[methods.md](methods.md)** — the core numerical primitives (`fiber_geometry`, `fiber_ccg`): the
@@ -28,8 +32,9 @@ with the Qt/C++ **neurosuite-3** toolchain (klusters, neuroscope, ndmanager) for
   source (2026-11-25): function sizes, the two routes of a knob, the stage lists that disagree, option
   names, the profiles; findings and fixes, nothing changed.
 
-- **[neuropixels-plan.md](neuropixels-plan.md)** — a **design plan** (nothing built yet) for
-  high-density probes: tiles with a detection set wider than the sorting set, sizes from the row
+- **[neuropixels-plan.md](neuropixels-plan.md)** — a **design plan** for high-density probes (built
+  so far: the Neuropixels 2.0 four-shank geometry and `fiber-morpho identify`; the sorting design
+  below is not): tiles with a detection set wider than the sorting set, sizes from the row
   pitch and the cell size, spikes assigned to a tile by their spatial profile, a drift field from
   the signal's depth profile, a transient filtered file and a sparse kept one.
 
@@ -61,3 +66,5 @@ statistics, curation/merge-validation, visualization (`fiber-view`), and design 
 | understand band matching / the warp veto | [methods.md](methods.md) |
 | link the over-split output directly (skip refine/intrachunk) | `fiber-backbone-link` in [stages.md](stages.md) |
 | fuse near-identical clusters after linking | `fiber-xcorr-merge`, or `fiber-residual-merge` (the residual strip in reverse), in [stages.md](stages.md) |
+| see whether a unit reaches the other shanks | `fiber-footprint`, [footprint.md](footprint.md) |
+| compare what Buzsaki64 and Neuropixels can resolve about a cell | `fiber-morpho identify`, [morphology.md](morphology.md#what-a-probe-can-resolve-fiber-morpho-identify) |

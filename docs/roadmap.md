@@ -5,7 +5,8 @@ the [CHANGELOG](../CHANGELOG.md) when it ships. Items are not in priority order.
 
 | item | status | plan |
 |---|---|---|
-| High-density probes (Neuropixels): tiles, spatial-profile assignment, drift field | design, nothing built | [neuropixels-plan.md](neuropixels-plan.md) |
+| High-density probes (Neuropixels): tiles, spatial-profile assignment, drift field | design; built: the NP 2.0 four-shank geometry and `fiber-morpho identify` (0.76.0); the sorting design not started | [neuropixels-plan.md](neuropixels-plan.md) |
+| Morphology model error from real footprints: fit the 64-channel averages of `fiber-footprint` with the reconstruction library | not started; `fiber-footprint` (0.75.0) gives the data | [footprint.md](footprint.md), [morphology.md](morphology.md#what-a-probe-can-resolve-fiber-morpho-identify) |
 | Python version upgrade, target 3.15 | deferred, 2026-11-27 | [python-upgrade-plan.md](python-upgrade-plan.md) |
 
 ## Python version upgrades
