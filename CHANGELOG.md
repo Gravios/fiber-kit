@@ -4,7 +4,18 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
-## [Unreleased]
+## [0.75.0] — fiber-footprint: each unit's average on every channel of the probe
+
+- **`fiber-footprint SESSION GROUP`**: each unit's average waveform on every channel of every spike
+  group, from the `.fil`, with two co-firing controls. Per group's channels, only the unit's spikes
+  with no other detection of that group within `--isolate-ms` (1.3 ms) are averaged; detections
+  within `--same-ms` (0.2 ms) are the unit itself and do not count. The average at `--shift-ms`
+  (5 ms) before and after is subtracted (broad co-firing, reference residue). A channel carries the
+  unit when the footprint's peak-to-peak exceeds `--k` (3) x a random-time noise level scaled to the
+  footprint's null variance. Writes `.footprint.<method>.<group>[.<stage>].npz` (A, C, F) and
+  `.tsv` (`two_shank`: signal on another group). `test_footprint`: a 6-count far field under
+  20-count noise found on the right channel; a cell locked 0.3-0.6 ms to another unit fools the
+  plain average and is removed by isolation; a unit detected on the second shank keeps its spikes.
 - **`plans/tune/polish-search.yaml`**: a fiber-tune spec for fiber-polish alone on the collision plan, with
   fiber-session, clean, xcorr-merge and unmix held.  `collision-search.yaml` gives polish five knobs; this
   searches its whole surface, upstream first: the top-channel realign (`polish:realign-topch`, a step

@@ -1870,6 +1870,40 @@ Positional: `cmd`, `raw`
 | `--duration` | — | record --pid: seconds to sample |
 | `--top` | `15` | rows per table (default 15) |
 | `--json` | flag (off) | summary: print the numbers as JSON |
+### `fiber-footprint`
+
+Each unit's average waveform on every channel of the probe (all spike groups), so a unit sorted on one
+shank shows what it puts on the others: averaging n spikes lowers the noise by sqrt(n), and the far
+field of a large cell, or of one between two shanks, becomes measurable.  Co-firing is taken out twice:
+on each group's channels only the unit's spikes with no other detection of that group within
+`--isolate-ms` are used (same-time detections, within `--same-ms`, are the unit itself and are kept),
+and the average at `--shift-ms` before and after is subtracted.  A channel carries the unit when the
+peak-to-peak of the footprint exceeds `--k` times a noise level from random times.  Writes
+`<base>.footprint.<method>.<group>[.<stage>].npz` (A, C, F per unit and channel) and `.tsv` (peak channel,
+control fraction, groups with signal, `two_shank`).  Limits: co-firing of undetected cells, and a cell
+firing within `--same-ms` of the unit, stay in the average.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` | `stderiv` | method the clu stems from: standard \| stderiv \| stderiv_C5 |
+| `--clu-stage` | `""` | post-fiber stage tag at the end of the .clu name |
+| `--in-clu` | — | explicit .clu path, overriding --clu-method/--clu-stage |
+| `--res-variant` | `""` | pin the .res variant ('' = the shared .res) |
+| `--signal` | `""` | the filtered recording (default <base>.fil) |
+| `--units` | `""` | comma-separated cluster ids (default every cluster > 1) |
+| `--max-spikes` | `5000` | spikes per unit, drawn at random (default 5000) |
+| `--nsamp` | — | window length (default the group's nSamples) |
+| `--peak` | — | peak index in the window (default the group's) |
+| `--shift-ms` | `5.0` | control shift: the average at t -/+ this is subtracted (default 5 ms) |
+| `--k` | `3.0` | a channel carries the unit if ptp(F) > k x the noise ptp (default 3) |
+| `--null-reps` | `3` | random-time noise draws per unit (median; default 3) |
+| `--isolate-ms` | `1.3` | per group, use only the unit's spikes with no other detection of that group within +-this (default 1.3 ms, about one window; 0 = off) |
+| `--same-ms` | `0.2` | a detection this close is the same spike, not a neighbour (default 0.2 ms) |
+| `--all-channels` | flag (off) | read every channel, not only the spike groups' |
+| `--seed` | `0` |  |
+| `--out` | `""` | output stem (default <base>.footprint.<method>.<group>[.<stage>]) |
 ### `fiber-gt-review`
 
 Lists where a sort (`--clu-stage`) and a curated ground truth disagree, with waveform (roll-cosine of the raw templates) and refractory (cross-refractory ratio) evidence for which one is wrong: curated units that violate their own refractory period, sort clusters holding two curated units or curator-noise spikes, and curated units split over sort clusters.  Writes `<base>.gtreview.<group>.<stage>.tsv` and a review `.clu` (`<stage>_gtreview`) with every listed spike set as a cluster.  See [bench.md](bench.md#reviewing-the-ground-truth-fiber-gt-review).

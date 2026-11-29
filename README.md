@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.74.1-orange)
+![version](https://img.shields.io/badge/version-0.75.0-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -452,6 +452,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-bench` | Run, score and compare pipeline-parameter variants under a config hash. |
 | `fiber-tune` | Search a plan's knobs against a ground truth on a subset of chunks (coordinate search on fiber-bench), then confirm the best with the full plan. |
 | `fiber-profile` | Sample a command (or a running job) with py-spy, pool workers included, and summarise where the time goes: imports, waiting, pickling, computing by package and function. |
+| `fiber-footprint` | Each unit's average waveform on every channel of the probe, less co-firing (isolation from other detections, shifted-time control); which shanks carry the unit. |
 | `fiber-gt-review` | Where a sort and a curated ground truth disagree, with waveform and refractory evidence for which one is wrong; a TSV and a review .clu to step through in Klusters. |
 | `fiber-defrag` | De-fragment an over-clustered sort: reunite a neuron's drift/amplitude fragments by mutual-nearest-neighbour template merging, gated by cosine AND ... |
 | `fiber-calibrate` | Learn the variance/energy envelope of a curated group's single units and write an .npz budget for `fiber-defrag --var-budget`. |
