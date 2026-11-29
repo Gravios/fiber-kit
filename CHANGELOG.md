@@ -4,6 +4,16 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [Unreleased]
+- **`plans/tune/polish-search.yaml`**: a fiber-tune spec for fiber-polish alone on the collision plan, with
+  fiber-session, clean, xcorr-merge and unmix held.  `collision-search.yaml` gives polish five knobs; this
+  searches its whole surface, upstream first: the top-channel realign (`polish:realign-topch`, a step
+  parameter because the plan step sets it; `FK_POLISH_REALIGN_MAXLAG` / `_MIN`), the strip / pool loop,
+  the island pass, the reverse-strip merge (`MERGE_THR` from 0.75 up, `MERGE_Q_MAX`), the hybrid feature
+  weights, and last the `ROUNDS` / `ISLAND` controls.  Scored at `unmix`, chunks 2-7, `search_realign`
+  true, `FK_POLISH_JOBS` 0 under `set:`.  The core cut is left out (measured worse on 0312 g8).  Truth as
+  `collision-search.yaml`: the 0316 g6 curation, not the 0312 g8 one, which began from this polish.
+
 ## [0.74.1] — the tools that name a group's files by hand, in a units session
 - These output files were named from the session base. They are now named in the group's directory, through
   `neuro_io.layout_base`: `.calib`, `.cfiber`, `.chansvd`, `.qrn`, `.env`, `.nco`, `.envmerge`, `.gtreview`,

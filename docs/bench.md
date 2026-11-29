@@ -112,7 +112,10 @@ effort knobs (`FK_SESSION_RKK_STARTS` / `RKK_MIN` / `RKK_REALIGN_ITERS`), upstre
 0.72.0, which no search has scored yet: fiber-session's rkk effort (best's 2 / 6 / 6 against exp's
 polish-route 5 / 12 / 9), the flag-collisions threshold, the polish realign and merge, the clean, the cosine
 merge and the unmix, scored at `unmix`.  Tune it on a truth that does not come from this plan (the 0316 g6
-one); the 0312 g8 curation started from its output.
+one); the 0312 g8 curation started from its output.  `plans/tune/polish-search.yaml` searches
+fiber-polish alone on the same plan, every other stage held: the top-channel realign, the strip / pool loop,
+the island pass, the reverse-strip merge (from 0.75 up, and its quality bound) and the hybrid feature
+weights, then the on/off controls last; same truth advice, same `unmix` scoring.
 
 The truth can be a clu stage of the session itself: `--truth-stage <tag>` on any `fiber-tune` command (or
 `truth: {stage: <tag>}` in the spec) scores against `<base>.clu.<method>.<elec>.<tag>`, with the stage's own

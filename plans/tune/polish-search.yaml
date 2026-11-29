@@ -1,0 +1,101 @@
+# fiber-tune search spec: fiber-polish ALONE on the collision plan, every other stage held where it is.
+#
+#   fiber-tune search  <session> <elec> --spec plans/tune/polish-search.yaml          # resumable; --max-trials N
+#   fiber-tune show    <session> <elec> --spec plans/tune/polish-search.yaml
+#   fiber-tune confirm <session> <elec> --spec plans/tune/polish-search.yaml --top 3 --chunks all
+#
+# Results: <session dir>/fk-bench/tune/polish-search/{trials.jsonl, trials.tsv, summary.md, best.yaml}.
+#
+# WHY A SPEC OF ITS OWN.  collision-search.yaml tunes the whole collision plan and gives polish five knobs.
+# fiber-session and xcorr-merge are already tuned (hybrid-search, exp-search); fiber-polish never has been:
+# every FK_POLISH_* is the value of the offline runs it was measured on (fiber_polish.py's docstring).  This
+# spec searches polish's own surface -- the realign, the strip / pool loop, the island pass, the merge and
+# the features -- and nothing else.  Run it after collision-search's session group has settled (point
+# `config:` at that search's best.yaml), or on the shipped profile as it is.
+#
+# START.  `config:` is fiber-kit-best.yaml, the collision plan (flag -> flag-collisions -> session -> polish
+# -> clean -> merge -> unmix).  No session, clean, merge or unmix knob moves, so the chunks are sorted once
+# per workspace and every trial re-runs polish onward.
+#
+# TRUTH.  As collision-search.yaml: use a curation that does NOT come from this plan, the 20120316 group 6
+# truth (33 units, curated from an older sort).  The 20120312 group 8 curation (fc_unmix_t2_h) started from
+# a polish output made at these very values: scored against it, the setting that changes polish least looks
+# best.  Use it for a second look at the winner (--truth-stage, chunks it was not tuned on), not to choose.
+#
+# WHAT WAS MEASURED BEFORE (fiber_polish.py's docstring; 0312 g8, two chunks 162-198 min, against the
+# curation in progress):
+#   * the top-channel realign is the big step: ARI 0.68 -> 0.76 islands off, 0.46 -> 0.72 islands on (top
+#     2); 1 / 2 / all channels are close.  The plan runs top 2.
+#   * the core cut (FK_POLISH_CORE_CUT 1 / 2) bought two points of purity for a quarter of the spikes and
+#     is not searched; a quality bound of 0.2 on unions moved purity 0.2 points and is searched once.
+#   * the island pass raises purity and costs completeness (4-15 points a pass); the merge gives part back.
+#   * FK_POLISH_MERGE_THR below 0.7 collapses a sort (0.3: 9 clusters); only higher is tried.
+#
+# KNOBS.  FK_POLISH_* (fiber-kit-best.yaml lists them all); the realign's channel count as `polish:realign-
+# topch`, because the plan step sets it in its params and a step parameter wins over the config knob.
+#
+# COST.  search_realign is true, as in collision-search (the plan's only realign is fiber-session's
+# end-of-run commit; false would tune polish on windows production never sees).  ~40 trials a pass of
+# polish + clean + merge + unmix on six chunks; the island pass is the slow step (~1 s per 300-spike leaf),
+# spread over every core by FK_POLISH_JOBS 0 (the labels are the same for any worker count).  The
+# realign and loop groups first: they change what every later group sees.
+name: polish-search
+config: ../../src/fiber_kit/fiber-kit-best.yaml  # or fk-bench/tune/collision-search/best.yaml once it has run
+truth:
+  clu: /path/to/curated.clu.6                     # e.g. the 20120316 g6 truth (gt.clu / gt.res); see TRUTH above
+  res: /path/to/curated.res.6                     # the .res the .clu indexes (same spike count)
+  # or a clu stage of the session itself (--truth-stage <tag> [--truth-method <m>]):
+  # stage: curated
+  # method: stderiv_C5
+  units: ""
+  exclude: ""
+  tol: 5
+  int_rate: 5.0
+chunks: "2-7"                                     # six chunks, as collision-search and hybrid-search
+score_at: unmix                                   # the plan's final sort: polish is tuned for what reaches curation
+objective: "all_acc - 0.005*merges"               # alternatives: "min(purity, completeness + 0.1)",
+                                                  #   "all_n80 - 0.02*merges" (units a curator takes as they are)
+passes: 2
+min_gain: 0.002
+search_realign: true
+set:
+  FK_POLISH_JOBS: 0                               # island workers, one per core
+start: {}                                         # the start row is the config as it ships (realign top 2)
+plans:
+  collision: base
+stages:
+  - name: realign                                 # each cluster realigned on its top channels, before every loop / round
+    knobs:
+      "polish:realign-topch":        [0, 1, 3]    # 2 (the plan); 0 = the stored alignment
+      FK_POLISH_REALIGN_MAXLAG:      [2, 5]       # 3 samples
+      FK_POLISH_REALIGN_MIN:         [50]         # 20 spikes
+  - name: loop                                    # strip -> pool -> full-dimensional rkk
+    knobs:
+      FK_POLISH_LOOPS:               [0, 1, 3]    # 2
+      FK_POLISH_STRIP_K_ON:          [2.5, 3.5, 4.0]   # 3.0  lower parks more of a cluster's own tail
+      FK_POLISH_STRIP_K_OFF:         [2.5, 3.5, 4.0]   # 3.0  the same for signal where the cluster has none
+      FK_POLISH_STRIP_MIN:           [50, 200]    # 100
+      FK_POLISH_POOL_MAX:            [25, 100]    # 50   clusters below this join the pool whole
+      FK_POLISH_POOL_MIN:            [30, 100]    # 50   smaller pool clusters go to the residue cluster
+      FK_POLISH_POOL_K:              [25, 100]    # 50   starting K of the pool rkk
+  - name: islands                                 # small-leaf t-SNE consensus; an island moves to a better fit
+    knobs:
+      FK_POLISH_ISLAND_MARGIN:       [0.3, 0.4, 0.6, 0.7]   # 0.5  higher moves more (0.8 moved 38-67 %)
+      FK_POLISH_ISLAND_MIN:          [5, 20]      # 10   smallest community that is an island
+      FK_POLISH_ISLAND_MIN_CLU:      [40, 100]    # 60   smallest cluster (and leaf) embedded
+      FK_POLISH_LEAF:                [200]        # 300
+      FK_POLISH_ISLAND_RUNS:         [16]         # 8    steadier communities, twice the time
+  - name: merge                                   # reverse-strip merge, re-templated after each union
+    knobs:
+      FK_POLISH_MERGE_THR:           [0.75, 0.8, 0.9]   # 0.7  never below it
+      FK_POLISH_MERGE_MIN:           [30, 100]    # 50
+      FK_POLISH_COS:                 [0.4, 0.6, 0.7]    # 0.5  candidate pairs (islands and merge)
+      FK_POLISH_MERGE_Q_MAX:         [0.2, 0.3]   # 0 = off; refuse a union whose quality value exceeds it
+  - name: features                                # the space the pool rkk and the islands work in
+    knobs:
+      FK_POLISH_HYBRID_SCALE:        [1.0, 1.5]   # 2.0  (0.5-2)
+      FK_POLISH_HYBRID_PCS:          [2]          # 3
+  - name: passes                                  # LAST: the on/off controls, with everything above at its best
+    knobs:
+      FK_POLISH_ROUNDS:              [1, 3]       # 2    island -> merge rounds
+      FK_POLISH_ISLAND:              [0]          # 1    merge only
