@@ -14,8 +14,8 @@
 # `config:` at that search's best.yaml), or on the shipped profile as it is.
 #
 # START.  `config:` is fiber-kit-best.yaml, the collision plan (flag -> flag-collisions -> session -> polish
-# -> clean -> merge -> unmix).  No session, clean, merge or unmix knob moves, so the chunks are sorted once
-# per workspace and every trial re-runs polish onward.
+# -> clean -> merge -> unmix).  No session, clean, merge or unmix knob moves, so fiber-bench's hashed tags
+# sort the chunks once and every trial re-runs polish onward.
 #
 # TRUTH.  As collision-search.yaml: use a curation that does NOT come from this plan, the 20120316 group 6
 # truth (33 units, curated from an older sort).  The 20120312 group 8 curation (fc_unmix_t2_h) started from
@@ -34,11 +34,15 @@
 # KNOBS.  FK_POLISH_* (fiber-kit-best.yaml lists them all); the realign's channel count as `polish:realign-
 # topch`, because the plan step sets it in its params and a step parameter wins over the config knob.
 #
-# COST.  search_realign is true, as in collision-search (the plan's only realign is fiber-session's
-# end-of-run commit; false would tune polish on windows production never sees).  ~40 trials a pass of
-# polish + clean + merge + unmix on six chunks; the island pass is the slow step (~1 s per 300-spike leaf),
-# spread over every core by FK_POLISH_JOBS 0 (the labels are the same for any worker count).  The
-# realign and loop groups first: they change what every later group sees.
+# COST AND REALIGN.  search_realign is FALSE: with true, fiber-tune runs every trial as a fresh workspace
+# run that re-sorts the chunks, ~49 session sorts for a search where the session never changes.  With
+# false the session is sorted once and shared, but fiber-session's end-of-run realign commit is off in
+# the search, so polish sees the windows as extracted (its own top-channel realign still runs, in memory).
+# `confirm` then runs the best few with the full plan, realign included, and decides -- fiber-tune
+# measured search and workspace runs ranking differently on g6 0316, so read the search as a guide.
+# ~40 trials a pass of polish + clean + merge + unmix on six chunks; the island pass is the slow step
+# (~1 s per 300-spike leaf), spread over every core by FK_POLISH_JOBS 0 (the labels are the same for any
+# worker count).  The realign and loop groups first: they change what every later group sees.
 name: polish-search
 config: ../../src/fiber_kit/fiber-kit-best.yaml  # or fk-bench/tune/collision-search/best.yaml once it has run
 truth:
@@ -57,7 +61,7 @@ objective: "all_acc - 0.005*merges"               # alternatives: "min(purity, c
                                                   #   "all_n80 - 0.02*merges" (units a curator takes as they are)
 passes: 2
 min_gain: 0.002
-search_realign: true
+search_realign: false                             # see COST AND REALIGN above
 set:
   FK_POLISH_JOBS: 0                               # island workers, one per core
 start: {}                                         # the start row is the config as it ships (realign top 2)

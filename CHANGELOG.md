@@ -11,7 +11,8 @@ All notable changes to **fiber-kit**. Format loosely follows
   parameter because the plan step sets it; `FK_POLISH_REALIGN_MAXLAG` / `_MIN`), the strip / pool loop,
   the island pass, the reverse-strip merge (`MERGE_THR` from 0.75 up, `MERGE_Q_MAX`), the hybrid feature
   weights, and last the `ROUNDS` / `ISLAND` controls.  Scored at `unmix`, chunks 2-7, `search_realign`
-  true, `FK_POLISH_JOBS` 0 under `set:`.  The core cut is left out (measured worse on 0312 g8).  Truth as
+  false (the session is sorted once and shared; `confirm` runs the full plan, realign included),
+  `FK_POLISH_JOBS` 0 under `set:`.  The core cut is left out (measured worse on 0312 g8).  Truth as
   `collision-search.yaml`: the 0316 g6 curation, not the 0312 g8 one, which began from this polish.
 
 ## [0.74.1] — the tools that name a group's files by hand, in a units session
