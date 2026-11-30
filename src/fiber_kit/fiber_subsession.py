@@ -15,7 +15,7 @@ The sub-session `<out>` lives in the session's directory (so relative paths in t
     <out>.fet.<v>.<g>          a row subset of every <base>.fet.<v>.<g> on disk (every feature variant)
     <out>.clu.<v>.<g>[.<tag>]  the SEED: the selected spikes' current ids (a plan step with `in:` can
                                start from the curation); written for the clu variant given
-    <out>.yaml / .yml / .xml   copies of the session's parameter files (probe geometry, rate, sdiffPairs)
+    <out>.yaml / .yml          copies of the session's parameter files (probe geometry, rate, sdiffPairs)
     <out>.fil, .dat, .nst.*.<g>, .pca.*.<g>, .eap.*.<g>, .tcl.*.<g>
                                SYMLINKS to the session's -- nothing large is copied; realign --reextract,
                                deconv, the consensus envelope and refeaturize read the real recording
@@ -42,7 +42,7 @@ except ImportError:
     import neuro_io as nio
 
 LINKED = ("fil", "dat", "nst", "pca", "eap", "tcl")        # per-session / per-group files reached by symlink
-COPIED_EXT = (".yaml", ".yml", ".xml")                      # parameter files: copied (small; edited by stages? no)
+COPIED_EXT = (".yaml", ".yml")                      # parameter files: copied (small; edited by stages? no)
 
 
 def _group_files(base, kind, group):

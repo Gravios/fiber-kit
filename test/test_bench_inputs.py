@@ -19,7 +19,8 @@ cfg = {"pipeline": [{"stage": "fiber-session", "out": "fiber_session"},
 with tempfile.TemporaryDirectory() as d:
     base = os.path.join(d, "rat")
     names = ["rat.spk.stderiv_C5.6", "rat.spk.standard.6", "rat.pca.stderiv_C5.6", "rat.nst.stderiv_C5.6",
-             "rat.res.stderiv_C5.6", "rat.xml", "rat.yaml",
+             "rat.res.stderiv_C5.6", "rat.yaml",
+             "rat.xml",                                    # a legacy XML: not read, not an input
              "rat.fet.stderiv_C5.6",                       # derived: not an input
              "rat.spk.stderiv_C5.7",                       # another group
              "rat.clu.stderiv_C5.6.fiber_session_0123abcd",  # a stage output
@@ -29,8 +30,8 @@ with tempfile.TemporaryDirectory() as d:
             fh.write(b"x" * 10)
     fp = fb.input_fingerprint(base, 6)
     check(set(fp) == {"rat.spk.stderiv_C5.6", "rat.spk.standard.6", "rat.pca.stderiv_C5.6", "rat.nst.stderiv_C5.6",
-                      "rat.res.stderiv_C5.6", "rat.xml", "rat.yaml"},
-          f"the fingerprint lists the group's spk/pca/nst/res and the xml/yaml, not .fet, other groups or stage outputs ({sorted(fp)})")
+                      "rat.res.stderiv_C5.6", "rat.yaml"},
+          f"the fingerprint lists the group's spk/pca/nst/res and the yaml, not .fet, a legacy .xml, other groups or stage outputs ({sorted(fp)})")
     _, s0, h0 = fb.build_run(cfg, upto="fiber-xcorr-merge", inputs=fp)
     check(fb.build_run(cfg, upto="fiber-xcorr-merge", inputs=fb.input_fingerprint(base, 6))[2] == h0, "deterministic for unchanged files")
     _, sN, hN = fb.build_run(cfg, upto="fiber-xcorr-merge")

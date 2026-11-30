@@ -358,7 +358,7 @@ fk subsession clean <sub>                                        # remove it and
 | `<sub>.res[.<v>].<g>` | the selected spikes' times, a row subset of every `.res` of the group; ABSOLUTE times, so the real recording stays valid for them |
 | `<sub>.spk.<v>.<g>`, `<sub>.fet.<v>.<g>` | row subsets of every waveform / feature variant on disk |
 | `<sub>.clu.<v>.<g>[.<tag>]` | the SEED: the selected spikes' current ids (a plan step with `in:` can start from the curation) |
-| `<sub>.yaml` / `.yml` / `.xml` | copies of the parameter files (geometry, rate, `sdiffPairs`) |
+| `<sub>.yaml` / `.yml` | copies of the parameter files (geometry, rate, `sdiffPairs`) |
 | `<sub>.fil`, `.dat`, `.nst.<v>.<g>`, `.pca.<v>.<g>`, `.eap.*`, `.tcl.*` | **symlinks** to the session's: `fiber-realign --reextract`, deconv, the consensus envelope and refeaturize read the real recording; nothing large is copied |
 
 In a session whose YAML names the `units` databank layout (neurosuite-3
@@ -372,7 +372,9 @@ with fiber-kit as the active engine, through the `fiber-kit-recluster` plugin.  
 klusters-plugin` installs two files in Klusters' plugin directory
 (`~/.local/share/neurosuite-3/klusters/plugins/descriptions/`):
 
-- `fiber-kit-recluster.xml` -- the descriptor: a Klusters `recluster` plugin whose `<command>` is
+- `fiber-kit-recluster.yaml` -- the descriptor (YAML; Klusters reads no XML descriptor since
+  neurosuite-3 2026-11-30, and `fk install` removes the `.xml` an older fiber-kit installed): a
+  Klusters `recluster` plugin whose `command` is
   `fk run %group --session %base --final-clu %final %params`, with the parameters `profile`,
   `config`, `plan`, `method` (default `%variant`: the open clustering's), edited in Klusters'
   *Preferences → Plugins* and the run dialog;

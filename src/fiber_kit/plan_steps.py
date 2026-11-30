@@ -21,6 +21,7 @@
 #  imports it, as do `fk list` / `fk run` and fiber-plan-lint.
 # ─────────────────────────────────────────────────────────────────────────────
 import argparse
+import json
 import os
 import re
 import shlex
@@ -391,7 +392,10 @@ def _cmd_completion(a):
     return 0
 
 
-KLUSTERS_PLUGIN_FILES = ("fiber-kit-recluster.xml", "fiber-kit-manifold.xml")
+KLUSTERS_PLUGIN_FILES = ("fiber-kit-recluster.yaml", "fiber-kit-manifold.yaml")
+# The XML descriptors fiber-kit installed before 0.80.0; Klusters reads YAML ones only (neurosuite-3,
+# 2026-11-30), so `fk install` removes these copies when it writes the YAML ones.
+KLUSTERS_OLD_XML_FILES = ("fiber-kit-recluster.xml", "fiber-kit-manifold.xml")
 KLUSTERS_PLUGIN_CONFIG = "fiber-kit-klusters.yaml"      # the profile installed beside the descriptor
 KLUSTERS_MANIFOLD_CONFIG = "fiber-kit-klusters-manifold.yaml"   # the refinement profile, beside the second descriptor
 
@@ -427,12 +431,15 @@ def _cmd_install(a):
     # The profile the plugin runs with, beside the descriptor; the descriptor's `config` default is
     # pointed at that copy (@KLUSTERS_CONFIG@), so Klusters passes it at run time whatever session is
     # open.  An EDITED profile is kept (the user's tuning); --force replaces it with the shipped one.
+    # The placeholder is a quoted YAML value; the path replaces it with its quotes as a JSON string,
+    # which is a YAML double-quoted scalar (a Windows path's backslashes stay backslashes).
     cfg_path = os.path.abspath(os.path.join(dest, KLUSTERS_PLUGIN_CONFIG))
     man_path = os.path.abspath(os.path.join(dest, KLUSTERS_MANIFOLD_CONFIG))
     cfg_text = _profiles.profile_text("klusters")[2]
     man_text = _profiles.profile_text("klusters-manifold")[2]
     items = [(fn, (files("fiber_kit") / "klusters" / fn).read_text(encoding="utf-8")
-              .replace("@KLUSTERS_CONFIG@", cfg_path).replace("@KLUSTERS_MANIFOLD_CONFIG@", man_path))
+              .replace('"@KLUSTERS_CONFIG@"', json.dumps(cfg_path))
+              .replace('"@KLUSTERS_MANIFOLD_CONFIG@"', json.dumps(man_path)))
              for fn in KLUSTERS_PLUGIN_FILES] + [(KLUSTERS_PLUGIN_CONFIG, cfg_text), (KLUSTERS_MANIFOLD_CONFIG, man_text)]
     for fn, text in items:
         q = os.path.join(dest, fn)
@@ -448,6 +455,11 @@ def _cmd_install(a):
         with open(q, "w", encoding="utf-8") as fh:
             fh.write(text)
         print(f"fk install: wrote {q}")
+    for fn in KLUSTERS_OLD_XML_FILES:
+        q = os.path.join(dest, fn)
+        if os.path.isfile(q):
+            os.remove(q)
+            print(f"fk install: removed {q} (an XML descriptor of an older fiber-kit; Klusters reads the YAML one)")
     print(f"fk install: Klusters runs the plugin with {cfg_path} -- edit it to change what a recluster runs;\n"
           f"fk install: the fiber-kit-manifold plugin (refinement of a selected unit) runs with {man_path}.\n"
           "fk install: in Klusters, Plugins > Reload Plugins; the plugins' defaults are in Preferences > Plugins.")

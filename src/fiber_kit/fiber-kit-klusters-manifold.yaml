@@ -10,7 +10,7 @@
 #  The seed .clu Klusters writes has no stage tag ('' = the base), hence `in: ""`; the final .clu/.clc/.clp
 #  carry the tag `manifold` (what --final-clu delivers).  Nothing here may name a session.
 #
-#  WHERE IT LIVES.  `fk install klusters-plugin` copies this file next to the fiber-kit-manifold.xml
+#  WHERE IT LIVES.  `fk install klusters-plugin` copies this file next to the fiber-kit-manifold.yaml
 #  descriptor in Klusters' plugin directory and points the descriptor's `config` parameter at that copy.
 #  The descriptor's own parameters (window, step, SNR, children, time bins, off-channel fraction) arrive as
 #  `fk run --FK_MANIFOLD_... value` and WIN over this file; edit this file for the others.

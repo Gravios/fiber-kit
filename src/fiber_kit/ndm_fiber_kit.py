@@ -6,7 +6,7 @@ Run:        ndm_fiber-kit <session>.yaml [<group>] [stages...]
             with just the session parameter file): run every spikeDetection.channelGroup in the session.
             Translates to fiber-pipeline (FK_DIR/FK_SESS + group); each stage reads its knobs from the
             session yaml programs[ndm_fiber-kit] entry.
-Protocol:   ndm_fiber-kit --ndm-describe [--format xml]   NDManager program: schema (YAML; the source of truth)
+Protocol:   ndm_fiber-kit --ndm-describe [--format yaml]  NDManager program: schema (YAML; the source of truth)
             ndm_fiber-kit --ndm-programs                   the session.yaml `programs:` entry to paste in
             ndm_fiber-kit --ndm-version                    protocol, plugin version, format versions
 """

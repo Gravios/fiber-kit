@@ -4,6 +4,23 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.80.0] — the Klusters plugin descriptors are YAML
+
+- **`fk install klusters-plugin`** installs `fiber-kit-recluster.yaml` and `fiber-kit-manifold.yaml`:
+  neurosuite-3's Klusters reads YAML plugin descriptors only since 2026-11-30 (its
+  `src/klusters/docs/PLUGIN_API.md` §3), so the XML ones no longer load there. Field by field the
+  YAML reads as the XML did; the header comments are carried over. The installed `config` path is
+  written as a quoted YAML string (a Windows path's backslashes stay backslashes). The
+  `fiber-kit-recluster.xml` / `fiber-kit-manifold.xml` that an older fiber-kit installed in that
+  directory are removed; any other file is left. A Klusters older than that reads none of the YAML
+  descriptors: keep fiber-kit 0.79 with it.
+- `fk subsession export` copies `<base>.yaml` / `.yml`, no longer a `<base>.xml`; the fiber-bench
+  input fingerprint no longer lists `<base>.xml` (a session that has one gets new step hashes once; `docs/bench.md` says so).
+- `test_klusters_contract` reads the descriptors as YAML (every scalar as its text, as Klusters
+  does), checks the install's `config` paths, a Windows path's round trip, and the removal of the
+  old XML copies (NEGATIVE CONTROL: another `.xml` is kept); `test_profiles` and
+  `test_bench_inputs` follow.
+
 ## [0.79.1] — the collision plan runs a fiber-polish-pca branch
 
 - The collision plan (plans/12-collisions.yaml and every shipped profile's embedded plan) gains four steps

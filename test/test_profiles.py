@@ -8,6 +8,7 @@
 #   * `fk set config --profile best` writes ./fiber-kit.yaml, refuses to overwrite without --force,
 #     `fk list config` marks it (exact, then edited); `--names` lists the short names;
 #   * `fk completion bash` / `zsh` is valid bash and completes the subcommands, the profiles and the steps.
+import json
 import os
 import re
 import shutil
@@ -143,14 +144,14 @@ def main():
         check(r.returncode == 2 and "no profile" in r.stderr, "fk run --profile refuses an unknown profile")
         # fk install klusters-plugin
         r = fk("install", "klusters-plugin", "--dir", os.path.join(tmp, "plug"), cwd=tmp)
-        xml = os.path.join(tmp, "plug", "fiber-kit-recluster.xml")
-        check(r.returncode == 0 and os.path.isfile(xml), "fk install klusters-plugin writes the descriptor")
-        with open(xml) as fh:
+        desc = os.path.join(tmp, "plug", "fiber-kit-recluster.yaml")
+        check(r.returncode == 0 and os.path.isfile(desc), "fk install klusters-plugin writes the descriptor")
+        with open(desc) as fh:
             x = fh.read()
-        check("<kind>recluster</kind>" in x and "<input>subsession</input>" in x and "%final" in x,
+        check("  kind: recluster" in x and "  input: subsession" in x and "%final" in x,
               "the descriptor is a recluster plugin on the sub-session with a %final token")
         cfg = os.path.join(tmp, "plug", "fiber-kit-klusters.yaml")
-        check(os.path.isfile(cfg) and f"<value>{cfg}</value>" in x and "@KLUSTERS_CONFIG@" not in x,
+        check(os.path.isfile(cfg) and f"value: {json.dumps(cfg)}" in x and "@KLUSTERS_CONFIG@" not in x,
               "the klusters profile is installed beside it and the descriptor's config default points at that copy")
         with open(cfg) as fh:
             ky = fh.read()
@@ -162,8 +163,8 @@ def main():
         r = fk("install", "klusters-plugin", "--dir", os.path.join(tmp, "plug"), cwd=tmp)
         check(r.returncode == 0 and "is current" in r.stdout and "edited -- kept" in r.stdout,
               "a second install sees the descriptor current and KEEPS the edited profile")
-        with open(xml, "a") as fh:
-            fh.write("<!-- edited -->\n")
+        with open(desc, "a") as fh:
+            fh.write("# edited\n")
         r = fk("install", "klusters-plugin", "--dir", os.path.join(tmp, "plug"), cwd=tmp)
         check(r.returncode == 1 and "differs" in r.stderr, "an edited descriptor is not overwritten without --force")
         r = fk("install", "klusters-plugin", "--dir", os.path.join(tmp, "plug"), "--force", cwd=tmp)
@@ -173,11 +174,11 @@ def main():
         r = fk("run", "6", "--profile", "klusters", "--dry-run", cwd=tmp)
         check(r.returncode == 0 and "fiber-rdr" not in r.stdout and "fiber-unmix" in r.stdout, "fk run --profile klusters: the collision plan, no rdr")
         # the manifold plugin: its descriptor and profile are installed beside the recluster one
-        mxml = os.path.join(tmp, "plug", "fiber-kit-manifold.xml"); mcfg = os.path.join(tmp, "plug", "fiber-kit-klusters-manifold.yaml")
-        with open(mxml) as fh:
+        mdesc = os.path.join(tmp, "plug", "fiber-kit-manifold.yaml"); mcfg = os.path.join(tmp, "plug", "fiber-kit-klusters-manifold.yaml")
+        with open(mdesc) as fh:
             mx = fh.read()
-        check(os.path.isfile(mxml) and os.path.isfile(mcfg) and f"<value>{mcfg}</value>" in mx and "@KLUSTERS_MANIFOLD_CONFIG@" not in mx
-              and "<input>subsession</input>" in mx and "%final" in mx and "FK_MANIFOLD_WINDOW_MIN" in mx,
+        check(os.path.isfile(mdesc) and os.path.isfile(mcfg) and f"value: {json.dumps(mcfg)}" in mx and "@KLUSTERS_MANIFOLD_CONFIG@" not in mx
+              and "  input: subsession" in mx and "%final" in mx and "FK_MANIFOLD_WINDOW_MIN" in mx,
               "fk install also writes the manifold descriptor, its profile beside it, the config default pointing there")
         r = fk("run", "6", "--profile", "klusters-manifold", "--dry-run", cwd=tmp)
         check(r.returncode == 0 and "fiber-manifold" in r.stdout and "fiber-session" not in r.stdout,

@@ -31,7 +31,7 @@ like any other stage.  The hash (8 hex digits of a SHA-1) covers:
 | fiber-flag-artifacts | `FK_FLAG_*` |
 | fiber-xcorr-merge, fiber-rdr, ... | their own prefix (`FK_XCM_*`, `FK_RDR_*`, ...), plus the hash of the step that made their `in:` |
 | fiber-intrachunk, fiber-anchor-link | their own prefix and `FK_CONS_*` (they host the consolidation pass too); fiber-consensus has `FK_CONSENSUS_*` only |
-| every step | its plan `params:`, its stage name, `FK_REALIGN_VARIANT`, `FK_CHUNKS`, `FK_SESSION_CHUNK_MIN`, and the **input fingerprint**: size and mtime of every `<base>.<spk|pca|nst|res>.<method>.<group>` without a hash tag, plus `<base>.xml` / `.yaml` (0.67.5; `--no-input-hash` leaves it out) |
+| every step | its plan `params:`, its stage name, `FK_REALIGN_VARIANT`, `FK_CHUNKS`, `FK_SESSION_CHUNK_MIN`, and the **input fingerprint**: size and mtime of every `<base>.<spk|pca|nst|res>.<method>.<group>` without a hash tag, plus `<base>.yaml` / `.yml` (0.67.5; `--no-input-hash` leaves it out; a legacy `<base>.xml` is no longer listed since 0.80.0) |
 
 A step that **annotates** its input rather than writing a new `.clu` -- `fiber-cpos` with `out:` equal to its
 `in:`, as the exp plan's `cpos-clean` -- keeps its input's tag: its `.cpos` table is named for the

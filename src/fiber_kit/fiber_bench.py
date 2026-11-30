@@ -136,7 +136,7 @@ def input_fingerprint(base, elec):
     """{file: [size, mtime_ns]} of the session files a run READS for group `elec`: every
     <base>.<spk|pca|nst|res>.<method>.<elec> whose method carries no fiber-bench hash tag (so a stage's
     own outputs are not inputs; .fet is left out too -- fiber-session --emit-fet writes one, and every .fet
-    derives from a .spk/.pca that is in), plus <base>.xml / <base>.yaml.  Part of every step hash: a run made from
+    derives from a .spk/.pca that is in), plus <base>.yaml.  Part of every step hash: a run made from
     other inputs is another run.  Found the hard way on g6 0316 (2026-11-12): the .spk files were rewritten
     between two fiber-tune runs (a realign), the second run reused the first's cached sorts -- made from the
     old .spk -- and re-ran the merge stages on the new .spk, and nothing in its table was comparable to
@@ -144,7 +144,7 @@ def input_fingerprint(base, elec):
     the cheap side to err on."""
     out = {}
     d, stem = os.path.dirname(base) or ".", os.path.basename(base)
-    # the group's files are in its directory in a units session (looked at first); the .xml/.yaml at the session's
+    # the group's files are in its directory in a units session (looked at first); the .yaml at the session's
     gd = os.path.dirname(nio.layout_base(base, "spk", elec)) or "."
     where = {}
     for dd in dict.fromkeys((gd, d)):
@@ -162,7 +162,7 @@ def input_fingerprint(base, elec):
             continue
         rest = n[len(pre):]
         parts = rest.split(".")
-        ok = (rest in ("xml", "yaml")) or (len(parts) == 3 and parts[0] in _INPUT_KINDS and parts[2] == str(elec)
+        ok = (rest == "yaml") or (len(parts) == 3 and parts[0] in _INPUT_KINDS and parts[2] == str(elec)
                                            and not _HASH_TAG.search(parts[1]))
         if not ok:
             continue
