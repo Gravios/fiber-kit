@@ -763,6 +763,7 @@ Positional: `session`, `elec`
 | `--clu-method` (`--method`) | `stderiv` |  |
 | `--clu-stage` (`--variant`, `--in`) | `backbone_linked` | input .clu stage tag (e.g. the fiber-backbone-link output) |
 | `--in-clu` | — | explicit input .clu path (overrides --clu-method/--clu-stage) |
+| `--merge-doubtful` | flag (off) | also merge the clusters the input stage lists as doubtful (fiber-clean's cut, dirty, small, junk); by default they pass through unmerged |
 | `--spk-method` (`--spk-variant`) | `standard` | waveform axis for templates (curation axis) |
 | `--out-stage` (`--out-tag`, `--out`) | `xcorr_merged` | post-fiber stage tag of the output .clu |
 | `--refrac-censor-ms` | `0.0` | detection censor window (ms) |
@@ -812,6 +813,7 @@ Positional: `session`, `elec`
 | `--clu-method` (`--method`) | `stderiv` |  |
 | `--clu-stage` (`--variant`, `--in`) | `backbone_linked` | input .clu stage tag (e.g. the linker's output) |
 | `--in-clu` | — | explicit input .clu path (overrides --clu-method/--clu-stage) |
+| `--merge-doubtful` | flag (off) | also merge the clusters the input stage lists as doubtful (fiber-clean's cut, dirty, small, junk); by default they pass through unmerged |
 | `--spk-method` (`--spk-variant`) | `standard` | waveform axis for templates and residuals (RAW: the strip was measured there) |
 | `--out-stage` (`--out-tag`, `--out`) | `resid_merged` | post-fiber stage tag of the output .clu |
 | `--refrac-censor-ms` | `0.0` | detection censor window (ms) |
@@ -1554,18 +1556,30 @@ Positional: `base`, `elec`
 | `--dry-run` | flag (off) | report the flagged counts, write nothing |
 ### `fiber-clean`
 
-Keep the clean part of a sort (0.69.0): the two Klusters tools as one pass over a flat `.clu`.
+Separate the clean part of a sort from what it does not trust (0.69.0; doubtful clusters 0.78.0): the
+two Klusters tools as one pass over a flat `.clu`.
 
 1. **Core cut** (`fiber_corecut`, a numpy port of Klusters' "Split Off Spurious Spikes",
    `corecut.h`) on every cluster of at least `--cc-min` spikes, on the RAW `.spk.standard` windows:
-   the spikes past the cut go to the noise cluster.
+   the spikes past the cut become a **cut** cluster, one per source cluster.
 2. **Quality value** of what is left (`fiber_corecut.residual_variance`, the waveform view's quality
-   dot), on the session's method `.spk`: a cluster at or above `--q-dirty` goes to the noise whole.
-3. A cluster left with fewer than `--min-keep` spikes, and every cluster in `--junk`, goes to the noise.
+   dot), on the session's method `.spk`: a cluster at or above `--q-dirty` is **dirty**.
+3. A cluster left with fewer than `--min-keep` spikes is **small**; every cluster in `--junk` is **junk**.
+
+**Nothing goes to the noise by default.**  Cut clusters get new ids; dirty, small and junk clusters keep
+theirs.  All of them are listed in `<base>.doubtful.<method>.<g>.<out>.tsv` (cluster, kind, source, n,
+level; `fiber_doubtful`), which the next stages read: `fiber-xcorr-merge` and `fiber-residual-merge` do
+not merge them (`--merge-doubtful` to), `fiber-unmix` explains them against the clean units and leaves
+what nothing explains where it is, and `fiber-unmix-children` puts each cut cluster under the unit it
+was cut from, as a child.  `--to-noise cut,dirty,small,junk` (any subset) sends those kinds to the noise
+cluster as before 0.78.0.  Why: on group 8 the old behaviour left 170,063 spikes in clusters 0/1 after
+fiber-unmix, and the curator found nearly all of them to be real units' spikes, cut off from the
+clusters they came from.
 
 Cluster 0, the noise cluster and reserved clusters are left as they are.  Writes a flat `.clu` (the
-`.clc`/`.clp` hierarchy is not rebuilt) and `<base>.clean.<method>.<g>.<out>.tsv` (cluster, spikes
-in, spikes kept, the cut's channel, quality value, kept | passed | dirty | small | junk).
+`.clc`/`.clp` hierarchy is not rebuilt), `<base>.clean.<method>.<g>.<out>.tsv` (cluster, spikes in,
+spikes kept, the cut's channel, quality value, kept | passed | dirty | small | junk, the cut cluster's
+id) and the doubtful list.
 
 It trades yield for purity.  On sirotaA-jg-000005-20120312 group 8 (fs_polish, against the curated
 file, purity within 10-minute bins): purity 93.0 -> 95.8 %, clusters >= 90 % pure 57 -> 66 %,
@@ -1590,15 +1604,16 @@ Positional: `base`, `elec`
 | `--clu-stage` (`--in`) | `fiber_session` | post-fiber stage tag at the end of the .clu name |
 | `--in-clu` | — | explicit .clu path, overriding --clu-method/--clu-stage |
 | `--res-variant` | `""` | pin the .res variant ('' = the shared .res) |
-| `--noise-id` | `1` | cluster the removed spikes go to (default 1) |
-| `--junk` | `""` | clusters sent to the noise whole: ids, and/or the word `residue` for the residue cluster fiber-polish recorded for the input stage |
+| `--noise-id` | `1` | the noise cluster (default 1) |
+| `--to-noise` | `""` | kinds sent to the noise cluster instead of staying doubtful clusters: any of cut, dirty, small, junk, comma-separated (default none; 'cut,dirty,small,junk' is the behaviour before 0.78.0) |
+| `--junk` | `""` | clusters marked junk whole (doubtful, or the noise with --to-noise junk): ids, and/or the word `residue` for the residue cluster fiber-polish recorded for the input stage |
 | `--keep-ids` | `""` | clusters passed through untouched |
 | `--core-cut` | `1` | 1 = core cut per cluster (default), 0 = quality only |
 | `--cc-min` | `200` | smallest cluster the core cut runs on (default 200) |
 | `--cc-max` | `40000` | most spikes of a cluster that are ordered; above it an evenly spaced subset (default 40000) |
 | `--q-dirty` | `0.52` | a cluster whose quality value is at or above this is dirty (default 0.52, the red of Klusters' quality dot; 0 = no quality test) |
 | `--q-spikes` | `1000` | spikes per cluster the quality value is taken on |
-| `--min-keep` | `50` | a cluster left with fewer spikes goes to the noise |
+| `--min-keep` | `50` | a cluster left with fewer spikes is small (doubtful) |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_clean) |
 ### `fiber-spkc`
 
@@ -1639,7 +1654,11 @@ Positional: `base`, `elec`
 
 Explain the spikes OUTSIDE the kept units (0.68.0).  Input: a stage whose noise cluster holds what a
 cleaning pass removed (`--noise-ids`, default 0 and 1); every other non-reserved cluster is a kept
-unit.  Kept spikes are a mask: never pursued, never relabelled, they only supply the templates.  Each
+unit -- except the clusters the input stage lists as doubtful (0.78.0, `--doubtful auto`): they are
+explained like the noise, give no template, and keep the rows nothing explains.  The flagged
+collisions fiber-session left in cluster 0 that nothing explains go to a cluster of their own
+(`--collision-mask`, the `.clu.standard.<g>.artifact` mask's value 2), so cluster 0 keeps only
+artefacts.  Kept spikes are a mask: never pursued, never relabelled, they only supply the templates.  Each
 noise detection is pursued on the continuous `.fil` with `fiber_deconv` (noise-whitened, sub-sample
 phases, amplitude priors, joint refit) over a segment that also covers its neighbours; templates,
 noise model, pursuit threshold and the residual bound are taken per `--block-min` of recording.
@@ -1711,6 +1730,8 @@ Positional: `base`, `elec`
 | `--res-variant` | `""` | pin the .res variant ('' = the shared .res) |
 | `--signal` | `""` | the filtered recording (default <base>.fil) |
 | `--noise-ids` | `0,1` | clusters whose spikes are explained (default 0,1); every other non-reserved cluster is a kept unit |
+| `--doubtful` | `auto` | auto (default): the clusters the input stage lists as doubtful (fiber-clean) are explained like the noise, give no template, and keep what nothing explains; off: they are kept units — choices: `auto`, `off` |
+| `--collision-mask` | `auto` | exclusion mask whose collisions (value 2) left unexplained in cluster 0 go to a cluster of their own: auto (<base>.clu.standard.<g>.artifact if present), off, or a path |
 | `--skip-marked` | flag (off) | leave out the noise rows the INPUT stage's .eap already holds a class for |
 | `--block-min` | `30.0` | minutes per block: templates, noise model and thresholds are per block (default 30) |
 | `--blocks` | `""` | run only these 0-based blocks, e.g. 0-2,7 (default all) |
@@ -1736,7 +1757,9 @@ Positional: `base`, `elec`
 
 A `fiber-unmix` stage as a hierarchical session (`.clu` + `.clc` + `.clp`): every one-unit spike sits
 under the unit it was named for, as a child of its own beside the unit's own spikes, so Klusters
-shows a unit with what the unmix added to it.  `fiber-unmix --children 1` runs it.
+shows a unit with what the unmix added to it.  Since 0.78.0 each cut cluster of the stage's doubtful
+list goes under the cluster it was cut from in the same way (`--no-cut-children` to leave it a
+parent), so the cut spikes are seen in the unit's own feature subspace.  `fiber-unmix --children 1` runs it.
 
 Positional: `base`, `elec`
 
@@ -1746,6 +1769,7 @@ Positional: `base`, `elec`
 | `--clu-stage` (`--stage`) | — | the fiber-unmix stage to read (its .clu and its .unmix...tsv) |
 | `--out-tag` | — | output stage tag (default <clu-stage>_h) |
 | `--collisions` | flag (off) | also put the collision rows fiber-unmix parked in its collision cluster under their first unit, as one more child |
+| `--no-cut-children` | flag (off) | leave the cut clusters of the stage's doubtful list as parents of their own instead of putting each under the cluster it was cut from |
 | `--no-collision-files` | flag (off) | do not copy the stage's .eap / .spkc files under the new tag |
 ### `fiber-decollide`
 

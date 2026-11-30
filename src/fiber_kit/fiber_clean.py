@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
 # ══════════════════════════════════════════════════════════════════════════════
-#  fiber_clean.py  —  keep the clean part of a sort, send the rest to the noise
+#  fiber_clean.py  —  separate the clean part of a sort from what it does not trust
 #
 #  The two Klusters tools of 2026-11-20..22 as one pass over a flat .clu:
 #    1. CORE CUT (fiber_corecut, Klusters' "Split Off Spurious Spikes") on every
 #       cluster of at least --cc-min spikes, on the RAW .spk.standard windows:
-#       the spikes past the cut go to the noise cluster.
+#       the spikes past the cut become a CUT cluster of their own, one per source.
 #    2. QUALITY of what is left (fiber_corecut.residual_variance, the waveform
 #       view's quality dot; the session's method .spk, up to --q-spikes evenly
-#       spaced spikes): a cluster at or above --q-dirty is DIRTY and goes to the
-#       noise whole.
-#    3. A cluster left with fewer than --min-keep spikes goes to the noise, and
-#       so do the clusters named in --junk (fiber-polish's residue cluster).
+#       spaced spikes): a cluster at or above --q-dirty is DIRTY.
+#    3. A cluster left with fewer than --min-keep spikes is SMALL; the clusters
+#       named in --junk (fiber-polish's residue cluster) are JUNK.
+#  Since 0.78.0 none of these goes to the noise cluster by default: each stays a
+#  cluster (dirty, small and junk keep their id) and is listed in the stage's
+#  doubtful list (fiber_doubtful), which the merge, fiber-unmix and the hierarchy
+#  step read.  On group 8 the old behaviour left 170,063 spikes in the noise after
+#  fiber-unmix, and the curator found nearly all of them to be real units' spikes.
+#  --to-noise cut,dirty,small,junk restores it, per kind.
 #  Cluster 0 (artefacts), the noise cluster itself and the chunks' reserved
 #  clusters are left as they are.  Writes a flat .clu (the .clc/.clp hierarchy is
-#  not rebuilt) and <base>.clean.<method>.<g>.<stage>.tsv with one row per input
-#  cluster.
+#  not rebuilt), <base>.clean.<method>.<g>.<stage>.tsv with one row per input
+#  cluster and <base>.doubtful.<method>.<g>.<stage>.tsv.
 #
 #  What it buys and costs, measured on sirotaA-jg-000005-20120312 group 8
 #  (fs_polish, against the curated file, time-local purity; analysis/
@@ -34,15 +39,17 @@ import numpy as np
 try:
     from . import fiber_chunks as fch
     from . import fiber_corecut as fcc
+    from . import fiber_doubtful as fdb
     from . import neuro_io as nio
     from . import session_yaml as sy
 except ImportError:
     import fiber_chunks as fch
     import fiber_corecut as fcc
+    import fiber_doubtful as fdb
     import neuro_io as nio
     import session_yaml as sy
 
-REPORT_COLS = ["cluster", "n_in", "n_kept", "cut_channel", "quality", "kind"]
+REPORT_COLS = ["cluster", "n_in", "n_kept", "cut_channel", "quality", "kind", "cut_cluster"]
 
 
 def _even(idx, n):
@@ -50,44 +57,75 @@ def _even(idx, n):
 
 
 def clean(clu, raw, qual, sr, *, noise_id=1, junk=(), keep_ids=(), core_cut=True, cc_min=200,
-          cc_max=40000, q_dirty=0.52, q_spikes=1000, min_keep=50, log=None):
+          cc_max=40000, q_dirty=0.52, q_spikes=1000, min_keep=50, to_noise=(), log=None):
     """One cleaning pass (see the header).
 
     clu: labels.  raw(ix) -> (len(ix), nSamp, nCh) RAW waveforms for the core cut;
-    qual(ix) -> the waveforms the quality value is taken on.  Returns (labels, rows)
-    with rows = one dict (REPORT_COLS) per input cluster; kind is kept | passed |
-    dirty | small | junk."""
+    qual(ix) -> the waveforms the quality value is taken on.  to_noise: the kinds
+    (cut, dirty, small, junk) that go to `noise_id` as before 0.78.0; every other
+    kind stays a cluster -- cut spikes in a new cluster per source, the rest under
+    their own id.  Returns (labels, rows, doubtful): rows = one dict (REPORT_COLS)
+    per input cluster, kind kept | passed | dirty | small | junk; doubtful = the
+    fiber_doubtful entries (cluster, kind, source, n) for what stayed a cluster."""
     log = log or (lambda s: None)
+    to_noise = {str(k) for k in to_noise}
+    bad = to_noise - set(fdb.KINDS)
+    if bad:
+        raise ValueError(f"to_noise: unknown kind(s) {sorted(bad)}; known: {', '.join(fdb.KINDS)}")
     clu = np.asarray(clu, np.int64)
     out = clu.copy()
     real = (clu > 1) & (clu != noise_id) & ~fch.is_reserved(clu)
     junk = {int(x) for x in junk}; keep_ids = {int(x) for x in keep_ids}
-    rows = []
+    rows, doubtful = [], []
+    nxt = fch.next_free_id(clu)
     ids, cnt = np.unique(clu[real], return_counts=True)
     for u, c in zip(ids, cnt):
         u, c = int(u), int(c)
         j = np.flatnonzero(clu == u)
-        row = dict(cluster=u, n_in=c, n_kept=c, cut_channel=-1, quality=float("nan"), kind="kept")
+        row = dict(cluster=u, n_in=c, n_kept=c, cut_channel=-1, quality=float("nan"), kind="kept", cut_cluster=-1)
         rows.append(row)
         if u in keep_ids:
             row["kind"] = "passed"; continue
         if u in junk:
-            out[j] = noise_id; row.update(n_kept=0, kind="junk"); continue
+            row.update(n_kept=0, kind="junk")
+            if "junk" in to_noise:
+                out[j] = noise_id
+            else:
+                doubtful.append(dict(cluster=u, kind="junk", source=u, n=c))
+            continue
         keep = np.ones(c, bool)
         if core_cut and c >= cc_min:
             r = fcc.analyse(raw(j), sr, min_spikes=cc_min, max_ordered=cc_max)
             if r["ok"]:
                 keep = r["keep"]; row["cut_channel"] = r["cut_channel"]
-        jk = j[keep]
-        out[j[~keep]] = noise_id
+        jk, jc = j[keep], j[~keep]
+        if jc.size:
+            if "cut" in to_noise:
+                out[jc] = noise_id
+            else:
+                if nxt >= fch.RESERVED_LO:
+                    raise ValueError("clean: the cut clusters' ids would enter the reserved block")
+                out[jc] = nxt; row["cut_cluster"] = nxt
+                doubtful.append(dict(cluster=nxt, kind="cut", source=u, n=int(jc.size)))
+                nxt += 1
         if len(jk) < min_keep:
-            out[jk] = noise_id; row.update(n_kept=0, kind="small"); continue
+            row.update(n_kept=0, kind="small")
+            if "small" in to_noise:
+                out[jk] = noise_id
+            elif jk.size:
+                doubtful.append(dict(cluster=u, kind="small", source=u, n=int(jk.size)))
+            continue
         q = fcc.residual_variance(qual(_even(jk, q_spikes))) if q_dirty > 0 else float("nan")
         row["quality"] = q
         if q_dirty > 0 and not (q < q_dirty):                    # NaN (no value) counts as dirty
-            out[jk] = noise_id; row.update(n_kept=0, kind="dirty"); continue
+            row.update(n_kept=0, kind="dirty")
+            if "dirty" in to_noise:
+                out[jk] = noise_id
+            else:
+                doubtful.append(dict(cluster=u, kind="dirty", source=u, n=int(jk.size)))
+            continue
         row["n_kept"] = int(len(jk))
-    return out, rows
+    return out, rows, doubtful
 
 
 def write_report(path, rows):
@@ -95,7 +133,8 @@ def write_report(path, rows):
         f.write("\t".join(REPORT_COLS) + "\n")
         for r in rows:
             q = "" if not np.isfinite(r["quality"]) else f"{r['quality']:.4f}"
-            f.write(f"{r['cluster']}\t{r['n_in']}\t{r['n_kept']}\t{r['cut_channel']}\t{q}\t{r['kind']}\n")
+            f.write(f"{r['cluster']}\t{r['n_in']}\t{r['n_kept']}\t{r['cut_channel']}\t{q}\t{r['kind']}\t"
+                    f"{r.get('cut_cluster', -1)}\n")
     return path
 
 
@@ -157,16 +196,22 @@ def junk_ids(text, base, elec, method, stage):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(
-        description="Keep the clean part of a sort: core cut per cluster (Klusters' Split Off Spurious "
-                    "Spikes), then the quality value of what is left; cut-off spikes, dirty clusters and "
-                    "clusters left too small go to the noise cluster.")
+        description="Separate the clean part of a sort: core cut per cluster (Klusters' Split Off Spurious "
+                    "Spikes), then the quality value of what is left.  Cut-off spikes (a cluster per source), dirty "
+                    "clusters and clusters left too small stay clusters and are listed as doubtful; --to-noise "
+                    "sends kinds of them to the noise cluster instead.")
     ap.add_argument("base"); ap.add_argument("elec", type=int)
     nio.add_clu_args(ap, method_default="stderiv", stage_default="fiber_session", stage_dest="clu_stage",
                      stage_alias=None)
     ap.add_argument("--res-variant", default="", help="pin the .res variant ('' = the shared .res)")
-    ap.add_argument("--noise-id", type=int, default=1, help="cluster the removed spikes go to (default 1)")
-    ap.add_argument("--junk", default="", help="clusters sent to the noise whole: ids, and/or the word `residue` for "
-                                                "the residue cluster fiber-polish recorded for the input stage")
+    ap.add_argument("--noise-id", type=int, default=1, help="the noise cluster (default 1)")
+    ap.add_argument("--to-noise", default="",
+                    help="kinds sent to the noise cluster instead of staying doubtful clusters: any of cut, dirty, "
+                         "small, junk, comma-separated (default none; 'cut,dirty,small,junk' is the behaviour before "
+                         "0.78.0)")
+    ap.add_argument("--junk", default="", help="clusters marked junk whole (doubtful, or the noise with --to-noise junk): "
+                                                "ids, and/or the word `residue` for the residue cluster fiber-polish "
+                                                "recorded for the input stage")
     ap.add_argument("--keep-ids", default="", help="clusters passed through untouched")
     ap.add_argument("--core-cut", type=int, default=1, help="1 = core cut per cluster (default), 0 = quality only")
     ap.add_argument("--cc-min", type=int, default=200, help="smallest cluster the core cut runs on (default 200)")
@@ -176,7 +221,7 @@ def main(argv=None):
                     help="a cluster whose quality value is at or above this is dirty (default 0.52, the red of "
                          "Klusters' quality dot; 0 = no quality test)")
     ap.add_argument("--q-spikes", type=int, default=1000, help="spikes per cluster the quality value is taken on")
-    ap.add_argument("--min-keep", type=int, default=50, help="a cluster left with fewer spikes goes to the noise")
+    ap.add_argument("--min-keep", type=int, default=50, help="a cluster left with fewer spikes is small (doubtful)")
     ap.add_argument("--out-tag", default=None, help="output stage tag (default <clu-stage>_clean)")
     try:                                                 # --in / --out / --method: one spelling on every stage
         from . import stages as _stages
@@ -220,9 +265,14 @@ def main(argv=None):
     if "residue" in str(a.junk).lower():
         log(f"[clean] --junk residue: {'cluster ' + str(junk[-1]) if junk else 'the polish made no residue cluster'}"
             if len(junk) <= 1 else f"[clean] --junk: clusters {list(junk)}")
-    new, rows = clean(clu, raw, qual, sr, noise_id=a.noise_id, junk=junk,
-                      keep_ids=_id_list(a.keep_ids), core_cut=bool(a.core_cut), cc_min=a.cc_min,
-                      cc_max=a.cc_max, q_dirty=a.q_dirty, q_spikes=a.q_spikes, min_keep=a.min_keep, log=log)
+    to_noise = [k for k in str(a.to_noise).replace(",", " ").split() if k]
+    try:
+        new, rows, doubtful = clean(clu, raw, qual, sr, noise_id=a.noise_id, junk=junk,
+                                    keep_ids=_id_list(a.keep_ids), core_cut=bool(a.core_cut), cc_min=a.cc_min,
+                                    cc_max=a.cc_max, q_dirty=a.q_dirty, q_spikes=a.q_spikes, min_keep=a.min_keep,
+                                    to_noise=to_noise, log=log)
+    except ValueError as e:
+        raise SystemExit(f"fiber-clean: {e}") from None
     for kind in ("kept", "passed", "dirty", "small", "junk"):
         rr = [r for r in rows if r["kind"] == kind]
         if not rr:
@@ -233,11 +283,15 @@ def main(argv=None):
     tag = a.out_tag or (f"{a.clu_stage}_clean" if a.clu_stage else "clean")
     path = nio.write_clu(base, a.elec, new, variant=a.clu_method, tag=tag)
     rep = write_report(nio.session_path(base, "clean", a.elec, variant=a.clu_method, tag=tag) + ".tsv", rows)
+    dbt = fdb.write(base, a.elec, a.clu_method, tag, doubtful)
     nkept = sum(1 for r in rows if r["kind"] in ("kept", "passed"))
-    log(f"[clean] wrote {os.path.basename(path)}: {nkept} clusters, {int((new != clu).sum()):,} spikes moved to "
-        f"cluster {a.noise_id} (now {int((new == a.noise_id).sum()):,}, {np.mean(new == a.noise_id):.1%}) "
-        f"-- flat .clu; the .clc/.clp hierarchy is not rebuilt")
-    log(f"[clean] wrote {os.path.basename(rep)}")
+    to_n = int(((new == a.noise_id) & (clu != a.noise_id)).sum())
+    log(f"[clean] wrote {os.path.basename(path)}: {nkept} clean clusters; doubtful: "
+        + ", ".join(f"{k} {sum(1 for d in doubtful if d['kind'] == k)} ({sum(d['n'] for d in doubtful if d['kind'] == k):,} spikes)"
+                    for k in fdb.KINDS)
+        + f"; {to_n:,} spikes to cluster {a.noise_id}" + (f" (--to-noise {','.join(to_noise)})" if to_noise else "")
+        + " -- flat .clu; the .clc/.clp hierarchy is not rebuilt")
+    log(f"[clean] wrote {os.path.basename(rep)}, {os.path.basename(dbt)}")
     return 0
 
 

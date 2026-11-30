@@ -40,12 +40,14 @@ try:
     from . import fiber_consolidate as _fc
     from . import config as cfgmod
     from . import fiber_chunks as _fch
+    from . import fiber_doubtful as _fdb
 except ImportError:
     import neuro_io as nio, fiber_geometry as fg, fiber_lib as fl, session_yaml as sy, fiber_ccg as cg
     import fiber_link_core as flc
     import fiber_consolidate as _fc
     import config as cfgmod
     import fiber_chunks as _fch
+    import fiber_doubtful as _fdb
 
 _LP = "\u25b8 fiber-xcorr-merge"
 
@@ -510,6 +512,9 @@ def main():
     ap.add_argument("--clu-stage", "--variant", dest="clu_stage", default="backbone_linked",
                     help="input .clu stage tag (e.g. the fiber-backbone-link output)")
     ap.add_argument("--in-clu", default=None, help="explicit input .clu path (overrides --clu-method/--clu-stage)")
+    ap.add_argument("--merge-doubtful", action="store_true",
+                    help="also merge the clusters the input stage lists as doubtful (fiber-clean's cut, dirty, "
+                         "small, junk); by default they pass through unmerged")
     ap.add_argument("--spk-method", "--spk-variant", dest="spk_variant", default="standard", help="waveform axis for templates (curation axis)")
     ap.add_argument("--out-stage", "--out-tag", dest="out_tag", default="xcorr_merged",
                     help="post-fiber stage tag of the output .clu")
@@ -558,6 +563,13 @@ def main():
 
     ids0, cnt = np.unique(clu[(clu > 1) & ~_fch.is_reserved(clu)], return_counts=True)   # reserved: never merged
     big = [int(u) for u, c in zip(ids0, cnt) if c >= a.min_n]
+    # Doubtful clusters (fiber_doubtful: a clean's cut, dirty, small and junk sets) are not merged: folding
+    # one into a clean unit would spoil the template fiber-unmix explains them against.  They pass through.
+    _dbt = None if (a.in_clu or a.merge_doubtful) else _fdb.read(base, elec, a.clu_method, a.clu_stage)
+    if _dbt:
+        _nb = len(big)
+        big = [u for u in big if u not in _dbt]
+        print(f"{_LP} · {_nb - len(big)} doubtful clusters of '{a.clu_stage}' left out of the merge (--merge-doubtful to include)")
     print(f"{_LP} · {base} elec {elec} | {a.spk_variant} .spk | {len(big)}/{len(ids0)} clusters >= {a.min_n} spk"
           f" | roll-cos>={a.cos_thr} shift+/-{a.shift} refrac={a.refrac_ms}ms realign-after-merge ({a.merge_align})")
     if len(big) < 2:
@@ -595,6 +607,8 @@ def main():
              f"{_st.get('knn_new', 0)} new clusters, {_st.get('knn_fold_vetoes', 0)} folds refused by the merge "
              "tests" if a.rvu_knn else ""))
     nio.write_clu(base, elec, new, variant=a.clu_method, tag=a.out_tag)
+    if _dbt is not None:                                   # the list goes on with the stage, sources merged
+        _fdb.write(base, elec, a.clu_method, a.out_tag, _fdb.carry(_dbt, new, mapping))
     print(f"{_LP} · wrote {os.path.basename(nio.session_path(base, 'clu', elec, variant=a.clu_method, tag=a.out_tag))}")
 
     # ── carry the .clc/.clp hierarchy through the merge ──

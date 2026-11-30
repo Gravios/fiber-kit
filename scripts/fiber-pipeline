@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.76.0"
+FK_RUNNER_VERSION="0.78.0"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -809,9 +809,9 @@ fiber_polish() {   # polish an over-split sort: strip + pool rkk, islands, rever
         "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
 }
 
-fiber_clean() {   # core cut per cluster + quality value: cut-off spikes, dirty and too-small clusters -> noise -> .<in>_clean
+fiber_clean() {   # core cut per cluster + quality value: cut-off spikes, dirty and too-small clusters -> doubtful clusters -> .<in>_clean
     # Reads the clu at STEP_IN, the RAW .spk.standard (the core cut) and the method .spk (the quality value).  Writes a
-    # flat .clu and the .clean.<method>.<elec>.<out>.tsv report.  Cluster 0, the noise cluster and reserved clusters are
+    # flat .clu, the .clean.<method>.<elec>.<out>.tsv report and the .doubtful.<method>.<elec>.<out>.tsv list.  Cluster 0, the noise cluster and reserved clusters are
     # left as they are, so the stage needs no chunk shield.
     echo "== fiber-clean  (.${STEP_IN:-fiber_session} -> .${STEP_OUT:-${STEP_IN:-fiber_session}_clean}) =="
     _run fiber-clean "$SESS" "$ELEC" \

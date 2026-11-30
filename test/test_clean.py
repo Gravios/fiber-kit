@@ -15,8 +15,12 @@ Here, on synthetic clusters:
   * too few spikes: nothing is cut and the reason says so;
   * the quality value: about 0 for one unit, clearly higher for two units of different size in one
     cluster, NaN under 30 spikes; it equals the definition computed the slow way;
-  * the stage: cut-off spikes, a dirty cluster, a small cluster and a junk cluster go to the noise;
-    cluster 0, the noise and a reserved cluster are untouched; the report says what happened.
+  * the stage, as before 0.78.0 (--to-noise cut,dirty,small,junk): cut-off spikes, a dirty cluster,
+    a small cluster and a junk cluster go to the noise; cluster 0, the noise and a reserved cluster are
+    untouched; the report says what happened;
+  * the stage by default (0.78.0): NOTHING goes to the noise.  The cut-off spikes become one cluster
+    per source, dirty / small / junk keep their ids, and every one of them is in the doubtful list
+    with its kind and source; the clean clusters are the same as with --to-noise.
 """
 import os
 import subprocess
@@ -31,6 +35,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 from fiber_kit import fiber_chunks as fch         # noqa: E402
 from fiber_kit import fiber_corecut as fcc        # noqa: E402
 from fiber_kit import fiber_clean as fcl          # noqa: E402
+from fiber_kit import fiber_doubtful as fdb       # noqa: E402
 from fiber_kit import neuro_io as nio             # noqa: E402
 
 SR, NS, NC, PEAK = 32552.0, 52, 8, 26
@@ -119,7 +124,7 @@ def main():
         env = {k: v for k, v in os.environ.items() if not k.startswith("FK_")}
         env["PYTHONPATH"] = os.pathsep.join([os.path.join(HERE, "..", "src"), env.get("PYTHONPATH", "")]).rstrip(os.pathsep)
         r1 = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_clean", base, "1", "--clu-method", "standard",
-                             "--clu-stage", "in", "--junk", "9", "--q-dirty", "0.12"],
+                             "--clu-stage", "in", "--junk", "9", "--q-dirty", "0.12", "--to-noise", "cut,dirty,small,junk"],
                             capture_output=True, text=True, env=env, timeout=900)
         if r1.returncode != 0:
             print((r1.stdout + r1.stderr)[-3000:])
@@ -137,6 +142,34 @@ def main():
         check("the two-size cluster (too small for the cut) is dirty and goes to the noise whole", rep[7][5] == "dirty" and (got == 7).sum() == 0)
         check("the 40-spike cluster is small and goes to the noise", rep[8][5] == "small" and (got == 8).sum() == 0)
         check("the junk cluster goes to the noise", rep[9][5] == "junk" and (got == 9).sum() == 0)
+        # ── the default since 0.78.0: nothing to the noise, the doubtful list instead ──
+        rd = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_clean", base, "1", "--clu-method", "standard",
+                             "--clu-stage", "in", "--junk", "9", "--q-dirty", "0.12", "--out-tag", "dflt"],
+                            capture_output=True, text=True, env=env, timeout=900)
+        if rd.returncode != 0:
+            print((rd.stdout + rd.stderr)[-3000:])
+        check("default: fiber-clean exits 0", rd.returncode == 0)
+        _, gd = nio.read_clu_file(f"{base}.clu.standard.1.dflt")
+        dbt = fdb.read(base, 1, "standard", "dflt")
+        check("default: no spike goes to the noise", int(((gd == 1) & (lab != 1)).sum()) == 0
+              and (gd[lab == 0] == 0).all() and (gd[lab == resv] == resv).all())
+        check("default: dirty, small and junk keep their ids", all((gd[lab == k] == k).all() for k in (7, 8, 9)))
+        cut5 = {c: e for c, e in dbt.items() if e["kind"] == "cut" and e["source"] == 5}
+        check("default: the cut-off spikes of cluster 5 are one new cluster, sourced 5",
+              len(cut5) == 1 and int((gd[lab == 5] != 5).sum()) == next(iter(cut5.values()))["n"]
+              and set(np.unique(gd[lab == 5])) == {5, next(iter(cut5))})
+        check("default: the clean clusters are the same as with --to-noise",
+              np.array_equal(gd == 5, got == 5) and np.array_equal(gd == 6, got == 6))
+        check("default: the list names dirty 7, small 8 and junk 9, each its own source",
+              {k: dbt[k]["kind"] for k in (7, 8, 9)} == {7: "dirty", 8: "small", 9: "junk"}
+              and all(dbt[k]["source"] == k for k in (7, 8, 9)))
+        check("default: every new id is above the input's and outside the reserved block",
+              all(c > lab[~fch.is_reserved(lab)].max() and not fch.is_reserved(np.array([c]))[0]
+                  for c, e in dbt.items() if e["kind"] == "cut"))
+        with open(f"{base}.clean.standard.1.dflt.tsv") as fh:
+            repd = {int(x[0]): x for x in (ln.rstrip("\n").split("\t") for ln in fh.readlines()[1:])}
+        check("default: the report's cut_cluster column points at the cut cluster",
+              int(repd[5][6]) == next(iter(cut5)))
         r2 = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_clean", base, "1", "--clu-method", "standard",
                              "--clu-stage", "in", "--core-cut", "0", "--q-dirty", "0", "--min-keep", "1",
                              "--out-tag", "noop"], capture_output=True, text=True, env=env, timeout=900)
@@ -144,7 +177,7 @@ def main():
         check("with the cut and the quality test off, nothing moves", r2.returncode == 0 and np.array_equal(same, lab))
         # --junk residue: the id fiber-polish recorded for the input stage
         common = [sys.executable, "-m", "fiber_kit.fiber_clean", base, "1", "--clu-method", "standard", "--clu-stage", "in",
-                  "--core-cut", "0", "--q-dirty", "0", "--min-keep", "1"]
+                  "--core-cut", "0", "--q-dirty", "0", "--min-keep", "1", "--to-noise", "junk"]
         r3 = subprocess.run(common + ["--junk", "residue", "--out-tag", "nores"], capture_output=True, text=True, env=env, timeout=900)
         check("--junk residue on a stage without a polish record stops and names the file",
               r3.returncode != 0 and "polish.standard.1.in.tsv" in (r3.stdout + r3.stderr) and not os.path.exists(f"{base}.clu.standard.1.nores"))

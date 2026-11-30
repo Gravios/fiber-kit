@@ -4,6 +4,34 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.78.0] — doubtful clusters: nothing the clean distrusts goes to the noise
+
+On sirotaA-jg-000005-20120312 group 8 the collision plan left 170,063 spikes in clusters 0/1 after
+fiber-unmix, and the curator found nearly all of them to be real units' spikes, pooled away from the
+clusters they came from.  They came from fiber-clean (whole dirty / small clusters and the polish residue:
+102,011 left after unmix; core-cut spikes: 42,252) and from the collision flag (25,800 left in cluster 0).
+
+- **fiber-clean** sends nothing to the noise by default.  The core cut's spikes become one cluster per
+  source; dirty, small and junk clusters keep their ids.  All of them are listed in the new
+  `<base>.doubtful.<method>.<g>.<stage>.tsv` (`fiber_doubtful`: cluster, kind, source, n, level).
+  `--to-noise cut,dirty,small,junk` (any subset) is the old behaviour.  The report gains `cut_cluster`.
+- **fiber-xcorr-merge / fiber-residual-merge** do not merge a doubtful cluster (it would spoil a clean
+  unit's template) and write the list for their output, sources sent through the merges
+  (`--merge-doubtful` to merge them).
+- **fiber-unmix** (`--doubtful auto`) explains the doubtful clusters like the noise: no template from
+  them, and what nothing explains keeps its doubtful cluster.  Flagged collisions (the mask's value 2)
+  left unexplained in cluster 0 go to a cluster of their own (`--collision-mask`); cluster 0 keeps the
+  artefacts.  The list is written for the output stage.
+- **fiber-unmix-children** puts each cut cluster under the cluster it was cut from, as a child of its own,
+  so the cut spikes are seen in the unit's feature subspace (`--no-cut-children` to leave them parents).
+- Measured on one hour of group 8 (146-206 min, 178,137 spikes; polish -> clean -> merge -> unmix, old
+  vs new): the same 149 clean clusters, the same 41 merges and the same explained rows.  Cluster 1 after
+  unmix 20,499 -> 0.  The 20,499 stay with their origin: 6,287 as cut children under their units, 3,841 in
+  62 dirty clusters, 1,718 in 188 small ones, 8,653 in the polish residue.  The collision mask was not part
+  of the upload, so the unresolved-collision cluster is tested on synthetic data only.
+- Tests: `test_doubtful` (merge pass-through, unmix on a synthetic .fil, the hierarchy), `test_clean`
+  (the default and `--to-noise`).
+
 ## [0.76.0] — fiber-morpho identify: what a probe geometry can resolve about a cell
 
 - **`fiber-morpho identify`** (`morpho_identify`, `morpho_probes`): by simulation, how often a

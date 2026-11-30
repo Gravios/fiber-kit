@@ -77,12 +77,14 @@ try:
     from . import fiber_xcorr_merge as _xm
     from . import config as cfgmod
     from . import fiber_chunks as _fch
+    from . import fiber_doubtful as _fdb
 except ImportError:
     import neuro_io as nio, fiber_lib as fl, session_yaml as sy, fiber_ccg as cg
     import fiber_consolidate as _fc
     import fiber_xcorr_merge as _xm
     import config as cfgmod
     import fiber_chunks as _fch
+    import fiber_doubtful as _fdb
 
 _LP = "▸ fiber-residual-merge"
 
@@ -337,6 +339,9 @@ def main():
     ap.add_argument("--clu-stage", "--variant", dest="clu_stage", default="backbone_linked",
                     help="input .clu stage tag (e.g. the linker's output)")
     ap.add_argument("--in-clu", default=None, help="explicit input .clu path (overrides --clu-method/--clu-stage)")
+    ap.add_argument("--merge-doubtful", action="store_true",
+                    help="also merge the clusters the input stage lists as doubtful (fiber-clean's cut, dirty, "
+                         "small, junk); by default they pass through unmerged")
     ap.add_argument("--spk-method", "--spk-variant", dest="spk_variant", default="standard",
                     help="waveform axis for templates and residuals (RAW: the strip was measured there)")
     ap.add_argument("--out-stage", "--out-tag", dest="out_tag", default="resid_merged",
@@ -390,6 +395,13 @@ def main():
 
     ids0, cnt = np.unique(clu[(clu > 1) & ~_fch.is_reserved(clu)], return_counts=True)   # reserved: never merged
     big = [int(u) for u, c in zip(ids0, cnt) if c >= a.min_n]
+    # Doubtful clusters (fiber_doubtful: a clean's cut, dirty, small and junk sets) are not merged: folding
+    # one into a clean unit would spoil the template fiber-unmix explains them against.  They pass through.
+    _dbt = None if (a.in_clu or a.merge_doubtful) else _fdb.read(base, elec, a.clu_method, a.clu_stage)
+    if _dbt:
+        _nb = len(big)
+        big = [u for u in big if u not in _dbt]
+        print(f"{_LP} · {_nb - len(big)} doubtful clusters of '{a.clu_stage}' left out of the merge (--merge-doubtful to include)")
     print(f"{_LP} · {base} elec {elec} | {a.spk_variant} .spk | {len(big)}/{len(ids0)} clusters >= {a.min_n} spk"
           f" | acceptance>={a.acc_thr:g} (k {a.strip_k_on:g}/{a.strip_k_off:g}) cos>{a.cos:g} shift+/-{a.shift}"
           f" refrac={a.refrac_ms}ms re-template-after-merge ({a.merge_align})")
@@ -436,6 +448,8 @@ def main():
           f"; {_st['scored']:,} pairs scored, {_st['prefiltered']:,} dropped on their medians"
           + (f", {_st['unjudged']} clusters without a usable template" if _st["unjudged"] else ""))
     nio.write_clu(base, elec, new, variant=a.clu_method, tag=a.out_tag)
+    if _dbt is not None:                                   # the list goes on with the stage, sources merged
+        _fdb.write(base, elec, a.clu_method, a.out_tag, _fdb.carry(_dbt, new, mapping))
     print(f"{_LP} · wrote {os.path.basename(nio.session_path(base, 'clu', elec, variant=a.clu_method, tag=a.out_tag))}")
 
     log_path = f"{nio.layout_base(base, 'rsm', elec)}.rsm.{elec}.{a.out_tag}.tsv"

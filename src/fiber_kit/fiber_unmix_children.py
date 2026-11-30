@@ -29,6 +29,13 @@ assign).  A row that sits anywhere else was moved by hand since, and stays.
 With --collisions the collision rows fiber-unmix did not hand to a unit (its
 collision cluster) go under their first unit the same way, as a third child.
 
+Cut clusters (0.78.0).  The stage's doubtful list (fiber_doubtful) names the
+clusters fiber-clean's core cut made, each with the cluster it was cut from.  A
+cut cluster goes under that source as one more child, so the curator sees the
+cut spikes beside the unit's own, in the unit's feature subspace, and can take
+back or move them as one child.  A cut cluster whose source has no spikes left
+stays a parent of its own.  Dirty, small and junk clusters stay parents.
+
 Numbering (neurosuite-3, hierarchyfiles.h): the self child of parent p is
 p + 10000; every other child is 20000 and up.  Parent ids must be below 10000
 (or a reserved chunk cluster).
@@ -44,9 +51,11 @@ import numpy as np
 try:
     from . import neuro_io as nio
     from . import fiber_chunks as fch
+    from . import fiber_doubtful as fdb
 except ImportError:                                   # run as a script
     import neuro_io as nio
     import fiber_chunks as fch
+    import fiber_doubtful as fdb
 
 SELF_CHILD_BASE = 10000          # hierarchyfiles.h: kSelfChildBase
 FREE_CHILD_BASE = 20000          # hierarchyfiles.h: kFreeChildBase
@@ -84,8 +93,12 @@ def _movable(clu, rows, k1):
     return (here == k1) | np.isin(here, sorted(made))
 
 
-def build(clu, spike, kind, k1, *, collisions=False):
+def build(clu, spike, kind, k1, *, collisions=False, cuts=None):
     """(parent, child, clp, stats) for a stage .clu and its manifest columns.
+
+    cuts: {cut cluster: source cluster} -- each cut cluster's rows go under its source as a child
+    of their own (stats["cuts"]: {cut cluster: (source, child id)}), unless the source holds no
+    spikes in this stage.
 
     parent / child: (N,) int64.  clp: (highest child id,) int64, child c at entry c - 1 (0 = no such
     child).  stats: counts for the log, and `units`: {unit: child id} of the one-unit children."""
@@ -119,6 +132,17 @@ def build(clu, spike, kind, k1, *, collisions=False):
         stats[ukey] = ids
         parent[rows] = units
         moved.append((rows, units, ids))
+    stats["cuts"] = {}
+    if cuts:
+        present = set(np.unique(parent).tolist())
+        for c, src in sorted(cuts.items()):
+            rows = np.flatnonzero(parent == c)
+            if rows.size == 0 or src == c or src not in present or src <= 1:
+                continue
+            parent[rows] = src
+            stats["cuts"][int(c)] = (int(src), nxt)
+            moved.append((rows, np.full(rows.size, src, np.int64), {int(src): nxt}))
+            nxt += 1
     bad = np.unique(parent[(parent >= SELF_CHILD_BASE) & ~is_reserved(parent)])
     if bad.size:
         raise ValueError(f"parent ids of {SELF_CHILD_BASE} and above cannot carry a child layer "
@@ -186,6 +210,9 @@ def main(argv=None):
     ap.add_argument("--collisions", action="store_true",
                     help="also put the collision rows fiber-unmix parked in its collision cluster "
                          "under their first unit, as one more child")
+    ap.add_argument("--no-cut-children", action="store_true",
+                    help="leave the cut clusters of the stage's doubtful list as parents of their own instead of "
+                         "putting each under the cluster it was cut from")
     ap.add_argument("--no-collision-files", action="store_true",
                     help="do not copy the stage's .eap / .spkc files under the new tag")
     a = ap.parse_args(argv)
@@ -202,8 +229,11 @@ def main(argv=None):
             raise SystemExit(f"fiber-unmix-children: {p} not found")
     clu = np.asarray(nio.read_clu_file(cpath)[1], np.int64)
     spike, kind, k1 = read_manifest(mpath)
+    dbt = fdb.read(base, a.elec, a.clu_method, stage)
+    cuts = ({c: e["source"] for c, e in dbt.items() if e["kind"] == "cut" and e.get("level", "parent") == "parent"}
+            if (dbt and not a.no_cut_children) else None)
     try:
-        parent, child, clp, st = build(clu, spike, kind, k1, collisions=a.collisions)
+        parent, child, clp, st = build(clu, spike, kind, k1, collisions=a.collisions, cuts=cuts)
     except ValueError as e:
         raise SystemExit(f"fiber-unmix-children: {e}") from None
     if not check_nesting(parent, child):
@@ -218,6 +248,14 @@ def main(argv=None):
         log(f"[unmix-children] {st['coll']:,} parked collision spikes -> {len(st['coll_units'])} children under their first unit")
     log(f"[unmix-children] wrote {', '.join(os.path.basename(p) for p in paths)}: "
         f"{st['parents']} parents, {st['children']} children")
+    if st["cuts"]:
+        log(f"[unmix-children] {len(st['cuts'])} cut clusters -> children under the clusters they were cut from "
+            f"({int(np.isin(clu, list(st['cuts'])).sum()):,} spikes)")
+    if dbt is not None:
+        ents = fdb.carry(dbt, parent)
+        for c, (src, ch) in st["cuts"].items():
+            ents.append(dict(cluster=ch, kind="cut", source=src, n=int((child == ch).sum()), level="child"))
+        fdb.write(base, a.elec, a.clu_method, out, ents)
     if not a.no_collision_files:
         copy_collision_files(base, a.elec, stage, out, log)
     return 0

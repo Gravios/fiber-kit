@@ -120,9 +120,9 @@ the chain that sorted sirotaA-jg-000005-20120312 group 8 for curation:
 | 2 | flag-collisions | fiber-flag-collisions | -> the same mask (collisions as 2) | probable two-spike windows; with `FK_SESSION_EXCLUDE=1` they stay out of the sort as cluster 0 |
 | 3 | session | fiber-session | -> fc_session | per-chunk over-clustering, linked across chunks; its end-of-run realign (`FK_SESSION_REALIGN`) |
 | 4 | polish | fiber-polish `realign-topch: 2` | fc_session -> fc_polish | residual strip + pooled rkk, t-SNE islands, reverse-strip merge, each cluster realigned in memory on its two largest channels |
-| 5 | clean | fiber-clean `junk: residue` | fc_polish -> fc_clean | core cut and quality value; the polish residue cluster to the noise whole |
-| 6 | merge | fiber-xcorr-merge | fc_clean -> fc_xcm | roll-shift cosine merge (after the clean: it cannot leave a cluster out) |
-| 7 | unmix | fiber-unmix `children: 1` | fc_xcm -> fc_unmix (+ fc_unmix_h `.clu/.clc/.clp`) | clusters 0 and 1 explained on the `.fil` against the kept units; the hierarchical copy is for Klusters |
+| 5 | clean | fiber-clean `junk: residue` | fc_polish -> fc_clean | core cut and quality value; cut-off spikes (a cluster per source), dirty and small clusters and the polish residue stay clusters, listed as doubtful (0.78.0) |
+| 6 | merge | fiber-xcorr-merge | fc_clean -> fc_xcm | roll-shift cosine merge (after the clean); doubtful clusters are not merged |
+| 7 | unmix | fiber-unmix `children: 1` | fc_xcm -> fc_unmix (+ fc_unmix_h `.clu/.clc/.clp`) | clusters 0 and 1 and the doubtful clusters explained on the `.fil` against the clean units; what nothing explains stays where it was; in the hierarchical copy each cut cluster is a child under the unit it was cut from |
 
 No `fiber-realign` step: fiber-polish realigns each cluster in memory.  It needs the `.fil` (flag, unmix).
 The knobs are each profile's own (the default profile takes fiber-kit-best.yaml's for these stages); the
@@ -148,7 +148,7 @@ The embedded plan of `fiber-kit-exp.yaml` from 0.60.0 to 0.71.24, in order:
 | 12 | realign-final | fiber-realign | exp_psame (in place) | final re-extraction for curation |
 | 13 | rdr | fiber-rdr | exp_psame -> `.rdr.<method>.<group>.exp_psame.tsv` | per-cluster contamination QC; flags only, no `.clu` |
 | (opt) | fiber-lowmix | exp_final -> exp_lowmix (+ .lmx) | split low-amplitude mixture units; copies returned on a refractory allow, novel groups to noise (docs/methods.md "Low-amplitude mixtures") |
-| (opt) | fiber-clean | any stage -> `<in>_clean` (flat `.clu` + `.clean.<method>.<g>.<out>.tsv`) | core cut per cluster (RAW `.spk.standard`) then the quality value of what is left: cut-off spikes, dirty and too-small clusters go to the noise cluster; trades yield for purity; the step before fiber-unmix (docs/stages.md) |
+| (opt) | fiber-clean | any stage -> `<in>_clean` (flat `.clu` + `.clean.<method>.<g>.<out>.tsv`) | core cut per cluster (RAW `.spk.standard`) then the quality value of what is left: cut-off spikes (a cluster per source), dirty and too-small clusters stay clusters and are listed as doubtful (`--to-noise` for the old behaviour); the step before fiber-unmix (docs/stages.md) |
 | (opt) | fiber-unmix | a cleaned stage -> `<in>_unmix` (flat `.clu` + `.unmix.<method>.<g>.<out>.tsv` + `.eap` + sparse `.spkc`) | explain the NOISE cluster's detections on the `.fil` by the kept units of their time block: one unit / collision / shadow leave the noise, partial / unexplained stay for the next sort; needs the `.fil`; reserved clusters skipped by the stage (docs/stages.md) |
 | (exp) | fiber-polish | fiber_session -> fs_polish (flat `.clu`) | a BRANCH of the exp plan: residual strip + pooled full-dimensional rkk, small-leaf t-SNE islands, reverse-strip merge; compare with exp_psame (untuned, `FK_POLISH_*`) |
 | (opt) | fiber-manifold | exp_final -> exp_final_manifold (.clc/.clp + `.fet.manifold.<g>` + .mft) | refine a unit's children from the field manifold of its off-spike channels, in sliding windows; moves no spike between units ("Refining a unit", below) |

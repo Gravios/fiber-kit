@@ -35,7 +35,15 @@
 #                 a collision with a cell that has no template yet
 #    unexplained  nothing known fits: a cell without a template, or not a spike
 #  `partial` and `unexplained` keep their noise label -- they are what the next
-#  round's sort should look at.  The others leave the noise cluster.  A
+#  round's sort should look at.
+#
+#  DOUBTFUL CLUSTERS (0.78.0).  The clusters the input stage lists as doubtful
+#  (fiber_doubtful: fiber-clean's cut, dirty, small and junk sets) are explained
+#  like the noise and give no template; a row of theirs that nothing explains
+#  keeps its doubtful cluster, so it stays with its origin rather than in a pool.
+#  The flagged collisions fiber-session kept out of the sort sit in cluster 0;
+#  those left unexplained go to a cluster of their own ("unresolved collisions",
+#  --collision-mask), so cluster 0 holds only what fiber-flag-artifacts rejected.  The others leave the noise cluster.  A
 #  `collision` goes to the unit on its detection (--collision-as unit): the row
 #  is that unit's spike with a partner in it, the .eap names the partner, and the
 #  stage's sparse .spkc (fiber_spkc) holds the row with the partner subtracted --
@@ -62,6 +70,7 @@ try:
     from . import fiber_chunks as fch
     from . import fiber_decollide as fdc
     from . import fiber_deconv as fd
+    from . import fiber_doubtful as fdb
     from . import fiber_unmix_children as fuc
     from . import neuro_io as nio
     from . import session_yaml as sy
@@ -69,6 +78,7 @@ except ImportError:
     import fiber_chunks as fch
     import fiber_decollide as fdc
     import fiber_deconv as fd
+    import fiber_doubtful as fdb
     import fiber_unmix_children as fuc
     import neuro_io as nio
     import session_yaml as sy
@@ -474,6 +484,32 @@ def _block_set(text):
     return s
 
 
+def _unresolved_collisions(base, elec, spec, clu, new, log):
+    """Move the rows of cluster 0 that the exclusion mask flags as collisions (value 2,
+    fiber-flag-collisions) and that are still in cluster 0 after the relabel into one new cluster.
+    spec: 'auto' (the mask <base>.clu.standard.<g>.artifact), 'off', or a mask .clu path.  Changes
+    `new` in place; returns dict(id, n) or None."""
+    if spec == "off":
+        return None
+    p = nio.session_path(base, "clu", elec, variant="standard", tag="artifact") if spec == "auto" else spec
+    if not os.path.exists(p):
+        if spec != "auto":
+            raise SystemExit(f"fiber-unmix --collision-mask: {p} not found")
+        return None
+    mask = np.asarray(nio.read_clu_file(p)[1], np.int64)
+    if mask.size != new.size:
+        log(f"[unmix] {os.path.basename(p)} holds {mask.size:,} spikes, the stage {new.size:,} -- not used")
+        return None
+    m = (mask == 2) & (clu == 0) & (new == 0)
+    if not m.any():
+        return None
+    nid = fch.next_free_id(new)
+    if nid >= fch.RESERVED_LO:
+        raise SystemExit("fiber-unmix: the unresolved-collision cluster's id would enter the reserved block")
+    new[m] = nid
+    return dict(id=int(nid), n=int(m.sum()))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description="Explain the spikes outside the kept units (the noise cluster) as kept units and "
@@ -486,6 +522,13 @@ def main(argv=None):
     ap.add_argument("--signal", default="", help="the filtered recording (default <base>.fil)")
     ap.add_argument("--noise-ids", default="0,1", help="clusters whose spikes are explained (default 0,1); "
                                                          "every other non-reserved cluster is a kept unit")
+    ap.add_argument("--doubtful", choices=("auto", "off"), default="auto",
+                    help="auto (default): the clusters the input stage lists as doubtful (fiber-clean) are "
+                         "explained like the noise, give no template, and keep what nothing explains; off: "
+                         "they are kept units")
+    ap.add_argument("--collision-mask", default="auto",
+                    help="exclusion mask whose collisions (value 2) left unexplained in cluster 0 go to a cluster "
+                         "of their own: auto (<base>.clu.standard.<g>.artifact if present), off, or a path")
     ap.add_argument("--skip-marked", action="store_true",
                     help="leave out the noise rows the INPUT stage's .eap already holds a class for")
     ap.add_argument("--block-min", type=float, default=30.0,
@@ -553,6 +596,13 @@ def main(argv=None):
     mm = nio.open_signal(sig, int(cfg["ntotal"]))
     read_raw = fd.memmap_reader(mm, cfg["channels"])
     noise_ids = _id_list(a.noise_ids)
+    dbt = fdb.read(base, a.elec, a.clu_method, a.clu_stage) if a.doubtful == "auto" else None
+    if dbt:
+        present = set(np.unique(clu).tolist())
+        dids = tuple(sorted(c for c in dbt if c in present and c not in noise_ids))
+        log(f"[unmix] {len(dids)} doubtful clusters of '{a.clu_stage}' "
+            f"({int(np.isin(clu, dids).sum()):,} spikes) are explained, not used as templates")
+        noise_ids = tuple(noise_ids) + dids
     kept = kept_mask(clu, noise_ids)
     todo = np.isin(clu, list(noise_ids))
     tag = a.out_tag or (f"{a.clu_stage}_unmix" if a.clu_stage else "unmix")
@@ -583,7 +633,15 @@ def main(argv=None):
             f"hidden {int((u['k2_det'][coll] == 0).sum()):,}; median |lag| "
             f"{float(np.nanmedian(np.abs(u['dt2'][coll] - np.nan_to_num(u['dt1'][coll])))):.1f} samples")
     new, ids = relabel(clu, u, one_as=a.one_as, collision_as=a.collision_as, margin_min=a.margin_min)
+    unres = _unresolved_collisions(base, a.elec, a.collision_mask, clu, new, log)
     path = nio.write_clu(base, a.elec, new, variant=a.clu_method, tag=tag)
+    if dbt is not None:
+        fdb.write(base, a.elec, a.clu_method, tag, fdb.carry(dbt, new))
+        left = int(np.isin(new, [c for c in dbt]).sum())
+        log(f"[unmix] doubtful clusters keep {left:,} unexplained spikes (listed for '{tag}')")
+    if unres:
+        log(f"[unmix] {unres['n']:,} flagged collisions nothing explained -> cluster {unres['id']} "
+            "(unresolved collisions); cluster 0 keeps the artefacts")
     man = write_manifest(nio.session_path(base, "unmix", a.elec, variant=a.clu_method, tag=tag) + ".tsv",
                          manifest_rows(res, u))
     moved = int((new != clu).sum())
