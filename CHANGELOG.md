@@ -4,6 +4,14 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.81.2] — the polish-pca branch at island margin 0.7
+
+- The collision plan's `polish-pca` step adds `island-margin: 0.7` (plans/12-collisions.yaml and every shipped
+  profile; fiber-polish's own step and FK_POLISH_ISLAND_MARGIN stay 0.5).  Scored by each spike's fit to its
+  cluster's median waveform (mean squared residual in noise SD per channel), on 0312 g8 minutes 162-198:
+  1.635 at 0.7 against 1.642 at 0.5 and 1.685 with islands off, with 119 clusters against 127; of the spikes
+  whose fit changed against islands off, 9,013 fit better and 3,685 worse (claude/polish-pca-first-test-2026-11-30).
+
 ## [0.81.1] — the polish-pca branch runs t-SNE on the local space
 
 - The collision plan's `polish-pca` step (plans/12-collisions.yaml and every shipped profile) now runs

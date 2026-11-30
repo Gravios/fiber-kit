@@ -35,8 +35,10 @@
 #  BRANCH (0.79.1): polish-pca -> clean-pca -> merge-pca -> unmix-pca, the same chain from fc_session with
 #  fiber-polish-pca in fiber-polish's place, tags fc_ppca*.  For Klusters: fc_ppca_unmix_h beside fc_unmix_h.
 #  On a session whose main line has run:   fiber-pipeline <elec> --from polish-pca
-#  Since 0.81.1 the branch runs the t-SNE consensus on the local per-channel PCA space (pca-finder: tsne, the
-#  default margin 0.5) in every worker core (jobs: 0).  On minutes 162-198 of 0312 g8 it was the most complete
+#  Since 0.81.1 the branch runs the t-SNE consensus on the local per-channel PCA space (pca-finder: tsne) in
+#  every worker core (jobs: 0); since 0.81.2 at island-margin 0.7 (fiber-polish's own step keeps 0.5).  By the
+#  fit of each spike to its cluster's median (noise-SD units), 0.7 was the best of every island run on those
+#  chunks: mean 1.635 against 1.642 at 0.5 and 1.685 with islands off, with the fewest clusters (119).  On minutes 162-198 of 0312 g8 it was the most complete
 #  sort, separated curated unit 83 best, and cut a 30/109 boundary piece out of the largest cluster, where
 #  rkk at a loose margin grew it (claude/polish-pca-first-test-2026-11-30).  ~3.7x the stage time of rkk.
 # ============================================================================
@@ -50,7 +52,7 @@ pipeline:
   - {stage: fiber-unmix,           name: unmix,   in: fc_xcm,      out: fc_unmix,  params: {children: 1}}
   # BRANCH (0.79.1): the same chain from fc_session with fiber-polish-pca (local-PCA + rkk islands) in
   # fiber-polish's place.  Last, so `fiber-pipeline <elec> --from polish-pca` runs the branch alone.
-  - {stage: fiber-polish-pca,      name: polish-pca,  in: fc_session,    out: fc_ppca, params: {realign-topch: 2, pca-finder: tsne, jobs: 0}}
+  - {stage: fiber-polish-pca,      name: polish-pca,  in: fc_session,    out: fc_ppca, params: {realign-topch: 2, pca-finder: tsne, jobs: 0, island-margin: 0.7}}
   - {stage: fiber-clean,           name: clean-pca,   in: fc_ppca,       out: fc_ppca_clean, params: {junk: residue}}
   - {stage: fiber-xcorr-merge,     name: merge-pca,   in: fc_ppca_clean, out: fc_ppca_xcm}
   - {stage: fiber-unmix,           name: unmix-pca,   in: fc_ppca_xcm,   out: fc_ppca_unmix, params: {children: 1}}
