@@ -4,6 +4,19 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.83.0] — one look for the run log
+
+- fiber-pipeline / `fk run` send every stage's stdout and stderr through the new `fiber_kit/fklog.py`, which
+  writes the three styles the stages use (`▸ name · ...` blocks, `[tag] ...` prefixes, `fiber-x: ...` lines)
+  as one: blocks with their details indented under the head.  stdout stays stdout, stderr stderr, and a
+  stage's exit status is the run's.  The stages are not changed.
+- Each plan step opens with a rule line (`── step 2/11 · flag-collisions ─── fiber-flag-collisions · in → out ──`),
+  the stage's own `== ... ==` header becomes a detail line under it, and the step ends with `✓ <name> took <t>`
+  (`✗ <name> stopped after <t>` on stderr when it fails).  The timing table opens with a rule.
+- Colour only on a terminal; `NO_COLOR` or `FK_COLOR=0` off, `FK_COLOR=1` forced.  `FK_LOG=plain` gives the
+  log exactly as before.  docs/pipeline.md, "The run log".
+- New test_fklog; test_runner_timing checks the new marks; test_plan_steps parses the plain headers.
+
 ## [0.82.0] — the tree of local PCA spaces (`.pct`)
 
 - New **`fiber-pcatree`** (`fiber_kit/fiber_pcatree.py`) reads and writes neurosuite-3's `.pct`

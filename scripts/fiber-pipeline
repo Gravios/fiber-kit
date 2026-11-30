@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.82.0"
+FK_RUNNER_VERSION="0.83.0"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -444,7 +444,56 @@ _run() {   # run the command, or (dry-run) just print it
         out=("${prof[@]}" record --out "$FK_PROFILE" --name "${out[0]}${STEP_OUT:+_$STEP_OUT}" "${pargs[@]}" -- "${out[@]}")
     fi
     if [ -n "${FK_DRYRUN:-}" ]; then printf '    + '; printf '%q ' "${out[@]}"; printf '\n'
+    elif [ "$_FKLOG" = 1 ]; then
+        # Every line through fiber_kit.fklog (one block style for all stages; colour on a terminal).
+        # stdout and stderr each through their own filter, both waited for; with pipefail the
+        # command's exit status is the pipeline's (the filter never fails).
+        local rc=0
+        { { "${out[@]}" 2>&1 1>&3 3>&- | _fklog_filter >&2 3>&-; } 3>&1 | _fklog_filter; } || rc=$?
+        return "$rc"
     else "${out[@]}"; fi
+}
+
+# ── the run log's look (fiber_kit/fklog.py; docs/pipeline.md "The run log") ──────────────────────
+# FK_LOG=plain: stages print straight through, the runner's own lines without colour or rules.
+# Colour only on a terminal; NO_COLOR or FK_COLOR=0 turns it off, FK_COLOR=1 forces it.
+# fklog.py is run as a file (stdlib only): `-m fiber_kit.fklog` would import the whole package, ~1 s a filter.
+_FKLOG=0; _FKLOG_PY=""
+if [ "${FK_LOG:-}" != plain ]; then
+    _FKLOG_PY="$("${FK_PYTHON:-python3}" -c 'import importlib.util as u, os
+s = u.find_spec("fiber_kit")
+p = os.path.join(s.submodule_search_locations[0], "fklog.py") if s and s.submodule_search_locations else ""
+print(p if p and os.path.isfile(p) else "")' 2>/dev/null)" || _FKLOG_PY=""
+    [ -n "$_FKLOG_PY" ] && _FKLOG=1
+fi
+_fklog_filter() { "${FK_PYTHON:-python3}" -u -I "$_FKLOG_PY" filter; }
+_fk_colour() {   # $1 = fd: 0 or 1 whether to colour what goes to it
+    [ "${FK_LOG:-}" = plain ] && return 1
+    [ "${FK_COLOR:-}" = 1 ] && return 0
+    [ "${FK_COLOR:-}" = 0 ] || [ -n "${NO_COLOR+x}" ] && return 1
+    [ -t "$1" ]
+}
+_c() {           # $1 = fd, $2 = style (bold|dim|ok|err|rule), $3 = text: the text, coloured when fd is a terminal
+    if _fk_colour "$1"; then
+        case "$2" in bold) printf '\033[1m%s\033[0m' "$3" ;; dim|rule) printf '\033[2m%s\033[0m' "$3" ;;
+                     ok) printf '\033[32m%s\033[0m' "$3" ;; err) printf '\033[31m%s\033[0m' "$3" ;;
+                     *) printf '%s' "$3" ;; esac
+    else printf '%s' "$3"; fi
+}
+_fk_width() { local w="${COLUMNS:-}"; [ -n "$w" ] || w=$(tput cols 2>/dev/null || echo 100); [ "$w" -gt 110 ] && w=110; [ "$w" -lt 60 ] && w=60; echo "$w"; }
+_rule_line() {   # $1 = left text, $2 = right text: "── left ─────── right ──" to the terminal width
+    local l="$1" r="$2" w; w=$(_fk_width)
+    local fill=$(( w - ${#l} - ${#r} - 8 )); [ "$fill" -lt 3 ] && fill=3
+    local bar; bar=$(printf '%*s' "$fill" '' | sed 's/ /─/g')
+    if [ -z "$r" ]; then fill=$(( fill + 3 )); bar=$(printf '%*s' "$fill" '' | sed 's/ /─/g'); fi
+    if [ "${FK_LOG:-}" = plain ]; then printf '== %s%s ==\n' "$l" "${r:+  $r}"
+    elif [ -z "$r" ]; then printf '%s %s %s\n' "$(_c 1 rule ──)" "$(_c 1 bold "$l")" "$(_c 1 rule "$bar")"
+    else printf '%s %s %s %s %s\n' "$(_c 1 rule ──)" "$(_c 1 bold "$l")" "$(_c 1 rule "$bar")" "$r" "$(_c 1 rule ──)"; fi
+}
+_hdr() {         # a stage's own header: a rule line alone; inside a plan step (which has its own) a dim detail line
+    if [ "${FK_LOG:-}" = plain ]; then printf '== %s ==\n' "$1"
+    elif [ -n "${_FK_IN_PLAN:-}" ]; then printf '   %s\n' "$(_c 1 dim "$1")"
+    else printf '%s %s %s\n' "$(_c 1 rule ──)" "$(_c 1 bold "$1")" "$(_c 1 rule ──)"; fi
 }
 clu_variant() {   # THE feature/method token for this session -- one source of truth.
     #   Resolution order (settled once, in main): CLI --method/--variant > FK_REALIGN_VARIANT > the
@@ -497,7 +546,7 @@ clu_path() {   # $1 = clu stage tag ('' = base over-cluster).
 
 # ------------------------------- stages -------------------------------------
 fiber_flag_artifacts() {   # PREPROCESSING: flag acquisition artifacts -> per-spike exclusion mask
-    echo "== fiber-flag-artifacts  (-> $(mask_path)) =="
+    _hdr "fiber-flag-artifacts  (-> $(mask_path))"
     _run fiber-flag-artifacts "$SESS" "$ELEC" --spk-method "$FLAG_SPK" --out-stage "$FLAG_STAGE" \
         "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
 }
@@ -506,13 +555,13 @@ fiber_flag_collisions() {   # PREPROCESSING: probable two-spike windows -> the s
     # Off-spike energy of the .spk + detections within half a window of each other.  Run it AFTER
     # fiber-flag-artifacts: an existing mask is kept and added to.  fiber-session leaves the masked spikes out
     # when FK_SESSION_EXCLUDE=1 and emits them as cluster 0; fiber-unmix (--noise-ids 0,1) explains them.
-    echo "== fiber-flag-collisions  (-> $(mask_path)) =="
+    _hdr "fiber-flag-collisions  (-> $(mask_path))"
     _run fiber-flag-collisions "$SESS" "$ELEC" --spk-method "$FLAG_SPK" --out-stage "$FLAG_STAGE" \
         "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
 }
 
 fiber_session() {     # 1. initial over-clustering -> <SESS>.clu.stderiv.<ELEC> (+ .spk.stderiv)
-    echo "== fiber-session  (-> $(clu_path "${STEP_OUT:-fiber_session}")) =="
+    _hdr "fiber-session  (-> $(clu_path "${STEP_OUT:-fiber_session}"))"
     local eband_args=()
     _on "$EBAND" EBAND && eband_args+=(--energy-band --eband-width "$EBAND_WIDTH" --eband-overlap "$EBAND_OVERLAP" --eband-confound "$EBAND_CONFOUND" --eband-min-span "$EBAND_MIN_SPAN" --eband-low-assign "$EBAND_LOW_ASSIGN")
     local sess_args=()
@@ -545,7 +594,7 @@ fiber_session() {     # 1. initial over-clustering -> <SESS>.clu.stderiv.<ELEC> 
 }
 
 fiber_stochastic() {  # DIAGNOSTIC: ensemble/consensus fibering over resampled draws -> <SESS>.fiberens.<ELEC>.npz
-    echo "== fiber-stochastic  (diagnostic -> $GSESS.fiberens.$ELEC.npz) =="
+    _hdr "fiber-stochastic  (diagnostic -> $GSESS.fiberens.$ELEC.npz)"
     local st_args=()
     _on "${STOCH_VERBOSE:-0}" STOCH_VERBOSE && st_args+=(--stochastic-verbose)
     _run fiber-stochastic "$SESS" "$ELEC" \
@@ -560,7 +609,7 @@ fiber_stochastic() {  # DIAGNOSTIC: ensemble/consensus fibering over resampled d
 }
 
 fiber_realign() {     # 2. Klusters-style per-spike align, in-place commit (re-extract raw+stderiv from .fil)
-    echo "== fiber-realign  (in-place on $(clu_path "${STEP_IN:-fiber_session}")) =="
+    _hdr "fiber-realign  (in-place on $(clu_path "${STEP_IN:-fiber_session}"))"
     local -a rv_args=()
     [ -n "$REALIGN_VARIANT" ] && rv_args=(--variant "$REALIGN_VARIANT")
     # --no-emit-clu: the --clu is stage-tagged while the commit is canonical (no --out-tag), so
@@ -590,7 +639,7 @@ realign_after() {     # post-step Klusters re-roll: align each just-updated grou
         reextract) mode_args=(--reextract --refeaturize) ;;
         *)         mode_args=(--shift-spk --refeaturize) ;;
     esac
-    echo "== fiber-realign  (post-step Klusters re-roll of .${tag:-base} groups; mode=$mode) =="
+    _hdr "fiber-realign  (post-step Klusters re-roll of .${tag:-base} groups; mode=$mode)"
     _run fiber-realign "$SESS" "$ELEC" \
         --clu "$(clu_path "$tag")" \
         --align-algo "$REALIGN_ALGO" "${mode_args[@]}" \
@@ -599,7 +648,7 @@ realign_after() {     # post-step Klusters re-roll: align each just-updated grou
 }
 
 fiber_refine() {      # 3. split + fold gates + merge-back (optional warp recall/gate) -> .refine
-    echo "== fiber-refine  ($(clu_path "${STEP_IN:-fiber_session}") -> .${STEP_OUT:-refine}) =="
+    _hdr "fiber-refine  ($(clu_path "${STEP_IN:-fiber_session}") -> .${STEP_OUT:-refine})"
     local warp_args=()
     [ -n "$MERGE_WARP_RECALL" ] && warp_args+=(--merge-warp-recall "$MERGE_WARP_RECALL" --merge-amp-thr "$MERGE_AMP_THR")
     [ -n "$MERGE_WARP_THR" ]    && warp_args+=(--merge-warp-thr "$MERGE_WARP_THR")
@@ -626,7 +675,7 @@ fiber_refine() {      # 3. split + fold gates + merge-back (optional warp recall
 }
 
 fiber_peel() {        # 3b. footprint+refractory consolidation of refine fragments (IN-PLACE relabel on .refine)
-    echo "== fiber-peel  (consolidate .${STEP_IN:-refine} fragments by footprint+refractory, in-place) =="
+    _hdr "fiber-peel  (consolidate .${STEP_IN:-refine} fragments by footprint+refractory, in-place)"
     _run fiber-peel "$SESS" "$ELEC" \
         --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-refine}" \
         --out-stage "${STEP_OUT:-${STEP_IN:-refine}}" \
@@ -637,7 +686,7 @@ fiber_peel() {        # 3b. footprint+refractory consolidation of refine fragmen
 }
 
 fiber_cpos() {        # 4. positions ON the refine clu, from the RAW/standard spk
-    echo "== fiber-cpos  (on .${STEP_IN:-refine}, from raw .spk.${STEP_SPK:-standard}) =="
+    _hdr "fiber-cpos  (on .${STEP_IN:-refine}, from raw .spk.${STEP_SPK:-standard})"
     _run fiber-cpos "$SESS" "$ELEC" \
         --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-refine}" \
         --spk-method "${STEP_SPK:-standard}" \
@@ -645,7 +694,7 @@ fiber_cpos() {        # 4. positions ON the refine clu, from the RAW/standard sp
 }
 
 fiber_intrachunk() {  # 5. within-chunk merge + emit .units.npz for linking
-    echo "== fiber-intrachunk  (.${STEP_IN:-refine} -> .${STEP_OUT:-refine_intrachunk}) =="
+    _hdr "fiber-intrachunk  (.${STEP_IN:-refine} -> .${STEP_OUT:-refine_intrachunk})"
     local backbone_args=()
     [ -n "$BACKBONE_STD_COS" ] && backbone_args+=(--backbone-std-cos "$BACKBONE_STD_COS")
     [ -n "$BACKBONE_WARP" ]    && backbone_args+=(--backbone-warp "$BACKBONE_WARP")
@@ -658,7 +707,7 @@ fiber_intrachunk() {  # 5. within-chunk merge + emit .units.npz for linking
 }
 
 fiber_link() {        # 6. cross-chunk link -> .refine_linked
-    echo "== fiber-link  (.${STEP_IN:-refine} + .${STEP_UNITS:-refine_intrachunk}.units -> .${STEP_OUT:-refine_linked}) =="
+    _hdr "fiber-link  (.${STEP_IN:-refine} + .${STEP_UNITS:-refine_intrachunk}.units -> .${STEP_OUT:-refine_linked})"
     local units="$(clu_path "${STEP_UNITS:-refine_intrachunk}").units.npz"
     local warp_args=()
     [ -n "$LINK_WARP_THR" ] && warp_args+=(--warp-thr "$LINK_WARP_THR")
@@ -690,7 +739,7 @@ fiber_link() {        # 6. cross-chunk link -> .refine_linked
 }
 
 fiber_refit() {       # post-curation: rebuild the per-unit/per-chunk model from a CURATED clu (no regrouping)
-    echo "== fiber-refit  (curated .${STEP_IN:-curated} + cpos .${STEP_CPOS:-${STEP_IN:-curated}} -> .${STEP_OUT:-${STEP_IN:-curated}_refit}.units) =="
+    _hdr "fiber-refit  (curated .${STEP_IN:-curated} + cpos .${STEP_CPOS:-${STEP_IN:-curated}} -> .${STEP_OUT:-${STEP_IN:-curated}_refit}.units)"
     _run fiber-refit "$SESS" "$ELEC" \
         --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-curated}" \
         --cpos-method "$(clu_variant)" --cpos-stage "${STEP_CPOS:-${STEP_IN:-curated}}" \
@@ -730,7 +779,7 @@ fiber_backbone_link() {   # link fiber-session fragments on the invariant backbo
     # Reads the fiber-session .clu + the standard .spk directly (does its own realign + templating), so it
     # needs NO fiber-refine / fiber-intrachunk / fiber-cpos.  FK_BBLINK_* knobs come from $FK_CONFIG / the
     # exported env; per-step plan `params:` (e.g. channels, min-snr-q) override via argparse last-wins.
-    echo "== fiber-backbone-link  (.${STEP_IN:-fiber_session} -> .${STEP_OUT:-backbone_linked}) =="
+    _hdr "fiber-backbone-link  (.${STEP_IN:-fiber_session} -> .${STEP_OUT:-backbone_linked})"
     local drift_args=()
     # plan key `drift: <tag>`: consume the drift transform another stage EMITTED at that tag
     # (fiber-xcorr-merge with FK_XCM_EMIT_DRIFT writes .fibers.<tok>.<elec>.<its out tag>), so the
@@ -749,7 +798,7 @@ fiber_anchor_link() {   # link fiber-session fragments seeded by the overlap anc
     # ATOM labels) + the standard .spk directly, so it needs NO fiber-refine / fiber-intrachunk / fiber-cpos.
     # It additionally consumes the .fibers overlap anchors as verified seeds and the .res for the rate gate.
     # FK_ALINK_* knobs come from $FK_CONFIG / the exported env; per-step plan `params:` override last-wins.
-    echo "== fiber-anchor-link  (.${STEP_IN:-fiber_session} -> .${STEP_OUT:-anchor_linked}) =="
+    _hdr "fiber-anchor-link  (.${STEP_IN:-fiber_session} -> .${STEP_OUT:-anchor_linked})"
     local art_args=()
     _on "$ALINK_ARTIFACT" ALINK_ARTIFACT && art_args+=(--artifact-clu "$(mask_path)")
     _run fiber-anchor-link "$SESS" "$ELEC" \
@@ -760,17 +809,17 @@ fiber_anchor_link() {   # link fiber-session fragments seeded by the overlap anc
 }
 
 fiber_psame_merge() {   # merge by calibrated P(same cell) from history-conditioned cell models -> .psame_merged
-    echo "== fiber-psame-merge  (.${STEP_IN:-xcorr_merged} -> .${STEP_OUT:-psame_merged} + $GSESS.psame.$ELEC.${STEP_OUT:-psame_merged}.tsv) =="
+    _hdr "fiber-psame-merge  (.${STEP_IN:-xcorr_merged} -> .${STEP_OUT:-psame_merged} + $GSESS.psame.$ELEC.${STEP_OUT:-psame_merged}.tsv)"
     _run fiber-psame-merge "$SESS" "$ELEC" --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-xcorr_merged}" --out-stage "${STEP_OUT:-psame_merged}" "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
 }
 
 fiber_xcorr_merge() {   # merge clusters by Klusters roll-shift cosine (realign after each merge) -> .xcorr_merged
-    echo "== fiber-xcorr-merge  (.${STEP_IN:-backbone_linked} -> .${STEP_OUT:-xcorr_merged}) =="
+    _hdr "fiber-xcorr-merge  (.${STEP_IN:-backbone_linked} -> .${STEP_OUT:-xcorr_merged})"
     _run fiber-xcorr-merge "$SESS" "$ELEC" --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-backbone_linked}" --out-stage "${STEP_OUT:-xcorr_merged}" "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
 }
 
 fiber_residual_merge() {   # merge clusters by the reverse residual strip (re-template after each merge) -> .resid_merged
-    echo "== fiber-residual-merge  (.${STEP_IN:-backbone_linked} -> .${STEP_OUT:-resid_merged} + $GSESS.rsm.$ELEC.${STEP_OUT:-resid_merged}.tsv) =="
+    _hdr "fiber-residual-merge  (.${STEP_IN:-backbone_linked} -> .${STEP_OUT:-resid_merged} + $GSESS.rsm.$ELEC.${STEP_OUT:-resid_merged}.tsv)"
     _run fiber-residual-merge "$SESS" "$ELEC" --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-backbone_linked}" --out-stage "${STEP_OUT:-resid_merged}" "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
 }
 
@@ -779,7 +828,7 @@ fiber_consensus() {   # post-sort review: resampled t-SNE consensus + quarantine
     # method for the embeddings, and the clu at STEP_IN.  FK_CONSENSUS_* knobs come from $FK_CONFIG /
     # the exported env; per-step plan `params:` (e.g. units, window, ws-runs) override last-wins.
     # Needs the optional extra: pip install fiber-kit[consensus].
-    echo "== fiber-consensus  (.${STEP_IN:-exp_final} -> .${STEP_OUT:-consensus} + $GSESS.qrn.$ELEC.${STEP_OUT:-consensus}; a --clu-stage / --out-tag override wins) =="
+    _hdr "fiber-consensus  (.${STEP_IN:-exp_final} -> .${STEP_OUT:-consensus} + $GSESS.qrn.$ELEC.${STEP_OUT:-consensus}; a --clu-stage / --out-tag override wins)"
     _run fiber-consensus "$SESS" "$ELEC" \
         --signal "${FK_CONSENSUS_SIGNAL:-$SESS.fil}" \
         --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-exp_final}" \
@@ -790,7 +839,7 @@ fiber_consensus() {   # post-sort review: resampled t-SNE consensus + quarantine
 fiber_lowmix() {   # post-sort: split low-amplitude mixture units -> .<in>_lowmix + .lmx table
     # Reads the continuous .fil for spike-free noise snippets (the whitening covariance), the standard
     # .spk, and the clu at STEP_IN.  FK_LOWMIX_* knobs come from $FK_CONFIG / the exported env.
-    echo "== fiber-lowmix  (.${STEP_IN:-exp_final} -> .${STEP_OUT:-${STEP_IN:-exp_final}_lowmix} + $GSESS.lmx.$ELEC.${STEP_OUT:-${STEP_IN:-exp_final}_lowmix}) =="
+    _hdr "fiber-lowmix  (.${STEP_IN:-exp_final} -> .${STEP_OUT:-${STEP_IN:-exp_final}_lowmix} + $GSESS.lmx.$ELEC.${STEP_OUT:-${STEP_IN:-exp_final}_lowmix})"
     _run fiber-lowmix "$SESS" "$ELEC" \
         --signal "${FK_LOWMIX_SIGNAL:-$SESS.fil}" \
         --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-exp_final}" \
@@ -802,7 +851,7 @@ fiber_polish() {   # polish an over-split sort: strip + pool rkk, islands, rever
     # Reads the clu at STEP_IN, the RAW .spk.standard (every score is in the raw space) and, for the hybrid
     # feature space, the method .spk + both .pca bases.  FK_POLISH_* knobs come from $FK_CONFIG / the env.
     # Writes a flat .clu: the .clc/.clp hierarchy is not rebuilt.  The island pass needs fiber-kit[consensus].
-    echo "== fiber-polish  (.${STEP_IN:-fiber_session} -> .${STEP_OUT:-${STEP_IN:-fiber_session}_polish}) =="
+    _hdr "fiber-polish  (.${STEP_IN:-fiber_session} -> .${STEP_OUT:-${STEP_IN:-fiber_session}_polish})"
     _run fiber-polish "$SESS" "$ELEC" \
         --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-fiber_session}" \
         --out-tag "${STEP_OUT:-${STEP_IN:-fiber_session}_polish}" \
@@ -812,7 +861,7 @@ fiber_polish() {   # polish an over-split sort: strip + pool rkk, islands, rever
 fiber_polish_pca() {   # fiber-polish with local per-channel PCA + rkk islands in place of t-SNE -> .<in>_polish_pca
     # Same inputs, FK_POLISH_* knobs and flat .clu as fiber_polish; FK_POLISH_PCA_* set the island finder.  No
     # [consensus] extra needed.
-    echo "== fiber-polish-pca  (.${STEP_IN:-fiber_session} -> .${STEP_OUT:-${STEP_IN:-fiber_session}_polish_pca}) =="
+    _hdr "fiber-polish-pca  (.${STEP_IN:-fiber_session} -> .${STEP_OUT:-${STEP_IN:-fiber_session}_polish_pca})"
     _run fiber-polish-pca "$SESS" "$ELEC" \
         --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-fiber_session}" \
         --out-tag "${STEP_OUT:-${STEP_IN:-fiber_session}_polish_pca}" \
@@ -823,7 +872,7 @@ fiber_clean() {   # core cut per cluster + quality value: cut-off spikes, dirty 
     # Reads the clu at STEP_IN, the RAW .spk.standard (the core cut) and the method .spk (the quality value).  Writes a
     # flat .clu, the .clean.<method>.<elec>.<out>.tsv report and the .doubtful.<method>.<elec>.<out>.tsv list.  Cluster 0, the noise cluster and reserved clusters are
     # left as they are, so the stage needs no chunk shield.
-    echo "== fiber-clean  (.${STEP_IN:-fiber_session} -> .${STEP_OUT:-${STEP_IN:-fiber_session}_clean}) =="
+    _hdr "fiber-clean  (.${STEP_IN:-fiber_session} -> .${STEP_OUT:-${STEP_IN:-fiber_session}_clean})"
     _run fiber-clean "$SESS" "$ELEC" \
         --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-fiber_session}" \
         --out-tag "${STEP_OUT:-${STEP_IN:-fiber_session}_clean}" \
@@ -835,7 +884,7 @@ fiber_unmix() {   # explain the noise cluster's spikes as kept units and their s
     # spikes are not touched: they supply the templates, per block of the recording.  Writes a flat .clu (one-unit
     # spikes, collisions and shadows leave the noise; partial and unexplained stay), the .unmix.<method>.<elec>.<out>.tsv
     # manifest and the stage's .eap membership (+ .tcl).  Reserved clusters are skipped by the stage itself.
-    echo "== fiber-unmix  (.${STEP_IN:-fiber_session} -> .${STEP_OUT:-${STEP_IN:-fiber_session}_unmix}) =="
+    _hdr "fiber-unmix  (.${STEP_IN:-fiber_session} -> .${STEP_OUT:-${STEP_IN:-fiber_session}_unmix})"
     _run fiber-unmix "$SESS" "$ELEC" \
         --signal "$SESS.fil" \
         --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-fiber_session}" \
@@ -850,7 +899,7 @@ fiber_manifold() {   # refinement: the off-spike-channel field manifold of each 
     # STEP_IN (a direct `fiber-pipeline <elec> fiber-manifold`) defaults to exp_final.
     local min; if [ -n "${STEP_IN+x}" ]; then min="$STEP_IN"; else min="exp_final"; fi
     local mout="${STEP_OUT:-${min:+${min}_}manifold}"
-    echo "== fiber-manifold  ($(clu_path "$min") -> .$mout + $GSESS.fet.manifold.$ELEC + $GSESS.mft.$(clu_variant).$ELEC.$mout.tsv) =="
+    _hdr "fiber-manifold  ($(clu_path "$min") -> .$mout + $GSESS.fet.manifold.$ELEC + $GSESS.mft.$(clu_variant).$ELEC.$mout.tsv)"
     local sigargs=()
     [ -n "${FK_MANIFOLD_SIGNAL:-}" ] && sigargs=(--signal "$FK_MANIFOLD_SIGNAL")
     _run fiber-manifold "$SESS" "$ELEC" \
@@ -864,7 +913,7 @@ fiber_rdr() {   # post-sort QC: residual-derivative contamination score per clus
     # Reads the clu at STEP_IN, the standard .spk and the group's .nst (or the windows' lead-in when there is
     # none).  Writes a table only -- no .clu, nothing moves.  FK_RDR_* knobs come from $FK_CONFIG / the env;
     # per-step plan `params:` override last-wins.
-    echo "== fiber-rdr  (.${STEP_IN:-exp_final} -> $GSESS.rdr.$(clu_variant).$ELEC.${STEP_IN:-exp_final}.tsv) =="
+    _hdr "fiber-rdr  (.${STEP_IN:-exp_final} -> $GSESS.rdr.$(clu_variant).$ELEC.${STEP_IN:-exp_final}.tsv)"
     _run fiber-rdr "$SESS" "$ELEC" \
         --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-exp_final}" \
         "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
@@ -940,25 +989,26 @@ _dur() {            # seconds -> "3h 02m 05s" | "2m 05s" | "5s"
 _timing_begin() {   # $1 = the step's label
     [ -n "${FK_DRYRUN:-}" ] && return 0
     _TIMING_STEP="$1"; _TIMING_T0="$(date +%s)"; [ -n "$_TIMING_RUN0" ] || _TIMING_RUN0="$_TIMING_T0"
-    printf '   started %s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
+    printf '   %s\n' "$(_c 1 dim "started $(date '+%Y-%m-%d %H:%M:%S')")"
     trap _timing_stopped EXIT
 }
 _timing_end() {
     [ -n "${FK_DRYRUN:-}" ] && return 0
     local t=$(( $(date +%s) - _TIMING_T0 ))
-    printf '   %s took %s\n' "$_TIMING_STEP" "$(_dur "$t")"
+    printf '   %s %s took %s\n' "$(_c 1 ok ✓)" "$_TIMING_STEP" "$(_dur "$t")"
     _TIMING+="$(printf '   %-28s %12s' "$_TIMING_STEP" "$(_dur "$t")")"$'\n'
     _TIMING_STEP=""
     trap - EXIT
 }
 _timing_stopped() { # EXIT while a step was running: it failed (set -e) or was interrupted
     [ -n "$_TIMING_STEP" ] || return 0
-    printf '   %s stopped after %s\n' "$_TIMING_STEP" "$(_dur $(( $(date +%s) - _TIMING_T0 )))" >&2
+    printf '   %s %s stopped after %s\n' "$(_c 2 err ✗)" "$_TIMING_STEP" "$(_dur $(( $(date +%s) - _TIMING_T0 )))" >&2
     _timing_summary >&2
 }
 _timing_summary() {
     [ -n "$_TIMING" ] || return 0
-    printf '== timing ==\n%s' "$_TIMING"
+    if [ "${FK_LOG:-}" = plain ]; then printf '== timing ==\n'; else printf '\n'; _rule_line timing ""; fi
+    printf '%s' "$_TIMING"
     printf '   %-28s %12s\n' total "$(_dur $(( $(date +%s) - _TIMING_RUN0 )))"
 }
 
@@ -1136,9 +1186,16 @@ run_plan() {           # run an ordered, possibly-repeating plan of steps ($2.. 
         # fiber-rdr writes no clu, a realign changes none; every other step's `out:` is the clu it
         # leaves behind (cpos augments `in` in place: out == in).
         case "$st" in fiber-rdr|fiber-realign) ;; *) FINAL_TAG="$pout"; FINAL_TAG_SET=1 ;; esac
-        printf '== [plan %d/%d] %s%s ==\n' "$n" "$total" "$sid" "${sname:+ ($sname)}"
+        local _io=""
+        if [ -n "$pin" ] && [ "$pin" = "$pout" ]; then _io="$pin (in place)"
+        elif [ -n "$pin" ] && [ -n "$pout" ]; then _io="$pin → $pout"
+        elif [ -n "$pout" ]; then _io="→ $pout"
+        elif [ -n "$pin" ]; then _io="$pin"; fi
+        if [ "${FK_LOG:-}" = plain ]; then printf '== [plan %d/%d] %s%s ==\n' "$n" "$total" "$sid" "${sname:+ ($sname)}"
+        else printf '\n'; _rule_line "step $n/$total · ${sname:-$sid}" "$st${_io:+ · $_io}"; fi
         _timing_begin "${sname:-$sid}"
         (   # subshell: STEP_* and STEP_ARGS are local to this step (no leak between steps)
+            _FK_IN_PLAN=1
             STEP_IN="$pin"; STEP_OUT="$pout"; STEP_UNITS="${punits:-$last_intrachunk_out}"; STEP_SPK="$pspk"; STEP_CPOS="$pcpos"
             STEP_DRIFT="$pdrift"
             eval "STEP_ARGS=( $pargs )"
@@ -1426,7 +1483,7 @@ print(n.layout_base(sys.argv[1], "clu", sys.argv[2]))' "$SESS" "$ELEC")" || {
             # would re-read the .fil for ~zero shifts.  Named explicitly, it still runs.
             if [ "$s" = fiber-realign ] && [ "$REQUESTED_STAGES" = 0 ] && [ -n "${want[fiber-session]:-}" ] \
                && [ "$SESSION_REALIGN" != off ]; then
-                echo "== fiber-realign  (skipped: fiber-session committed its own realign, FK_SESSION_REALIGN=$SESSION_REALIGN) =="
+                _hdr "fiber-realign  (skipped: fiber-session committed its own realign, FK_SESSION_REALIGN=$SESSION_REALIGN)"
                 continue
             fi
             _timing_begin "$s"

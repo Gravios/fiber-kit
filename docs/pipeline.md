@@ -516,6 +516,31 @@ through it (View > Local PCA: Up / Down the Tree, Next Sibling).
 The record never stops the run.  `FK_PCT=0` turns it off.  `fiber-pcatree show <file.pct>` lists a
 tree's nodes.
 
+### The run log
+
+fiber-pipeline (and `fk run`) writes each plan step as a rule line, then the stage's lines, then a
+✓ with the step's time (✗ and "stopped after" when it fails), and the timing table at the end:
+
+    ── step 2/11 · flag-collisions ─────────────── fiber-flag-collisions ──
+       started 2026-11-30 23:09:40
+       fiber-flag-collisions  (-> sirotaA-jg-000005-20120312.clu.standard.8.artifact)
+    ▸ flag-collisions · sirotaA-jg-000005-20120312 group 8: 815,728 spikes, ... | score > 12.0
+                        flagged 48,296 (5.9%): 44,578 by the score, ...
+                        wrote sirotaA-jg-000005-20120312.clu.standard.8.artifact: ...
+    ▸ fiber-pcatree · fiber-flag-collisions: in and out are the same stage (base); nothing recorded
+       ✓ flag-collisions took 6s
+
+Every stage's stdout and stderr go through `fiber_kit/fklog.py` (stdout to stdout, stderr to
+stderr; the stage's exit status is kept).  It writes all three styles the stages use as one:
+`[tag] text` and `fiber-x: text` lines become blocks, `▸ name · head` with the lines that follow
+indented under it; native `▸` blocks pass through; anything else is left as it is, carriage-return
+progress lines included.  The stages are not changed: run alone, they print what they always did.
+
+Colour (names, ✓ / ✗, warnings, errors, the rules) only on a terminal: a log file or a pipe
+(`fk run 8 | tee run.log`) is plain text.  `NO_COLOR` or `FK_COLOR=0` turns colour off,
+`FK_COLOR=1` forces it.  `FK_LOG=plain` gives the log as before 0.83.0: `== [plan n/N] id (name) ==`
+headers, each stage's own `== stage (...) ==` line, the stages' lines untouched, no colour.
+
 ### Environment variables that are not knobs
 
 The `FK_*` knobs of [config.md](config.md) can be set in a profile.  These cannot; they are read
@@ -526,6 +551,8 @@ from the environment only.
 | `FK_CONFIG` | runner, stages | the `fiber-kit.yaml` in force (default: the one in the working directory) |
 | `FK_DIR`, `FK_SESS` | runner | session directory and session name (default: `$PWD` and its basename); `--session <base>` sets both |
 | `FK_ELEC` | runner | the group, when no leading `<elec>` argument is given (older invocations) |
+| `FK_LOG` | runner | `plain` = the run log as before 0.83.0 (no block formatting, rules or colour; see "The run log") |
+| `FK_COLOR` | runner | `1` = colour the run log even when it is not a terminal, `0` = never (`NO_COLOR` also turns it off) |
 | `FK_PCT` | runner | `0` = do not record the tree of local PCA spaces after each step (default `1`; see above) |
 | `FK_DRYRUN` | runner | set by `--dry-run`: print each command instead of running it |
 | `FK_PYTHON` | runner | the python the runner's own helpers use (default `python3`) |

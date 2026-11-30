@@ -137,7 +137,7 @@ def main():
         check(r.returncode == 0 and "psame-mine" in r.stdout, "fk list reads the plan of ./fiber-kit.yaml")
         # fk run --profile / --config choose the config for the run (dry run)
         r = fk("run", "6", "--profile", "best", "--dry-run", cwd=tmp)
-        check(r.returncode == 0 and "psame-mine" not in r.stdout and "[plan 1/" in r.stdout, "fk run --profile best runs the best plan, not ./fiber-kit.yaml's")
+        check(r.returncode == 0 and "psame-mine" not in r.stdout and "step 1/" in r.stdout, "fk run --profile best runs the best plan, not ./fiber-kit.yaml's")
         r = fk("run", "6", "--config", mine, "--dry-run", cwd=tmp)
         check(r.returncode == 0 and "psame-mine" in r.stdout, "fk run --config <file> runs that file's plan")
         r = fk("run", "6", "--profile", "nope", "--dry-run", cwd=tmp)

@@ -51,6 +51,7 @@ def write(d, name, text):
 def env():
     e = {k: v for k, v in os.environ.items() if not k.startswith("FK_")}
     e["PYTHONPATH"] = os.pathsep.join([os.path.join(ROOT, "src"), e.get("PYTHONPATH", "")]).rstrip(os.pathsep)
+    e["FK_LOG"] = "plain"          # the "== [plan n/N] id (name) ==" headers parsed below (test_fklog checks the look)
     return e
 
 

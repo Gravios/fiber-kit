@@ -159,7 +159,7 @@ def main():
             check(argv[:2] == ["fk", "run"], f"{f}: the command starts with fk run ({' '.join(argv[:6])})")
             r = subprocess.run(fk + argv[1:] + ["--dry-run"], cwd=sess, env=env, capture_output=True, text=True, timeout=300)
             o = r.stdout + r.stderr
-            check(r.returncode == 0 and "[plan 1/" in r.stdout, f"{f}: Klusters' argv is accepted by fk run (dry run)", o)
+            check(r.returncode == 0 and "step 1/" in r.stdout, f"{f}: Klusters' argv is accepted by fk run (dry run)", o)
             if f == "fiber-kit-manifold.yaml":
                 check("fiber-manifold" in r.stdout and "FK_MANIFOLD_CHANNELS=full" in r.stderr and "FK_MANIFOLD_WINDOW_MIN=30" in r.stderr
                       and "FK_MANIFOLD_SPK=standard_U4" in r.stderr,

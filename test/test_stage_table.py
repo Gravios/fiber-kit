@@ -120,7 +120,7 @@ def main():
         rows = plan_steps.runner_rows(plan, known=set(names))
         check(len(rows.splitlines()) == len(names), "the runner's plan parser accepts a plan that runs every stage")
         r = subprocess.run(["bash", PIPE, "1", "--plan", plan, "--dry-run"], cwd=tmp, env=env, capture_output=True, text=True)
-        check(r.returncode == 0 and f"[plan {len(names)}/{len(names)}]" in r.stdout,
+        check(r.returncode == 0 and f"step {len(names)}/{len(names)} · " in r.stdout,
               f"a dry run of that plan reaches its last step ({(r.stderr or r.stdout).strip().splitlines()[-1:]})")
     finally:
         import shutil

@@ -56,7 +56,7 @@ def main():
             fh.write("pipeline:\n  - {stage: fiber-session, name: session, out: fiber_session}\n")
         fk = [sys.executable, "-c", "from fiber_kit.plan_steps import main; import sys; sys.exit(main(sys.argv[1:]))"]
         r = run(fk + ["run", "1", "--dry-run"], sess, PATH=bindir + os.pathsep + os.environ["PATH"])
-        check(r.returncode == 0 and "STALE-RUNNER" not in r.stdout and "[plan 1/1]" in r.stdout,
+        check(r.returncode == 0 and "STALE-RUNNER" not in r.stdout and "step 1/1 · " in r.stdout,
               "fk run starts the checkout's runner with a stale one first on PATH")
 
         # the checkout's runner starts without a word about versions
