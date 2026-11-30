@@ -4,6 +4,34 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.82.0] — the tree of local PCA spaces (`.pct`)
+
+- New **`fiber-pcatree`** (`fiber_kit/fiber_pcatree.py`) reads and writes neurosuite-3's `.pct`
+  (`doc/ndmanager-plugins/formats/pct.md` there; `neurosuite/core/pcatree.hpp`). This is the tree
+  of local per-channel PCA spaces of a clustering: a node per cluster per step, with the basis
+  fitted on that cluster's spikes, aligned inside it, and every eigenvalue of each channel aligned
+  and as stored. Its parents are the nodes of the clusters its spikes came from. Klusters records
+  one as it curates and moves through it. `fit_node` is a port of `pcatree::fitNode`: the same
+  thinning, the same two-pass alignment and tie rule, and the same signs.
+- **fiber-pipeline** runs `fiber-pcatree record` after every plan step but fiber-rdr and
+  fiber-realign. It writes `<base>.pct.<method>.<elec>.<out>`: the `in:` stage's tree (when it is of
+  the same space), plus a node for each `out:` cluster with new members, from the nodes of the `in:`
+  clusters it took spikes from. Nodes are per step, not per operation inside a step. The record
+  never stops the run; `FK_PCT=0` turns it off. See docs/pipeline.md, "The tree of local PCA spaces".
+- **Contract 5:** `pct: {read: 1, write: 1}`; `ndm_fiber-kit --ndm-version` prints `format pct 1 1`.
+  `test/golden/` gains `golden.pct.1`, which `fiber_pcatree.write` reproduces byte for byte, and
+  `pct_fit_case.spk` / `.pct`, which `fit_node` fits again within tolerance. Both are from
+  neurosuite-3's `core_test_golden_formats`, and their hashes are in `contract.yaml`.
+- `test_pcatree` covers:
+  - the round trip and the refusals;
+  - `members_hash`;
+  - two chained steps on a session of three units: merge, split, rename; then re-join, and part of
+    a cluster moved. NEGATIVE CONTROLS: a rename, a re-join and the noise bin make no node;
+  - in == out, different spike counts, an unreadable `.pct`, and a `.pct` of another space;
+  - the command line;
+  - the runner's call. NEGATIVE CONTROLS: none after fiber-rdr, none with `FK_PCT=0`; a failing
+    record does not stop the run.
+
 ## [0.81.2] — the polish-pca branch at island margin 0.7
 
 - The collision plan's `polish-pca` step adds `island-margin: 0.7` (plans/12-collisions.yaml and every shipped

@@ -2246,6 +2246,27 @@ Positional: `files`
 | flag | default | description |
 |---|---|---|
 | `--check` | flag (off) | report only, write nothing; exit 1 when a header is off |
+### `fiber-pcatree`
+
+The tree of local per-channel PCA spaces of a clustering, in neurosuite-3's `.pct` format
+(`doc/ndmanager-plugins/formats/pct.md` there): a node per cluster per step, the basis fitted on that
+cluster's spikes aligned inside it, its parents the nodes of the clusters its spikes came from.
+`record` adds one plan step's nodes (`--in` -> `--out` stage tags of the `--method` `.clu`) to the `in`
+stage's tree and writes `<base>.pct.<method>.<elec>.<out>`; fiber-pipeline runs it after every plan step
+but fiber-rdr and fiber-realign (`FK_PCT=0` turns that off; it never stops a run).  `show` lists a tree's
+nodes.  See docs/pipeline.md, "The tree of local PCA spaces".
+
+    fiber-pcatree record SESSION ELEC --in IN_TAG --out OUT_TAG [--method M] [--action STAGE] [--step N]
+    fiber-pcatree show FILE.pct
+
+`record`: `--method` the `.clu`'s method token (default `stderiv`), `--in` the step's in stage (`''` = the
+base `.clu`), `--out` its out stage (required), `--action` the stage name written as the node action
+(default `fiber-step`), `--step` the step's number in its plan (default -1).
+
+Positional: `cmd`
+
+| flag | default | description |
+|---|---|---|
 ### `fiber-raw-vs-stderiv`
 
 raw .fil vs stderiv discrimination of the original fibers; reads <session>.yaml.

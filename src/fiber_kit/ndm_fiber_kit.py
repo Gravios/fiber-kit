@@ -17,17 +17,18 @@ import sys
 try:
     from .config import FiberKitPlugin
     from . import session_yaml
-    from . import neuro_io, fiber_pca
+    from . import neuro_io, fiber_pca, fiber_pcatree
 except ImportError:
     from config import FiberKitPlugin
     import session_yaml
     import neuro_io
     import fiber_pca
+    import fiber_pcatree
 
 # The ndm-plugin-protocol this plugin speaks; contract.yaml `plugin_protocol`.
 PROTOCOL = "1"
 # contract.yaml `contract`: bumped when plugin_protocol, session_schema or formats change.
-CONTRACT = 4
+CONTRACT = 5
 
 
 def formats():
@@ -41,6 +42,7 @@ def formats():
         ("eap",) + neuro_io.EAP_VERSION,
         ("spkc",) + neuro_io.SPKC_VERSION,
         ("nst",) + neuro_io.NST_VERSION,
+        ("pct",) + fiber_pcatree.PCT_VERSION,
     ]
 
 

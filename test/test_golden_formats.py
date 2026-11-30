@@ -7,7 +7,8 @@
 #   golden.*  written by neurosuite-3's C++ writers (core_test_golden_formats):
 #             golden.wti.1 (v1), golden.wti.2 (v2, parents), golden.wtf.standard.1,
 #             golden.wtl.1 (v2 summaries), golden.eap.1, golden.tcl.1,
-#             golden.spkc.standard.1 (sparse corrected waveforms)
+#             golden.spkc.standard.1 (sparse corrected waveforms), golden.pct.1 (a tree
+#             of local PCA spaces, every value exact in float32)
 #   fk.*      written by the neuro_io writers here: fk.wti.1, fk.wti.2 (with the
 #             src_clu_* columns) and fk.wtl.1 (v1, spike lists).  neurosuite-3's
 #             test reads them with the C++ readers.
@@ -19,7 +20,9 @@
 #   - the neuro_io writers still produce the committed fk.* bytes;
 #   - spkc_fit_cases.bin (tools/gen_spkc_fit_cases.py): collision records with the
 #     partner fit both repositories must make.  fiber_spkc reproduces it exactly;
-#     neurosuite-3's decollide_fit.hpp is run on the same file by its test.
+#     neurosuite-3's decollide_fit.hpp is run on the same file by its test;
+#   - pct_fit_case.spk / .pct: integer records from a formula and pcatree::fitNode's fit of a
+#     ROOT and an aligned node on them.  fiber_pcatree.fit_node fits them again within tolerance.
 #
 #     python3 test/test_golden_formats.py            check
 #     python3 test/test_golden_formats.py --write    regenerate fk.* (then update
@@ -39,6 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GOLDEN = os.path.join(HERE, "golden")
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 from fiber_kit import neuro_io as nio   # noqa: E402
+from fiber_kit import fiber_pcatree as fpt   # noqa: E402
 
 NS, NCH = 4, 2
 A = nio.EAP_ABSENT
@@ -48,6 +52,62 @@ SPKC_ROWS = np.array([1, 4, 8], np.int64)
 SPKC_WAVES = ((np.arange(3 * NS * NCH) * 37) % 211 - 100).astype(np.int16)
 SPKC_WAVES[5], SPKC_WAVES[18] = -32768, 32767
 SPKC_WAVES = SPKC_WAVES.reshape(3, NS, NCH)
+
+# golden.pct.1: a ROOT, a node from it (children layer, undone), an alias of both made by fiber-kit
+def _pct_basis(s):
+    return dict(nCh=NCH, data2use=3, recShift=1, nComp=2, method=0, nInputChannels=0,
+                means=np.array([[1.5 * s + ch, -2.25 * s, 0.125 * s - ch] for ch in range(NCH)], np.float32),
+                evec=np.array([[[0.5, -0.5, 0.75], [0.25 * s, 0.625, -0.125 * ch]] for ch in range(NCH)], np.float32))
+
+
+def pct_tree():
+    ident = dict(layer=0, status=0, maxShift=0, meanAbsShift=0.0)
+    root = dict(ident, id=0, parents=[], source="klusters", session="ab12cd34", action="ROOT", step=-1, cluster=-1,
+                nSpikes=9, members=fpt.members_hash(range(9)), nFit=9, tFirst=100, tLast=900, **_pct_basis(1.0),
+                evalAligned=np.array([[9.5, 2.25, 0.5], [4.0, 1.0, 0.25]], np.float32))
+    root["evalStored"] = root["evalAligned"].copy()
+    grp = dict(ident, id=1, parents=[0], source="klusters", session="ab12cd34", action="GROUP", step=3, cluster=5,
+               nSpikes=4, members=fpt.members_hash([1, 4, 6, 8]), nFit=4, tFirst=200, tLast=800, **_pct_basis(-2.0),
+               evalAligned=np.array([[3.5, 0.5, 0.125], [2.0, 0.75, 0.0]], np.float32),
+               evalStored=np.array([[12.0, 0.5, 0.125], [6.5, 0.75, 0.0]], np.float32))
+    grp.update(layer=1, status=1, maxShift=4, meanAbsShift=0.75)
+    alias = dict(ident, id=2, parents=[1, 0], source="fiber-kit", session="polish", action="fiber-polish", step=0,
+                 cluster=7, nSpikes=4, members=grp["members"], nFit=0, tFirst=200, tLast=800)
+    return {"method": "standard", "group": 1, "nChannels": NCH, "nSamples": NS, "nodes": [root, grp, alias]}
+
+
+def same_node(x, y):
+    for k in set(x) | set(y):
+        a, b = x.get(k), y.get(k)
+        if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+            if not np.array_equal(np.asarray(a, np.float32).ravel(), np.asarray(b, np.float32).ravel()):
+                return False
+        elif a != b:
+            return False
+    return True
+
+
+# pct_fit_case.spk: neurosuite-3's golden_formats_test.cpp fitRecords(), integers only
+FIT_N, FIT_NS, FIT_NC = 120, 24, 4
+
+
+def fit_records():
+    r = np.zeros((FIT_N, FIT_NS, FIT_NC), np.int16)
+    amp = (16, 5, 1, 1)
+    for i in range(FIT_N):
+        jit = (i * 37 % 5) - 2
+        for s in range(FIT_NS):
+            t = s - 10 - jit
+            base = -(64 - 4 * t * t) if -4 <= t <= 4 else 2 * (t - 4) * (10 - t) if 4 < t <= 10 else 0
+            for ch in range(FIT_NC):
+                v = amp[ch] * base
+                u = s - 18 - jit
+                if ch == 3 and i % 4 == 0:
+                    v += 24 if u == 0 else 12 if u in (1, -1) else 0
+                v += (i * 7 + s * 3 + ch * 5) % 11 - 5
+                r[i, s, ch] = v
+    return r
+
 
 fails = 0
 ran = 0
@@ -208,6 +268,39 @@ def main():
           "spkc_fit_cases.bin: fiber_spkc gives the file's result for every case (accepted, offset, corrected record)")
     check(0 < accepted < n_cases, "spkc_fit_cases.bin: the cases hold both accepted and refused partners")
 
+    t = fpt.read(os.path.join(GOLDEN, "golden.pct.1"))
+    w = pct_tree()
+    check({k: t[k] for k in ("method", "group", "nChannels", "nSamples")} == {k: w[k] for k in ("method", "group", "nChannels", "nSamples")}
+          and len(t["nodes"]) == 3 and all(same_node(x, y) for x, y in zip(t["nodes"], w["nodes"])),
+          "golden.pct.1: every field of every node")
+    check(fpt.basis_of(t, 2) is t["nodes"][1], "golden.pct.1: the alias uses its first parent's basis")
+
+    # pct_fit_case: the records are the formula's, and fit_node fits the committed nodes again
+    # (golden_formats_test.cpp checks pcatree::fitNode on the same files).
+    rec = fit_records()
+    check(read_bytes(os.path.join(GOLDEN, "pct_fit_case.spk")) == bytearray(rec.astype("<i2").tobytes()),
+          "pct_fit_case.spk: the formula's records")
+    want = fpt.read(os.path.join(GOLDEN, "pct_fit_case.pct"))["nodes"]
+    kw = dict(n_comp=3, rec_shift=2, data2use=20, align_channels=2, max_spikes=3000)
+    got = [fpt.fit_node(rec, np.arange(FIT_N), max_shift=0, **kw),
+           fpt.fit_node(rec, np.array([i for i in range(FIT_N) if i % 3]), max_shift=3, **kw)]
+    close = len(want) == 2
+    for x, y in zip(got, want):
+        close = close and (x["nFit"], x["members"], x["maxShift"], x["meanAbsShift"], x["nComp"]) == \
+            (y["nFit"], y["members"], y["maxShift"], y["meanAbsShift"], y["nComp"])
+        for key in ("evalAligned", "evalStored"):
+            close = close and bool(np.all(np.abs(x[key] - y[key]) <= 1e-4 * np.maximum(1, np.abs(y[key][:, :1]))))
+        close = close and bool(np.all(np.abs(x["means"] - y["means"]) <= 1e-3))
+        for ch in range(y["nCh"]):
+            e = y["evalAligned"][ch]
+            for c in range(y["nComp"]):
+                if c + 1 < e.size and e[c] < 1.01 * e[c + 1]:
+                    continue                      # not separated from the next: its axis is not fixed
+                close = close and float(x["evec"][ch, c] @ y["evec"][ch, c]) > 0.9999
+    check(close, "pct_fit_case.pct: fit_node fits the committed nodes again (spectra, means, separated components)")
+    check(want[1]["meanAbsShift"] > 0.5 and want[0]["meanAbsShift"] == 0,
+          "pct_fit_case.pct: the aligned node moved its spikes, ROOT (not aligned) none")
+
     print("\nThe neuro_io writers give the same bytes for the same format:")
     with tempfile.TemporaryDirectory() as d:
         b = os.path.join(d, "golden")
@@ -218,6 +311,10 @@ def main():
         for name in ("golden.wtf.standard.1", "golden.eap.1", "golden.tcl.1", "golden.spkc.standard.1"):
             check(read_bytes(os.path.join(d, name)) == read_bytes(os.path.join(GOLDEN, name)),
                   f"{name}: neuro_io writes the C++ bytes")
+
+        fpt.write(os.path.join(d, "golden.pct.1"), pct_tree())
+        check(read_bytes(os.path.join(d, "golden.pct.1")) == read_bytes(os.path.join(GOLDEN, "golden.pct.1")),
+              "golden.pct.1: fiber_pcatree writes the C++ bytes")
 
         print("\nread_mti/read_mtf read the committed-model names (same schemas):")
         shutil.copy(os.path.join(GOLDEN, "golden.wti.2"), os.path.join(d, "m.mti.3.final"))

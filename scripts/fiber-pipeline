@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.81.2"
+FK_RUNNER_VERSION="0.82.0"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -1144,6 +1144,7 @@ run_plan() {           # run an ordered, possibly-repeating plan of steps ($2.. 
             eval "STEP_ARGS=( $pargs )"
             run_plan_stage "$st"
         )
+        case "$st" in fiber-rdr|fiber-realign) ;; *) _pct_record "$st" "$n" "$pin" "$pout" ;; esac
         _timing_end
     done <<EOF
 $spec
@@ -1155,6 +1156,16 @@ EOF
         [ "$FINAL_TAG_SET" = 1 ] || { echo "fiber-pipeline: --final-clu: no plan step that writes a .clu ran" >&2; exit 1; }
         deliver_final_clu "$FINAL_TAG"
     fi
+}
+
+_pct_record() {   # $1 stage, $2 plan step number, $3 in tag, $4 out tag: add the step's nodes to the tree of
+    # local PCA spaces (fiber_pcatree: <base>.pct.<method>.<elec>.<out>, the in stage's tree carried on).
+    # FK_PCT=0 turns it off.  Never stops the run: a tree that cannot be recorded is only reported.
+    [ "${FK_PCT:-1}" = 0 ] && return 0
+    _run fiber-pcatree record "$SESS" "$ELEC" --method "$(clu_variant)" --in "$3" --out "$4" \
+        --action "$1" --step "$2" \
+        || echo "fiber-pipeline: the tree of local PCA spaces of step $2 ($1) was not recorded" >&2
+    return 0
 }
 
 deliver_final_clu() {  # $1 = clu stage tag of the run's last .clu -> copy it (and .clc/.clp) to $FINAL_CLU

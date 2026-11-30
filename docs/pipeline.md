@@ -489,6 +489,33 @@ Every step's header is followed by `started <date time>`; when the step ends the
 `<step> took <time>`, and the run ends with a `== timing ==` list of all steps and the total.  A
 step that fails says `<step> stopped after <time>`.  The times are wall time, to the second.
 
+### The tree of local PCA spaces (`.pct`)
+
+After every plan step but `fiber-rdr` and `fiber-realign`, the runner runs `fiber-pcatree record`
+for it.  This writes `<base>.pct.<method>.<elec>.<out>` beside the step's `.clu`: the tree of local
+per-channel PCA spaces of the clustering, in neurosuite-3's format (its
+`doc/ndmanager-plugins/formats/pct.md`).  Klusters records the same tree as it curates and moves
+through it (View > Local PCA: Up / Down the Tree, Next Sibling).
+
+- **Nodes.** Each `out:` cluster whose members no node has gets a node, fitted on its spikes in the
+  `.clu`'s own space.  The `.spk` is the `.clu` method's, and the window and components come from
+  its `.pca` (else the whole record and 3).  A node uses at most 3,000 spikes, each aligned within
+  ±4 samples to the cluster's mean on its two largest channels first.  Its action is the stage
+  (`fiber-polish`), its session the `out:` tag, its step the plan step's number.
+- **Parents.** A node's parents are the nodes of the `in:` clusters it took spikes from, the
+  largest share first.  An `in:` cluster no node has gets an `OPEN` node from `ROOT` (all spikes, not
+  aligned) first.
+- **No node.** An `out:` cluster that is an `in:` cluster as it was (renamed or not) makes none, nor
+  do the noise and artifact clusters 0 and 1.
+- **Chaining.** The `in:` stage's `.pct`, when it is of the same space, is carried on, so a plan's
+  trees chain from step to step, and a Klusters curation of a stage carries on from it.
+- **Nothing recorded.** A step whose `out:` is its `in:` (fiber-cpos), two `.clu` of different
+  spike counts (a stage that adds rows), or an `out:` `.pct` that cannot be read (left as it is)
+  are reported and recorded nothing.
+
+The record never stops the run.  `FK_PCT=0` turns it off.  `fiber-pcatree show <file.pct>` lists a
+tree's nodes.
+
 ### Environment variables that are not knobs
 
 The `FK_*` knobs of [config.md](config.md) can be set in a profile.  These cannot; they are read
@@ -499,6 +526,7 @@ from the environment only.
 | `FK_CONFIG` | runner, stages | the `fiber-kit.yaml` in force (default: the one in the working directory) |
 | `FK_DIR`, `FK_SESS` | runner | session directory and session name (default: `$PWD` and its basename); `--session <base>` sets both |
 | `FK_ELEC` | runner | the group, when no leading `<elec>` argument is given (older invocations) |
+| `FK_PCT` | runner | `0` = do not record the tree of local PCA spaces after each step (default `1`; see above) |
 | `FK_DRYRUN` | runner | set by `--dry-run`: print each command instead of running it |
 | `FK_PYTHON` | runner | the python the runner's own helpers use (default `python3`) |
 | `FK_RUNNER_ANY_VERSION` | runner | `1` = start even when the runner and the fiber_kit package differ in version |

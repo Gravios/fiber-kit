@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 
 from fiber_kit import neuro_io as nio          # noqa: E402
 from fiber_kit import fiber_pca                 # noqa: E402
+from fiber_kit import fiber_pcatree             # noqa: E402
 from fiber_kit import session_yaml              # noqa: E402
 from fiber_kit import ndm_fiber_kit as plugin   # noqa: E402
 
@@ -153,6 +154,21 @@ def main():
         except ValueError:
             rejected = True
         check(rejected, f"read_pcad rejects PCAE version {v + 1}")
+
+        r, w = fiber_pcatree.PCT_VERSION
+        p = os.path.join(d, "s.pct.raw.1")
+        fiber_pcatree.write(p, fiber_pcatree.new_tree("raw", 1, 2, 4))
+        raw = read_bytes(p)
+        check(raw[:4] == b"PCTR" and int.from_bytes(raw[4:8], "little") == w, f"fiber_pcatree.write writes version {w}")
+        check(fiber_pcatree.read(p)["method"] == "raw", "fiber_pcatree.read reads it")
+        raw[4:8] = (r + 1).to_bytes(4, "little")
+        write_bytes(p, raw)
+        try:
+            fiber_pcatree.read(p)
+            rejected = False
+        except ValueError:
+            rejected = True
+        check(rejected, f"fiber_pcatree.read rejects version {r + 1}")
 
     print("\n--ndm-version:")
     lines = plugin.ndm_version().splitlines()
