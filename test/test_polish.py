@@ -294,7 +294,8 @@ with tempfile.TemporaryDirectory() as d:
     finally:
         os.chdir(old)
     rd = lambda t: np.asarray(nio.read_clu_file(base + ".clu.standard.1." + t, n_spikes=len(W))[1])   # noqa: E731
-    check(np.array_equal(rd("plain"), rd("t0")), "CLI: --realign-topch 0 writes what the stage wrote before")
+    check(np.array_equal(rd("plain"), rd("t2")), "CLI: the default realigns on the top two channels (= --realign-topch 2)")
+    check(fpo._KNOBS["FK_POLISH_REALIGN_TOPCH"][2] == 2, "the realign default is 2 channels")
     o2 = rd("t2")
     check(not np.isin(o2, (0, 1)).any() and o2[100] == o2[500],
           "CLI: --realign-topch 2 runs the chain on the realigned windows (cell A's fragments still one cluster)")

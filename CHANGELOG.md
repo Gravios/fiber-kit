@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.78.1] — fiber-polish realigns on the top two channels by default
+
+- `FK_POLISH_REALIGN_TOPCH` defaults to 2 (was 0) in the code and in every shipped profile: before every
+  loop and round each cluster is realigned in memory to its own median on its two largest channels
+  (Klusters' Realign top-ch).  The collision plan already set it for its polish step; now a polish run by
+  hand, or from another plan, does the same.  Measured on two chunks of 0312 g8 (fiber_polish.py's
+  header): ARI 0.68 -> 0.76 with islands off; with islands on 0.46 -> 0.72 and curated cells found 11 -> 14.
+  `--realign-topch 0` / `FK_POLISH_REALIGN_TOPCH: 0` turns it off.
+
 ## [0.78.0] — doubtful clusters: nothing the clean distrusts goes to the noise
 
 On sirotaA-jg-000005-20120312 group 8 the collision plan left 170,063 spikes in clusters 0/1 after

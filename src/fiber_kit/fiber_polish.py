@@ -82,7 +82,7 @@ The strip, the island fit and the merge all score the RAW (.spk.standard) window
 alignment -- the space the residual was validated in, and a self-derived realign spends the timing
 offset that marks contamination (0.67.32).
 
-REALIGN ON THE TOP CHANNELS (0.71.9; off by default).  REALIGN_TOPCH N > 0: before every loop and
+REALIGN ON THE TOP CHANNELS (0.71.9; on by default at 2 channels since 0.78.1).  REALIGN_TOPCH N > 0: before every loop and
 every round each cluster of at least REALIGN_MIN spikes is realigned to its own median, with only
 the N channels on which that median is largest voting -- Klusters' "Realign top-ch" -- and the
 shift applied to every channel, of the raw windows and of the method's.  Each spike is moved at
@@ -112,7 +112,7 @@ deconvolution off: no .fil), islands off, against the curation in progress (fc_u
   * the curation is unfinished and holds two clusters of over 170,000 spikes, so the ARI and the
     >=90%-pure column mostly say how well the large clusters are kept together.  Not measured: a
     whole session, a session with its .fil.
-  That is one group, two chunks: an option to measure, not yet a default.  The feature space of the pool rkk and of the island
+  That is one group, two chunks; it is the default (2) since 0.78.1, and --realign-topch 0 turns it off.  The feature space of the pool rkk and of the island
 embedding is the session's: [method block | raw block] when the method .spk and both .pca bases
 are present (the hybrid), else the standard basis, else a local SVD.
 
@@ -177,7 +177,7 @@ _KNOBS = {
     "FK_POLISH_MERGE_Q_MAX": ("merge_q_max", float, 0.0, "merge: quality bound -- a union whose quality value exceeds this is refused "
                                                          "(0 = no bound; 0.2 moved purity by 0.2 pt on 0312 g8: the "
                                                          "module header)"),
-    "FK_POLISH_REALIGN_TOPCH": ("realign_topch", int, 0, "realign: > 0 = before every loop and every round each cluster is "
+    "FK_POLISH_REALIGN_TOPCH": ("realign_topch", int, 2, "realign: > 0 = before every loop and every round each cluster is "
                                                          "realigned to its own median, only its N largest channels voting "
                                                          "(Klusters' Realign top-ch; N >= the channel count = all of them), and "
                                                          "every pass reads the windows at that alignment.  0 = the stored "
