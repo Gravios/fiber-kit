@@ -69,8 +69,9 @@ def main():
             "FK_SESSION_RKK_DIMS": (9, 6)}
     check(diff == want, f"best differs from exp in exactly the winner's 11 knobs + the 3 held ones ({diff})")
     pb = [s["name"] for s in best["pipeline"]]
-    check(best["pipeline"] == exp["pipeline"] and pb == ["flag", "flag-collisions", "session", "polish", "clean", "merge", "unmix"],
-          f"best runs exp's plan, the collision plan ({pb})")
+    check(best["pipeline"] == exp["pipeline"] and pb == ["flag", "flag-collisions", "session", "polish", "clean", "merge", "unmix",
+                                                    "polish-pca", "clean-pca", "merge-pca", "unmix-pca"],
+          f"best runs exp's plan, the collision plan and its polish-pca branch ({pb})")
     polish = next(s for s in best["pipeline"] if s["name"] == "polish")
     check(polish.get("params") == {"realign-topch": 2}, f"polish realigns on the top two channels ({polish.get('params')})")
     btext = read(os.path.join(PKG, "fiber-kit-best.yaml"))

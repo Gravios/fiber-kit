@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.79.1] — the collision plan runs a fiber-polish-pca branch
+
+- The collision plan (plans/12-collisions.yaml and every shipped profile's embedded plan) gains four steps
+  after `unmix`: `polish-pca` (fiber-polish-pca, realign-topch 2) -> `clean-pca` -> `merge-pca` ->
+  `unmix-pca`, the main line's steps 4-7 from the same fc_session with the local-PCA + rkk islands.  Tags
+  fc_ppca, fc_ppca_clean, fc_ppca_xcm, fc_ppca_unmix (+ fc_ppca_unmix_h for Klusters).  Being last, the
+  branch runs alone on a session whose main line has run: `fiber-pipeline <elec> --from polish-pca`.
+- docs/pipeline.md's collision-plan table, test_plan_steps and test_profiles updated.
+
 ## [0.79.0] — fiber-polish-pca: polish with local-PCA + rkk islands
 
 - New post stage `fiber-polish-pca` (plannable, chunk-shielded like fiber-polish): fiber-polish with the

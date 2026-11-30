@@ -31,6 +31,11 @@
 #
 #      fiber-pipeline <elec> --plan plans/12-collisions.yaml     (with the profile's knobs as $FK_CONFIG)
 #  Needs the .fil (flag-artifacts, unmix).
+#
+#  BRANCH (0.79.1): polish-pca -> clean-pca -> merge-pca -> unmix-pca, the same chain from fc_session with
+#  fiber-polish-pca (islands from a local per-channel PCA + rkk instead of t-SNE) in fiber-polish's place,
+#  tags fc_ppca*.  For Klusters: fc_ppca_unmix_h beside fc_unmix_h.  Unmeasured.  On a session whose main
+#  line has run:   fiber-pipeline <elec> --from polish-pca
 # ============================================================================
 pipeline:
   - {stage: fiber-flag-artifacts,  name: flag}
@@ -40,3 +45,9 @@ pipeline:
   - {stage: fiber-clean,           name: clean,   in: fc_polish,   out: fc_clean,  params: {junk: residue}}
   - {stage: fiber-xcorr-merge,     name: merge,   in: fc_clean,    out: fc_xcm}
   - {stage: fiber-unmix,           name: unmix,   in: fc_xcm,      out: fc_unmix,  params: {children: 1}}
+  # BRANCH (0.79.1): the same chain from fc_session with fiber-polish-pca (local-PCA + rkk islands) in
+  # fiber-polish's place.  Last, so `fiber-pipeline <elec> --from polish-pca` runs the branch alone.
+  - {stage: fiber-polish-pca,      name: polish-pca,  in: fc_session,    out: fc_ppca, params: {realign-topch: 2}}
+  - {stage: fiber-clean,           name: clean-pca,   in: fc_ppca,       out: fc_ppca_clean, params: {junk: residue}}
+  - {stage: fiber-xcorr-merge,     name: merge-pca,   in: fc_ppca_clean, out: fc_ppca_xcm}
+  - {stage: fiber-unmix,           name: unmix-pca,   in: fc_ppca_xcm,   out: fc_ppca_unmix, params: {children: 1}}
