@@ -509,6 +509,8 @@ through it (View > Local PCA: Up / Down the Tree, Next Sibling).
   do the noise and artifact clusters 0 and 1.
 - **Chaining.** The `in:` stage's `.pct`, when it is of the same space, is carried on, so a plan's
   trees chain from step to step, and a Klusters curation of a stage carries on from it.
+- **A step with no `in:`** (fiber-session) starts from no clustering: its clusters are nodes from
+  `ROOT`, so the next steps chain from them instead of opening `OPEN` nodes.
 - **Nothing recorded.** A step whose `out:` is its `in:` (fiber-cpos), two `.clu` of different
   spike counts (a stage that adds rows), or an `out:` `.pct` that cannot be read (left as it is)
   are reported and recorded nothing.

@@ -328,12 +328,20 @@ def record_stage(base, elec, nch, *, method, in_tag, out_tag, action, step=-1, l
     cin = nio.session_path(base, "clu", elec, variant=method, tag=in_tag)
     cout = nio.session_path(base, "clu", elec, variant=method, tag=out_tag)
     pout = path_for_clu(cout)
-    for p in (cin, cout):
-        if not os.path.exists(p):
-            log(pre + f"{action}: no {os.path.basename(p)}; nothing recorded")
-            return None
-    _, a = nio.read_clu_file(cin)
+    if not os.path.exists(cout):
+        log(pre + f"{action}: no {os.path.basename(cout)}; nothing recorded")
+        return None
     _, b = nio.read_clu_file(cout)
+    if os.path.exists(cin):
+        _, a = nio.read_clu_file(cin)
+    elif not in_tag:
+        # A step with no `in:` (fiber-session) starts from no clustering: all its spikes are one cluster,
+        # ROOT, and every cluster it makes is a node from ROOT.
+        a = np.zeros_like(b)
+        log(pre + f"{action}: no clustering before this step; its clusters are nodes from ROOT")
+    else:
+        log(pre + f"{action}: no {os.path.basename(cin)}; nothing recorded")
+        return None
     if a.size != b.size:
         log(pre + f"{action}: {os.path.basename(cin)} has {a.size:,} spikes, {os.path.basename(cout)} "
             f"{b.size:,}; nothing recorded")
@@ -364,7 +372,7 @@ def record_stage(base, elec, nch, *, method, in_tag, out_tag, action, step=-1, l
             log(pre + f"{action}: {e}; it is left as it is, nothing recorded")
             return None
     tree, pin = fresh(), path_for_clu(cin)
-    if os.path.exists(pin):
+    if os.path.exists(pin) and os.path.exists(cin):
         try:
             t = read(pin)
             if (t["method"], t["nChannels"], t["nSamples"]) == (method, nch, ns):

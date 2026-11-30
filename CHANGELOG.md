@@ -4,6 +4,14 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.83.1] — the tree starts at fiber-session
+
+- `fiber-pcatree record` for a step with no `in:` (fiber-session) recorded nothing: it looked for the base
+  `.clu` (no stage tag), which a session that starts from fiber-session does not have.  Such a step now
+  starts from no clustering -- all spikes one cluster, ROOT -- and each cluster it makes is a node from ROOT.
+  The next step's tree carries those on instead of opening an OPEN node for each of its in clusters.  An
+  `in:` stage that is named but missing still records nothing.
+
 ## [0.83.0] — one look for the run log
 
 - fiber-pipeline / `fk run` send every stage's stdout and stderr through the new `fiber_kit/fklog.py`, which
