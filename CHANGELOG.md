@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.81.1] — the polish-pca branch runs t-SNE on the local space
+
+- The collision plan's `polish-pca` step (plans/12-collisions.yaml and every shipped profile) now runs
+  `pca-finder: tsne` with `jobs: 0` (one worker per core); the margin stays 0.5.  On 0312 g8 minutes 162-198
+  that finder gave the most complete sort, separated curated unit 83 best and cut a piece of curated units
+  30/109 out of the largest cluster, while rkk at a looser margin (0.9) mostly grew the two largest clusters
+  -- its higher ARI was lumping, which a coarse reference rewards (claude/polish-pca-first-test-2026-11-30).
+  The stage takes ~3.7x as long as with rkk.
+
 ## [0.81.0] — fiber-polish-pca: t-SNE on the local PCA space
 
 - `FK_POLISH_PCA_FINDER: tsne` (`--pca-finder tsne`): fiber-polish's resampled t-SNE consensus run on each

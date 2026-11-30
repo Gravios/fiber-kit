@@ -84,7 +84,7 @@ pipeline:
   - {stage: fiber-clean,           name: clean,   in: fc_polish,   out: fc_clean,  params: {junk: residue}}      # core cut + quality value; the polish residue cluster goes to the noise whole
   - {stage: fiber-xcorr-merge,     name: merge,   in: fc_clean,    out: fc_xcm}                                  # after the clean: xcorr-merge cannot leave a cluster out, so the residue would be a candidate on fc_polish
   - {stage: fiber-unmix,           name: unmix,   in: fc_xcm,      out: fc_unmix,  params: {children: 1}}       # explains clusters 0 and 1 on the .fil against the kept units; also writes fc_unmix_h (.clu/.clc/.clp) for Klusters
-  - {stage: fiber-polish-pca,      name: polish-pca,  in: fc_session,    out: fc_ppca, params: {realign-topch: 2}}   # BRANCH (0.79.1): fiber-polish with local-PCA + rkk islands; compare fc_ppca_unmix_h with fc_unmix_h
+  - {stage: fiber-polish-pca,      name: polish-pca,  in: fc_session,    out: fc_ppca, params: {realign-topch: 2, pca-finder: tsne, jobs: 0}}   # BRANCH (0.79.1; t-SNE on the local space since 0.81.1): compare fc_ppca_unmix_h with fc_unmix_h
   - {stage: fiber-clean,           name: clean-pca,   in: fc_ppca,       out: fc_ppca_clean, params: {junk: residue}}   # the branch's clean
   - {stage: fiber-xcorr-merge,     name: merge-pca,   in: fc_ppca_clean, out: fc_ppca_xcm}   # the branch's merge
   - {stage: fiber-unmix,           name: unmix-pca,   in: fc_ppca_xcm,   out: fc_ppca_unmix, params: {children: 1}}   # the branch's unmix; also fc_ppca_unmix_h for Klusters
