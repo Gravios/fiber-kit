@@ -4,6 +4,21 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.84.0] — fiber-polish keeps its cores busy after the island workers
+
+- **Islands are judged as they arrive.**  Each island's medians and its fit to its parent and to every other
+  template used to run on one core after the workers had found it; they now run in `jobs` threads while the
+  workers find the rest, and an island is scored against all templates at once (6x faster per island at 1,119
+  templates: 21.8 -> 3.6 ms).  The subsamples are still drawn in order and the moves made in cluster order.
+- **The merge's pair scores run in `jobs` threads**, or on the GPU with `FIBER_KIT_GPU=1` (CuPy; the clusters'
+  windows kept on the device).  The cluster entries are built in threads too; the greedy merges stay in order,
+  one at a time, each rescoring the new cluster against the rest in parallel.  The merge's log line now says
+  how many pairs it scored, where, and how long it took.
+- Same labels: on 0312 g8 minutes 162-198 the island pass (local PCA + rkk, margin 0.7) and the merge give the
+  serial result with 1 and 2 threads, and the merge on the GPU code path (run with numpy standing in for CuPy;
+  not run on a CUDA device here).  Merge: 23 s on 1 thread, 11 s on 2.
+- `FK_POLISH_JOBS` (fiber-polish and fiber-polish-pca) now also sets those threads.
+
 ## [0.83.1] — the tree starts at fiber-session
 
 - `fiber-pcatree record` for a step with no `in:` (fiber-session) recorded nothing: it looked for the base

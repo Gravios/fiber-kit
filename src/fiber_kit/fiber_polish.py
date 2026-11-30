@@ -184,8 +184,9 @@ _KNOBS = {
                                                          "alignment, as before"),
     "FK_POLISH_REALIGN_MAXLAG": ("realign_maxlag", int, 3, "realign: furthest a spike is moved from its stored position (samples)"),
     "FK_POLISH_REALIGN_MIN": ("realign_min", int, 20, "realign: smallest cluster that is realigned (smaller ones stay as stored)"),
-    "FK_POLISH_JOBS": ("jobs", int, 1, "worker processes that find the islands (1 = none, 0 = one per core); "
-                                       "the labels do not depend on it"),
+    "FK_POLISH_JOBS": ("jobs", int, 1, "worker processes that find the islands, and as many threads that judge "
+                                       "them and score the merge's pairs (1 = none, 0 = one per core); the labels "
+                                       "do not depend on it"),
     "FK_POLISH_COS": ("cos", float, 0.5, "template cosine a pair needs to be a candidate (islands and merge)"),
     "FK_POLISH_TPL_CAP": ("tpl_cap", int, 1000, "spikes per cluster used for a median template and its tails"),
     "FK_POLISH_HYBRID_PCS": ("hybrid_pcs", int, 3, "features: standard-basis components per channel in the raw block of the hybrid space"),
@@ -224,6 +225,46 @@ def gain_residual(TI, TX):
     if g < 0.25:
         return np.inf
     return float((h[:, None] * (TI - g * TX) ** 2).sum() / (g * g * Eon))
+
+
+class _Targets:
+    """Every cluster template's gain_residual constants, stacked, so an island is scored against all of
+    them at once.  best(TI, f): the cluster nearest TI by gain_residual among those (not f) within the
+    cosine gate -- the first of equal ones in cluster order, as the loop it replaces -- or (None, inf)."""
+
+    def __init__(self, clus, tmpl, tn, cos):
+        self.clus, self.cos = list(clus), float(cos)
+        self.pos = {f: i for i, f in enumerate(self.clus)}
+        K = len(self.clus)
+        T0 = tmpl[self.clus[0]] if K else np.zeros((1, 1))
+        self.T = np.stack([tmpl[f] for f in self.clus]) if K else np.zeros((0,) + T0.shape)
+        self.TN = np.stack([tn[f] for f in self.clus]) if K else np.zeros((0, T0.size))
+        self.H = np.stack([fcn._resid_taper(tmpl[f], 0) for f in self.clus]) if K else np.zeros((0, T0.shape[0]))
+        Ec = (self.H[:, :, None] * self.T ** 2).sum(1)
+        mx = Ec.max(1) if K else np.zeros(0)
+        self.flat = ~(mx > 0)
+        self.U = np.where(self.flat[:, None], 0.0, Ec / np.where(mx > 0, mx, 1.0)[:, None])
+        self.Eon = (self.U * Ec).sum(1)
+
+    def best(self, TI, f):
+        if not len(self.clus):
+            return None, np.inf
+        ti = TI.ravel() / max(np.linalg.norm(TI), 1e-12)
+        c = (self.TN @ ti) >= self.cos
+        c[self.pos[f]] = False
+        c &= ~self.flat
+        k = np.flatnonzero(c)
+        if not k.size:
+            return None, np.inf
+        H, U, TX, Eon = self.H[k], self.U[k], self.T[k], self.Eon[k]
+        g = (H[:, :, None] * U[:, None, :] * TI[None] * TX).sum((1, 2)) / Eon
+        d = np.full(k.size, np.inf)
+        ok = g >= 0.25
+        if ok.any():
+            gg = g[ok][:, None, None]
+            d[ok] = (H[ok][:, :, None] * (TI[None] - gg * TX[ok]) ** 2).sum((1, 2)) / (g[ok] ** 2 * Eon[ok])
+        j = int(np.argmin(d))
+        return self.clus[int(k[j])], float(d[j])
 
 
 def kd_leaves(P, leaf):
@@ -410,13 +451,19 @@ def _island_cluster(task):
 
 
 def island_pass(labels, raw, F, *, leaf=300, runs=8, island_min=10, min_clu=60, margin=0.5, cos=0.5,
-                tpl_cap=1000, skip=(), rng=None, log=None, pool=None, finder=None, finder_args=(), wave=None):
+                tpl_cap=1000, skip=(), rng=None, log=None, pool=None, finder=None, finder_args=(), wave=None,
+                workers=None):
     """Per-cluster small-leaf t-SNE consensus; reassign an island only where its median fits another
     cluster better than its parent.  `F` (n, d) full features of every spike.  Returns (labels, stats).
 
     `pool` (a concurrent.futures executor, or None) finds the islands of the clusters in worker
     processes; what is done with them -- medians, the two residuals, the move -- stays here, in cluster
     order.  The result is the same with any pool and with none (see _island_cluster).
+
+    The islands are judged as their cluster's arrive, while the workers go on finding the rest: each
+    island's medians and its fit to its parent and to every other template run in `workers` threads
+    (default: the pool's size; 1 = here, in order).  The subsamples are drawn here, in order, and the
+    moves made in cluster order afterwards, so the result is the serial one.
 
     `finder` replaces the t-SNE island finder (fiber-polish-pca's local PCA + rkk): a top-level function
     of ((ci, f, W, min_clu, island_min, seed) + finder_args) -> (ci, leaves, [rows, ...]), with W the
@@ -439,35 +486,46 @@ def island_pass(labels, raw, F, *, leaf=300, runs=8, island_min=10, min_clu=60, 
         tasks = ((ci, f, np.asarray(wave(rows[f]), np.float32), min_clu, island_min, seed) + tuple(finder_args)
                  for ci, f in enumerate(clus))
     found = pool.map(fn, tasks) if pool is not None else map(fn, tasks)
+    tg = _Targets(clus, tmpl, tn, cos)
+    nthr = int(workers) if workers is not None else (getattr(pool, "_max_workers", 1) if pool is not None else 1)
+    ex = None
+    if nthr > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        ex = ThreadPoolExecutor(nthr)
+
+    def judge(f, isl, sub):
+        TI = np.median(raw(isl), 0)
+        dP = gain_residual(TI, np.median(raw(sub), 0))
+        best, dB = tg.best(TI, f)
+        return best, dB, dP
+
+    jobs = []                                                 # (island rows, a future or a result), in order
     for (ci, leaves, islands), f in zip(found, clus):
         m = rows[f]
         st["leaves"] += leaves
         for loc in islands:
             isl = m[loc]
             st["islands"] += 1
-            TI = np.median(raw(isl), 0)
             rest = np.setdiff1d(m, isl)
             if rest.size < 8:
                 st["small_rest"] += 1
                 continue
-            dP = gain_residual(TI, np.median(raw(_sub(rest, tpl_cap, rng)), 0))
-            ti = TI.ravel() / max(np.linalg.norm(TI), 1e-12)
-            best, dB = None, np.inf
-            for x in clus:
-                if x != f and float(ti @ tn[x]) >= cos:
-                    d = gain_residual(TI, tmpl[x])
-                    if d < dB:
-                        best, dB = x, d
-            if best is not None and dB < margin * dP:
-                new[isl] = best
-                st["moved"] += 1
-                st["spikes"] += int(isl.size)
-            elif best is None:
-                st["no_target"] += 1                          # no other cluster within the cosine gate
-            elif dB >= dP:
-                st["parent_closer"] += 1                      # fits its own cluster best: a part of it
-            else:
-                st["under_margin"] += 1                       # closer to another cluster, not by MARGIN
+            sub = _sub(rest, tpl_cap, rng)                    # drawn here, in order: the rng as before
+            jobs.append((isl, ex.submit(judge, f, isl, sub) if ex is not None else judge(f, isl, sub)))
+    for isl, j in jobs:
+        best, dB, dP = j.result() if ex is not None else j
+        if best is not None and dB < margin * dP:
+            new[isl] = best
+            st["moved"] += 1
+            st["spikes"] += int(isl.size)
+        elif best is None:
+            st["no_target"] += 1                              # no other cluster within the cosine gate
+        elif dB >= dP:
+            st["parent_closer"] += 1                          # fits its own cluster best: a part of it
+        else:
+            st["under_margin"] += 1                           # closer to another cluster, not by MARGIN
+    if ex is not None:
+        ex.shutdown()
     if log:
         log(f"  islands: {len(clus)} clusters -> {st['leaves']} leaves -> {st['islands']} islands, "
             f"{st['moved']} moved ({st['spikes']:,} spikes); stayed: {st['parent_closer']} closest to their own "
@@ -504,33 +562,149 @@ def pair_acceptance(A, B):
     return min(out)
 
 
+# ── the merge's pair scores, in parallel ───────────────────────────────────────
+# pair_acceptance(A, B) is two shares: of B's spikes under A's template, and of A's under B's.  The share
+# of Y under X is fiber_consolidate.resid_terms(Y.W, X.T) thresholded at the cleaner pair's tails -- the
+# same arithmetic, row by row, as here, so the CPU path gives the very scores pair_acceptance gives
+# (numpy reduces each spike's row the same way whatever the batch).  The shares of one template are a
+# task; tasks run in threads (numpy releases the GIL in these array operations), or on the GPU
+# (fiber_kit.backend, FIBER_KIT_GPU=1) where the windows are kept on the device.
+
+class _Tpl:
+    """A template's constants for resid_terms: taper h, channel weights u, on-channel energy Eon."""
+    __slots__ = ("T", "h", "u", "Eon")
+
+    def __init__(self, T):
+        h = fcn._resid_taper(T, 0)
+        Ec = (h[:, None] * T ** 2).sum(0)
+        self.T = T
+        if not Ec.max() > 0:
+            self.Eon = None
+            return
+        self.h, self.u = h, Ec / Ec.max()
+        self.Eon = float((self.u * Ec).sum())
+        if not self.Eon > 0:
+            self.Eon = None
+
+
+def _share_rows(xp, W, P, to, tf, mingain=0.25):
+    """Share of the rows of W (n, S, C; on xp's device) kept under template P at tails (to, tf)."""
+    if P.Eon is None:
+        return 0.0
+    T, h, u = xp.asarray(P.T), xp.asarray(P.h), xp.asarray(P.u)
+    Wb = W.astype(xp.float64, copy=False)
+    a = (h[None, :, None] * Wb * T[None] * u[None, None, :]).sum((1, 2)) / P.Eon
+    r = Wb - a[:, None, None] * T[None]
+    q = (h[None, :, None] * r ** 2).sum(1)
+    nrm = xp.maximum(a ** 2 * P.Eon, 1e-300)
+    onr = (q * u[None, :]).sum(1) / nrm
+    offr = (q * (1.0 - u)[None, :]).sum(1) / nrm
+    keep = (a >= float(mingain)) & (onr <= to) & (offr <= tf)
+    return float(keep.mean())
+
+
+class _Scorer:
+    """The merge's shares on `workers` threads (0 = one per core) or on the GPU."""
+
+    def __init__(self, workers=1):
+        import os as _os
+        try:
+            from . import backend as _be
+        except ImportError:
+            import backend as _be
+        self.gpu = bool(_be.gpu_enabled())
+        self.xp = _be.xp()
+        self.workers = 1 if self.gpu else ((_os.cpu_count() or 1) if not workers else max(1, int(workers)))
+        self._ex = None
+        if self.workers > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            self._ex = ThreadPoolExecutor(self.workers)
+        self._P = {}
+
+    def close(self):
+        if self._ex is not None:
+            self._ex.shutdown()
+
+    def how(self):
+        return "GPU (CuPy)" if self.gpu else f"{self.workers} thread(s)"
+
+    def tpl(self, e):
+        P = e.get("_P")
+        if P is None:
+            P = e["_P"] = _Tpl(e["T"])
+        return P
+
+    def dev(self, e):
+        if not self.gpu:
+            return e["W"]
+        d = e.get("_Wd")
+        if d is None:
+            d = e["_Wd"] = self.xp.asarray(np.asarray(e["W"], np.float64))
+        return d
+
+    def _share(self, X, Y):
+        """Share of Y's spikes under X's template, at the cleaner pair's tails."""
+        to, tf = min(X["thr"][0], Y["thr"][0]), min(X["thr"][1], Y["thr"][1])
+        W = self.dev(Y)
+        if W.shape[0] == 0:
+            return 0.0
+        return _share_rows(self.xp, W if self.gpu else np.asarray(W, float), self.tpl(X), to, tf)
+
+    def _map(self, fn, items):
+        items = list(items)
+        if self._ex is None or len(items) < 2:
+            return [fn(i) for i in items]
+        return list(self._ex.map(fn, items))
+
+    def shares_of(self, X, Ys):
+        """[share of Y under X for Y in Ys]."""
+        self.tpl(X)
+        return [self._share(X, Y) for Y in Ys]
+
+    def scores(self, pairs, E):
+        """{(a, b): pair_acceptance(E[a], E[b])} for every pair: one task per template."""
+        need = {}
+        for a, b in pairs:
+            need.setdefault(a, []).append(b)
+            need.setdefault(b, []).append(a)
+        for f in need:
+            self.tpl(E[f])
+        keys = list(need)
+        sh = dict(zip(keys, self._map(lambda f: dict(zip(need[f], self.shares_of(E[f], [E[y] for y in need[f]]))), keys)))
+        return {(a, b): min(sh[a][b], sh[b][a]) for a, b in pairs}
+
+
 def merge_pass(labels, raw, *, thr=0.7, cos=0.5, min_n=50, tpl_cap=1000, k=3.0, skip=(), rng=None, log=None,
-               merge_q=-1.0, merge_q_max=0.0, stats=None):
+               merge_q=-1.0, merge_q_max=0.0, stats=None, workers=1):
     """Greedy reverse-strip merge with re-templating.  merge_q >= 0: the quality guard -- the union's
     quality value (of a sample of its raw windows) may exceed the worse of its two parts' by at most
     merge_q, else the pair is refused (and scored again only when one side has changed).
     merge_q_max > 0: the quality bound -- a union whose quality value exceeds it is refused,
     whatever its parts'.  `stats`
     (a dict) receives unions, refused and, with either on, `pairs`: one (a, b, quality of a, of
-    b, of the union, refused) per pair that reached the guard, in order.  Returns (labels, unions)."""
+    b, of the union, refused) per pair that reached the guard, in order.  Returns (labels, unions).
+
+    `workers` threads (0 = one per core) build the clusters' entries and score the pairs; with
+    FIBER_KIT_GPU=1 and a CUDA device the scores run on the GPU instead.  The merges themselves stay in
+    order, one at a time.  On the CPU the result is the serial one."""
     rng = rng or np.random.default_rng(0)
+    t0 = time.time()
     lab = np.asarray(labels).astype(np.int64).copy()
     ids, cnt = np.unique(lab[_real(lab)], return_counts=True)
-    E = {}
-    for f, c in zip(ids, cnt):
-        if c >= min_n and int(f) not in skip:
-            e = _entry(raw(_sub(np.flatnonzero(lab == f), tpl_cap, rng)), k)
-            if e is not None:
-                E[int(f)] = e
+    sc = _Scorer(workers)
+    picks = [(int(f), _sub(np.flatnonzero(lab == f), tpl_cap, rng)) for f, c in zip(ids, cnt)
+             if c >= min_n and int(f) not in skip]                 # drawn in order: the rng as before
+    built = sc._map(lambda fp: (fp[0], _entry(raw(fp[1]), k)), picks)
+    E = {f: e for f, e in built if e is not None}
     ver = {f: 0 for f in E}
     heap, keys = [], list(E)
-    for i, a in enumerate(keys):
-        for b in keys[i + 1:]:
-            if float(E[a]["tn"] @ E[b]["tn"]) > cos:
-                s = pair_acceptance(E[a], E[b])
-                if s >= thr:
-                    heap.append((-s, a, b, 0, 0))
+    cand = [(a, b) for i, a in enumerate(keys) for b in keys[i + 1:] if float(E[a]["tn"] @ E[b]["tn"]) > cos]
+    S = sc.scores(cand, E)
+    for a, b in cand:
+        if S[(a, b)] >= thr:
+            heap.append((-S[(a, b)], a, b, 0, 0))
     heapq.heapify(heap)
+    t_init = time.time() - t0
     unions = refused = 0
     pairs = []
     while heap:
@@ -554,15 +728,18 @@ def merge_pass(labels, raw, *, thr=0.7, cos=0.5, min_n=50, tpl_cap=1000, k=3.0, 
             continue
         E[a] = e
         ver[a] += 1
-        for x in list(E):
-            if x != a and float(e["tn"] @ E[x]["tn"]) > cos:
-                s = pair_acceptance(e, E[x])
-                if s >= thr:
-                    heapq.heappush(heap, (-s, a, x, ver[a], ver[x]))
+        xs = [x for x in list(E) if x != a and float(e["tn"] @ E[x]["tn"]) > cos]
+        S = sc.scores([(a, x) for x in xs], E)
+        for x in xs:
+            s = S[(a, x)]
+            if s >= thr:
+                heapq.heappush(heap, (-s, a, x, ver[a], ver[x]))
+    sc.close()
     if stats is not None:
         stats.update(unions=unions, refused=refused, pairs=pairs)
     if log:
-        log(f"  merge: {len(keys)} clusters, {unions} unions at acceptance >= {thr:g}"
+        log(f"  merge: {len(keys)} clusters, {len(cand):,} pairs scored on {sc.how()} ({t_init:.0f}s), "
+            f"{unions} unions at acceptance >= {thr:g} ({time.time() - t0:.0f}s)"
             + (f"; {refused} refused by the quality guard"
                + (f" (worse than the worse part by > {merge_q:g})" if merge_q >= 0 else "")
                + (f" (quality value > {merge_q_max:g})" if merge_q_max > 0 else "")
@@ -619,7 +796,7 @@ def polish(labels, raw, feats, F=None, *, loops=2, rounds=2, island=1, merge=1, 
                            **({} if island_finder is None else
                               dict(finder=island_finder, finder_args=tuple(island_finder_args), wave=island_wave))),
                       dict(thr=merge_thr, cos=cos, min_n=merge_min, tpl_cap=tpl_cap, merge_q=merge_q,
-                           merge_q_max=merge_q_max), merge_stats)
+                           merge_q_max=merge_q_max, workers=int(jobs)), merge_stats)
     finally:
         if pool is not None:
             pool.shutdown()

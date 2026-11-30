@@ -803,6 +803,9 @@ FK_POLISH_JOBS:          1        # 1 | 0 or 2-N (processes).  Worker processes 
                                   #   co-neighbour communities (95% of the pass, 81% of the stage on the 0312 g8 test) run in a worker;
                                   #   0 = one per core.  The labels are the same with any count: a cluster's random subsets come from a
                                   #   generator seeded by its id.  Workers are spawned (~1.5 s each) and run one BLAS thread.
+                                  #   Since 0.84.0 as many threads also judge the islands as they arrive (their fit to the
+                                  #   parent and to every other template) and score the merge's pairs; the merges stay in
+                                  #   order.  With FIBER_KIT_GPU=1 the pair scores run on the GPU.  Same labels either way.
 FK_POLISH_COS:           0.5      # 0.5.  template cosine a pair needs to be a candidate (islands and merge).
 FK_POLISH_TPL_CAP:       1000     # 1000.  spikes per cluster used for a template and its tails.
 FK_POLISH_HYBRID_PCS:    3        # 3 | 1-3.  features: standard-basis components per channel in the raw block.  The stage's
