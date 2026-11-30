@@ -410,13 +410,17 @@ def _island_cluster(task):
 
 
 def island_pass(labels, raw, F, *, leaf=300, runs=8, island_min=10, min_clu=60, margin=0.5, cos=0.5,
-                tpl_cap=1000, skip=(), rng=None, log=None, pool=None):
+                tpl_cap=1000, skip=(), rng=None, log=None, pool=None, finder=None, finder_args=(), wave=None):
     """Per-cluster small-leaf t-SNE consensus; reassign an island only where its median fits another
     cluster better than its parent.  `F` (n, d) full features of every spike.  Returns (labels, stats).
 
     `pool` (a concurrent.futures executor, or None) finds the islands of the clusters in worker
     processes; what is done with them -- medians, the two residuals, the move -- stays here, in cluster
-    order.  The result is the same with any pool and with none (see _island_cluster)."""
+    order.  The result is the same with any pool and with none (see _island_cluster).
+
+    `finder` replaces the t-SNE island finder (fiber-polish-pca's local PCA + rkk): a top-level function
+    of ((ci, f, W, min_clu, island_min, seed) + finder_args) -> (ci, leaves, [rows, ...]), with W the
+    cluster's windows from `wave(ix)` (default `raw`).  `F`, `leaf` and `runs` are then unused."""
     rng = rng or np.random.default_rng(0)
     lab = np.asarray(labels).astype(np.int64)
     ids, cnt = np.unique(lab[_real(lab)], return_counts=True)
@@ -427,8 +431,14 @@ def island_pass(labels, raw, F, *, leaf=300, runs=8, island_min=10, min_clu=60, 
     st = dict(leaves=0, islands=0, moved=0, spikes=0)
     seed = int(rng.integers(2 ** 31))                         # one draw: this pass's seed for every cluster's own stream
     rows = {f: np.flatnonzero(lab == f) for f in clus}
-    tasks = ((ci, f, F[rows[f]], leaf, runs, min_clu, island_min, seed) for ci, f in enumerate(clus))
-    found = pool.map(_island_cluster, tasks) if pool is not None else map(_island_cluster, tasks)
+    if finder is None:
+        fn = _island_cluster
+        tasks = ((ci, f, F[rows[f]], leaf, runs, min_clu, island_min, seed) for ci, f in enumerate(clus))
+    else:
+        fn, wave = finder, (wave or raw)
+        tasks = ((ci, f, np.asarray(wave(rows[f]), np.float32), min_clu, island_min, seed) + tuple(finder_args)
+                 for ci, f in enumerate(clus))
+    found = pool.map(fn, tasks) if pool is not None else map(fn, tasks)
     for (ci, leaves, islands), f in zip(found, clus):
         m = rows[f]
         st["leaves"] += leaves
@@ -557,14 +567,16 @@ def polish(labels, raw, feats, F=None, *, loops=2, rounds=2, island=1, merge=1, 
            island_runs=8, island_min=10, island_min_clu=60, island_margin=0.5, merge_thr=0.7, merge_min=50,
            cos=0.5, tpl_cap=1000, seed=0, rkk=None, log=None, on_stage=None,
            core_cut=0, cc_min=200, cc_max=40000, merge_q=-1.0, merge_q_max=0.0, sr=0.0, merge_stats=None,
-           realign=None, refeat=None, jobs=1):
+           realign=None, refeat=None, jobs=1, island_finder=None, island_finder_args=(), island_wave=None):
     """Run the chain.  `jobs` worker processes find the islands (1 = none, 0 = one per core); the labels
     do not depend on it.  `realign(labels, skip)` (optional) is called before every loop and every round:
     it re-times each cluster's spikes, and `raw` / `feats` must then return the windows and features at
     that timing (the CLI's do); `refeat()` returns the full feature matrix after it, for the islands.
     Without `realign` nothing is re-timed.  `sr` (the sampling rate) is needed for core_cut 1 / 2.  `merge_stats` (a
     list) receives each merge round's stats dict, with the labels it started from as `before`.  `F` is the full feature matrix (needed for islands; feats(arange) if None).
-    `on_stage(tag, labels)` is called after every stage (the CLI's scoring hook)."""
+    `on_stage(tag, labels)` is called after every stage (the CLI's scoring hook).
+    `island_finder` / `island_finder_args` / `island_wave`: island_pass's finder / finder_args / wave
+    (None = the t-SNE consensus; fiber-polish-pca passes its local-PCA + rkk finder)."""
     rng = np.random.default_rng(int(seed))
     lab = np.asarray(labels).astype(np.int64).copy()   # cluster 0 (artifacts, a shielded chunk) is never touched
     residue = None
@@ -594,7 +606,9 @@ def polish(labels, raw, feats, F=None, *, loops=2, rounds=2, island=1, merge=1, 
     try:
         lab = _rounds(lab, raw, feats, F, rounds, island, merge, realign, refeat, skip, rng, log, on_stage, pool,
                       dict(leaf=leaf, runs=island_runs, island_min=island_min, min_clu=island_min_clu,
-                           margin=island_margin, cos=cos, tpl_cap=tpl_cap),
+                           margin=island_margin, cos=cos, tpl_cap=tpl_cap,
+                           **({} if island_finder is None else
+                              dict(finder=island_finder, finder_args=tuple(island_finder_args), wave=island_wave))),
                       dict(thr=merge_thr, cos=cos, min_n=merge_min, tpl_cap=tpl_cap, merge_q=merge_q,
                            merge_q_max=merge_q_max), merge_stats)
     finally:
@@ -611,10 +625,10 @@ def _rounds(lab, raw, feats, F, rounds, island, merge, realign, refeat, skip, rn
     for it in range(1, int(rounds) + 1):
         if realign is not None:
             realign(lab, skip)
-            if island and refeat is not None:
+            if island and refeat is not None and isl_kw.get("finder") is None:
                 F = refeat()
         if island:
-            if F is None:
+            if F is None and isl_kw.get("finder") is None:
                 F = np.asarray(feats(np.arange(lab.size)), float)
             t0 = time.time()
             if log:
@@ -684,25 +698,35 @@ def build_features(base, elec, method, spk_m, raw, nchan, hybrid_pcs=3, hybrid_s
 
 
 def main(argv=None):
+    cli(argv)
+
+
+def cli(argv=None, *, prog="fiber-polish", knobs=None, out_suffix="_polish", island_hook=None,
+        description="Polish an over-split sort: residual strip + pooled full-dimensional rkk, small-leaf t-SNE "
+                    "islands, reverse-strip merge."):
+    """The stage's command line.  fiber-polish-pca calls it with its own name, knob table and output suffix,
+    and an `island_hook(a, raw, spk_m, log)` returning polish()'s island_finder / island_finder_args /
+    island_wave: the t-SNE features (and their rebuild after a realign) are then not built.  Knobs whose
+    dest starts with `pca_` are the hook's own, read from `a`, not passed to polish()."""
+    knobs = _KNOBS if knobs is None else knobs
     gcfg = cfgmod.load_global_config()
-    ap = argparse.ArgumentParser(description="Polish an over-split sort: residual strip + pooled full-dimensional "
-                                             "rkk, small-leaf t-SNE islands, reverse-strip merge.")
+    ap = argparse.ArgumentParser(prog=prog, description=description)
     ap.add_argument("base"); ap.add_argument("elec", type=int)
     nio.add_clu_args(ap, method_default="stderiv", stage_default="fiber_session", stage_dest="clu_stage",
                      stage_alias=None)
     ap.add_argument("--res-variant", default="", help="pin the .res variant ('' = the shared .res)")
     ap.add_argument("--gt-clu", default="", help="curated .clu path: score every stage against it (nothing is fitted to it)")
-    for name, (dest, typ, fb, hlp) in _KNOBS.items():
+    for name, (dest, typ, fb, hlp) in knobs.items():
         d = _knob_default(name, typ, fb, gcfg)
         ap.add_argument("--" + dest.replace("_", "-"), dest=dest, type=typ, default=d,
                         help=f"{hlp} [{name}; default {d}]")
-    ap.add_argument("--out-tag", default=None, help="output stage tag (default <clu-stage>_polish)")
+    ap.add_argument("--out-tag", default=None, help=f"output stage tag (default <clu-stage>{out_suffix})")
     cfgmod.check_choice_defaults(ap)
     try:                                                 # --in / --out / --method: one spelling on every stage
         from . import stages as _stages
     except ImportError:
         import stages as _stages
-    _stages.add_io_aliases(ap, "fiber-polish")
+    _stages.add_io_aliases(ap, prog)
     a = ap.parse_args(argv)
     log = lambda s: print(s, file=sys.stderr, flush=True)  # noqa: E731
 
@@ -715,7 +739,7 @@ def main(argv=None):
     try:
         rawmm, rs = nio.open_spk(base, a.elec, NS, NC, prefer=nio.prefer_standard())
     except FileNotFoundError:
-        raise SystemExit("fiber-polish needs the RAW waveforms (.spk.standard.<group>): the residual strip, "
+        raise SystemExit(f"{prog} needs the RAW waveforms (.spk.standard.<group>): the residual strip, "
                          "the island fit and the merge are all scored in the raw space") from None
     if rawmm.shape[0] != n:
         raise SystemExit(f"{os.path.basename(rs.path)} holds {rawmm.shape[0]:,} spikes, the .res {n:,}")
@@ -770,19 +794,23 @@ def main(argv=None):
     F = None
     all_feats = lambda: np.vstack([np.asarray(feats(np.arange(i, min(i + 20000, n))), float)   # noqa: E731
                                    for i in range(0, n, 20000)])
-    if a.rounds > 0 and a.island and shift is None:
+    if a.rounds > 0 and a.island and shift is None and island_hook is None:
         F = all_feats()
-    kw = {dest: getattr(a, dest) for dest, *_ in _KNOBS.values() if not dest.startswith(("hybrid_", "realign_"))}
+    kw = {dest: getattr(a, dest) for dest, *_ in knobs.values()
+          if not dest.startswith(("hybrid_", "realign_", "pca_"))}
+    if island_hook is not None:
+        kw.update(island_hook(a, raw, spk_m, log))
     if shift is not None:
         rrng = np.random.default_rng(int(a.seed) + 7)
         kw["realign"] = lambda lab, skip: realign_clusters(                                    # noqa: E731
             lab, lambda ix: stored[np.asarray(ix)], shift, topch=a.realign_topch, maxlag=a.realign_maxlag,
             min_n=a.realign_min, skip=skip, rng=rrng, log=log)
-        kw["refeat"] = all_feats
+        if island_hook is None:
+            kw["refeat"] = all_feats
     if a.core_cut and not float(cfg.get("sr") or 0) > 0:
-        raise SystemExit("fiber-polish --core-cut needs the sampling rate (the session .yaml)")
+        raise SystemExit(f"{prog} --core-cut needs the sampling rate (the session .yaml)")
     new, residue = polish(clu, raw, feats, F, log=log, on_stage=on_stage, sr=float(cfg.get("sr") or 0), **kw)
-    tag = a.out_tag or (f"{a.clu_stage}_polish" if a.clu_stage else "polish")
+    tag = a.out_tag or (f"{a.clu_stage}{out_suffix}" if a.clu_stage else out_suffix.lstrip("_"))
     path = nio.write_clu(base, a.elec, new, variant=a.clu_method, tag=tag)
     # the residue id, for `fiber-clean --junk residue` on this stage
     fcl.write_residue_record(base, a.elec, a.clu_method, tag, residue,

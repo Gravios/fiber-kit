@@ -82,6 +82,9 @@ STAGES = (
     Stage("fiber-polish", "fiber_polish", "post",
           "residual strip + pooled full-dim rkk, small-leaf t-SNE islands, reverse-strip merge -> .<in>_polish "
           "(flat .clu)"),
+    Stage("fiber-polish-pca", "fiber_polish_pca", "post",
+          "fiber-polish with the islands from a local per-channel PCA (2 per channel) + rkk per leaf instead of "
+          "t-SNE -> .<in>_polish_pca (flat .clu)"),
     Stage("fiber-unmix", "fiber_unmix", "post",
           "explain the noise cluster's spikes as kept units and their sums, on the .fil -> .<in>_unmix"),
     Stage("fiber-clean", "fiber_clean", "post",
@@ -110,7 +113,8 @@ IO = {
 for _n in ("fiber-peel", "fiber-cpos", "fiber-intrachunk", "fiber-link", "fiber-refit", "fiber-backbone-link",
            "fiber-anchor-link", "fiber-xcorr-merge", "fiber-residual-merge", "fiber-psame-merge"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-stage", "--method": "--clu-method"}
-for _n in ("fiber-consensus", "fiber-lowmix", "fiber-manifold", "fiber-polish", "fiber-unmix", "fiber-clean"):
+for _n in ("fiber-consensus", "fiber-lowmix", "fiber-manifold", "fiber-polish", "fiber-polish-pca", "fiber-unmix",
+           "fiber-clean"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-tag", "--method": "--clu-method"}
 del _n
 

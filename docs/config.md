@@ -584,6 +584,11 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_POLISH_HYBRID_PCS` | `3` | `3` | `3` | 3 \| 1-3.  features: standard-basis components per channel in the raw block.  The stage's OWN knob (not FK_SESSION_HYBRID_PCS): 3 / 2.0 is what the measurements used. |
 | `FK_POLISH_HYBRID_SCALE` | `2.0` | `2.0` | `2.0` | 2.0 \| 0.5-2.  features: weight of the raw block. |
 | `FK_POLISH_SEED` | `0` | `0` | `0` |  |
+| `FK_POLISH_PCA_PCS` | `2` | `2` | `2` | 2 \| 1-3.  fiber-polish-pca islands: local principal components per channel (a PCA per channel, fitted on each leaf alone).  fiber-polish-pca reads every FK_POLISH_* knob above except LEAF and ISLAND_RUNS (the t-SNE finder's); these five are its own. |
+| `FK_POLISH_PCA_K` | `8` | `8` | `8` | 8 \| 4-12.  fiber-polish-pca islands: starting cluster count of each leaf's rkk.  On synthetic Gaussians 8 over-split one cluster into 6 parts and 4 lost a 25% one; the island margin decides the moves.  Untuned. |
+| `FK_POLISH_PCA_LEAF` | `2000` | `2000` | `2000` | 2000 \| 0 or 1000-5000.  fiber-polish-pca islands: most spikes per leaf (median bisection on the cluster's first two PCs).  0 = the whole cluster.  The rkk is pure Python: ~0.8 s at 2000 spikes, ~60 s at 20000. |
+| `FK_POLISH_PCA_SPACE` | `raw` | `raw` | `raw` | raw \| method.  fiber-polish-pca islands: windows the local PCA is fitted on -- the raw .spk.standard at the current realignment, or the clu method's .spk (e.g. stderiv). |
+| `FK_POLISH_PCA_FIT_CAP` | `5000` | `5000` | `5000` | 5000.  fiber-polish-pca islands: most spikes of a leaf each channel's PCA is fitted on. |
 
 ## [I] FIBER-RESIDUAL-MERGE -- merge by the reverse residual strip  (takes fiber-xcorr-merge's place)
 

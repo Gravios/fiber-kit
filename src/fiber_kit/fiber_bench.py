@@ -77,6 +77,7 @@ STAGE_PREFIXES = {
     "fiber-consensus": ("FK_CONSENSUS_",),
     "fiber-lowmix": ("FK_LOWMIX_",),
     "fiber-polish": ("FK_POLISH_",),
+    "fiber-polish-pca": ("FK_POLISH_",),
     "fiber-intrachunk": ("FK_INTRA_",),
     "fiber-link": ("FK_LINK_", "FK_MERGE_"),
     "fiber-refine": ("FK_REFINE_",),

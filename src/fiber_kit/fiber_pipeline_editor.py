@@ -191,6 +191,18 @@ CATALOG = {
         _p("strip-min", "int", 100, "smallest cluster that is stripped"),
         _p("pool-max", "int", 50, "clusters below this join the pool whole"),
         _p("gt-clu", "str", "", "curated .clu path to score every stage against (empty = off)")]),
+    "fiber-polish-pca": dict(input=True, tags=["in", "out"], params=[  # fiber-polish, local-PCA + rkk islands; not in `all`
+        _p("loops", "int", 2, "strip -> pool -> full-dimensional rkk rounds (0 = skip)"),
+        _p("rounds", "int", 2, "island -> merge rounds (0 = skip)"),
+        _p("island", "int", 1, "1 = island pass (local PCA per channel + rkk per leaf)"),
+        _p("merge", "int", 1, "1 = reverse-strip merge"),
+        _p("pca-pcs", "int", 2, "local principal components per channel"),
+        _p("pca-k", "int", 8, "starting cluster count of each leaf's rkk"),
+        _p("pca-leaf", "int", 2000, "most spikes per leaf (0 = the whole cluster)"),
+        _p("pca-space", "str", "raw", "raw (.spk.standard) or method (the clu method's .spk)"),
+        _p("merge-thr", "float", 0.7, "min share of each cluster surviving the other's strip (0.3 collapses a sort)"),
+        _p("island-margin", "float", 0.5, "an island moves only if it fits the target this much better than its parent"),
+        _p("gt-clu", "str", "", "curated .clu path to score every stage against (empty = off)")]),
     "fiber-rdr": dict(input=True, tags=["in"], params=[  # post-sort QC table; writes no .clu; not in `all`
         _p("thr", "float", 2.0, "flag clusters whose residual-derivative excess ratio reaches this"),
         _p("min-amp", "float", 4.0, "channels below this amplitude (noise SD) are not scored"),

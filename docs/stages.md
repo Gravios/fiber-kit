@@ -1843,6 +1843,66 @@ Positional: `base`, `elec`
 | `--hybrid-scale` | `2.0` | features: weight of the raw block (the hybrid-search winner's 2.0) [FK_POLISH_HYBRID_SCALE; default 2.0] |
 | `--seed` | `0` | random seed (subsamples, t-SNE runs, rkk) [FK_POLISH_SEED; default 0] |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_polish) |
+### `fiber-polish-pca`
+
+`fiber-polish` with its island finder swapped (0.79.0).  The loops, the top-channel realign, the move rule
+of an island (its median must fit the target's ISLAND_MARGIN better than its parent's), the reverse-strip
+merge, the residue cluster and every `FK_POLISH_*` knob are fiber-polish's own; `LEAF` and `ISLAND_RUNS`
+(the t-SNE finder's) are not read.  The islands of each cluster of at least ISLAND_MIN_CLU spikes come from:
+leaves of at most PCA_LEAF spikes (median bisection on the cluster's first two PCs; 0 = the whole
+cluster); a LOCAL PCA fitted on each leaf alone, PCA_PCS components per channel, each channel's waveform
+block separately (Klusters' per-channel PCA), on the raw windows at the current realignment
+(`--pca-space raw`) or the clu method's `.spk` (`method`); rkk (fiber-session's, one starting K = PCA_K)
+on those features.  Every rkk cluster of at least ISLAND_MIN spikes but the leaf's largest is an island;
+rkk's noise cluster stays with the parent.  No `[consensus]` extra.  Writes `.<in>_polish_pca` and its
+residue record.  The rkk is pure Python (~0.8 s per 2000-spike leaf of 8 channels), hence the leaves.
+Unmeasured: none of the `FK_POLISH_PCA_*` defaults has been checked against curated labels.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from: standard \| stderiv \| stderiv_C5 |
+| `--clu-stage` (`--in`) | `fiber_session` | post-fiber stage tag at the end of the .clu name |
+| `--in-clu` | — | explicit .clu path, overriding --clu-method/--clu-stage |
+| `--res-variant` | `""` | pin the .res variant ('' = the shared .res) |
+| `--gt-clu` | `""` | curated .clu path: score every stage against it (nothing is fitted to it) |
+| `--loops` | `2` | strip -> pool -> rkk rounds (0 = skip; rounds 3-5 moved `good` <= 0.5 pt) [FK_POLISH_LOOPS; default 2] |
+| `--strip-k-on` | `3.0` | strip: robust-tail multiplier of the on-channel residual (0 = term off) [FK_POLISH_STRIP_K_ON; default 3.0] |
+| `--strip-k-off` | `3.0` | strip: robust-tail multiplier of the off-channel residual (0 = term off) [FK_POLISH_STRIP_K_OFF; default 3.0] |
+| `--strip-min` | `100` | strip: smallest cluster that is stripped [FK_POLISH_STRIP_MIN; default 100] |
+| `--core-cut` | `0` | strip: 0 = the residual strip alone, 1 = Klusters' core cut as well (a spike either of them parks is parked), 2 = the core cut in its place [FK_POLISH_CORE_CUT; default 0] |
+| `--cc-min` | `200` | strip: smallest cluster the core cut runs on [FK_POLISH_CC_MIN; default 200] |
+| `--cc-max` | `40000` | strip: most spikes of a cluster the core cut orders (above it an even subset) [FK_POLISH_CC_MAX; default 40000] |
+| `--pool-max` | `50` | pool: clusters below this many spikes join the pool whole [FK_POLISH_POOL_MAX; default 50] |
+| `--pool-min` | `50` | pool: smallest cluster the pool rkk may create (smaller -> the residue cluster) [FK_POLISH_POOL_MIN; default 50] |
+| `--pool-k` | `50` | pool: starting cluster count of the full-dimensional rkk [FK_POLISH_POOL_K; default 50] |
+| `--pool-cap` | `30000` | pool: most spikes the rkk is run on (the rest go to the residue cluster) [FK_POLISH_POOL_CAP; default 30000] |
+| `--rounds` | `2` | island -> merge rounds (0 = skip both) [FK_POLISH_ROUNDS; default 2] |
+| `--island` | `1` | 1 = run the island pass (local PCA + rkk), 0 = merge only [FK_POLISH_ISLAND; default 1] |
+| `--island-min` | `10` | islands: smallest rkk cluster treated as an island [FK_POLISH_ISLAND_MIN; default 10] |
+| `--island-min-clu` | `60` | islands: smallest cluster (and leaf) that is clustered [FK_POLISH_ISLAND_MIN_CLU; default 60] |
+| `--island-margin` | `0.5` | islands: move only if residual to the target < MARGIN x residual to the parent [FK_POLISH_ISLAND_MARGIN; default 0.5] |
+| `--merge` | `1` | 1 = run the reverse-strip merge, 0 = islands only [FK_POLISH_MERGE; default 1] |
+| `--merge-thr` | `0.7` | merge: min share of each cluster that survives the other's strip (0.3 collapses a sort) [FK_POLISH_MERGE_THR; default 0.7] |
+| `--merge-min` | `50` | merge: smallest cluster that takes part [FK_POLISH_MERGE_MIN; default 50] |
+| `--merge-q` | `-1.0` | merge: quality guard -- a union is refused when its quality value (Klusters' quality dot, on the raw windows) exceeds the worse of its two parts' by more than this (0 = no worse than the worse part; -1 = no guard) [FK_POLISH_MERGE_Q; default -1.0] |
+| `--merge-q-max` | `0.0` | merge: quality bound -- a union whose quality value exceeds this is refused (0 = no bound; 0.2 moved purity by 0.2 pt on 0312 g8: the module header) [FK_POLISH_MERGE_Q_MAX; default 0.0] |
+| `--realign-topch` | `2` | realign: > 0 = before every loop and every round each cluster is realigned to its own median, only its N largest channels voting (Klusters' Realign top-ch; N >= the channel count = all of them), and every pass reads the windows at that alignment.  0 = the stored alignment, as before [FK_POLISH_REALIGN_TOPCH; default 2] |
+| `--realign-maxlag` | `3` | realign: furthest a spike is moved from its stored position (samples) [FK_POLISH_REALIGN_MAXLAG; default 3] |
+| `--realign-min` | `20` | realign: smallest cluster that is realigned (smaller ones stay as stored) [FK_POLISH_REALIGN_MIN; default 20] |
+| `--jobs` | `1` | worker processes that find the islands (1 = none, 0 = one per core); the labels do not depend on it [FK_POLISH_JOBS; default 1] |
+| `--cos` | `0.5` | template cosine a pair needs to be a candidate (islands and merge) [FK_POLISH_COS; default 0.5] |
+| `--tpl-cap` | `1000` | spikes per cluster used for a median template and its tails [FK_POLISH_TPL_CAP; default 1000] |
+| `--hybrid-pcs` | `3` | features: standard-basis components per channel in the raw block of the hybrid space [FK_POLISH_HYBRID_PCS; default 3] |
+| `--hybrid-scale` | `2.0` | features: weight of the raw block (the hybrid-search winner's 2.0) [FK_POLISH_HYBRID_SCALE; default 2.0] |
+| `--seed` | `0` | random seed (subsamples, rkk) [FK_POLISH_SEED; default 0] |
+| `--pca-pcs` | `2` | islands: local principal components per channel [FK_POLISH_PCA_PCS; default 2] |
+| `--pca-k` | `8` | islands: starting cluster count of each leaf's rkk [FK_POLISH_PCA_K; default 8] |
+| `--pca-leaf` | `2000` | islands: most spikes per leaf (0 = the whole cluster; the rkk is slow above a few thousand) [FK_POLISH_PCA_LEAF; default 2000] |
+| `--pca-space` | `raw` | islands: windows the local PCA is fitted on: raw (.spk.standard) or method (the clu method's .spk) [FK_POLISH_PCA_SPACE; default raw] |
+| `--pca-fit-cap` | `5000` | islands: most spikes of a leaf each channel's PCA is fitted on (every spike is projected) [FK_POLISH_PCA_FIT_CAP; default 5000] |
+| `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_polish_pca) |
 ### `fiber-bench`
 
 Run, score and compare pipeline-parameter variants under a config hash.  Sub-commands `run` (the config's

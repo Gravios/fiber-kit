@@ -4,6 +4,22 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.79.0] — fiber-polish-pca: polish with local-PCA + rkk islands
+
+- New post stage `fiber-polish-pca` (plannable, chunk-shielded like fiber-polish): fiber-polish with the
+  island finder swapped.  Per cluster, leaves of at most `FK_POLISH_PCA_LEAF` (2000; 0 = the whole cluster)
+  spikes; on each leaf a LOCAL PCA, `FK_POLISH_PCA_PCS` (2) components per channel, each channel fitted
+  separately, on the raw windows at the current realignment (`FK_POLISH_PCA_SPACE raw`, or `method` for the
+  clu method's `.spk`); rkk (fiber-session's, starting K `FK_POLISH_PCA_K` 8) on those; every rkk cluster but
+  the leaf's largest is an island.  The loops, realign, island move rule, merge and residue record are
+  fiber-polish's own code, and every other `FK_POLISH_*` knob sets both stages.  Writes `.<in>_polish_pca`.
+  No `[consensus]` extra.  Unmeasured against curated labels.
+- On the 0312 g8 slice (60 min) the finder took ~0.4 s per 2000-spike leaf (a 41k-spike cluster: 32 leaves,
+  15 s) against ~1 s per 300-spike leaf for t-SNE.  rkk cuts a leaf into many parts: 148 islands holding
+  75% of that cluster's spikes; ISLAND_MARGIN decides which move.
+- fiber_polish: `island_pass` takes a pluggable `finder`, and `main` is `cli()` with the stage name, knob
+  table, output suffix and an island hook as arguments.  fiber-polish's own behaviour is unchanged.
+
 ## [0.78.1] — fiber-polish realigns on the top two channels by default
 
 - `FK_POLISH_REALIGN_TOPCH` defaults to 2 (was 0) in the code and in every shipped profile: before every

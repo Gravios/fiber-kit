@@ -151,6 +151,7 @@ The embedded plan of `fiber-kit-exp.yaml` from 0.60.0 to 0.71.24, in order:
 | (opt) | fiber-clean | any stage -> `<in>_clean` (flat `.clu` + `.clean.<method>.<g>.<out>.tsv`) | core cut per cluster (RAW `.spk.standard`) then the quality value of what is left: cut-off spikes (a cluster per source), dirty and too-small clusters stay clusters and are listed as doubtful (`--to-noise` for the old behaviour); the step before fiber-unmix (docs/stages.md) |
 | (opt) | fiber-unmix | a cleaned stage -> `<in>_unmix` (flat `.clu` + `.unmix.<method>.<g>.<out>.tsv` + `.eap` + sparse `.spkc`) | explain the NOISE cluster's detections on the `.fil` by the kept units of their time block: one unit / collision / shadow leave the noise, partial / unexplained stay for the next sort; needs the `.fil`; reserved clusters skipped by the stage (docs/stages.md) |
 | (exp) | fiber-polish | fiber_session -> fs_polish (flat `.clu`) | a BRANCH of the exp plan: residual strip + pooled full-dimensional rkk, small-leaf t-SNE islands, reverse-strip merge; compare with exp_psame (untuned, `FK_POLISH_*`) |
+| (opt) | fiber-polish-pca | fiber_session -> fiber_session_polish_pca (flat `.clu`) | fiber-polish with the island pass found by a local per-channel PCA (2 per channel) + rkk per leaf instead of t-SNE; a drop-in for the `polish` step (`FK_POLISH_*`, `FK_POLISH_PCA_*`; unmeasured) |
 | (opt) | fiber-manifold | exp_final -> exp_final_manifold (.clc/.clp + `.fet.manifold.<g>` + .mft) | refine a unit's children from the field manifold of its off-spike channels, in sliding windows; moves no spike between units ("Refining a unit", below) |
 
 Run it with `FK_CONFIG=fiber-kit-exp.yaml fiber-pipeline <elec>`.  The yaml pins the method token
@@ -326,7 +327,7 @@ log numbers them from 1.
   fiber-realign, fiber-rdr.
 * Stages that only relabel spikes run **shielded** by fiber-pipeline: fiber-cpos, fiber-intrachunk,
   fiber-link, fiber-anchor-link, fiber-backbone-link, fiber-consensus, fiber-lowmix, fiber-manifold,
-  fiber-polish, fiber-peel, fiber-refit.  Before the stage, `fiber_chunks shield` sets the not-computed chunks' spikes to 0 in the
+  fiber-polish, fiber-polish-pca, fiber-peel, fiber-refit.  Before the stage, `fiber_chunks shield` sets the not-computed chunks' spikes to 0 in the
   step's input `.clu` (their atoms to 0 in the `.clc`), the artifact bin every stage leaves out of its units,
   and saves the input beside it (`<file>.chunkshield`).  After the stage, `unshield` puts those spikes back
   into their reserved clusters in the `.clu` the stage wrote (in the `.clc`/`.clp`, as one atom per chunk
