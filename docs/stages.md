@@ -1856,7 +1856,12 @@ block separately (Klusters' per-channel PCA), on the raw windows at the current 
 on those features.  Every rkk cluster of at least ISLAND_MIN spikes but the leaf's largest is an island;
 rkk's noise cluster stays with the parent.  No `[consensus]` extra.  Writes `.<in>_polish_pca` and its
 residue record.  The rkk is pure Python (~0.8 s per 2000-spike leaf of 8 channels), hence the leaves.
-Unmeasured: none of the `FK_POLISH_PCA_*` defaults has been checked against curated labels.
+`--pca-finder tsne` (0.81.0) clusters the same local space with fiber-polish's resampled t-SNE consensus
+(leaves of LEAF, ISLAND_RUNS runs; needs `fiber-kit[consensus]`): fiber-polish's own t-SNE runs on the
+session feature space, where the largest channel sets most of the distance, and here every channel's
+components are z-scored to equal weight.  `--pca-min-snr` leaves out of a leaf's PCA the channels on which
+its median stays below that many noise SDs.  The island pass logs why the islands that did not move stayed.
+Measured once (claude/polish-pca-first-test-2026-11-30 and its follow-up); the defaults are untuned.
 
 Positional: `base`, `elec`
 
@@ -1879,8 +1884,10 @@ Positional: `base`, `elec`
 | `--pool-k` | `50` | pool: starting cluster count of the full-dimensional rkk [FK_POLISH_POOL_K; default 50] |
 | `--pool-cap` | `30000` | pool: most spikes the rkk is run on (the rest go to the residue cluster) [FK_POLISH_POOL_CAP; default 30000] |
 | `--rounds` | `2` | island -> merge rounds (0 = skip both) [FK_POLISH_ROUNDS; default 2] |
-| `--island` | `1` | 1 = run the island pass (local PCA + rkk), 0 = merge only [FK_POLISH_ISLAND; default 1] |
-| `--island-min` | `10` | islands: smallest rkk cluster treated as an island [FK_POLISH_ISLAND_MIN; default 10] |
+| `--island` | `1` | 1 = run the island pass (local PCA + rkk or t-SNE), 0 = merge only [FK_POLISH_ISLAND; default 1] |
+| `--leaf` | `300` | islands, PCA_FINDER tsne: most spikes per t-SNE leaf (rkk: PCA_LEAF) [FK_POLISH_LEAF; default 300] |
+| `--island-runs` | `8` | islands, PCA_FINDER tsne: resampled t-SNE runs per leaf [FK_POLISH_ISLAND_RUNS; default 8] |
+| `--island-min` | `10` | islands: smallest rkk cluster / t-SNE community treated as an island [FK_POLISH_ISLAND_MIN; default 10] |
 | `--island-min-clu` | `60` | islands: smallest cluster (and leaf) that is clustered [FK_POLISH_ISLAND_MIN_CLU; default 60] |
 | `--island-margin` | `0.5` | islands: move only if residual to the target < MARGIN x residual to the parent [FK_POLISH_ISLAND_MARGIN; default 0.5] |
 | `--merge` | `1` | 1 = run the reverse-strip merge, 0 = islands only [FK_POLISH_MERGE; default 1] |
@@ -1896,10 +1903,12 @@ Positional: `base`, `elec`
 | `--tpl-cap` | `1000` | spikes per cluster used for a median template and its tails [FK_POLISH_TPL_CAP; default 1000] |
 | `--hybrid-pcs` | `3` | features: standard-basis components per channel in the raw block of the hybrid space [FK_POLISH_HYBRID_PCS; default 3] |
 | `--hybrid-scale` | `2.0` | features: weight of the raw block (the hybrid-search winner's 2.0) [FK_POLISH_HYBRID_SCALE; default 2.0] |
-| `--seed` | `0` | random seed (subsamples, rkk) [FK_POLISH_SEED; default 0] |
+| `--seed` | `0` | random seed (subsamples, rkk, t-SNE runs) [FK_POLISH_SEED; default 0] |
+| `--pca-finder` | `rkk` | islands: what clusters each leaf's local PCA space -- rkk, or tsne (fiber-polish's resampled t-SNE consensus; needs the [consensus] extra) [FK_POLISH_PCA_FINDER; default rkk] |
+| `--pca-min-snr` | `0.0` | islands: a channel whose leaf median peaks below this many noise SDs (robust SD of the leaf's residuals on it) is left out of the local PCA (0 = every channel) [FK_POLISH_PCA_MIN_SNR; default 0.0] |
 | `--pca-pcs` | `2` | islands: local principal components per channel [FK_POLISH_PCA_PCS; default 2] |
-| `--pca-k` | `8` | islands: starting cluster count of each leaf's rkk [FK_POLISH_PCA_K; default 8] |
-| `--pca-leaf` | `2000` | islands: most spikes per leaf (0 = the whole cluster; the rkk is slow above a few thousand) [FK_POLISH_PCA_LEAF; default 2000] |
+| `--pca-k` | `8` | islands, PCA_FINDER rkk: starting cluster count of each leaf's rkk [FK_POLISH_PCA_K; default 8] |
+| `--pca-leaf` | `2000` | islands, PCA_FINDER rkk: most spikes per leaf (0 = the whole cluster; the rkk is slow above a few thousand) [FK_POLISH_PCA_LEAF; default 2000] |
 | `--pca-space` | `raw` | islands: windows the local PCA is fitted on: raw (.spk.standard) or method (the clu method's .spk) [FK_POLISH_PCA_SPACE; default raw] |
 | `--pca-fit-cap` | `5000` | islands: most spikes of a leaf each channel's PCA is fitted on (every spike is projected) [FK_POLISH_PCA_FIT_CAP; default 5000] |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_polish_pca) |

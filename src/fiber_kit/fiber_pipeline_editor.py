@@ -194,7 +194,9 @@ CATALOG = {
     "fiber-polish-pca": dict(input=True, tags=["in", "out"], params=[  # fiber-polish, local-PCA + rkk islands; not in `all`
         _p("loops", "int", 2, "strip -> pool -> full-dimensional rkk rounds (0 = skip)"),
         _p("rounds", "int", 2, "island -> merge rounds (0 = skip)"),
-        _p("island", "int", 1, "1 = island pass (local PCA per channel + rkk per leaf)"),
+        _p("island", "int", 1, "1 = island pass (local PCA per channel + rkk or t-SNE per leaf)"),
+        _p("pca-finder", "str", "rkk", "rkk, or tsne (the t-SNE consensus on the local space; needs fiber-kit[consensus])"),
+        _p("pca-min-snr", "float", 0.0, "leave out channels below this many noise SDs (0 = every channel)"),
         _p("merge", "int", 1, "1 = reverse-strip merge"),
         _p("pca-pcs", "int", 2, "local principal components per channel"),
         _p("pca-k", "int", 8, "starting cluster count of each leaf's rkk"),

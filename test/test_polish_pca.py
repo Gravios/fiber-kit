@@ -5,7 +5,8 @@
     lose its core); leaves of at most PCA_LEAF; the result does not depend on the call order;
   * island_pass with the finder moves the foreign island to its own cell and keeps the homogeneous
     clusters' spikes;
-  * the knob table is fiber-polish's without the t-SNE finder's two, plus FK_POLISH_PCA_*;
+  * the knob table is fiber-polish's plus FK_POLISH_PCA_*; signal_channels keeps the channels above the
+    noise threshold; the t-SNE finder (PCA_FINDER tsne) finds the foreign island in the local space;
   * the CLI writes <base>.clu.<method>.<group>.<in>_polish_pca and its residue record, with the island
     pass on, and refuses an unknown --pca-space.
 Takes ~2 s.
@@ -89,11 +90,33 @@ check((i_lab[:600] == 2).mean() >= 0.97 and (i_lab[600:900] == 4).all(),
 
 # ── knobs ──
 k = fpp._KNOBS
-check("FK_POLISH_LEAF" not in k and "FK_POLISH_ISLAND_RUNS" not in k and
-      {"FK_POLISH_PCA_PCS", "FK_POLISH_PCA_K", "FK_POLISH_PCA_LEAF", "FK_POLISH_PCA_SPACE",
-       "FK_POLISH_PCA_FIT_CAP"} <= set(k) and k["FK_POLISH_PCA_PCS"][2] == 2,
-      "knobs: fiber-polish's without the t-SNE finder's two, plus FK_POLISH_PCA_* (2 per channel)")
-check(set(fpo._KNOBS) - {"FK_POLISH_LEAF", "FK_POLISH_ISLAND_RUNS"} <= set(k), "knobs: every other FK_POLISH_* knob is read")
+check({"FK_POLISH_PCA_PCS", "FK_POLISH_PCA_K", "FK_POLISH_PCA_LEAF", "FK_POLISH_PCA_SPACE",
+       "FK_POLISH_PCA_FIT_CAP", "FK_POLISH_PCA_FINDER", "FK_POLISH_PCA_MIN_SNR"} <= set(k)
+      and k["FK_POLISH_PCA_PCS"][2] == 2 and k["FK_POLISH_PCA_FINDER"][2] == "rkk" and k["FK_POLISH_PCA_MIN_SNR"][2] == 0,
+      "knobs: FK_POLISH_PCA_* (2 per channel, rkk, every channel by default)")
+check(set(fpo._KNOBS) <= set(k), "knobs: every FK_POLISH_* knob is read (LEAF / ISLAND_RUNS by the t-SNE finder)")
+
+# ── the noise-channel filter ──
+sig = fpp.signal_channels(W[:600], 3.0)
+check(sig.tolist() == [0, 1], f"signal_channels: only cell A's two channels stand above 3 noise SD ({sig.tolist()})")
+check(fpp.signal_channels(W[:600], 0).tolist() == list(range(C)), "signal_channels: 0 keeps every channel")
+check(fpp.signal_channels(W[:600], 1e6).tolist() == [0], "signal_channels: the largest channel is always kept")
+
+# ── the t-SNE finder on the local space (needs the [consensus] extra) ──
+try:
+    import networkx  # noqa: F401
+    import openTSNE  # noqa: F401
+    have = True
+except ImportError:
+    have = False
+if have:
+    hit = 0.0
+    for sd in (2, 7, 11):                                 # t-SNE communities vary by seed; one of three must hold it
+        _, lv, isl = fpp._pca_island_cluster((0, 2, W[mix], 60, 10, sd, 2, 8, 2000, 5000, "tsne", 4, 300, 3.0))
+        hit = max([hit] + [np.isin(np.arange(600, 650), x).mean() for x in isl])
+    check(lv >= 2 and hit >= 0.8, f"tsne finder: leaves of LEAF 300 ({lv}); the 50 foreign spikes are one island ({hit:.0%})")
+else:
+    print("  skip: t-SNE finder (openTSNE / networkx not installed)")
 
 # ── the CLI ──
 sp = np.concatenate([np.full(300, 2), np.full(300, 3), np.full(300, 4), np.full(300, 5)]).astype(np.int64)
@@ -111,6 +134,8 @@ with tempfile.TemporaryDirectory() as d:
     os.chdir(d)
     try:
         fpp.main(["sess", "1", "--clu-method", "standard", "--clu-stage", "in", "--loops", "1", "--rounds", "1"])
+        fpp.main(["sess", "1", "--clu-method", "standard", "--clu-stage", "in", "--loops", "0", "--rounds", "1",
+                  "--pca-finder", "tsne", "--island-runs", "2", "--pca-min-snr", "3", "--out-tag", "ts"]) if have else None
         bad = False
         try:
             fpp.main(["sess", "1", "--clu-method", "standard", "--clu-stage", "in", "--pca-space", "fet",
@@ -122,6 +147,8 @@ with tempfile.TemporaryDirectory() as d:
     out = base + ".clu.standard.1.in_polish_pca"
     check(os.path.exists(out), "CLI: writes <base>.clu.<method>.<group>.<in>_polish_pca (island pass on)")
     check(bad, "CLI: an unknown --pca-space is refused")
+    if have:
+        check(os.path.exists(base + ".clu.standard.1.ts"), "CLI: --pca-finder tsne --pca-min-snr 3 runs and writes its .clu")
     if os.path.exists(out):
         o = np.asarray(nio.read_clu_file(out, n_spikes=len(W))[1])
         rid = fcl.read_residue_record(base, 1, "standard", "in_polish_pca")

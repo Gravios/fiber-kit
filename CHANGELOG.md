@@ -4,6 +4,23 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.81.0] — fiber-polish-pca: t-SNE on the local PCA space
+
+- `FK_POLISH_PCA_FINDER: tsne` (`--pca-finder tsne`): fiber-polish's resampled t-SNE consensus run on each
+  leaf's local per-channel PCA space (2 components per channel, z-scored), instead of on the session feature
+  space where the largest channel sets most of the distance.  Leaves of `FK_POLISH_LEAF`, `FK_POLISH_ISLAND_RUNS`
+  runs; needs the `[consensus]` extra.  `rkk` stays the default.
+- `FK_POLISH_PCA_MIN_SNR` (0 = off): channels on which a leaf's median peaks below that many noise SDs are
+  left out of its local PCA (either finder).
+- The island pass (fiber-polish and fiber-polish-pca) logs why the islands that did not move stayed: closest
+  to their own cluster, closer to another but not by ISLAND_MARGIN, or no candidate within the cosine gate.
+- Measured on 0312 g8 minutes 162-198 from fc_session, against the in-progress curation (ARI on curated
+  spikes; claude/polish-pca-first-test-2026-11-30): islands off 0.581; session-space t-SNE 0.558 (purity
+  78.6 %); local PCA + rkk 0.586; local PCA + t-SNE 0.579 (completeness 54.6 %, the highest); the same at
+  SNR 3 0.548 (purity 78.6 %, good 69.9 %).  Every t-SNE variant ~18.5 min against ~5 min for rkk.  In every
+  finder only 1-5 islands per round had no candidate cluster; most stayed because they fit their own cluster
+  best (887-1484 per round) or fell under the margin (610-918).
+
 ## [0.80.0] — the Klusters plugin descriptors are YAML
 
 - **`fk install klusters-plugin`** installs `fiber-kit-recluster.yaml` and `fiber-kit-manifold.yaml`:

@@ -428,7 +428,7 @@ def island_pass(labels, raw, F, *, leaf=300, runs=8, island_min=10, min_clu=60, 
     tmpl = {f: np.median(raw(_sub(np.flatnonzero(lab == f), tpl_cap, rng)), 0) for f in clus}
     tn = {f: tmpl[f].ravel() / max(np.linalg.norm(tmpl[f]), 1e-12) for f in clus}
     new = lab.copy()
-    st = dict(leaves=0, islands=0, moved=0, spikes=0)
+    st = dict(leaves=0, islands=0, moved=0, spikes=0, no_target=0, parent_closer=0, under_margin=0, small_rest=0)
     seed = int(rng.integers(2 ** 31))                         # one draw: this pass's seed for every cluster's own stream
     rows = {f: np.flatnonzero(lab == f) for f in clus}
     if finder is None:
@@ -448,6 +448,7 @@ def island_pass(labels, raw, F, *, leaf=300, runs=8, island_min=10, min_clu=60, 
             TI = np.median(raw(isl), 0)
             rest = np.setdiff1d(m, isl)
             if rest.size < 8:
+                st["small_rest"] += 1
                 continue
             dP = gain_residual(TI, np.median(raw(_sub(rest, tpl_cap, rng)), 0))
             ti = TI.ravel() / max(np.linalg.norm(TI), 1e-12)
@@ -461,9 +462,17 @@ def island_pass(labels, raw, F, *, leaf=300, runs=8, island_min=10, min_clu=60, 
                 new[isl] = best
                 st["moved"] += 1
                 st["spikes"] += int(isl.size)
+            elif best is None:
+                st["no_target"] += 1                          # no other cluster within the cosine gate
+            elif dB >= dP:
+                st["parent_closer"] += 1                      # fits its own cluster best: a part of it
+            else:
+                st["under_margin"] += 1                       # closer to another cluster, not by MARGIN
     if log:
         log(f"  islands: {len(clus)} clusters -> {st['leaves']} leaves -> {st['islands']} islands, "
-            f"{st['moved']} moved ({st['spikes']:,} spikes)")
+            f"{st['moved']} moved ({st['spikes']:,} spikes); stayed: {st['parent_closer']} closest to their own "
+            f"cluster, {st['under_margin']} closer to another but under the margin, {st['no_target']} with no "
+            f"candidate within the cosine gate")
     return new, st
 
 

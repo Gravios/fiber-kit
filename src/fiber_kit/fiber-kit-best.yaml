@@ -787,7 +787,8 @@ FK_REALIGN_ALGO:         klusters # klusters | template | centroid.  Per-spike a
 #  UNTUNED: every value below is the one those runs used.  Writes a FLAT .clu (no .clc/.clp).
 #  The island pass needs the [consensus] extra.  See claude/refined-chain-standard-vs-hybrid-2026-11-18.md.
 #  fiber-polish-pca (0.79.0) is the same chain with the islands found by a local per-channel PCA + rkk per
-#  leaf (FK_POLISH_PCA_*, below SEED) instead of t-SNE; it reads every other knob here.  Unmeasured.
+#  leaf (FK_POLISH_PCA_*, below SEED) instead of t-SNE; it reads every other knob here.  Since 0.81.0 it can
+#  also run the t-SNE consensus on that local space (FK_POLISH_PCA_FINDER tsne).
 # ============================================================================
 FK_POLISH_LOOPS:         2        # 2 | 0-5.  strip -> pool -> rkk rounds.  Round 1 carries most of the gain; rounds 3-5
                                   #   moved `good` by <= 0.5 pt.  On 0316 (5 chunks, session-wide pool) the loop cost
@@ -846,9 +847,16 @@ FK_POLISH_HYBRID_PCS:    3        # 3 | 1-3.  features: standard-basis component
                                   #   OWN knob (not FK_SESSION_HYBRID_PCS): 3 / 2.0 is what the measurements used.
 FK_POLISH_HYBRID_SCALE:  2.0      # 2.0 | 0.5-2.  features: weight of the raw block.
 FK_POLISH_SEED:          0
+FK_POLISH_PCA_FINDER:    rkk      # rkk | tsne.  fiber-polish-pca islands: what clusters each leaf's local per-channel PCA space.
+                                  #   tsne (0.81.0) = fiber-polish's resampled t-SNE consensus on that space, leaves of
+                                  #   FK_POLISH_LEAF, FK_POLISH_ISLAND_RUNS runs (needs the [consensus] extra); rkk = the
+                                  #   rkk below, leaves of FK_POLISH_PCA_LEAF.
+FK_POLISH_PCA_MIN_SNR:   0        # 0 | 2-4.  fiber-polish-pca islands: channels on which a leaf's median peaks below this many
+                                  #   noise SDs (1.4826 x MAD of the leaf's residuals on that channel) are left out of its
+                                  #   local PCA, so channels without the unit do not weigh in with noise.  0 = every channel.
 FK_POLISH_PCA_PCS:       2        # 2 | 1-3.  fiber-polish-pca islands: local principal components per channel (a PCA per
                                   #   channel, fitted on each leaf alone).  fiber-polish-pca reads every FK_POLISH_* knob
-                                  #   above except LEAF and ISLAND_RUNS (the t-SNE finder's); these five are its own.
+                                  #   above (LEAF and ISLAND_RUNS for PCA_FINDER tsne only); the FK_POLISH_PCA_* are its own.
 FK_POLISH_PCA_K:         8        # 8 | 4-12.  fiber-polish-pca islands: starting cluster count of each leaf's rkk.  On synthetic
                                   #   Gaussians 8 over-split one cluster into 6 parts and 4 lost a 25% one; the island margin
                                   #   decides the moves.  Untuned.
