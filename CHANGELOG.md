@@ -4,6 +4,10 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.84.5] — fiber-session reports failed fiber geometry builds
+
+- **Fixed:** when `fiber_geom` failed for collision, assign-unsorted, keep-small or no-noise groups, fiber-session dropped the exception silently and the spikes stayed where they were. It now counts the failures and the spikes involved and logs them, with the first error, beside the unsorted-by-cause table.
+
 ## [0.84.4] — atomic writes for the residue record and session TSVs
 
 - **Fixed:** fiber-clean's residue record (`<base>.polish.<method>.<group>.<stage>.tsv`) and fiber-session's deconvolution and merge-candidate TSVs were written in place, so a crash mid-write left a truncated file that the next stage read. They are now written through `neuro_io.atomic_write`.

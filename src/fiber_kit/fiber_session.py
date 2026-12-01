@@ -1295,8 +1295,8 @@ def cluster_chunk_fine(waves, res_abs, W, nmean, coarse_mg, mask, sr, settings=N
                     g['collision'] = True; g['n_collision'] = len(coll)
                     g['collision_gain_median'] = float(np.median([gains[i] for i in coll]))
                     fine[np.array(coll)] = len(geoms); geoms.append(g)
-                except Exception:
-                    pass                                   # leave as noise if geom build fails
+                except Exception as e:                     # leave as noise if geom build fails
+                    _geom_failed(shed, len(coll), e)
     # ── assign-unsorted: every spike still unsorted (coarse-unassigned, groups too small to keep,
     #    inclusion tails when not kept) is placed, in the whitened, realigned feature space the chunk was
     #    clustered in (amplitude counts): a spike within its nearest fiber's own spread (median +
@@ -1338,7 +1338,8 @@ def cluster_chunk_fine(waves, res_abs, W, nmean, coarse_mg, mask, sr, settings=N
                         try:
                             g = fiber_geom(waves[far[m]], res_abs[far[m]], W, nmean, mask, sr, s.n_grid,
                                            chunk_t0=ct0, chunk_t1=ct1)
-                        except Exception:
+                        except Exception as e:             # left to the nearest fiber below
+                            _geom_failed(shed, int(m.sum()), e)
                             continue
                         g['coarse'] = -1; g['radius_incl'] = float('nan'); g['n_rejected'] = 0
                         g['n_merged'] = 0; g['small'] = 'unsorted'
@@ -1353,8 +1354,8 @@ def cluster_chunk_fine(waves, res_abs, W, nmean, coarse_mg, mask, sr, settings=N
                 g = fiber_geom(waves[un], res_abs[un], W, nmean, mask, sr, s.n_grid, chunk_t0=ct0, chunk_t1=ct1)
                 g['coarse'] = -1; g['radius_incl'] = float('nan'); g['n_rejected'] = 0; g['n_merged'] = 0
                 fine[un] = len(geoms); geoms.append(g); n_asg += int(un.size)
-            except Exception:
-                pass
+            except Exception as e:
+                _geom_failed(shed, un.size, e)
         if shed is not None and n_asg: shed['assigned'] = shed.get('assigned', 0) + n_asg
     # ── no-noise: sweep every REMAINING noise spike into ONE undefined fiber (a real cluster, not the
     #    noise cluster).  Heterogeneous by construction (rejected inclusion tails / coarse rejects / junk);
@@ -1367,9 +1368,19 @@ def cluster_chunk_fine(waves, res_abs, W, nmean, coarse_mg, mask, sr, settings=N
                 g['coarse'] = -1; g['radius_incl'] = float('nan'); g['n_rejected'] = 0; g['n_merged'] = 0
                 g['undefined'] = True; g['n_undefined'] = int(noise.size)
                 fine[noise] = len(geoms); geoms.append(g)
-            except Exception:
-                pass                                       # geom build failed: leave as noise
+            except Exception as e:                         # geom build failed: leave as noise
+                _geom_failed(shed, noise.size, e)
     return fine, geoms
+
+
+def _geom_failed(shed, n, err):
+    """Count a fiber_geom build that failed (its spikes stay where they were) so the run log reports
+    it instead of the failure vanishing in an ``except: pass``."""
+    if shed is None:
+        return
+    shed['geom_failed'] = shed.get('geom_failed', 0) + 1
+    shed['geom_failed_spikes'] = shed.get('geom_failed_spikes', 0) + int(n)
+    shed.setdefault('geom_failed_err', f"{type(err).__name__}: {err}"[:160])
 
 
 def _chunk_hi(c, t_min, chunk_s, nchunks):
@@ -2748,7 +2759,10 @@ def main():
         if dcv is not None:
             chunk_deconv[c] = dcv
         for k, v in sd.items():
-            shed_total[k] = shed_total.get(k, 0) + int(v)
+            if isinstance(v, str):                 # a note (the first geometry error): first one wins
+                shed_total.setdefault(k, v)
+            else:
+                shed_total[k] = shed_total.get(k, 0) + int(v)
         print(f"{IND}chunk {c+1:>3}/{nchunks}   {ncore_of[c]:>7,} core   \u2192  {len(geoms):>4} fibers")
 
     jobs = _resolve_jobs(a.jobs, len(tasks), a.job_mem_gib, log)
@@ -2790,6 +2804,10 @@ def main():
         nw = max(len(f"{v:,}") for _, v in rows + [("", uns + asg)])
         if itk:
             log(f"inclusion tail kept in sort: {itk:,}")
+        gf = shed_total.get('geom_failed', 0)
+        if gf:
+            log(f"fiber geometry failed {gf:,} times ({shed_total.get('geom_failed_spikes', 0):,} spikes left "
+                f"where they were); first error: {shed_total.get('geom_failed_err', '?')}")
         log("unsorted spikes by cause" + (" (before --assign-unsorted)" if asg else ""))
         for name, val in rows:
             det(name, f"{val:>{nw},}", lw)
