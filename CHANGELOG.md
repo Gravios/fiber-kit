@@ -4,6 +4,10 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.84.9] — fiber-clean runs its core cuts in parallel
+
+- **Changed:** fiber-clean's core cut (one ordering per cluster, the stage's cost) now runs in forked worker processes before the per-cluster pass, largest clusters first: `--jobs` (plan param `jobs`), default 0 = one per core; 1 = in this process. The labels, report and doubtful list are identical (0312 g8 minutes 146–206, stage P: 107 s serial, 51 s on 2 cores).
+
 ## [0.84.8] — fiber-pcatree fits its nodes in threads
 
 - **Changed:** `fiber-pcatree record` fitted each new node in turn. A node's id and parents need only its members' hash, so the fits now run in up to 16 threads while the walk goes on, and the nodes are filled in, in order, before the write. The .pct is byte-identical (checked on 0312 g8 minutes 146–206, step P → C: 178 nodes).

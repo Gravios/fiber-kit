@@ -170,6 +170,12 @@ def main():
             repd = {int(x[0]): x for x in (ln.rstrip("\n").split("\t") for ln in fh.readlines()[1:])}
         check("default: the report's cut_cluster column points at the cut cluster",
               int(repd[5][6]) == next(iter(cut5)))
+        rj = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_clean", base, "1", "--clu-method", "standard",
+                             "--clu-stage", "in", "--junk", "9", "--q-dirty", "0.12", "--out-tag", "serial",
+                             "--jobs", "1"], capture_output=True, text=True, env=env, timeout=900)
+        _, gs = nio.read_clu_file(f"{base}.clu.standard.1.serial")
+        check("--jobs 1 (core cuts in this process) gives the labels of the parallel default",
+              rj.returncode == 0 and np.array_equal(gs, gd))
         r2 = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_clean", base, "1", "--clu-method", "standard",
                              "--clu-stage", "in", "--core-cut", "0", "--q-dirty", "0", "--min-keep", "1",
                              "--out-tag", "noop"], capture_output=True, text=True, env=env, timeout=900)

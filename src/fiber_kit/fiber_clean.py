@@ -57,7 +57,7 @@ def _even(idx, n):
 
 
 def clean(clu, raw, qual, sr, *, noise_id=1, junk=(), keep_ids=(), core_cut=True, cc_min=200,
-          cc_max=40000, q_dirty=0.52, q_spikes=1000, min_keep=50, to_noise=(), log=None):
+          cc_max=40000, q_dirty=0.52, q_spikes=1000, min_keep=50, to_noise=(), log=None, jobs=1):
     """One cleaning pass (see the header).
 
     clu: labels.  raw(ix) -> (len(ix), nSamp, nCh) RAW waveforms for the core cut;
@@ -66,7 +66,10 @@ def clean(clu, raw, qual, sr, *, noise_id=1, junk=(), keep_ids=(), core_cut=True
     kind stays a cluster -- cut spikes in a new cluster per source, the rest under
     their own id.  Returns (labels, rows, doubtful): rows = one dict (REPORT_COLS)
     per input cluster, kind kept | passed | dirty | small | junk; doubtful = the
-    fiber_doubtful entries (cluster, kind, source, n) for what stayed a cluster."""
+    fiber_doubtful entries (cluster, kind, source, n) for what stayed a cluster.
+
+    jobs: the core cuts (one per cluster, independent and deterministic) run in that many forked
+    worker processes first (1 = in this process, 0 = one per core); the labels do not depend on it."""
     log = log or (lambda s: None)
     to_noise = {str(k) for k in to_noise}
     bad = to_noise - set(fdb.KINDS)
@@ -79,6 +82,10 @@ def clean(clu, raw, qual, sr, *, noise_id=1, junk=(), keep_ids=(), core_cut=True
     rows, doubtful = [], []
     nxt = fch.next_free_id(clu)
     ids, cnt = np.unique(clu[real], return_counts=True)
+    cuts = {}
+    if core_cut:
+        todo = [int(u) for u, c in zip(ids, cnt) if c >= cc_min and int(u) not in keep_ids and int(u) not in junk]
+        cuts = _core_cuts(clu, todo, raw, sr, cc_min, cc_max, jobs, log)
     for u, c in zip(ids, cnt):
         u, c = int(u), int(c)
         j = np.flatnonzero(clu == u)
@@ -94,10 +101,10 @@ def clean(clu, raw, qual, sr, *, noise_id=1, junk=(), keep_ids=(), core_cut=True
                 doubtful.append(dict(cluster=u, kind="junk", source=u, n=c))
             continue
         keep = np.ones(c, bool)
-        if core_cut and c >= cc_min:
-            r = fcc.analyse(raw(j), sr, min_spikes=cc_min, max_ordered=cc_max)
-            if r["ok"]:
-                keep = r["keep"]; row["cut_channel"] = r["cut_channel"]
+        if u in cuts:
+            ok, kp, cch = cuts[u]
+            if ok:
+                keep = kp; row["cut_channel"] = cch
         jk, jc = j[keep], j[~keep]
         if jc.size:
             if "cut" in to_noise:
@@ -126,6 +133,42 @@ def clean(clu, raw, qual, sr, *, noise_id=1, junk=(), keep_ids=(), core_cut=True
             continue
         row["n_kept"] = int(len(jk))
     return out, rows, doubtful
+
+
+_CC = None                         # (clu, raw, sr, cc_min, cc_max), inherited by forked workers
+
+
+def _core_cut_one(u):
+    clu, raw, sr, cc_min, cc_max = _CC
+    r = fcc.analyse(raw(np.flatnonzero(clu == u)), sr, min_spikes=cc_min, max_ordered=cc_max)
+    return u, (bool(r["ok"]), r["keep"], int(r["cut_channel"]))
+
+
+def _cc_init():
+    try:
+        from threadpoolctl import threadpool_limits
+        threadpool_limits(1)
+    except ImportError:
+        pass
+
+
+def _core_cuts(clu, ids, raw, sr, cc_min, cc_max, jobs, log):
+    """{cluster: (ok, keep, cut_channel)} for the clusters `ids`, largest first over the workers."""
+    global _CC
+    _CC = (clu, raw, sr, cc_min, cc_max)
+    try:
+        n = min(len(ids), (os.cpu_count() or 1) if int(jobs) <= 0 else int(jobs))
+        if n <= 1:
+            return dict(_core_cut_one(u) for u in ids)
+        import multiprocessing as mp
+        from concurrent.futures import ProcessPoolExecutor
+        size = {u: int((clu == u).sum()) for u in ids}
+        big = sorted(ids, key=lambda u: -size[u])
+        log(f"[clean] core cut of {len(ids)} clusters on {n} processes")
+        with ProcessPoolExecutor(max_workers=n, mp_context=mp.get_context("fork"), initializer=_cc_init) as ex:
+            return dict(ex.map(_core_cut_one, big))
+    finally:
+        _CC = None
 
 
 def write_report(path, rows):
@@ -223,6 +266,9 @@ def main(argv=None):
     ap.add_argument("--q-spikes", type=int, default=1000, help="spikes per cluster the quality value is taken on")
     ap.add_argument("--min-keep", type=int, default=50, help="a cluster left with fewer spikes is small (doubtful)")
     ap.add_argument("--out-tag", default=None, help="output stage tag (default <clu-stage>_clean)")
+    ap.add_argument("--jobs", type=int, default=0,
+                    help="worker processes for the core cuts (default 0 = one per core; 1 = in this process).  "
+                         "The labels do not depend on it")
     try:                                                 # --in / --out / --method: one spelling on every stage
         from . import stages as _stages
     except ImportError:
@@ -269,7 +315,7 @@ def main(argv=None):
         new, rows, doubtful = clean(clu, raw, qual, sr, noise_id=a.noise_id, junk=junk,
                                     keep_ids=_id_list(a.keep_ids), core_cut=bool(a.core_cut), cc_min=a.cc_min,
                                     cc_max=a.cc_max, q_dirty=a.q_dirty, q_spikes=a.q_spikes, min_keep=a.min_keep,
-                                    to_noise=to_noise, log=log)
+                                    to_noise=to_noise, log=log, jobs=a.jobs)
     except ValueError as e:
         raise SystemExit(f"fiber-clean: {e}") from None
     for kind in ("kept", "passed", "dirty", "small", "junk"):
