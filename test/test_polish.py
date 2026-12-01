@@ -246,8 +246,11 @@ late = rng.uniform(-2, 2, 500)
 Wj = fpo.shift_windows(np.repeat(T3[None], 500, 0), -late) + rng.normal(0, 20, (500, St, 8))   # spike i is `late[i]` late
 check(fpo.shift_windows(Wj[:5], np.zeros(5)) is not None and np.array_equal(fpo.shift_windows(Wj[:5], np.zeros(5)), Wj[:5]),
       "shift_windows: a zero shift returns the windows unchanged")
-check(np.allclose(fpo.shift_windows(Wj[:5], np.full(5, 2.0)), np.roll(Wj[:5], -2, axis=1), atol=1e-6),
-      "shift_windows: a whole-sample shift is the roll (the convention of fiber_lib.align_xcorr)")
+_s2 = fpo.shift_windows(Wj[:5], np.full(5, 2.0))
+check(np.allclose(_s2[:, :-2], Wj[:5, 2:], atol=1e-6),
+      "shift_windows: a whole-sample shift moves the samples as roll(W, -shift) does (fiber_lib.align_xcorr)")
+check(np.allclose(_s2[:, -2:], np.repeat(Wj[:5, -1:], 2, axis=1), atol=1e-6),
+      "shift_windows: the samples shifted in are the window's own end values, not the far end wrapped round")
 s2, top2 = fpo.cluster_shifts(Wj, topch=2, maxlag=3)
 check(top2.tolist() == [0, 2], f"cluster_shifts: the two largest channels of the median vote (got {top2.tolist()})")
 check(np.corrcoef(s2, late)[0, 1] > 0.97 and abs(np.median(s2)) < 1e-9,

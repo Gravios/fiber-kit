@@ -358,8 +358,14 @@ def shift_windows(W, total):
     W = np.asarray(W, float); total = np.asarray(total, float)
     if not total.size or not np.any(total):
         return W
-    f = np.fft.fftfreq(W.shape[1])
-    return np.fft.ifft(np.fft.fft(W, axis=1) * np.exp(2j * np.pi * f[None, :, None] * total[:, None, None]), axis=1).real
+    # pad with the edge samples first so a shift brings in the window's own end values rather than
+    # wrapping the far end round (a plain FFT shift is circular: a trough at one edge reappeared at
+    # the other)
+    S = W.shape[1]; P = int(np.ceil(np.abs(total).max())) + 2
+    Wp = np.pad(W, ((0, 0), (P, P), (0, 0)), mode="edge")
+    f = np.fft.fftfreq(S + 2 * P)
+    out = np.fft.ifft(np.fft.fft(Wp, axis=1) * np.exp(2j * np.pi * f[None, :, None] * total[:, None, None]), axis=1).real
+    return out[:, P:P + S]
 
 
 def cluster_shifts(W, topch=2, maxlag=3, iters=2, cap=2000, rng=None, batch=20000):

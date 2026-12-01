@@ -4,6 +4,10 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.84.6] — fiber-polish realign no longer wraps the window ends
+
+- **Fixed:** `fiber_polish.shift_windows` (used by `--realign-topch` and its medians) shifted windows with a circular FFT, so a spike shifted by d samples took its first d samples from the far end of its window. The windows are now padded with their own end samples before the shift and cropped after it.
+
 ## [0.84.5] — fiber-session reports failed fiber geometry builds
 
 - **Fixed:** when `fiber_geom` failed for collision, assign-unsorted, keep-small or no-noise groups, fiber-session dropped the exception silently and the spikes stayed where they were. It now counts the failures and the spikes involved and logs them, with the first error, beside the unsorted-by-cause table.
