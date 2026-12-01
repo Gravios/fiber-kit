@@ -224,7 +224,7 @@ def add_back(read_raw, r, res_sub, own_free, nsamp, peak, nst, pkt, T):
 def unmix(read_raw, res, clu, nsamp, peak, sr, *, todo=None, noise_ids=(0, 1), n_samples=None,
           block_min=30.0, blocks=None, R=4, order=4, refrac_ms=1.0, thr_floor=16.0, null_q=0.995,
           min_n=30, equiv_cos=0.93, resid_q=0.95, calib_n=300, tol=4, extend=8, seed=0,
-          transform=None, log=None, addback=False):
+          transform=None, log=None, addback=False, jobs=1):
     """Explain the detections `todo` (default: the rows of a noise cluster) by
     the kept units of `clu`, on the continuous signal `read_raw` (see the header).
 
@@ -243,7 +243,11 @@ def unmix(read_raw, res, clu, nsamp, peak, sr, *, todo=None, noise_ids=(0, 1), n
     addback: also return `ab_rows` (ascending) and `ab_waves` (m, nsamp, C) int16 -- for every
     detection the pursuit covered (the explained ones AND the kept spikes near them) that has
     another placement reaching into its window, the raw window with those others subtracted
-    (add_back, with raw_templates per block)."""
+    (add_back, with raw_templates per block).
+
+    jobs: blocks are independent (each has its own templates, noise model, threshold and a random
+    stream seeded by (seed, block)), so they run in that many worker processes (1 = in this process,
+    0 = one per block up to the core count).  The result does not depend on it."""
     log = log or (lambda s: None)
     res = np.asarray(res, np.int64); clu = np.asarray(clu, np.int64)
     N = res.size
@@ -256,7 +260,7 @@ def unmix(read_raw, res, clu, nsamp, peak, sr, *, todo=None, noise_ids=(0, 1), n
                   n_samples=n_samples, block_min=block_min, blocks=blocks, R=R, order=order,
                   refrac_ms=refrac_ms, thr_floor=thr_floor, null_q=null_q, min_n=min_n,
                   equiv_cos=equiv_cos, resid_q=resid_q, calib_n=calib_n, tol=tol, extend=extend, seed=seed,
-                  transform=transform, log=log, addback=addback)
+                  transform=transform, log=log, addback=addback, jobs=jobs)
         back = {}
         for key, val in r.items():
             if key == "blocks":
@@ -287,80 +291,137 @@ def unmix(read_raw, res, clu, nsamp, peak, sr, *, todo=None, noise_ids=(0, 1), n
     ext = max(0, int(extend))
     nst, pkt = nsamp + 2 * ext, peak + ext           # the templates' window
     ctx = nst + nst // 2
-    rng = np.random.default_rng(seed)
-    for b in range(nb):
-        if blocks is not None and b not in blocks:
+    P = dict(read_raw=read_raw, res=res, clu=clu, todo=todo, kept=kept, nsamp=nsamp, peak=peak, sr=sr,
+             blk=blk, nb=nb, n_samples=int(n_samples), nst=nst, pkt=pkt, ctx=ctx, R=R, order=order,
+             refrac_ms=refrac_ms, thr_floor=thr_floor, null_q=null_q, min_n=min_n, equiv_cos=equiv_cos,
+             resid_q=resid_q, calib_n=calib_n, tol=tol, seed=seed, transform=transform, addback=addback)
+    todo_b = [b for b in range(nb) if blocks is None or b in blocks]
+    for b, st, g, c, ab, line in _run_blocks(todo_b, P, jobs, log):
+        if st is None:
             continue
-        lo, hi = b * blk, min((b + 1) * blk, int(n_samples))
-        i0, i1 = np.searchsorted(res, [lo, hi])
-        rows = np.arange(i0, i1)
-        td = rows[todo[rows]]
-        if td.size == 0:
-            continue
-        st = dict(block=b, n=int(td.size), units=0, thr=float("nan"), resid_max=float("nan"),
-                  agree=float("nan"), n_calib=0)
-        rb = res[rows]
-        lab = np.where(kept[rows], clu[rows], -1)
-        try:
-            model = fd.build_model(read_raw, rb, lab, nst, pkt, s0=lo, s1=hi, R=R, order=order,
-                                   min_n=min_n, transform=transform, seed=seed, equiv_cos=equiv_cos)
-        except ValueError:
-            out["kind"][td] = UNEXPLAINED               # no kept unit has a template in this block
-            st["counts"] = {UNEXPLAINED: int(td.size)}
-            stats.append(st)
-            log(f"[unmix] block {b + 1}/{nb}: {td.size:,} spikes, no kept unit with >= {min_n} "
-                f"spikes -- all unexplained")
-            continue
-        nm, bank, equiv = model
-        thr, _ = fd.null_threshold(read_raw, lo, hi, rb, bank, nm, q=null_q, floor=thr_floor,
-                                   seed=seed + 1, transform=transform)
-        kw = dict(s0=lo, s1=hi, R=R, order=order, refrac_ms=refrac_ms, tol=tol, transform=transform,
-                  seed=seed, nm=nm, bank=bank, equiv=equiv, thr=thr)
-        # what a clean fit leaves: the kept units' own isolated spikes, pursued the same way
-        cal = _isolated(rb, np.flatnonzero(np.isin(lab, bank.keys)), nst)
-        if cal.size > calib_n:
-            cal = np.sort(rng.choice(cal, calib_n, replace=False))
-        rmax = RESID_FALLBACK
-        if cal.size:
-            rc = fd.deconvolve(read_raw, rb[cal], lab[cal], nst, pkt, sr, **kw)
-            okc = np.isfinite(rc.resid)
-            if okc.sum() >= 20:
-                rmax = float(np.quantile(rc.resid[okc], resid_q))
-            st["agree"] = float(np.mean([int(p) in equiv.get(int(l), ()) for l, p in zip(lab[cal], rc.primary)]))
-            st["n_calib"] = int(cal.size)
-        # the detections to explain, and every detection close enough to share a window with one
-        tt = rb[todo[rows]]
-        near = np.searchsorted(tt, rb + ctx, "right") > np.searchsorted(tt, rb - ctx, "left")
-        sub = np.flatnonzero(near)
-        r = fd.deconvolve(read_raw, rb[sub], lab[sub], nst, pkt, sr, **kw)
-        tsub = np.flatnonzero(todo[rows[sub]])
-        c = classify(r, rb[sub], tsub, nsamp, peak, rmax)
-        g = rows[sub[tsub]]
-        for key in ("kind", "k1", "a1", "dt1", "gain", "margin", "resid", "k2", "a2", "dt2", "k2_det"):
-            out[key][g] = c[key]
-        if addback:
-            own_free = np.full(len(sub), -1, np.int64)
-            own_free[tsub] = c["j1"]
-            Traw = raw_templates(read_raw, r, nst, pkt)
-            ai, aw = add_back(read_raw, r, rb[sub], own_free, nsamp, peak, nst, pkt, Traw)
-            if ai.size:
-                ab_rows.append(rows[sub[ai]])
-                ab_waves.append(np.clip(np.rint(aw), -32768, 32767).astype(np.int16))
-            st["addback"] = int(ai.size)
-        st.update(units=len(bank.keys), thr=float(thr), resid_max=rmax,
-                  counts={int(k): int(v) for k, v in zip(*np.unique(c["kind"], return_counts=True))})
+        if g is not None:
+            for key in ("kind", "k1", "a1", "dt1", "gain", "margin", "resid", "k2", "a2", "dt2", "k2_det"):
+                out[key][g] = c[key]
+        else:                                          # no template in the block
+            out["kind"][c] = UNEXPLAINED
+        if ab is not None:
+            ab_rows.append(ab[0]); ab_waves.append(ab[1])
         stats.append(st)
-        cn = st["counts"]
-        log(f"[unmix] block {b + 1}/{nb}: {td.size:,} spikes, {len(bank.keys)} units | "
-            + "  ".join(f"{KIND_NAMES[k]} {cn.get(k, 0):,}" for k in (ONE, COLLISION, SHADOW, PARTIAL, UNEXPLAINED))
-            + f" | thr {thr:.1f}, resid <= {rmax:.2f}, kept spikes named as their unit {st['agree']:.1%}"
-              f" (n {st['n_calib']})")
+        log(line)
     out["blocks"] = stats
     if addback:
         out["ab_rows"] = np.concatenate(ab_rows) if ab_rows else np.zeros(0, np.int64)
         out["ab_waves"] = (np.concatenate(ab_waves) if ab_waves
                            else np.zeros((0, nsamp, 0), np.int16))
     return out
+
+
+def _unmix_block(b, P):
+    """One block of unmix(): (b, stats, rows, per-row results, add-back (rows, waves) or None, log line).
+    stats is None when the block has nothing to explain; rows is None when no kept unit had a template
+    (then the 4th item holds the rows, all unexplained)."""
+    res, todo, kept, clu = P["res"], P["todo"], P["kept"], P["clu"]
+    read_raw, nst, pkt, sr, seed = P["read_raw"], P["nst"], P["pkt"], P["sr"], P["seed"]
+    blk, nb = P["blk"], P["nb"]
+    lo, hi = b * blk, min((b + 1) * blk, P["n_samples"])
+    i0, i1 = np.searchsorted(res, [lo, hi])
+    rows = np.arange(i0, i1)
+    td = rows[todo[rows]]
+    if td.size == 0:
+        return b, None, None, None, None, None
+    rng = np.random.default_rng([int(seed), int(b)])          # per block: the result is the same for any --jobs
+    st = dict(block=b, n=int(td.size), units=0, thr=float("nan"), resid_max=float("nan"),
+              agree=float("nan"), n_calib=0)
+    rb = res[rows]
+    lab = np.where(kept[rows], clu[rows], -1)
+    try:
+        model = fd.build_model(read_raw, rb, lab, nst, pkt, s0=lo, s1=hi, R=P["R"], order=P["order"],
+                               min_n=P["min_n"], transform=P["transform"], seed=seed, equiv_cos=P["equiv_cos"])
+    except ValueError:
+        st["counts"] = {UNEXPLAINED: int(td.size)}
+        return b, st, None, td, None, (f"[unmix] block {b + 1}/{nb}: {td.size:,} spikes, no kept unit with "
+                                       f">= {P['min_n']} spikes -- all unexplained")
+    nm, bank, equiv = model
+    thr, _ = fd.null_threshold(read_raw, lo, hi, rb, bank, nm, q=P["null_q"], floor=P["thr_floor"],
+                               seed=seed + 1, transform=P["transform"])
+    kw = dict(s0=lo, s1=hi, R=P["R"], order=P["order"], refrac_ms=P["refrac_ms"], tol=P["tol"],
+              transform=P["transform"], seed=seed, nm=nm, bank=bank, equiv=equiv, thr=thr)
+    # what a clean fit leaves: the kept units' own isolated spikes, pursued the same way
+    cal = _isolated(rb, np.flatnonzero(np.isin(lab, bank.keys)), nst)
+    if cal.size > P["calib_n"]:
+        cal = np.sort(rng.choice(cal, P["calib_n"], replace=False))
+    rmax = RESID_FALLBACK
+    if cal.size:
+        rc = fd.deconvolve(read_raw, rb[cal], lab[cal], nst, pkt, sr, **kw)
+        okc = np.isfinite(rc.resid)
+        if okc.sum() >= 20:
+            rmax = float(np.quantile(rc.resid[okc], P["resid_q"]))
+        st["agree"] = float(np.mean([int(p) in equiv.get(int(l), ()) for l, p in zip(lab[cal], rc.primary)]))
+        st["n_calib"] = int(cal.size)
+    # the detections to explain, and every detection close enough to share a window with one
+    ctx = P["ctx"]
+    tt = rb[todo[rows]]
+    near = np.searchsorted(tt, rb + ctx, "right") > np.searchsorted(tt, rb - ctx, "left")
+    sub = np.flatnonzero(near)
+    r = fd.deconvolve(read_raw, rb[sub], lab[sub], nst, pkt, sr, **kw)
+    tsub = np.flatnonzero(todo[rows[sub]])
+    c = classify(r, rb[sub], tsub, P["nsamp"], P["peak"], rmax)
+    g = rows[sub[tsub]]
+    ab = None
+    if P["addback"]:
+        own_free = np.full(len(sub), -1, np.int64)
+        own_free[tsub] = c["j1"]
+        Traw = raw_templates(read_raw, r, nst, pkt)
+        ai, aw = add_back(read_raw, r, rb[sub], own_free, P["nsamp"], P["peak"], nst, pkt, Traw)
+        if ai.size:
+            ab = (rows[sub[ai]], np.clip(np.rint(aw), -32768, 32767).astype(np.int16))
+        st["addback"] = int(ai.size)
+    st.update(units=len(bank.keys), thr=float(thr), resid_max=rmax,
+              counts={int(k): int(v) for k, v in zip(*np.unique(c["kind"], return_counts=True))})
+    cn = st["counts"]
+    line = (f"[unmix] block {b + 1}/{nb}: {td.size:,} spikes, {len(bank.keys)} units | "
+            + "  ".join(f"{KIND_NAMES[k]} {cn.get(k, 0):,}" for k in (ONE, COLLISION, SHADOW, PARTIAL, UNEXPLAINED))
+            + f" | thr {thr:.1f}, resid <= {rmax:.2f}, kept spikes named as their unit {st['agree']:.1%}"
+              f" (n {st['n_calib']})")
+    c = {k: c[k] for k in ("kind", "k1", "a1", "dt1", "gain", "margin", "resid", "k2", "a2", "dt2", "k2_det")}
+    return b, st, g, c, ab, line
+
+
+_POOL_P = None                     # the block parameters, inherited by forked workers (read_raw holds a memmap)
+
+
+def _pool_block(b):
+    return _unmix_block(b, _POOL_P)
+
+
+def _pool_init(threads):
+    try:
+        from threadpoolctl import threadpool_limits
+        threadpool_limits(threads)
+    except ImportError:
+        pass
+
+
+def _run_blocks(blocks, P, jobs, log):
+    """Yield _unmix_block results in block order, in this process or in forked workers."""
+    jobs = int(jobs)
+    ncpu = os.cpu_count() or 1
+    n = min(len(blocks), ncpu if jobs <= 0 else jobs)
+    if n <= 1:
+        for b in blocks:
+            yield _unmix_block(b, P)
+        return
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor
+    global _POOL_P
+    _POOL_P = P
+    log(f"[unmix] {len(blocks)} blocks on {n} processes ({max(1, ncpu // n)} BLAS threads each)")
+    try:
+        with ProcessPoolExecutor(max_workers=n, mp_context=mp.get_context("fork"),
+                                 initializer=_pool_init, initargs=(max(1, ncpu // n),)) as ex:
+            yield from ex.map(_pool_block, blocks)
+    finally:
+        _POOL_P = None
 
 
 def relabel(clu, u, *, one_as="cluster", collision_as="cluster", margin_min=10.0, tol=4):
@@ -538,6 +599,9 @@ def main(argv=None):
     ap.add_argument("--block-min", type=float, default=30.0,
                     help="minutes per block: templates, noise model and thresholds are per block (default 30)")
     ap.add_argument("--blocks", default="", help="run only these 0-based blocks, e.g. 0-2,7 (default all)")
+    ap.add_argument("--jobs", type=int, default=0,
+                    help="worker processes, one block each (default 0 = one per block up to the core count; "
+                         "1 = in this process).  The result does not depend on it")
     ap.add_argument("--phases", type=int, default=4, help="sub-sample phases per template (1 = whole samples)")
     ap.add_argument("--order", type=int, default=4, help="order of the VAR noise-whitening filter")
     ap.add_argument("--refrac-ms", type=float, default=1.0, help="a unit is not placed twice within this")
@@ -625,7 +689,7 @@ def main(argv=None):
               block_min=a.block_min, blocks=_block_set(a.blocks), R=a.phases, order=a.order,
               refrac_ms=a.refrac_ms, thr_floor=a.floor, null_q=a.null_q, min_n=a.min_n,
               equiv_cos=a.equiv_cos, resid_q=a.resid_q, calib_n=a.calib_n, extend=a.extend, log=log,
-              addback=(a.spkc == 2))
+              addback=(a.spkc == 2), jobs=a.jobs)
     done = u["kind"] != NONE
     nd = max(1, int(done.sum()))
     log("[unmix] " + "  ".join(f"{KIND_NAMES[k]} {int((u['kind'] == k).sum()):,} ({(u['kind'] == k).sum() / nd:.1%})"

@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.84.7] — fiber-unmix runs its blocks in parallel
+
+- **Changed:** fiber-unmix's blocks are independent, so they now run in forked worker processes: `--jobs` (plan param `jobs`), default 0 = one per block up to the core count; 1 = the old serial run. Each block's calibration subsample is drawn from a random stream seeded by (seed, block), so the result is the same for any `--jobs`. It differs slightly from 0.84.6, whose single stream ran across the blocks in turn (on 0312 g8 minutes 146–206, 62 of 2,950 pursued spikes changed kind).
+- The .fil reads are not the bottleneck once the file is in the page cache (1 s of 27 s on four 6-minute blocks); the pursuit's scoring is, and that is what the workers split.
+
 ## [0.84.6] — fiber-polish realign no longer wraps the window ends
 
 - **Fixed:** `fiber_polish.shift_windows` (used by `--realign-topch` and its medians) shifted windows with a circular FFT, so a spike shifted by d samples took its first d samples from the far end of its window. The windows are now padded with their own end samples before the shift and cropped after it.

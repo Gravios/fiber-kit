@@ -107,6 +107,10 @@ def main():
     check("kept spikes are named as their own unit by the pursuit (>= 97 % per block)",
           all(b["agree"] >= 0.97 for b in u["blocks"]))
     check("only the noise rows were pursued", np.array_equal(u["kind"] != fu.NONE, noise_rows))
+    uj = fu.unmix(read_raw, res, clu, NSAMP, PEAK, SR, n_samples=fil.shape[0], block_min=1.0, jobs=3)
+    check("jobs 3 (one worker per block) gives the serial result exactly",
+          all(np.array_equal(uj[k], u[k], equal_nan=True) for k in u if k != "blocks")
+          and uj["blocks"] == u["blocks"])
 
     def rate(kind, cond=None):
         m = truth["kind"] == kind
