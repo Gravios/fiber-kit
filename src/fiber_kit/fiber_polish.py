@@ -930,12 +930,11 @@ def cli(argv=None, *, prog="fiber-polish", knobs=None, out_suffix="_polish", isl
     if rawmm.shape[0] != n:
         raise SystemExit(f"{os.path.basename(rs.path)} holds {rawmm.shape[0]:,} spikes, the .res {n:,}")
     spk_m = None
-    if nio.parse_variant_token(a.clu_method).family != "standard":
-        r = nio.resolve(base, "spk", a.elec, a.clu_method)
-        if r.found and r.variant in (a.clu_method, nio.waveform_token(a.clu_method)):   # a _D token's waveforms are its waveform token's
-            spk_m = nio.open_spk_file(r.path, NS, NC)
-            if spk_m.shape[0] != n:
-                raise SystemExit(f"{os.path.basename(r.path)} holds {spk_m.shape[0]:,} spikes, the .res {n:,}")
+    mpath, _ = nio.method_spk_path(base, a.elec, a.clu_method)       # a _D token's waveforms are its waveform token's
+    if mpath:
+        spk_m = nio.open_spk_file(mpath, NS, NC)
+        if spk_m.shape[0] != n:
+            raise SystemExit(f"{os.path.basename(mpath)} holds {spk_m.shape[0]:,} spikes, the .res {n:,}")
     shift = np.zeros(n, np.float32) if a.realign_topch > 0 else None       # per-spike re-timing, 0 = as stored
 
     class _Timed:

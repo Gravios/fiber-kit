@@ -455,13 +455,17 @@ def _write_spkc(base, elec, clu, tag, method, nsamp, nchan, log):
     tcl = nio.read_tcl(base, elec)
     if not e["ok"] or e["nSpikes"] != len(clu):
         return
-    for v in dict.fromkeys(["standard", method]):
-        r = nio.resolve(base, "spk", elec, v)
-        if not (r.found and r.variant == v):
-            continue
-        spk = nio.open_spk_file(r.path, nsamp, nchan)
+    files = []                                  # (path, variant): the raw waveforms and the method's own
+    r = nio.resolve(base, "spk", elec, "standard")
+    if r.found and r.variant == "standard":
+        files.append((r.path, "standard"))
+    mp, mv = nio.method_spk_path(base, elec, method)   # a _D token's are its waveform token's (named by that)
+    if mp:
+        files.append((mp, mv))
+    for path, v in files:
+        spk = nio.open_spk_file(path, nsamp, nchan)
         if spk.shape[0] != len(clu):
-            log(f"[unmix] {os.path.basename(r.path)} holds {spk.shape[0]:,} spikes: no .spkc for it")
+            log(f"[unmix] {os.path.basename(path)} holds {spk.shape[0]:,} spikes: no .spkc for it")
             continue
         b = fsp.build(spk, e["cells"], clu, tcl_entries=tcl["entries"] if tcl["ok"] else None)
         p = nio.write_spkc(base, elec, b["rows"], b["waves"], len(clu), variant=v, tag=tag)

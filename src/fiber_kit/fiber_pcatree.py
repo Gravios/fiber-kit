@@ -296,13 +296,17 @@ def _groups(ids):
 
 
 def _window(base, elec, method, nch, ns):
-    """The window and components of the .clu space's .pca when it fits the records (as Klusters):
+    """The window and components of the .clu space's .pca when it fits the records (as Klusters): the
+    method's own .pca, else its waveform token's (stderiv_C5 for stderiv_C5_D34), else the untagged one;
     (rec_shift, data2use, n_comp, method, n_input_channels); else the whole record, 3 components."""
     try:
         from . import fiber_pca
     except ImportError:
         import fiber_pca
-    for p in (nio.session_path(base, "pca", elec, variant=method), nio.session_path(base, "pca", elec)):
+    toks = [method]
+    if nio.waveform_token(method) != method:
+        toks.append(nio.waveform_token(method))          # a _D token's basis may be its waveform token's
+    for p in [nio.session_path(base, "pca", elec, variant=t) for t in toks] + [nio.session_path(base, "pca", elec)]:
         if not os.path.exists(p):
             continue
         try:

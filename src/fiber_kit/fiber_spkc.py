@@ -331,13 +331,18 @@ def main(argv=None):
     kw = dict(radius=a.radius, amp_min=a.amp_min, amp_max=a.amp_max, min_gain=a.min_gain)
     wrote = 0
     for k, v in enumerate(variants):
-        r = nio.resolve(base, "spk", a.elec, v)
-        if not (r.found and r.variant == v):
+        if nio.parse_variant_token(v).family == "standard":
+            r = nio.resolve(base, "spk", a.elec, v)
+            path, got = (r.path, v) if (r.found and r.variant == v) else (None, None)
+        else:
+            path, got = nio.method_spk_path(base, a.elec, v)     # a _D token's are its waveform token's
+        if not path:
             log(f"[spkc] no .spk of variant {v}: skipped")
             continue
-        spk = nio.open_spk_file(r.path, NS, NC)
+        v = got
+        spk = nio.open_spk_file(path, NS, NC)
         if spk.shape[0] != n:
-            raise SystemExit(f"{os.path.basename(r.path)} holds {spk.shape[0]:,} spikes, the .res {n:,}")
+            raise SystemExit(f"{os.path.basename(path)} holds {spk.shape[0]:,} spikes, the .res {n:,}")
         b = build(spk, e["cells"], clu, tcl_entries=tcl["entries"] if tcl["ok"] else None,
                   write_offsets=a.write_offsets and k == 0, **kw)
         path = nio.write_spkc(base, a.elec, b["rows"], b["waves"], n, variant=v, tag=tag)

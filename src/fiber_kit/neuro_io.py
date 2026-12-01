@@ -832,6 +832,19 @@ def write_fet(base, elec, values, variant="", tag=""):
 
 
 # ── .spk.N / .spkD.N (int16, sample-major, no header) ────────────────────────
+def method_spk_path(base, group, method):
+    """The .spk holding `method`'s own waveforms, or None.  A feature-space token (stderiv_C5_D34) has no
+    waveforms of its own: its .spk is its waveform token's (stderiv_C5).  Accepts exactly the method's file
+    or its waveform token's -- never another waveform family's, and never the raw file a standard-family
+    fallback would hand back.  Returns (path, the variant the file carries) or (None, None)."""
+    if parse_variant_token(method).family == "standard":
+        return None, None
+    r = resolve(base, "spk", group, method)
+    if r.found and r.variant in (method, waveform_token(method)):
+        return r.path, r.variant
+    return None, None
+
+
 def open_spk_file(path, nsamp, nchan, mode="r"):
     """Memmap a .spk/.spkD file as (nSpikes, nsamp, nchan) int16, sample-major.
     Only whole spikes are exposed (trailing partial spike, if any, is dropped)."""

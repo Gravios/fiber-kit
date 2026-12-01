@@ -4,6 +4,18 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.84.2] — every stage finds a _D method's waveforms the same way
+
+- New `neuro_io.method_spk_path(base, group, method)`: the .spk holding a method's own waveforms -- its own
+  file or, for a feature-space token (`stderiv_C5_D34`), its waveform token's (`stderiv_C5`); never another
+  family's, never the raw fallback.  fiber-polish and fiber-clean use it (as 0.84.1 did inline), and so now do:
+  - **fiber-unmix's .spkc** and **fiber-spkc**, which wrote only `.spkc.standard` for a `_D` method: they now
+    also write the corrected records of the method's waveforms, named by the waveform token
+    (`.spkc.stderiv_C5`, as the .spk is).
+  - **fiber-pcatree**, which fitted every node on the whole record with 3 components when only
+    `.pca.stderiv_C5` existed: it now takes the window and components of the waveform token's .pca, as
+    Klusters does (claude/fiber-kit-correctness-audit-2026-12-01, finding 1).
+
 ## [0.84.1] — fiber-polish and fiber-clean find a _D method's waveforms
 
 - With a feature-space method such as `stderiv_C5_D34` (no `.spk` of its own: its waveforms are
