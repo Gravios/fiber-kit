@@ -81,6 +81,10 @@ check(sorted(np.concatenate(lv).tolist()) == list(range(1000)) and max(len(x) fo
 m_lab, m_un = fpo.merge_pass(lab0, raw, thr=0.7, rng=np.random.default_rng(0))
 check(m_lab[0] == m_lab[599] and m_un == 1, "merge: the two fragments of cell A are unioned, in one union")
 check(len({int(m_lab[0]), int(m_lab[600]), int(m_lab[900])}) == 3, "merge: cells B and D are left alone")
+_es = [fpo._entry(raw(np.arange(a, a + 150)), 3.0) for a in (0, 150, 300, 450, 600, 900)]
+_sc = fpo._Scorer(1); _sc.gpu, _sc.xp = True, np               # the GPU code path, on numpy
+check(_sc.shares_of(_es[0], _es[1:], batch_rows=200) == [_sc._share(_es[0], y) for y in _es[1:]],
+      "merge: the batched (GPU-path) shares are the pair-by-pair shares exactly")
 # a contaminated cluster (A + 45% D) has inflated tails; under ITS tails D would be accepted
 mix = np.concatenate([np.arange(0, 300), np.arange(900, 1150)])
 eA = fpo._entry(raw(np.arange(300, 600)), 3.0)

@@ -4,6 +4,10 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.84.10] — fiber-polish's GPU merge scores in one batch per template
+
+- **Changed:** with `FIBER_KIT_GPU=1` the merge scored each pair on its own and copied each share back, one GPU synchronisation per pair. It now sends all of a template's partners through in one batch (up to 400,000 windows), each row at its own pair's tails, with one copy back. The shares are exactly the pair-by-pair ones (a test runs the GPU path on numpy and compares). Not timed on a GPU here.
+
 ## [0.84.9] — fiber-clean runs its core cuts in parallel
 
 - **Changed:** fiber-clean's core cut (one ordering per cluster, the stage's cost) now runs in forked worker processes before the per-cluster pass, largest clusters first: `--jobs` (plan param `jobs`), default 0 = one per core; 1 = in this process. The labels, report and doubtful list are identical (0312 g8 minutes 146–206, stage P: 107 s serial, 51 s on 2 cores).

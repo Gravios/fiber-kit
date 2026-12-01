@@ -609,6 +609,11 @@ def _share_rows(xp, W, P, to, tf, mingain=0.25):
     return float(keep.mean())
 
 
+def _to_host(x):
+    get = getattr(x, "get", None)                      # CuPy array -> numpy; numpy passes through
+    return np.asarray(get() if callable(get) else x)
+
+
 class _Scorer:
     """The merge's shares on `workers` threads (0 = one per core) or on the GPU."""
 
@@ -662,10 +667,46 @@ class _Scorer:
             return [fn(i) for i in items]
         return list(self._ex.map(fn, items))
 
-    def shares_of(self, X, Ys):
-        """[share of Y under X for Y in Ys]."""
-        self.tpl(X)
-        return [self._share(X, Y) for Y in Ys]
+    def shares_of(self, X, Ys, batch_rows=400000):
+        """[share of Y under X for Y in Ys].  On the GPU the Ys' windows go through in one batch (per
+        `batch_rows` rows), each row at its own pair's tails, with one copy back -- not one
+        synchronisation per pair.  The shares are the pair-by-pair ones exactly."""
+        P = self.tpl(X)
+        if not self.gpu or len(Ys) < 2:
+            return [self._share(X, Y) for Y in Ys]
+        if P.Eon is None:
+            return [0.0] * len(Ys)
+        out = [0.0] * len(Ys)
+        grp, rows = [], 0
+        for i, Y in enumerate(Ys):
+            W = self.dev(Y)
+            if W.shape[0] == 0:
+                continue
+            grp.append((i, Y, W)); rows += W.shape[0]
+            if rows >= batch_rows:
+                self._batch(X, P, grp, out); grp, rows = [], 0
+        if grp:
+            self._batch(X, P, grp, out)
+        return out
+
+    def _batch(self, X, P, grp, out, mingain=0.25):
+        xp = self.xp
+        n = np.array([W.shape[0] for _, _, W in grp])
+        to = np.repeat([min(X["thr"][0], Y["thr"][0]) for _, Y, _ in grp], n)
+        tf = np.repeat([min(X["thr"][1], Y["thr"][1]) for _, Y, _ in grp], n)
+        Wb = xp.concatenate([W for _, _, W in grp]).astype(xp.float64, copy=False)
+        T, h, u = xp.asarray(P.T), xp.asarray(P.h), xp.asarray(P.u)
+        a = (h[None, :, None] * Wb * T[None] * u[None, None, :]).sum((1, 2)) / P.Eon
+        r = Wb - a[:, None, None] * T[None]
+        q = (h[None, :, None] * r ** 2).sum(1)
+        nrm = xp.maximum(a ** 2 * P.Eon, 1e-300)
+        onr = (q * u[None, :]).sum(1) / nrm
+        offr = (q * (1.0 - u)[None, :]).sum(1) / nrm
+        keep = (a >= float(mingain)) & (onr <= xp.asarray(to)) & (offr <= xp.asarray(tf))
+        cs = np.concatenate([[0], np.cumsum(_to_host(keep).astype(np.int64))])
+        ends = np.cumsum(n)
+        for (i, _, _), e, m in zip(grp, ends, n):
+            out[i] = float((cs[e] - cs[e - m]) / m)
 
     def scores(self, pairs, E):
         """{(a, b): pair_acceptance(E[a], E[b])} for every pair: one task per template."""
