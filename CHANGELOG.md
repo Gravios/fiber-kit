@@ -4,6 +4,10 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.84.4] — atomic writes for the residue record and session TSVs
+
+- **Fixed:** fiber-clean's residue record (`<base>.polish.<method>.<group>.<stage>.tsv`) and fiber-session's deconvolution and merge-candidate TSVs were written in place, so a crash mid-write left a truncated file that the next stage read. They are now written through `neuro_io.atomic_write`.
+
 ## [0.84.3] — knob reads keep an explicit 0; session chunks run in parallel by default
 
 - **Fixed:** `FK_SESSION_JOBS: 0` (and every other knob read as `int(env or cfg or default)`) turned an explicit 0 into the default, because 0 is falsy. A yaml setting `FK_SESSION_JOBS: 0` ran the session's chunks one after another. fiber-session, fiber-backbone-link, fiber-consensus and fiber-anchor-link now read these knobs through `config.knob_value`, which treats only a blank as unset.

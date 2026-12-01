@@ -2425,7 +2425,7 @@ def _write_deconv_manifest(path, rows, final_of, res_now):
     or the .res beside it."""
     def fid(v):
         return final_of.get(int(v), 0) if int(v) > 0 else 0
-    with open(path, "w") as f:
+    with nio.atomic_write(path, "w") as f:
         f.write("spike\tres\tchunk\tclu\tdeconv_clu\tdt\tamp\tgain\tmargin\trescued"
                 "\tpartner_clu\tpartner_dt\tres_detect\n")
         for (g, t_det, c, cl, pg, dt, amp, gain, margin, resc, qg, pdt) in rows:
@@ -3107,7 +3107,7 @@ def main():
     if a.emit_merge_candidates or a.merge_method == "profile":
         cand_out = f"{nio.layout_base(a.base, 'merge_candidates', a.elec)}.merge_candidates.{a.elec}.tsv"
         ncand = 0
-        with open(cand_out, "w") as f:
+        with nio.atomic_write(cand_out, "w") as f:
             f.write("chunk\tgid_a\tgid_b\tlocal_a\tlocal_b\tprofile_dist\tthreshold\tclu_a\tclu_b\n")
             for c in range(nchunks):
                 for (ai, bi, d, thr) in chunk_candidates[c]:

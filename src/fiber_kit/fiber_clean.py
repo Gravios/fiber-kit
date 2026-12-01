@@ -153,7 +153,7 @@ def residue_record_path(base, elec, method, stage):
 def write_residue_record(base, elec, method, stage, residue, n_spikes, source=""):
     """<base>.polish.<method>.<group>.<stage>.tsv: the residue cluster of that polish output."""
     path = residue_record_path(base, elec, method, stage)
-    with open(path, "w") as f:
+    with nio.atomic_write(path, "w") as f:
         f.write("key\tvalue\n")
         f.write(f"residue\t{'' if residue is None else int(residue)}\n")
         f.write(f"residue_spikes\t{int(n_spikes)}\n")
