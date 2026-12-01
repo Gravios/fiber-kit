@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.84.1] — fiber-polish and fiber-clean find a _D method's waveforms
+
+- With a feature-space method such as `stderiv_C5_D34` (no `.spk` of its own: its waveforms are
+  `stderiv_C5`'s), fiber-polish and fiber-clean refused the `.spk.stderiv_C5` the lookup found and fell back to
+  the raw windows: polish built its pool features on the standard basis instead of the hybrid, and clean took
+  its quality value on raw windows against a `--q-dirty` set for stderiv ones (it said so in its log).  Both now
+  accept the method's waveform token (`neuro_io.waveform_token`); another waveform family (C6 for a C5 file)
+  is still refused.  Expect polish's pool features to change to the hybrid and clean to flag more clusters dirty.
+
 ## [0.84.0] — fiber-polish keeps its cores busy after the island workers
 
 - **Islands are judged as they arrive.**  Each island's medians and its fit to its parent and to every other

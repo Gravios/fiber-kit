@@ -247,7 +247,7 @@ def main(argv=None):
     qmm, qname = rawmm, os.path.basename(rs.path)
     if nio.parse_variant_token(a.clu_method).family != "standard":
         r = nio.resolve(base, "spk", a.elec, a.clu_method)
-        if r.found and r.variant == a.clu_method:
+        if r.found and r.variant in (a.clu_method, nio.waveform_token(a.clu_method)):   # a _D token's waveforms are its waveform token's
             m = nio.open_spk_file(r.path, NS, NC)
             if m.shape[0] != n:
                 raise SystemExit(f"{os.path.basename(r.path)} holds {m.shape[0]:,} spikes, the .res {n:,}")

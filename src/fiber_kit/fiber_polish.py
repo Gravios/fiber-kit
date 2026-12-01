@@ -932,7 +932,7 @@ def cli(argv=None, *, prog="fiber-polish", knobs=None, out_suffix="_polish", isl
     spk_m = None
     if nio.parse_variant_token(a.clu_method).family != "standard":
         r = nio.resolve(base, "spk", a.elec, a.clu_method)
-        if r.found and r.variant == a.clu_method:
+        if r.found and r.variant in (a.clu_method, nio.waveform_token(a.clu_method)):   # a _D token's waveforms are its waveform token's
             spk_m = nio.open_spk_file(r.path, NS, NC)
             if spk_m.shape[0] != n:
                 raise SystemExit(f"{os.path.basename(r.path)} holds {spk_m.shape[0]:,} spikes, the .res {n:,}")
