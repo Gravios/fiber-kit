@@ -392,17 +392,23 @@ def record_stage(base, elec, nch, *, method, in_tag, out_tag, action, step=-1, l
         if n["status"] == 0 or n["members"] not in known:
             known[n["members"]] = n["id"]
     fitted = 0
+    # the fits are independent (a node's identity -- id, parents -- needs only its members' hash), so
+    # they run in threads while the walk below goes on; the nodes are filled in, in order, before the write
+    from concurrent.futures import ThreadPoolExecutor
+    pool = ThreadPoolExecutor(max_workers=max(1, min(16, os.cpu_count() or 1)))
+    pending = []                                      # (index in nodes, identity, future)
 
     def add(rows, *, parents, act, session, stp, cluster, shift=4, most=3000):
         nonlocal fitted
-        x = fit_node(spk, rows, times, n_comp=nc, rec_shift=rs, data2use=d, max_shift=shift,
-                     max_spikes=most, method=tmeth, n_input_channels=nin)
-        x.update(id=next_id(tree), parents=list(parents), source="fiber-kit", session=session, action=act,
-                 step=int(stp), cluster=int(cluster), layer=0, status=0)
-        nodes.append(x)
-        known[x["members"]] = x["id"]
+        fut = pool.submit(fit_node, spk, rows, times, n_comp=nc, rec_shift=rs, data2use=d, max_shift=shift,
+                          max_spikes=most, method=tmeth, n_input_channels=nin)
+        ident = dict(id=next_id(tree), parents=list(parents), source="fiber-kit", session=session, action=act,
+                     step=int(stp), cluster=int(cluster), layer=0, status=0)
+        nodes.append(ident)                           # a placeholder that holds the id for next_id
+        pending.append((len(nodes) - 1, ident, fut))
+        known[members_hash(rows)] = ident["id"]
         fitted += 1
-        return x["id"]
+        return ident["id"]
 
     root = next((n["id"] for n in nodes if n["action"] == "ROOT"), None)
     if root is None:
@@ -430,6 +436,13 @@ def record_stage(base, elec, nch, *, method, in_tag, out_tag, action, step=-1, l
             parents.append(known[h])
         add(rows, parents=parents or (root,), act=action, session=out_tag, stp=step, cluster=c)
         made += 1
+    try:
+        for i, ident, fut in pending:
+            x = fut.result()
+            x.update(ident)
+            nodes[i] = x
+    finally:
+        pool.shutdown(cancel_futures=True)
     write(pout, tree)
     log(pre + f"{os.path.basename(pout)}: {made} new node(s) for {action}, {opened} OPEN, "
         f"{len(nodes)} in the tree")

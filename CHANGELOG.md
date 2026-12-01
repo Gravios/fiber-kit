@@ -4,6 +4,10 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.84.8] — fiber-pcatree fits its nodes in threads
+
+- **Changed:** `fiber-pcatree record` fitted each new node in turn. A node's id and parents need only its members' hash, so the fits now run in up to 16 threads while the walk goes on, and the nodes are filled in, in order, before the write. The .pct is byte-identical (checked on 0312 g8 minutes 146–206, step P → C: 178 nodes).
+
 ## [0.84.7] — fiber-unmix runs its blocks in parallel
 
 - **Changed:** fiber-unmix's blocks are independent, so they now run in forked worker processes: `--jobs` (plan param `jobs`), default 0 = one per block up to the core count; 1 = the old serial run. Each block's calibration subsample is drawn from a random stream seeded by (seed, block), so the result is the same for any `--jobs`. It differs slightly from 0.84.6, whose single stream ran across the blocks in turn (on 0312 g8 minutes 146–206, 62 of 2,950 pursued spikes changed kind).
