@@ -178,6 +178,16 @@ def main():
         check("build: the fitted offsets are the planted ones whatever the .eap said (at most 2 of 60 a sample off)",
               (np.abs(fitted - true) <= 1).all() and (fitted != true).sum() <= 2)
         check("build: without write_offsets the .eap matrix is the input", fs.build(spk16, cells, clu)["cells"] is cells)
+        # another space follows the raw records: a linear view of the same rows (here the temporal
+        # difference) corrects exactly the rows, at exactly the shifts, the raw records decided
+        dview = np.clip(np.diff(spk16.astype(np.int32), axis=1, prepend=0) * 4, -32768, 32767).astype(np.int16)
+        bf = fs.build(dview, cells, clu, decide=b["decisions"])
+        check("build(decide=raw): the follower corrects the raw space's rows and keeps its shifts",
+              np.array_equal(bf["rows"], b["rows"])
+              and all([x[1] for x in bf["decisions"][i]] == [x[1] for x in b["decisions"][i]] for i in coll))
+        nodec = {k: [(False, s_) for _, s_ in v] for k, v in b["decisions"].items()}
+        check("build(decide=raw): a partner the raw records refused is not subtracted",
+              fs.build(dview, cells, clu, decide=nodec)["rows"].size == 0)
 
         # ── the command ──
         base = os.path.join(td, "syn")

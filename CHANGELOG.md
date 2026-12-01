@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.85.0] — collision rows: the raw records decide, every space follows
+
+- **Changed:** whether a collision row's partner is subtracted, and at what shift, was decided separately in each waveform space, so on 0312 g8 minutes 146–206 (stage U) the raw .spkc corrected 11,359 of 12,275 rows and the stderiv_C5 one 8,959. The raw (standard) records now decide: another space fits only the amplitude, at the raw space's shift, and subtracts every partner the raw space accepted whose amplitude there is positive. Same slice: 11,359 and 11,027 (332 partners had no positive amplitude in stderiv_C5). `fiber_spkc.build(decide=)`, `correct_row(decided=)`, `follow_partner`; fiber-spkc and fiber-unmix build the standard .spkc first (fiber-spkc also when it is not among `--variants`). With no standard .spk a space decides its own, as before.
+- Klusters makes the same change in neurosuite-3 (the matching patch), so a .spkc written here still holds what Klusters builds.
+
 ## [0.84.11] — fiber-clean: optional re-admission after the core cut
 
 - **Added:** `--readmit Q` (plan param `readmit`, default 0 = off). After a cluster's core cut, a cut spike goes back to its source when, scaled to the kept spikes' median by its own gain, its misfit is at or below the kept spikes' Q-th percentile and its gain is within their 1st–99th percentile. The audit of 2026-12-01 found that 55 % of the cut spikes fit their source's median as well as nine in ten kept spikes.

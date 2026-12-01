@@ -523,12 +523,16 @@ def _write_spkc(base, elec, clu, tag, method, nsamp, nchan, log):
     mp, mv = nio.method_spk_path(base, elec, method)   # a _D token's are its waveform token's (named by that)
     if mp:
         files.append((mp, mv))
+    decide = None                               # the raw records decide; the method's space follows them
     for path, v in files:
         spk = nio.open_spk_file(path, nsamp, nchan)
         if spk.shape[0] != len(clu):
             log(f"[unmix] {os.path.basename(path)} holds {spk.shape[0]:,} spikes: no .spkc for it")
             continue
-        b = fsp.build(spk, e["cells"], clu, tcl_entries=tcl["entries"] if tcl["ok"] else None)
+        b = fsp.build(spk, e["cells"], clu, tcl_entries=tcl["entries"] if tcl["ok"] else None,
+                      decide=None if v == "standard" else decide)
+        if v == "standard":
+            decide = b["decisions"]
         p = nio.write_spkc(base, elec, b["rows"], b["waves"], len(clu), variant=v, tag=tag)
         s = b["stats"]
         log(f"[unmix] wrote {os.path.basename(p)}: {s['corrected']:,} of {s['collision_rows']:,} rows naming "

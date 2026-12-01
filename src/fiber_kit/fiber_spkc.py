@@ -24,7 +24,11 @@
 #      the 300 of them nearest in time to the row.
 #
 #  The subtraction is linear, so it is run per waveform variant with that
-#  variant's .spk and templates.
+#  variant's .spk and templates.  WHETHER a partner is subtracted, and at what
+#  shift, is decided once, in the raw (standard) records (since 0.85.0): another
+#  space (a stderiv .spk) follows -- it fits only the amplitude, at the raw
+#  space's shift, and subtracts every partner the raw space accepted (unless that
+#  amplitude is not positive).  So a row is corrected in every space or in none.
 #
 #  Parity with the C++ (2026-11-23, measured outside the test suite, which
 #  cannot carry a C++ build): on 2,000 random cases fit_partner made the same
@@ -183,12 +187,29 @@ def split_row(row_cells, cluster, home):
     return members[pick], [m for k, m in enumerate(members) if k != pick]
 
 
-def correct_row(w, own, partners, templates, **fit_kw):
+def follow_partner(w, own, partner, shift):
+    """The partner at the decided `shift` in record `w`, jointly with `own`: the amplitudes only (the
+    raw space decided that it is there and where).  Accepted when its amplitude is positive."""
+    wd = np.asarray(w, np.float32).ravel().astype(np.float64)
+    od = None if own is None else np.asarray(own, np.float32).ravel().astype(np.float64)
+    ww = float(wd @ wd)
+    oo = 0.0 if od is None else float(od @ od)
+    wo = 0.0 if od is None else float(wd @ od)
+    before = ww - wo * wo / oo if (od is not None and oo > 0.0) else ww
+    r, a_own, a_q = _joint(wd, od, shifted(partner, shift), ww, oo, wo)
+    tau = int(np.floor(shift + 0.5)) if shift >= 0 else -int(np.floor(-shift + 0.5))
+    return dict(accepted=bool(np.isfinite(r) and a_q > 0.0), tau=tau, shift=float(shift), amp=float(a_q),
+                amp_own=float(a_own), resid_before=before, resid_after=float(r))
+
+
+def correct_row(w, own, partners, templates, decided=None, **fit_kw):
     """One collision record corrected: each partner with a template is fitted (in class order, each on
     what the ones before left) and, when accepted, subtracted.  templates: {class: (nSamples,
     nChannels)}.  Returns (record float32, fits) with one fit dict per partner (not accepted, at its
     stored offset, for a partner without a template).  Without the OWN unit's template nothing
-    is subtracted: a partner fitted alone takes whatever of the row's own spike it can explain."""
+    is subtracted: a partner fitted alone takes whatever of the row's own spike it can explain.
+    decided: [(accepted, shift)] per partner, from the raw space's fits -- then a partner is only
+    followed there (follow_partner), and one the raw space refused is not subtracted."""
     w = np.asarray(w, np.float32).copy()
     own_t = templates.get(own[0]) if own is not None else None
     if own_t is None:
@@ -199,11 +220,12 @@ def correct_row(w, own, partners, templates, **fit_kw):
     fits = []
     for cls, off in partners:
         t = templates.get(cls)
-        if t is None:
+        d = None if decided is None else decided[len(fits)]
+        if t is None or (d is not None and not d[0]):
             fits.append(dict(accepted=False, tau=int(off), shift=float(off), amp=0.0, amp_own=0.0,
                              resid_before=0.0, resid_after=0.0))
             continue
-        f = fit_partner(w, own_t, t, off, **fit_kw)
+        f = fit_partner(w, own_t, t, off, **fit_kw) if d is None else follow_partner(w, own_t, t, d[1])
         if f["accepted"]:
             w -= np.float32(f["amp"]) * shifted(t, f["shift"])
         fits.append(f)
@@ -216,15 +238,18 @@ def to_int16(w):
     return np.clip(r, -32768, 32767).astype(np.int16)
 
 
-def build(spk, cells, clu, *, tcl_entries=None, write_offsets=False, log=None, **fit_kw):
+def build(spk, cells, clu, *, tcl_entries=None, write_offsets=False, log=None, decide=None, **fit_kw):
     """The corrected collision rows of one waveform file.
 
     spk: (N, nSamples, nChannels) int16 (a memmap is fine); cells: the .eap matrix (N, T) int8;
     clu: (N,) cluster ids.  A class with no row of its own falls back on the cluster its .tcl entry
     was made from (tcl_entries, as neuro_io.read_tcl gives them) while that cluster exists.
-    Returns dict(rows, waves, stats, cells): the corrected rows (ascending), their int16 records,
-    counts, and -- with write_offsets -- a copy of `cells` holding the fitted whole-sample offsets
-    of the accepted partners (else the input)."""
+    decide: the `decisions` of build() on the raw (standard) records of the same rows -- this space
+    then follows them (correct_row's `decided`): a row the raw space did not fit is left as it is.
+    Returns dict(rows, waves, stats, cells, decisions): the corrected rows (ascending), their int16
+    records, counts, with write_offsets a copy of `cells` holding the fitted whole-sample offsets of
+    the accepted partners (else the input), and {row: [(accepted, shift)] per partner} of every
+    row fitted."""
     log = log or (lambda s: None)
     cells = np.asarray(cells); clu = np.asarray(clu, np.int64)
     present = cells != nio.EAP_ABSENT
@@ -261,11 +286,19 @@ def build(spk, cells, clu, *, tcl_entries=None, write_offsets=False, log=None, *
     out_rows, out_waves = [], []
     new_cells = cells.copy() if write_offsets else cells
     st = dict(collision_rows=int(coll.size), corrected=0, partners_fitted=0, partners_subtracted=0,
-              partners_without_template=0, rows_without_own_template=0, offsets_differ=0)
+              partners_without_template=0, rows_without_own_template=0, offsets_differ=0,
+              not_fitted_in_raw=0, refused_here=0)
+    decisions = {}
     for i in coll:
         own, partners = split_row(cells[i], int(clu[i]), home)
         if not partners:
             continue
+        dec = None
+        if decide is not None:
+            dec = decide.get(int(i))
+            if dec is None or len(dec) != len(partners):
+                st["not_fitted_in_raw"] += 1
+                continue
         templates = {}
         t = template(own[0], int(i))
         if t is None:                                   # nothing is subtracted without it (correct_row)
@@ -278,9 +311,11 @@ def build(spk, cells, clu, *, tcl_entries=None, write_offsets=False, log=None, *
                 templates[cls] = t
             else:
                 st["partners_without_template"] += 1
-        w, fits = correct_row(np.asarray(spk[i], np.float32), own, partners, templates, **fit_kw)
+        w, fits = correct_row(np.asarray(spk[i], np.float32), own, partners, templates, decided=dec, **fit_kw)
+        decisions[int(i)] = [(bool(f["accepted"]), float(f["shift"])) for f in fits]
         done = 0
-        for (cls, off), f in zip(partners, fits):
+        for k, ((cls, off), f) in enumerate(zip(partners, fits)):
+            st["refused_here"] += bool(dec is not None and dec[k][0] and cls in templates and not f["accepted"])
             st["partners_fitted"] += cls in templates
             if f["accepted"]:
                 done += 1
@@ -293,7 +328,7 @@ def build(spk, cells, clu, *, tcl_entries=None, write_offsets=False, log=None, *
             st["corrected"] += 1
     ns, nc = spk.shape[1], spk.shape[2]
     waves = np.stack(out_waves) if out_waves else np.zeros((0, ns, nc), np.int16)
-    return dict(rows=np.asarray(out_rows, np.int64), waves=waves, stats=st, cells=new_cells)
+    return dict(rows=np.asarray(out_rows, np.int64), waves=waves, stats=st, cells=new_cells, decisions=decisions)
 
 
 def main(argv=None):
@@ -328,7 +363,17 @@ def main(argv=None):
         raise SystemExit(f"fiber-spkc: the .eap holds {e['nSpikes']:,} rows, the .res {n:,}")
     tcl = nio.read_tcl(base, a.elec)
     variants = a.variants or list(dict.fromkeys(["standard", a.clu_method]))
+    std = [v for v in variants if nio.parse_variant_token(v).family == "standard"]
+    variants = std + [v for v in variants if v not in std]      # the raw records decide, so they go first
     kw = dict(radius=a.radius, amp_min=a.amp_min, amp_max=a.amp_max, min_gain=a.min_gain)
+    tcl_e = tcl["entries"] if tcl["ok"] else None
+    decide = None
+    if not std:                                                 # not written, but still the one that decides
+        r = nio.resolve(base, "spk", a.elec, "standard")
+        if r.found and r.variant == "standard":
+            raw = nio.open_spk_file(r.path, NS, NC)
+            if raw.shape[0] == n:
+                decide = build(raw, e["cells"], clu, tcl_entries=tcl_e, **kw)["decisions"]
     wrote = 0
     for k, v in enumerate(variants):
         if nio.parse_variant_token(v).family == "standard":
@@ -343,15 +388,23 @@ def main(argv=None):
         spk = nio.open_spk_file(path, NS, NC)
         if spk.shape[0] != n:
             raise SystemExit(f"{os.path.basename(path)} holds {spk.shape[0]:,} spikes, the .res {n:,}")
-        b = build(spk, e["cells"], clu, tcl_entries=tcl["entries"] if tcl["ok"] else None,
-                  write_offsets=a.write_offsets and k == 0, **kw)
+        is_std = nio.parse_variant_token(v).family == "standard"
+        if not is_std and decide is None:
+            log(f"[spkc] no standard .spk to decide the collisions: {v} decides its own")
+        b = build(spk, e["cells"], clu, tcl_entries=tcl_e, write_offsets=a.write_offsets and k == 0,
+                  decide=None if is_std else decide, **kw)
+        if is_std and decide is None:
+            decide = b["decisions"]
         path = nio.write_spkc(base, a.elec, b["rows"], b["waves"], n, variant=v, tag=tag)
         s = b["stats"]
         log(f"[spkc] {os.path.basename(path)}: {s['collision_rows']:,} rows with two or more classes, "
             f"{s['corrected']:,} corrected ({s['partners_subtracted']:,} of {s['partners_fitted']:,} partners "
             f"subtracted, {s['partners_without_template']:,} without a template; "
             f"{s['rows_without_own_template']:,} rows left as they are, their own unit having none), "
-            f"{s['offsets_differ']:,} fitted offsets differ from the .eap's")
+            f"{s['offsets_differ']:,} fitted offsets differ from the .eap's"
+            + ("" if is_std or decide is None else
+               f"; following the raw records ({s['not_fitted_in_raw']:,} rows they did not fit, "
+               f"{s['refused_here']:,} partners with no positive amplitude here)"))
         if a.write_offsets and k == 0 and s["offsets_differ"]:
             p = nio.write_eap(base, a.elec, b["cells"], group=int(a.elec), tag=tag)
             log(f"[spkc] wrote the fitted offsets to {os.path.basename(p)}")
