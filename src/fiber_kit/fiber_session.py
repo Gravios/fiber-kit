@@ -1949,15 +1949,15 @@ def add_core_arguments(ap):
     ap.add_argument("--merge-corr", type=float, default=0.0, help="consolidate fibers above this (0=off; 0.95 template / 0.90 sliding)")
     _gc0 = cfgmod.load_global_config() or {}
     ap.add_argument("--neigh-passes", type=int,
-                    default=int(os.environ.get("FK_SESSION_NEIGH_PASSES") or _gc0.get("FK_SESSION_NEIGH_PASSES") or 0),
+                    default=cfgmod.knob_value("FK_SESSION_NEIGH_PASSES", int, int(0), _gc0),
                     help="FK_SESSION_NEIGH_PASSES. passes of the neighbourhood re-cluster (Block N): rkk over the "
                          "union of a random set of 1..--neigh-k neighbouring clusters (template cosine >= --neigh-cos), "
                          "seeded from the current labels, adopted only when KK's penalised score improves.  0 = off.")
-    ap.add_argument("--neigh-k", type=int, default=int(os.environ.get("FK_SESSION_NEIGH_K") or _gc0.get("FK_SESSION_NEIGH_K") or 3),
+    ap.add_argument("--neigh-k", type=int, default=cfgmod.knob_value("FK_SESSION_NEIGH_K", int, int(3), _gc0),
                     help="FK_SESSION_NEIGH_K. most neighbours drawn per seed cluster")
-    ap.add_argument("--neigh-cos", type=float, default=float(os.environ.get("FK_SESSION_NEIGH_COS") or _gc0.get("FK_SESSION_NEIGH_COS") or 0.7),
+    ap.add_argument("--neigh-cos", type=float, default=cfgmod.knob_value("FK_SESSION_NEIGH_COS", float, float(0.7), _gc0),
                     help="FK_SESSION_NEIGH_COS. template cosine (masked channels, each realigned) that makes two clusters neighbours")
-    ap.add_argument("--neigh-seed", type=int, default=int(os.environ.get("FK_SESSION_NEIGH_SEED") or _gc0.get("FK_SESSION_NEIGH_SEED") or 0),
+    ap.add_argument("--neigh-seed", type=int, default=cfgmod.knob_value("FK_SESSION_NEIGH_SEED", int, int(0), _gc0),
                     help="FK_SESSION_NEIGH_SEED. seed of the neighbourhood draw")
     ap.add_argument("--resplit-passes", type=int, default=0,
                     help="iterative residual-gated re-split (em_swap on target-channel residual) + correlation merge; "
@@ -2137,7 +2137,7 @@ def add_core_arguments(ap):
                     help="with --feat-lag: 1 (default) keep PC2 as a 4th column per channel, 0 = lags only")
     _gc = cfgmod.load_global_config() or {}
     ap.add_argument("--feat-hybrid", type=int,
-                    default=int(os.environ.get("FK_SESSION_FEAT_HYBRID") or _gc.get("FK_SESSION_FEAT_HYBRID") or 0),
+                    default=cfgmod.knob_value("FK_SESSION_FEAT_HYBRID", int, int(0), _gc),
                     help="FK_SESSION_FEAT_HYBRID. 1 = HYBRID fine-split features: the --method (stderiv) "
                          "features as configured (lag space with --feat-lag) PLUS the leading standard-basis "
                          "PCs of the paired RAW .spk.standard window of each spike, one realign shifting "
@@ -2145,19 +2145,19 @@ def add_core_arguments(ap):
                          "spike width: d' x0.6 at 1.5x the pyramidal width, x0.44 at 2x) that the raw space "
                          "keeps; the raw block puts them back.  Needs .spk.standard beside the method .spk.")
     ap.add_argument("--hybrid-pcs", type=int,
-                    default=int(os.environ.get("FK_SESSION_HYBRID_PCS") or _gc.get("FK_SESSION_HYBRID_PCS") or 2),
+                    default=cfgmod.knob_value("FK_SESSION_HYBRID_PCS", int, int(2), _gc),
                     help="FK_SESSION_HYBRID_PCS. standard-basis components per channel in the raw block (1-3)")
     ap.add_argument("--hybrid-scale", type=float,
-                    default=float(os.environ.get("FK_SESSION_HYBRID_SCALE") or _gc.get("FK_SESSION_HYBRID_SCALE") or 1.0),
+                    default=cfgmod.knob_value("FK_SESSION_HYBRID_SCALE", float, float(1.0), _gc),
                     help="FK_SESSION_HYBRID_SCALE. weight of the raw block relative to the method block after "
                          "the two are put on equal total variance (1 = equal; <1 derivative-led, >1 raw-led)")
     ap.add_argument("--hybrid-gain-fit", choices=("all", "low", "high"),
-                    default=str(os.environ.get("FK_SESSION_HYBRID_GAIN_FIT") or _gc.get("FK_SESSION_HYBRID_GAIN_FIT") or "all"),
+                    default=cfgmod.knob_value("FK_SESSION_HYBRID_GAIN_FIT", str, str("all"), _gc),
                     help="FK_SESSION_HYBRID_GAIN_FIT. energy half of the spikes the block-equalising gain is fit "
                          "over: all (default) | low | high.  Over all, the big spikes set the gain and the "
                          "low-energy spikes load more on the derivative block than the nominal share.")
     ap.add_argument("--hybrid-deriv-basis", choices=("session", "high"),
-                    default=str(os.environ.get("FK_SESSION_HYBRID_DERIV_BASIS") or _gc.get("FK_SESSION_HYBRID_DERIV_BASIS") or "session"),
+                    default=cfgmod.knob_value("FK_SESSION_HYBRID_DERIV_BASIS", str, str("session"), _gc),
                     help="FK_SESSION_HYBRID_DERIV_BASIS. basis of the method (derivative) block: session (the "
                          ".pca.<method> basis, default) | high (refit per channel on the high-energy half of a "
                          "spike sample -- the low half's derivative variance is nearly unstructured).")
@@ -2202,7 +2202,7 @@ def add_core_arguments(ap):
                          "--no-emit-hierarchy writes just the flat .clu (legacy). Ignored with --out.")
     ap.add_argument("--gpu", action="store_true", help="run the realign/whiten kernels on GPU (CuPy; needs the [gpu] extra)")
     ap.add_argument("--jobs", "-j", type=int,
-                    default=int(os.environ.get("FK_SESSION_JOBS") or _gc.get("FK_SESSION_JOBS") or 1),
+                    default=cfgmod.knob_value("FK_SESSION_JOBS", int, int(1), _gc),
                     help="FK_SESSION_JOBS. parallel worker processes over chunks (1 = serial, the default; "
                          "0 = one per chunk, capped at the CPUs this process may use).  Chunks are "
                          "independent, and this is the axis that scales: with --jobs 1 the only parallelism "
@@ -2210,7 +2210,7 @@ def add_core_arguments(ap):
                          "fork/join barrier -- and NumPy's bundled OpenBLAS has a build-time thread ceiling "
                          "(openblas_get_config() prints MAX_THREADS) that no fiber-kit setting can raise.")
     ap.add_argument("--job-mem-gib", type=float,
-                    default=float(os.environ.get("FK_SESSION_JOB_MEM_GIB") or _gc.get("FK_SESSION_JOB_MEM_GIB") or 4.0),
+                    default=cfgmod.knob_value("FK_SESSION_JOB_MEM_GIB", float, float(4.0), _gc),
                     help="FK_SESSION_JOB_MEM_GIB. resident memory to budget per chunk worker, GiB, used only "
                          "to bound --jobs 0 (0 = no memory cap).  Measured 2.5-3.4 GiB for a 50k-spike 12-min "
                          "g6 chunk with the hybrid stack; an explicit --jobs N is never reduced.")
@@ -2753,7 +2753,8 @@ def main():
 
     jobs = _resolve_jobs(a.jobs, len(tasks), a.job_mem_gib, log)
     if jobs == 1 or len(tasks) <= 1:
-        log(f"clustering {len(tasks)} chunks")
+        log(f"clustering {len(tasks)} chunks"
+            + (" one after another (--jobs 1; FK_SESSION_JOBS 0 runs one worker per chunk)" if len(tasks) > 1 else ""))
         _init_chunk_worker(cfg)                       # serial: identical to the former inline loop
         for task in tasks:
             _store(_process_chunk(task))

@@ -161,7 +161,7 @@ def main():
     base = cfg["base"]; elec = a.elec; NS, NC, PK, SR = cfg["nsamp"], cfg["nchan"], cfg["peak"], cfg["sr"]
     gch = list(cfg["channels"])
     pinned = np.array([gch.index(int(x)) for x in a.channels.split(",")]) if a.channels else None
-    chunk_min = a.chunk_min if a.chunk_min else float(os.environ.get("FK_SESSION_CHUNK_MIN") or gcfg.get("FK_SESSION_CHUNK_MIN") or 12.0)
+    chunk_min = a.chunk_min if a.chunk_min else cfgmod.knob_value("FK_SESSION_CHUNK_MIN", float, float(12.0), gcfg)
     print(f"[backbone-link] knobs (CLI/param > FK_BBLINK_* env > $FK_CONFIG > default): "
           f"z={a.z} win={a.win} slide={a.slide} iou-thr={a.iou_thr} floor={a.floor} prim-frac={a.prim_frac} "
           f"warp/amp/resid={a.warp_thr}/{a.amp_thr}/{a.resid_thr} min-frag={a.min_frag} max-gap={a.max_gap} "

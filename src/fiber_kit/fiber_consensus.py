@@ -898,7 +898,7 @@ def main(argv=None):
         ap.error(f"unknown --rules {bad}; choose from {QUARANTINE_RULES}")
     chunk_min = a.chunk_min
     if chunk_min is None:                     # the session's chunking, as fiber-session / backbone-link read it
-        chunk_min = float(os.environ.get("FK_SESSION_CHUNK_MIN") or gcfg.get("FK_SESSION_CHUNK_MIN") or 12.0)
+        chunk_min = cfgmod.knob_value("FK_SESSION_CHUNK_MIN", float, float(12.0), gcfg)
     L = int(round(chunk_min * 60 * sr)) if chunk_min > 0 else 0
     chunk_of = res_abs // L if L else np.zeros(res_abs.size, np.int64)
     log(f"[consensus] knobs (CLI > FK_CONSENSUS_* env > $FK_CONFIG > default): runs={a.runs} frac={a.frac} "

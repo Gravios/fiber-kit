@@ -465,8 +465,7 @@ def main():
     # CLI > FK_* env > $FK_CONFIG > default, as the banner claims.  (fiber_backbone_link.py:162
     # has this pair inverted -- yaml before env -- so an exported FK_SESSION_CHUNK_MIN is ignored
     # there whenever the config carries one.  Only a FALLBACK here; see atom_chunks_and_rates.)
-    chunk_min = a.chunk_min if a.chunk_min else float(
-        os.environ.get("FK_SESSION_CHUNK_MIN") or gcfg.get("FK_SESSION_CHUNK_MIN") or 12.0)
+    chunk_min = a.chunk_min if a.chunk_min else cfgmod.knob_value("FK_SESSION_CHUNK_MIN", float, float(12.0), gcfg)
     print(f"[anchor-link] knobs (CLI > FK_ALINK_* env > $FK_CONFIG > default): "
           f"prim-frac={a.prim_frac} z={a.z} win={a.win} slide={a.slide} iou-thr={a.iou_thr} "
           f"target-fpr={a.target_fpr}% rate-dev={a.rate_dev} hi-nspk={a.hi_nspk} max-gap={a.max_gap} "

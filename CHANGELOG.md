@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.84.3] — knob reads keep an explicit 0; session chunks run in parallel by default
+
+- **Fixed:** `FK_SESSION_JOBS: 0` (and every other knob read as `int(env or cfg or default)`) turned an explicit 0 into the default, because 0 is falsy. A yaml setting `FK_SESSION_JOBS: 0` ran the session's chunks one after another. fiber-session, fiber-backbone-link, fiber-consensus and fiber-anchor-link now read these knobs through `config.knob_value`, which treats only a blank as unset.
+- **Changed:** `FK_SESSION_JOBS` defaults to 0 (one worker per chunk, capped by memory) in fiber-kit.yaml and the generated profiles. When the chunks do run serially the log says how to change it.
+
 ## [0.84.2] — every stage finds a _D method's waveforms the same way
 
 - New `neuro_io.method_spk_path(base, group, method)`: the .spk holding a method's own waveforms -- its own
