@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.84.11] — fiber-clean: optional re-admission after the core cut
+
+- **Added:** `--readmit Q` (plan param `readmit`, default 0 = off). After a cluster's core cut, a cut spike goes back to its source when, scaled to the kept spikes' median by its own gain, its misfit is at or below the kept spikes' Q-th percentile and its gain is within their 1st–99th percentile. The audit of 2026-12-01 found that 55 % of the cut spikes fit their source's median as well as nine in ten kept spikes.
+- On 0312 g8 minutes 146–206 (stage P) with Q = 90: 19,834 of 48,855 cut spikes re-admitted (41 %); no cluster changed kind; the clusters' quality value moved by median 0.000, 90th percentile +0.026, at most +0.17. Off by default until it is checked on curated units.
+
 ## [0.84.10] — fiber-polish's GPU merge scores in one batch per template
 
 - **Changed:** with `FIBER_KIT_GPU=1` the merge scored each pair on its own and copied each share back, one GPU synchronisation per pair. It now sends all of a template's partners through in one batch (up to 400,000 windows), each row at its own pair's tails, with one copy back. The shares are exactly the pair-by-pair ones (a test runs the GPU path on numpy and compares). Not timed on a GPU here.

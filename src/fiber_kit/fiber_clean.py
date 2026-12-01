@@ -57,7 +57,8 @@ def _even(idx, n):
 
 
 def clean(clu, raw, qual, sr, *, noise_id=1, junk=(), keep_ids=(), core_cut=True, cc_min=200,
-          cc_max=40000, q_dirty=0.52, q_spikes=1000, min_keep=50, to_noise=(), log=None, jobs=1):
+          cc_max=40000, q_dirty=0.52, q_spikes=1000, min_keep=50, to_noise=(), log=None, jobs=1,
+          readmit_q=0.0):
     """One cleaning pass (see the header).
 
     clu: labels.  raw(ix) -> (len(ix), nSamp, nCh) RAW waveforms for the core cut;
@@ -69,7 +70,10 @@ def clean(clu, raw, qual, sr, *, noise_id=1, junk=(), keep_ids=(), core_cut=True
     fiber_doubtful entries (cluster, kind, source, n) for what stayed a cluster.
 
     jobs: the core cuts (one per cluster, independent and deterministic) run in that many forked
-    worker processes first (1 = in this process, 0 = one per core); the labels do not depend on it."""
+    worker processes first (1 = in this process, 0 = one per core); the labels do not depend on it.
+
+    readmit_q > 0: after a cluster's core cut, a cut spike goes back when it fits the kept spikes' median
+    as well as the kept spikes' own readmit_q-th percentile does (readmit, below).  0 = off."""
     log = log or (lambda s: None)
     to_noise = {str(k) for k in to_noise}
     bad = to_noise - set(fdb.KINDS)
@@ -83,6 +87,7 @@ def clean(clu, raw, qual, sr, *, noise_id=1, junk=(), keep_ids=(), core_cut=True
     nxt = fch.next_free_id(clu)
     ids, cnt = np.unique(clu[real], return_counts=True)
     cuts = {}
+    n_back = 0
     if core_cut:
         todo = [int(u) for u, c in zip(ids, cnt) if c >= cc_min and int(u) not in keep_ids and int(u) not in junk]
         cuts = _core_cuts(clu, todo, raw, sr, cc_min, cc_max, jobs, log)
@@ -105,6 +110,10 @@ def clean(clu, raw, qual, sr, *, noise_id=1, junk=(), keep_ids=(), core_cut=True
             ok, kp, cch = cuts[u]
             if ok:
                 keep = kp; row["cut_channel"] = cch
+        if readmit_q > 0 and not keep.all() and keep.sum() >= 20:
+            back = readmit(raw(j), keep, readmit_q)
+            keep = keep | back
+            n_back += int(back.sum())
         jk, jc = j[keep], j[~keep]
         if jc.size:
             if "cut" in to_noise:
@@ -132,7 +141,44 @@ def clean(clu, raw, qual, sr, *, noise_id=1, junk=(), keep_ids=(), core_cut=True
                 doubtful.append(dict(cluster=u, kind="dirty", source=u, n=int(jk.size)))
             continue
         row["n_kept"] = int(len(jk))
+    if readmit_q > 0:
+        log(f"[clean] re-admitted {n_back:,} cut spikes that fit their source's median within the kept "
+            f"spikes' {readmit_q:g}th percentile")
     return out, rows, doubtful
+
+
+def readmit(W, keep, q=90.0, chunk=8192):
+    """(n,) bool: the cut spikes (keep False) of one cluster's windows W (n, nSamp, nCh) that fit the kept
+    spikes' median as well as the kept spikes do.  Each spike is scaled to the median by its own gain
+    (least squares); its misfit is the mean over samples and channels of the squared residual, each
+    channel in units of the kept spikes' residual spread there (1.4826 MAD).  A cut spike goes back when
+    its misfit is at or below the kept spikes' q-th percentile and its gain is within their 1st-99th
+    percentile.  The kept spikes are untouched (False)."""
+    W = np.asarray(W, np.float32)
+    keep = np.asarray(keep, bool)
+    k = np.flatnonzero(keep)
+    T = np.median(W[k[:: max(1, k.size // 4000)]].astype(np.float64), 0)
+    tt = float((T * T).sum())
+    back = np.zeros(W.shape[0], bool)
+    if not tt > 0:
+        return back
+
+    def fit(ix):
+        X = W[ix].astype(np.float64)
+        a = (X * T[None]).sum((1, 2)) / tt
+        return a, X - a[:, None, None] * T[None]
+    a_k, r_k = fit(k[:: max(1, k.size // 4000)])
+    sd = 1.4826 * np.median(np.abs(r_k - np.median(r_k, (0, 1))), (0, 1))
+    sd = np.where(sd > 0, sd, 1.0)
+    e_k = ((r_k / sd) ** 2).mean((1, 2))
+    lim = float(np.percentile(e_k, q))
+    g_lo, g_hi = np.percentile(a_k, [1, 99])
+    c = np.flatnonzero(~keep)
+    for i in range(0, c.size, chunk):
+        ix = c[i:i + chunk]
+        a, r = fit(ix)
+        back[ix] = (((r / sd) ** 2).mean((1, 2)) <= lim) & (a >= g_lo) & (a <= g_hi)
+    return back
 
 
 _CC = None                         # (clu, raw, sr, cc_min, cc_max), inherited by forked workers
@@ -266,6 +312,9 @@ def main(argv=None):
     ap.add_argument("--q-spikes", type=int, default=1000, help="spikes per cluster the quality value is taken on")
     ap.add_argument("--min-keep", type=int, default=50, help="a cluster left with fewer spikes is small (doubtful)")
     ap.add_argument("--out-tag", default=None, help="output stage tag (default <clu-stage>_clean)")
+    ap.add_argument("--readmit", type=float, default=0.0,
+                    help="after the core cut, return the cut spikes that fit their source's median as well as "
+                         "the kept spikes' Nth percentile does (e.g. 90; default 0 = off)")
     ap.add_argument("--jobs", type=int, default=0,
                     help="worker processes for the core cuts (default 0 = one per core; 1 = in this process).  "
                          "The labels do not depend on it")
@@ -315,7 +364,7 @@ def main(argv=None):
         new, rows, doubtful = clean(clu, raw, qual, sr, noise_id=a.noise_id, junk=junk,
                                     keep_ids=_id_list(a.keep_ids), core_cut=bool(a.core_cut), cc_min=a.cc_min,
                                     cc_max=a.cc_max, q_dirty=a.q_dirty, q_spikes=a.q_spikes, min_keep=a.min_keep,
-                                    to_noise=to_noise, log=log, jobs=a.jobs)
+                                    to_noise=to_noise, log=log, jobs=a.jobs, readmit_q=a.readmit)
     except ValueError as e:
         raise SystemExit(f"fiber-clean: {e}") from None
     for kind in ("kept", "passed", "dirty", "small", "junk"):

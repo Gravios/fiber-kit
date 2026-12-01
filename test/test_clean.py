@@ -202,6 +202,18 @@ def main():
         _, g6 = nio.read_clu_file(f"{base}.clu.standard.1.res0")
         check("a polish that made no residue cluster: nothing is junked", r6.returncode == 0 and np.array_equal(g6, lab))
 
+    # re-admission: cut spikes that are the unit come back, cut spikes of another shape stay cut
+    rr = np.random.default_rng(5)
+    tt = np.arange(32.0)[:, None]
+    TA = -100 * np.exp(-(tt - 12) ** 2 / 6) * np.array([1.0, 0.6, 0.3, 0.1])
+    TB = -100 * np.exp(-(tt - 15) ** 2 / 20) * np.array([0.2, 0.5, 1.0, 0.6])
+    WA = TA[None] * rr.uniform(0.85, 1.15, (600, 1, 1)) + rr.normal(0, 6, (600, 32, 4))
+    WB = TB[None] * rr.uniform(0.85, 1.15, (100, 1, 1)) + rr.normal(0, 6, (100, 32, 4))
+    Wr = np.concatenate([WA, WB]); kp = np.r_[np.ones(400, bool), np.zeros(300, bool)]
+    back = fcl.readmit(Wr, kp, 90)
+    check("readmit: most cut spikes of the unit come back (>= 80 %)", back[400:600].mean() >= 0.80)
+    check("readmit: no cut spike of another shape comes back, no kept spike is touched",
+          not back[600:].any() and not back[:400].any())
     print(f"test_clean: {ok} checks passed")
 
 
