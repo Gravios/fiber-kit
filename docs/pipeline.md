@@ -138,6 +138,14 @@ cluster`, the default) put every one-unit detection among them into one new clus
 residue is an ordinary cluster: above recluster's `max-size`, a candidate of merge-rc.  Not measured
 against a curation.  The other profiles keep the plan as in the table.
 
+What is in the polish residue, and how much of it the clusters found could take back:
+`python3 tools/residue_probe.py <base> <g> --method <m> --stage fc_polish` (read-only; per block,
+spike-by-spike template matching against groups of equivalent clusters, with held-out kept spikes as
+the positive control and the same spikes with their own group left out as the negative one).  On a
+synthetic residue of the 0312 g8 slice it confidently assigned 73 % of kept spikes moved into it and
+56 % of cluster 0's artefacts and flagged collisions, and 26-47 % of spikes whose own group was left
+out: per-spike readmission cannot tell a spike of a cell without a cluster from a neighbour's.
+
 No `fiber-realign` step: fiber-polish realigns each cluster in memory.  It needs the `.fil` (flag, unmix).
 The knobs are each profile's own (the default profile takes fiber-kit-best.yaml's for these stages); the
 plan as a whole has not been tuned: `plans/tune/collision-search.yaml`.  The plans below are kept,
