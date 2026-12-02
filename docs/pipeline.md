@@ -213,7 +213,9 @@ Instead of `intrachunk → link`, you can link the over-split `fiber_session` ou
   adjacent chunks, gated by the Omlor–Giese warp veto, **starting from the high-SNR clusters**.  It
   needs only the `fiber_session` `.clu` + the standard `.spk` (no refine / intrachunk / cpos).
 - **`fiber-xcorr-merge`** — a confidence-ordered agglomeration that fuses near-identical clusters by
-  the Klusters roll-shift cosine (max cosine over circular time shifts), **re-aligning after each
+  the Klusters shift cosine -- since 0.87.6 under Klusters' Hamming correlation window (±`FK_XCM_WINDOW_MS`
+  0.3 ms around the peak) over non-circular shifts of up to ±`FK_XCM_SHIFT` (6) samples; `FK_XCM_WINDOW_MS 0`
+  is the former full-window cosine over circular `np.roll` shifts -- **re-aligning after each
   merge**, gated by the refractory cross-correlogram and (by default) the band-overlap co-gate.  Run
   it after `fiber-backbone-link`.
 

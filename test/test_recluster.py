@@ -165,7 +165,7 @@ def main():
           and fold_child.size == 1 and fold_child[0] != child[clu == 4][0] and parent[int(fold_child[0])] == 4,
           "hierarchy: parent(child) is the .clu; the folded piece is a child of its own under B's cluster")
 
-    p = dict(Wt=W, tcap=800, win=frc.hamming_window(NS, 13, 6), shift=4, xthr=0.98,
+    p = dict(Wt=W, tcap=800, wx=(13, 6, 4), xthr=0.98,
              refrac=frc.fcg.refrac_samples(2.0, SR))
     rng = np.random.default_rng(5)
     c6r = np.flatnonzero(clu == 6)

@@ -604,3 +604,68 @@ def fil_chunk_whitener(filmm, gch, s0, s1, spike_abs, nsamp, mask, *, transform)
     for a raw .spk.standard.  There is no default because the one there was (all-pairs stderiv)
     silently whitened stderiv_C5 and standard sessions in the wrong space."""
     return chunk_whitener_mm(filmm, gch, s0, s1, spike_abs, mask=mask, win=nsamp, transform=transform)
+
+
+# ── windowed shift cosine between templates (non-circular) ───────────────────
+# Klusters' correlation window: a Hamming weight over peak +- half_width, 0 outside.  A template is
+# compared with another SHIFTED by up to +-shift samples by taking the other's window at peak + s
+# out of its own samples -- never np.roll: a circular roll carries the window's far end round to
+# its start, so a large shift compares a template with samples it does not have.  The shift is
+# clipped so the shifted window stays inside the record (the half-width first: the window is never
+# cut).  Each channel's mean over the whole record is removed first (DC, as fiber-recluster's
+# xcorr was calibrated with: its thresholds 0.98 / 0.95 stand), the segment weighted and scaled to
+# unit length, so the score is the cosine of the windowed shapes.  With a shift whose window never
+# reaches the record's ends this is exactly the former np.roll score.
+def hamming_weights(half_width):
+    """0.54 + 0.46 cos(pi d / hw) for d = -hw..hw (Klusters' realign kernel 'hamming')."""
+    hw = max(1, int(half_width))
+    d = np.arange(-hw, hw + 1, dtype=np.float64)
+    return 0.54 + 0.46 * np.cos(np.pi * d / hw)
+
+
+def wcos_shifts(nsamp, peak, half_width, shift):
+    """(half_width, shift) that fit a record of nsamp samples around `peak`: the half-width is cut
+    to the record first, then the shift to what is left.  Raises when not even a 3-sample window fits."""
+    room = min(int(peak), int(nsamp) - 1 - int(peak))
+    if room < 1:
+        raise ValueError(f"wcos: peak {peak} at the edge of a {nsamp}-sample record")
+    hw = max(1, min(int(half_width), room))
+    return hw, max(0, min(int(shift), room - hw))
+
+
+def wcos_bank(T, peak, half_width, shift):
+    """(K, 2*shift+1, (2*hw+1)*nch) unit vectors: each template's (DC of the record removed) Hamming-windowed segment
+    centred at peak + s, s = -shift..shift (index shift + s).  T: (K, nsamp, nch) or (nsamp, nch).
+    Uses wcos_shifts' clipped half-width and shift."""
+    T = np.asarray(T, np.float64)
+    if T.ndim == 2:
+        T = T[None]
+    K, ns, nc = T.shape
+    hw, sh = wcos_shifts(ns, peak, half_width, shift)
+    w = hamming_weights(hw)
+    rows = int(peak) + np.arange(-sh, sh + 1)[:, None] + np.arange(-hw, hw + 1)[None, :]   # (2sh+1, L)
+    X = (T - T.mean(axis=1, keepdims=True))[:, rows, :]           # (K, 2sh+1, L, nc), DC of the record
+    X = (X * w[None, None, :, None]).reshape(K, 2 * sh + 1, -1)
+    return X / np.maximum(np.linalg.norm(X, axis=2, keepdims=True), 1e-12)
+
+
+def wcos_cross(Tq, T, peak, half_width, shift):
+    """(m, K): the best over s of the cosine of a query's window at the peak and T_k's at peak + s, or
+    of T_k's at the peak and the query's at peak + s (so wcos_cross(T, T) is symmetric)."""
+    A = wcos_bank(Tq, peak, half_width, shift)                   # (m, S, d)
+    B = wcos_bank(T, peak, half_width, shift)                    # (K, S, d)
+    s0 = A.shape[1] // 2
+    one = np.max(np.einsum("id,ksd->iks", A[:, s0, :], B), axis=2)
+    two = np.max(np.einsum("isd,kd->iks", A, B[:, s0, :]), axis=2)
+    return np.maximum(one, two)
+
+
+def wcos_matrix(T, peak, half_width, shift):
+    """Symmetric (K, K) windowed shift cosine of the templates T with each other."""
+    C = wcos_cross(T, T, peak, half_width, shift)
+    return np.maximum(C, C.T)
+
+
+def wcos_row(t, T, peak, half_width, shift):
+    """(K,): the windowed shift cosine of template t with each of T (wcos_matrix's row)."""
+    return wcos_cross(np.asarray(t)[None], T, peak, half_width, shift)[0]

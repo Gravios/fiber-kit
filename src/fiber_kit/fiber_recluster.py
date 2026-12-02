@@ -44,8 +44,10 @@
 #      `small` cluster per mixed cluster; every other piece is a new cluster,
 #      checked by a WINDOWED WAVEFORM XCORR:
 #      its median waveform (standard .spk) against every cluster's, the best
-#      cosine over +-4 sample shifts under Klusters' Hamming correlation window
-#      (+-0.3 ms around the peak), DC removed per channel.  The best match at or
+#      cosine over +-6 sample shifts (--xcorr-shift; 4 before 0.87.6) under Klusters'
+#      Hamming correlation window (+-0.3 ms around the peak), DC removed per channel;
+#      non-circular since 0.87.6: the shifted window is cut from the template's own
+#      samples (fiber_lib.wcos_*), never wrapped round by np.roll.  The best match at or
 #      above --xcorr-thr (0.98) whose refractory CCG with the piece is not a veto:
 #        - the mixed cluster's kept part, or another new cluster of the round ->
 #          the piece JOINS it (the sorter over-split one cell);
@@ -319,20 +321,11 @@ def template(Wt, rows, cap, rng):
     return np.median(np.asarray(Wt[rows], np.float64), 0)
 
 
-def _wflat(T, w):
-    X = (T - T.mean(0)) * w[:, None]
-    return X.ravel() / (np.linalg.norm(X) + 1e-12)
-
-
-def windowed_xcorr(t, Ts, w, shift):
-    """max over shifts s in [-shift, shift] of the cosine of t and roll(T_k, s), both under the window
-    w (DC removed per channel first) -> (m,) for the m templates Ts (m, nsamp, nch)."""
-    a = _wflat(t, w)
-    best = np.full(len(Ts), -1.0)
-    for s in range(-int(shift), int(shift) + 1):
-        for k, T in enumerate(Ts):
-            best[k] = max(best[k], float(a @ _wflat(np.roll(T, s, 0), w)))
-    return best
+def windowed_xcorr(t, Ts, wx):
+    """The windowed xcorr of template t with each of Ts: Klusters' Hamming correlation window over the
+    peak +- half-width, the best cosine over shifts of up to +-shift samples (fiber_lib.wcos_row:
+    non-circular, DC removed per channel).  wx = (peak, half_width, shift) -> (m,)."""
+    return fl.wcos_row(t, np.stack(Ts), *wx)
 
 
 def check_piece(rows, cur, res, Wt, piece_id, cand_ids, p, rng, tcache):
@@ -346,7 +339,7 @@ def check_piece(rows, cur, res, Wt, piece_id, cand_ids, p, rng, tcache):
             tcache[k] = template(p["Wt"], np.flatnonzero(cur == k), p["tcap"], rng)
     if not ids:
         return -1, float("nan"), ""
-    sc = windowed_xcorr(t, [tcache[k] for k in ids], p["win"], p["shift"])
+    sc = windowed_xcorr(t, [tcache[k] for k in ids], p["wx"])
     tp = res[rows]
     dur = float(res[-1] - res[0]) if len(res) > 1 else 1.0
     best_any = float(sc.max())
@@ -387,11 +380,7 @@ def group_messy(cur, ids, size, Wt, p, rng, thr, target):
     if len(ids) < 2:
         return [[u] for u in ids]
     T = [template(Wt, np.flatnonzero(cur == u), p["tcap"], rng) for u in ids]
-    A0 = np.stack([_wflat(t, p["win"]) for t in T])
-    S = np.full((len(ids), len(ids)), -1.0)
-    for sft in range(-int(p["shift"]), int(p["shift"]) + 1):
-        np.maximum(S, A0 @ np.stack([_wflat(np.roll(t, sft, 0), p["win"]) for t in T]).T, out=S)
-    S = np.maximum(S, S.T)
+    S = fl.wcos_matrix(np.stack(T), *p["wx"])
     np.fill_diagonal(S, -1.0)
     root = list(range(len(ids)))
     tot = [int(size[u]) for u in ids]
@@ -428,8 +417,20 @@ def channel_noise(Wt, rows, rng, cap=5000):
     return (W[:, np.r_[0:e, W.shape[1] - e:W.shape[1]], :] ** 2).mean((0, 1))
 
 
+def _shift0(T, s):
+    """T (nsamp, nch) moved by s samples along time, zeros shifted in (not np.roll: no wrap-round)."""
+    out = np.zeros_like(T)
+    if s > 0:
+        out[s:] = T[:-s]
+    elif s < 0:
+        out[:s] = T[-s:]
+    else:
+        out[:] = T
+    return out
+
+
 def center_scores(W, cands, templates, noise, peak, half_width, shift=2):
-    """Per spike: fit a * roll(T, s) for T in its candidate templates and |s| <= shift (least squares over
+    """Per spike: fit a * T shifted by s (zeros shifted in, no wrap-round) for T in its candidate templates and |s| <= shift (least squares over
     the whole window), keep the best fit, and score its residual R in noise units (R^2 / noise per
     channel): `center` = the Hamming-weighted mean over peak +- half_width, `outer` = the mean outside it,
     score = center - outer.  A spike that is one cell's scores ~0; a second spike landing on its centre
@@ -440,7 +441,7 @@ def center_scores(W, cands, templates, noise, peak, half_width, shift=2):
     h = hamming_window(ns, peak, half_width)
     out_m = h == 0
     inv = 1.0 / np.maximum(np.asarray(noise, np.float64), 1e-12)
-    TT = np.stack([np.roll(np.asarray(t, np.float64), s_, 0) for t in templates for s_ in range(-shift, shift + 1)])
+    TT = np.stack([_shift0(np.asarray(t, np.float64), s_) for t in templates for s_ in range(-shift, shift + 1)])
     ns_ = 2 * shift + 1
     best = np.full(n, np.inf); bi = np.full(n, -1); bg = np.zeros(n); bs = np.zeros(n, int)
     bR = np.zeros_like(W)
@@ -461,21 +462,18 @@ def center_scores(W, cands, templates, noise, peak, half_width, shift=2):
     return center, center, outer, bi, bg, bs
 
 
-def nearest_good(Tq, Tgood, win, shift, k):
+def nearest_good(Tq, Tgood, wx, k):
     """Indices of the k good templates with the highest windowed xcorr to each query template."""
     if not len(Tgood):
         return np.full((len(Tq), 0), -1)
-    out = []
-    for t in Tq:
-        sc = windowed_xcorr(t, Tgood, win, shift)
-        out.append(np.argsort(-sc)[:k])
-    return np.array(out)
+    sc = fl.wcos_cross(np.stack(Tq), np.stack(Tgood), *wx)
+    return np.argsort(-sc, axis=1)[:, :k]
 
 
 def recluster(clu, F, res, sr, *, Wt, peak, clusters=None, pairs=None, doubtful=(), doubtful_only=False, keep_ids=(),
               noise_id=1, min_size=100, max_size=5000, min_piece=25, nrefs=3, ref_pick="random", ref_min_share=0.05, ref_cap=0,
               ref_hold=0.5, kk="python", kmin=2, kmax=12, chunk_min=0.0, xcorr_thr=0.98, xcorr_window_ms=0.3,
-              xcorr_shift=4, refrac_ms=2.0, rounds=2, fold=True, good_min_n=50, good_resid=1.5, group_thr=0.95,
+              xcorr_shift=6, refrac_ms=2.0, rounds=2, fold=True, good_min_n=50, good_resid=1.5, group_thr=0.95,
               group_size=300, pool_max=6000, max_possible=None, max_iter=0, collision_q=0.99,
               collision_min_rounds=None, collisions_out=None, sorter="kk", W=None, rkk_dims=6, rkk_iters=2, seed=0, jobs=1,
               log=None, pieces_out=None):
@@ -515,8 +513,8 @@ def recluster(clu, F, res, sr, *, Wt, peak, clusters=None, pairs=None, doubtful=
              pool_max=int(pool_max), sorter=str(sorter), W=W if W is not None else Wt, rkk_dims=int(rkk_dims),
              rkk_iters=int(rkk_iters), min_piece=int(min_piece),
              mask=fl.build_masks((W if W is not None else Wt).shape[1], peak).full,
-             ref_hold=float(ref_hold), Wt=Wt, tcap=800, win=hamming_window(Wt.shape[1], peak,
-             max(1, int(round(float(xcorr_window_ms) * float(sr) / 1000.0)))), shift=int(xcorr_shift),
+             ref_hold=float(ref_hold), Wt=Wt, tcap=800, wx=(int(peak), max(1, int(round(float(xcorr_window_ms) * float(sr) / 1000.0))),
+                                         int(xcorr_shift)),
              xthr=float(xcorr_thr), refrac=fcg.refrac_samples(refrac_ms, sr))
 
     def sizes(lab):
@@ -752,7 +750,7 @@ def recluster(clu, F, res, sr, *, Wt, peak, clusters=None, pairs=None, doubtful=
         Tg = [template(Wt, np.flatnonzero(cur == k), p["tcap"], rng) for k in gl]
         noise = channel_noise(Wt, np.flatnonzero(np.isin(cur, gl)), rng)
         hw = max(1, int(round(float(xcorr_window_ms) * float(sr) / 1000.0)))
-        nn_g = nearest_good(Tg, Tg, p["win"], p["shift"], 5)
+        nn_g = nearest_good(Tg, Tg, p["wx"], 5)
         gi = {k: i for i, k in enumerate(gl)}
         cal = np.flatnonzero(np.isin(cur, gl))
         cal = np.sort(rng.choice(cal, min(cal.size, 3000), replace=False))
@@ -766,7 +764,7 @@ def recluster(clu, F, res, sr, *, Wt, peak, clusters=None, pairs=None, doubtful=
             # a candidate's own cluster median and its 5 nearest good ones: non-standard means against both,
             # so a real cell left messy (no good cluster of its own) is not taken for collisions whole
             nn_c = np.concatenate([np.arange(len(gl), len(gl) + len(cl))[:, None],
-                                   nearest_good(Tc, Tg, p["win"], p["shift"], 5)], 1)
+                                   nearest_good(Tc, Tg, p["wx"], 5)], 1)
             Tall = Tg + Tc
             ci = {k: i for i, k in enumerate(cl)}
             sc = np.empty(cand.size); ctr = np.empty(cand.size); out_ = np.empty(cand.size)
@@ -984,7 +982,10 @@ def main(argv=None):
                     help="windowed waveform xcorr at which a new cluster matches another (default 0.98)")
     ap.add_argument("--xcorr-window-ms", type=float, default=0.3,
                     help="half-width of the Hamming correlation window around the peak sample, in ms (default 0.3)")
-    ap.add_argument("--xcorr-shift", type=int, default=4, help="largest shift of the xcorr, in samples (default 4)")
+    ap.add_argument("--xcorr-shift", type=int, default=6,
+                    help="largest shift of the xcorr, in samples (default 6; 4 before 0.87.6).  Non-circular: the other "
+                         "template's window is taken at peak + shift from its own samples, and the shift is cut so the "
+                         "window stays inside the record")
     ap.add_argument("--refrac-ms", type=float, default=2.0,
                     help="refractory window of the CCG veto on a match (default 2.0 ms)")
     ap.add_argument("--fold", dest="fold", action=argparse.BooleanOptionalAction, default=True,

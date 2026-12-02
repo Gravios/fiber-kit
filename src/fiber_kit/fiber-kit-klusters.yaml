@@ -835,7 +835,12 @@ FK_POLISH_PCA_FIT_CAP:   5000     # 5000.  fiber-polish-pca islands: most spikes
 
 # ----- [B] fiber-xcorr-merge : IN THE PLAN: plan step `merge` -------------
 # (listed above, in [T1]-[T3]: FK_XCM_COS_THR)
-FK_XCM_SHIFT:            4        # 4 | 2-6 (samples).  +/- circular-shift half-window (Klusters xcorr).
+FK_XCM_SHIFT:            6        # 6 | 2-6 (samples; 4 before 0.87.6).  +/- shift of the template cosine (Klusters xcorr).
+FK_XCM_WINDOW_MS:        0.3      # 0.3 | 0 (ms).  Since 0.87.6 the cosine is taken under Klusters' Hamming correlation window,
+                                  #   +- this around the peak, the other template's window cut at peak + shift from its own
+                                  #   samples (no wrap-round).  0 = the full-window cosine with a circular np.roll shift, as
+                                  #   before.  On the 0312 g8 slice after fiber-recluster at cos 0.94: 37 merges against 30,
+                                  #   the absorbed sets' misfit to their host 1.20 against 1.19 (median; a random host 2.3-2.7).
 FK_XCM_REFRAC_MS:        2.0      # 2.0 | 1.5-3.0.  Refractory window; 0 disables the CCG veto.
 FK_XCM_REFRAC_THR:       0.3      # 0.3.  CCG obs/exp ratio above which a powered pair is vetoed as two cells.
 FK_XCM_REFRAC_MIN_EXP:   5.0      # 5.0.  Min expected coincidences for the veto to have power (else it abstains).

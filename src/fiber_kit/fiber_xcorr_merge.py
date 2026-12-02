@@ -53,7 +53,11 @@ _LP = "\u25b8 fiber-xcorr-merge"
 
 _KNOBS = {
     "FK_XCM_COS_THR": ("cos_thr", float, 0.99),
-    "FK_XCM_SHIFT": ("shift", int, 4),
+    "FK_XCM_SHIFT": ("shift", int, 6),
+    # 0.87.6: the cosine is taken under Klusters' Hamming correlation window, +- this many ms around the
+    # peak, the other template's window cut at peak + shift from its own samples (fiber_lib.wcos_*: no
+    # wrap-round).  0 = the full-window cosine with np.roll's circular shift, as before 0.87.6.
+    "FK_XCM_WINDOW_MS": ("window_ms", float, 0.3),
     "FK_XCM_REFRAC_MS": ("refrac_ms", float, 2.0),
     "FK_XCM_REFRAC_THR": ("refrac_thr", float, 0.3),
     "FK_XCM_REFRAC_MIN_EXP": ("refrac_min_exp", float, 5.0),
@@ -182,6 +186,15 @@ def _unit_flat(Tc):
     return F / (np.linalg.norm(F, axis=1, keepdims=True) + 1e-12)
 
 
+def cos_matrix(T, shift, wx=None):
+    """The merge's template cosine matrix: windowed (wx = (peak, half_width)) or the full-window roll."""
+    return roll_cos_matrix(T, shift) if wx is None else fl.wcos_matrix(T, wx[0], wx[1], shift)
+
+
+def cos_row(t, T, shift, wx=None):
+    return roll_cos_row(t, T, shift) if wx is None else fl.wcos_row(t, T, wx[0], wx[1], shift)
+
+
 def roll_cos_matrix(T, shift):
     """Symmetric best-over-circular-shift cosine matrix (C[i,j] = max_s cos(T_i, roll(T_j, s)))."""
     Tc = T - T.mean(axis=1, keepdims=True)
@@ -207,7 +220,7 @@ def agglomerate(spk, ids, idx0, times0, duration, *, cos_thr, shift, refrac, ref
                 refrac_min_exp, censor, cap, ref_sample, rng, cx_scale=0.0, band_thr=0.0,
                 off_thr=0.0, off_amp_frac=0.3, align="peak", align_min_score=0.10, giqr_thr=0.0, giqr_rise=0.0, rvu_thr=0.0, rvu_rise=0.0, rvu_win=12,
                 rvu_knn=0, res=None, knn_k=10, knn_vote=0.6, knn_refs=8, knn_fold=0.9, knn_max=20000, min_n=15,
-                next_id=None, stats=None):
+                next_id=None, stats=None, wx=None):
     """Confidence-ordered roll-cosine agglomeration with realign-after-merge + refractory veto.
     If cx_scale>0 the required cosine is raised for LOW-complexity (shift-insensitive) pairs, whose
     high roll-shift cosine is weak evidence.  Returns (mapping id->group id, n_merge, n_veto).
@@ -232,7 +245,7 @@ def agglomerate(spk, ids, idx0, times0, duration, *, cos_thr, shift, refrac, ref
     for k, x in enumerate(_ms):
         T[k], SD[k], GI[k], RV[k] = x
     n_gveto = n_rveto = 0
-    C = np.full((m, m), -np.inf); C[:m0, :m0] = roll_cos_matrix(T[:m0], shift)
+    C = np.full((m, m), -np.inf); C[:m0, :m0] = cos_matrix(T[:m0], shift, wx)
     np.fill_diagonal(C, -np.inf)
     cx = np.zeros(m) if cx_scale > 0 else None
     if cx is not None:
@@ -259,7 +272,7 @@ def agglomerate(spk, ids, idx0, times0, duration, *, cos_thr, shift, refrac, ref
             cx[k] = fg.waveform_complexity(T[k])
         if off is not None:
             off[k] = fg.interchannel_offsets(T[k], amp_frac=off_amp_frac, method="xcorr")
-        ck = roll_cos_row(T[k], T, shift); ck[~alive] = -np.inf; ck[k] = -np.inf
+        ck = cos_row(T[k], T, shift, wx); ck[~alive] = -np.inf; ck[k] = -np.inf
         C[k, :] = ck; C[:, k] = ck
 
     def _fold_ok(sp, r):
@@ -271,7 +284,7 @@ def agglomerate(spk, ids, idx0, times0, duration, *, cos_thr, shift, refrac, ref
             return False
         Tb, SDb, _, _ = _tmpl(spk, sp, cap=cap, ref_sample=ref_sample, rng=rng, align=align, rvu_win=rvu_win,
                               align_min_score=align_min_score)
-        val = float(roll_cos_row(Tb, T[r:r + 1], shift)[0])
+        val = float(cos_row(Tb, T[r:r + 1], shift, wx)[0])
         thr = cos_thr
         if cx is not None:
             cb = fg.waveform_complexity(Tb)
@@ -376,7 +389,7 @@ def agglomerate(spk, ids, idx0, times0, duration, *, cos_thr, shift, refrac, ref
             cx[i] = fg.waveform_complexity(T[i])
         if off is not None:
             off[i] = fg.interchannel_offsets(T[i], amp_frac=off_amp_frac, method="xcorr")
-        ci = roll_cos_row(T[i], T, shift); ci[~alive] = -np.inf; ci[i] = -np.inf
+        ci = cos_row(T[i], T, shift, wx); ci[~alive] = -np.inf; ci[i] = -np.inf
         C[i, :] = ci; C[:, i] = ci; C[j, :] = -np.inf; C[:, j] = -np.inf
 
     def root(x):
@@ -571,14 +584,17 @@ def main():
         big = [u for u in big if u not in _dbt]
         print(f"{_LP} · {_nb - len(big)} doubtful clusters of '{a.clu_stage}' left out of the merge (--merge-doubtful to include)")
     print(f"{_LP} · {base} elec {elec} | {a.spk_variant} .spk | {len(big)}/{len(ids0)} clusters >= {a.min_n} spk"
-          f" | roll-cos>={a.cos_thr} shift+/-{a.shift} refrac={a.refrac_ms}ms realign-after-merge ({a.merge_align})")
+          + (f" | windowed cos (Hamming +-{a.window_ms:g} ms, non-circular)>={a.cos_thr}" if a.window_ms > 0
+             else f" | roll-cos (full window, circular)>={a.cos_thr}")
+          + f" shift+/-{a.shift} refrac={a.refrac_ms}ms realign-after-merge ({a.merge_align})")
     if len(big) < 2:
         raise SystemExit(f"{_LP} · too few clusters to merge")
 
     idx0 = [np.flatnonzero(clu == u) for u in big]
     times0 = [np.sort(res[ix]) for ix in idx0]
     _st = {}
-    mapping, n_merge, n_veto = agglomerate(spk, big, idx0, times0, duration, cos_thr=a.cos_thr, shift=a.shift,
+    wx = (int(PK), max(1, int(round(a.window_ms * float(SR) / 1000.0)))) if a.window_ms > 0 else None
+    mapping, n_merge, n_veto = agglomerate(spk, big, idx0, times0, duration, cos_thr=a.cos_thr, shift=a.shift, wx=wx,
                                            refrac=refrac, refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp,
                                            censor=censor, cap=a.spk_cap, ref_sample=PK, rng=rng,
                                            cx_scale=a.complexity_scale, band_thr=a.band_thr,

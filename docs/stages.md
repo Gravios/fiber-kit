@@ -773,7 +773,8 @@ Positional: `session`, `elec`
 | `--gt-stage` (`--gt-clu`) | — | post-fiber stage tag (or path) of the curated .clu to score purity+completeness |
 | `--seed` | `0` |  |
 | `--cos-thr` | `0.99` | FK_XCM_COS_THR (default 0.99) |
-| `--shift` | `4` | FK_XCM_SHIFT (default 4) |
+| `--shift` | `6` | FK_XCM_SHIFT (default 6) |
+| `--window-ms` | `0.3` | FK_XCM_WINDOW_MS (default 0.3) |
 | `--refrac-ms` | `2.0` | FK_XCM_REFRAC_MS (default 2.0) |
 | `--refrac-thr` | `0.3` | FK_XCM_REFRAC_THR (default 0.3) |
 | `--refrac-min-exp` | `5.0` | FK_XCM_REFRAC_MIN_EXP (default 5.0) |
@@ -1658,8 +1659,11 @@ second are good (at 2.0: 94 % and 45 %).
 4. **The new clusters.**  The largest piece keeps the mixed cluster's id.  Pieces under `--min-piece` (25)
    spikes become one doubtful `small` cluster per mixed cluster.  Every other piece is checked by a
    **windowed waveform xcorr**: its median waveform (standard `.spk`) against every cluster's, the best
-   cosine over ±`--xcorr-shift` (4) samples under Klusters' Hamming correlation window
-   (±`--xcorr-window-ms` 0.3 ms around the peak), DC removed per channel.  The best match at or above
+   cosine over ±`--xcorr-shift` (6; 4 before 0.87.6) samples under Klusters' Hamming correlation window
+   (±`--xcorr-window-ms` 0.3 ms around the peak), DC removed per channel.  Non-circular since 0.87.6:
+   the other template's window is cut at peak + shift from its own samples (`fiber_lib.wcos_*`), never
+   wrapped round by `np.roll`, and the shift is cut so the window stays inside the record; with the
+   window inside the record the score is the former one exactly.  The best match at or above
    `--xcorr-thr` (0.98) whose refractory CCG with the piece (±`--refrac-ms` 2) is not a veto:
    - the mixed cluster's kept part, or another new cluster of the round: the piece **joins** it;
    - an existing good cluster, reference or not: the piece is **folded into it** (`--fold`, the default) once every piece of the round has been
@@ -1793,7 +1797,7 @@ Positional: `base`, `elec`
 | `--ref-hold` | `0.5` | report a piece as 'sorted with' a reference when that reference's spikes are at least this share of its sorter cluster (default 0.5) |
 | `--xcorr-thr` | `0.98` | windowed waveform xcorr at which a new cluster matches another (default 0.98) |
 | `--xcorr-window-ms` | `0.3` | half-width of the Hamming correlation window around the peak sample, in ms (default 0.3) |
-| `--xcorr-shift` | `4` | largest shift of the xcorr, in samples (default 4) |
+| `--xcorr-shift` | `6` | largest shift of the xcorr, in samples (default 6; 4 before 0.87.6). Non-circular: the other template's window is taken at peak + shift from its own samples, and the shift is cut so the window stays inside the record |
 | `--refrac-ms` | `2.0` | refractory window of the CCG veto on a match (default 2.0 ms) |
 | `--fold` / `--no-fold` | flag (on) | fold a new cluster that matches a good existing cluster (a reference or any other) into it, after the round's sort and checks (default on; --no-fold: it stays a cluster of its own, the match reported) |
 | `--group-thr` | `0.95` | before each round, and once after the last, messy clusters (not good) whose windowed xcorr is at least this are folded together, best pair first, into groups of about --group-size spikes; a group is reclustered as one cluster (default 0.95; a messy cluster's best partner on 0312 g8 stage X: median 0.98, 10th percentile 0.96) |

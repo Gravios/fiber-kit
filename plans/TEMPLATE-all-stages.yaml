@@ -567,7 +567,8 @@ pipeline:
   #       gt-stage: ""                    # post-fiber stage tag (or path) of the curated .clu to score purity+completeness
   #       seed: 0
   #       cos-thr: 0.99                   # FK_XCM_COS_THR (default 0.99)
-  #       shift: 4                        # FK_XCM_SHIFT (default 4)
+  #       shift: 6                        # FK_XCM_SHIFT (default 6)
+  #       window-ms: 0.3                  # FK_XCM_WINDOW_MS (default 0.3)
   #       refrac-ms: 2.0                  # FK_XCM_REFRAC_MS (default 2.0)
   #       refrac-thr: 0.3                 # FK_XCM_REFRAC_THR (default 0.3)
   #       refrac-min-exp: 5.0             # FK_XCM_REFRAC_MIN_EXP (default 5.0)
