@@ -51,7 +51,11 @@
 #  -> clean (the polish residue to the noise) -> merge (xcorr) -> unmix (+ fc_unmix_h for Klusters).
 #  SINCE 0.87.1 the plan ends (after the PCA branch) with recluster (fc_unmix -> fc_rc, Klusters'
 #  Recluster Against References per cluster) -> merge-rc (a second xcorr merge, fc_rc -> fc_rc_xcm);
-#  both write .clu/.clc/.clp.  fiber-kit-exp.yaml and fiber-kit-best.yaml do not have these two steps.
+#  both write .clu/.clc/.clp.
+#  SINCE 0.87.3 (a trial) the main line has no clean and no unmix: polish -> merge (fc_polish -> fc_xcm)
+#  -> [PCA branch, unchanged] -> recluster (fc_xcm -> fc_rc) -> merge-rc.  On 0312 g8 the unmix had put
+#  every one-unit detection of clean's 473k doubtful spikes into ONE cluster (--one-as cluster); the
+#  polish residue (123k on g8) is now an ordinary cluster: a merge candidate, too large for recluster.  fiber-kit-exp.yaml and fiber-kit-best.yaml do not have these two steps.
 #  The knobs of those stages are fiber-kit-best.yaml's (the section at the end of this file, and the
 #  values marked `# 0.72.0:`); the combination has not been tuned (plans/tune/collision-search.yaml).
 #  The fiber-link route below was this file's plan up to 0.71.24; its steps are kept, commented, and
@@ -84,14 +88,16 @@ pipeline:
   - {stage: fiber-flag-collisions, name: flag-collisions}                                  # adds collisions (2) to the artifact mask; FK_SESSION_EXCLUDE=1 keeps them out of the sort as cluster 0
   - {stage: fiber-session,         name: session, out: fc_session}
   - {stage: fiber-polish,          name: polish,  in: fc_session,  out: fc_polish, params: {realign-topch: 2}}   # each cluster realigned on its two largest channels
-  - {stage: fiber-clean,           name: clean,   in: fc_polish,   out: fc_clean,  params: {junk: residue}}      # core cut + quality value; the polish residue cluster goes to the noise whole
-  - {stage: fiber-xcorr-merge,     name: merge,   in: fc_clean,    out: fc_xcm}                                  # after the clean: xcorr-merge cannot leave a cluster out, so the residue would be a candidate on fc_polish
-  - {stage: fiber-unmix,           name: unmix,   in: fc_xcm,      out: fc_unmix,  params: {children: 1}}       # explains clusters 0 and 1 on the .fil against the kept units; also writes fc_unmix_h (.clu/.clc/.clp) for Klusters
+  # (0.87.3) clean and unmix are out of the main line; recluster reads the merge's output.  To restore them,
+  # uncomment the two steps, set merge's `in:` to fc_clean and recluster's to fc_unmix:
+  # - {stage: fiber-clean,         name: clean,   in: fc_polish,   out: fc_clean,  params: {junk: residue}}      # core cut + quality value; the polish residue and the cut, dirty and small clusters stay clusters, listed as doubtful
+  - {stage: fiber-xcorr-merge,     name: merge,   in: fc_polish,   out: fc_xcm}                                  # no clean before it: no doubtful list, so every cluster is a candidate, the polish residue included
+  # - {stage: fiber-unmix,         name: unmix,   in: fc_xcm,      out: fc_unmix,  params: {children: 1}}       # explains clusters 0 and 1 (and clean's doubtful clusters) on the .fil against the kept units; also fc_unmix_h for Klusters
   - {stage: fiber-polish-pca,      name: polish-pca,  in: fc_session,    out: fc_ppca, params: {realign-topch: 2, pca-finder: tsne, jobs: 0, island-margin: 0.7}}   # BRANCH (0.79.1; t-SNE on the local space since 0.81.1): compare fc_ppca_unmix_h with fc_unmix_h
   - {stage: fiber-clean,           name: clean-pca,   in: fc_ppca,       out: fc_ppca_clean, params: {junk: residue}}   # the branch's clean
   - {stage: fiber-xcorr-merge,     name: merge-pca,   in: fc_ppca_clean, out: fc_ppca_xcm}   # the branch's merge
   - {stage: fiber-unmix,           name: unmix-pca,   in: fc_ppca_xcm,   out: fc_ppca_unmix, params: {children: 1}}   # the branch's unmix; also fc_ppca_unmix_h for Klusters
-  - {stage: fiber-recluster,       name: recluster,   in: fc_unmix,      out: fc_rc,       # (0.87.1) the main line's units: Recluster Against References on each of 100-5,000 spikes, references unchanged by the sort, new clusters checked by windowed xcorr and folded, messy clusters grouped, collisions to a collision cluster; .clu/.clc/.clp (a child per piece).  KiloKlustaKwik_cpu on the PATH or FK_KK_BIN, else the much slower klustakwik.py
+  - {stage: fiber-recluster,       name: recluster,   in: fc_xcm,        out: fc_rc,       # (0.87.1; fc_xcm since 0.87.3) the main line's units: Recluster Against References on each of 100-5,000 spikes, references unchanged by the sort, new clusters checked by windowed xcorr and folded, messy clusters grouped, collisions to a collision cluster; .clu/.clc/.clp (a child per piece).  KiloKlustaKwik_cpu on the PATH or FK_KK_BIN, else the much slower klustakwik.py
      params: {sorter: kk, kk-chunk-min: classic, kk-max-iter: 80, max-clusters: 12, rounds: 2, refs: 3, ref-pick: random,
               max-size: 5000, pool-max: 6000, good-min-n: 50, good-resid: 1.5, group-thr: 0.95, group-size: 300,
               xcorr-thr: 0.98, collision-q: 0.99}}                                                # kk-max-iter 80: on 0312 g8 the same labels as the binary's 500, 63 s instead of 314 (one pool cycled to the cap: 278 s -> 12 s); the classic pass, -MaxPossibleClusters max-clusters + 3 (the stage's own)

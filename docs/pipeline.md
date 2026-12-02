@@ -124,8 +124,18 @@ the chain that sorted sirotaA-jg-000005-20120312 group 8 for curation:
 | 6 | merge | fiber-xcorr-merge | fc_clean -> fc_xcm | roll-shift cosine merge (after the clean); doubtful clusters are not merged |
 | 7 | unmix | fiber-unmix `children: 1` | fc_xcm -> fc_unmix (+ fc_unmix_h `.clu/.clc/.clp`) | clusters 0 and 1 and the doubtful clusters explained on the `.fil` against the clean units; what nothing explains stays where it was; in the hierarchical copy each cut cluster is a child under the unit it was cut from |
 | 8-11 | polish-pca, clean-pca, merge-pca, unmix-pca | fiber-polish-pca `realign-topch: 2`, then 5-7 | fc_session -> fc_ppca -> fc_ppca_clean -> fc_ppca_xcm -> fc_ppca_unmix (+ fc_ppca_unmix_h) | a BRANCH (0.79.1): steps 4-7 again with fiber-polish-pca `pca-finder: tsne, jobs: 0, island-margin: 0.7` (0.81.1/0.81.2: the t-SNE consensus on a local per-channel PCA space instead of the session features); compare fc_ppca_unmix_h with fc_unmix_h.  Last in the plan, so `--from polish-pca` runs it alone on a session whose main line has run.  Unmeasured |
-| 12 | recluster | fiber-recluster (classic KiloKlustaKwik, `kk-max-iter: 80`) | fc_unmix -> fc_rc (`.clu/.clc/.clp`) | **`fiber-kit.yaml` only** (0.87.1): Klusters' Recluster Against References on each cluster of 100-5,000 spikes (random overlapping references, unchanged by the sort); new clusters checked by windowed xcorr and folded into the good cluster they match; messy clusters grouped; collisions to a collision cluster; a child per recluster piece |
+| 12 | recluster | fiber-recluster (classic KiloKlustaKwik, `kk-max-iter: 80`) | fc_unmix -> fc_rc (`.clu/.clc/.clp`); fc_xcm -> fc_rc in `fiber-kit.yaml` since 0.87.3 | **`fiber-kit.yaml` only** (0.87.1): Klusters' Recluster Against References on each cluster of 100-5,000 spikes (random overlapping references, unchanged by the sort); new clusters checked by windowed xcorr and folded into the good cluster they match; messy clusters grouped; collisions to a collision cluster; a child per recluster piece |
 | 13 | merge-rc | fiber-xcorr-merge | fc_rc -> fc_rc_xcm (`.clu/.clc/.clp`) | **`fiber-kit.yaml` only** (0.87.1): a second xcorr merge; carries fc_rc's hierarchy |
+
+**`fiber-kit.yaml` since 0.87.3 (a trial): no clean and no unmix on the main line.**  Its plan runs 1-4,
+merge on the polish output (fc_polish -> fc_xcm), the PCA branch 8-11 unchanged, then recluster on fc_xcm
+and merge-rc.  The two steps are kept in the file, commented; to restore them, uncomment both and set
+merge's `in:` back to fc_clean and recluster's to fc_unmix.  On 0312 g8 (stderiv_C5_D34) clean had left
+473,219 spikes in doubtful clusters (cut 220,101, dirty 127,545, the polish residue 123,555, small
+2,018), and fiber-unmix (`--one-as cluster`, the default) put every one-unit detection among them into
+one new cluster.  Without clean no doubtful list reaches the merge: every cluster is a merge candidate,
+the polish residue included, and the residue is above recluster's `max-size`.  Not measured against a
+curation.  The other profiles keep the plan as in the table.
 
 No `fiber-realign` step: fiber-polish realigns each cluster in memory.  It needs the `.fil` (flag, unmix).
 The knobs are each profile's own (the default profile takes fiber-kit-best.yaml's for these stages); the

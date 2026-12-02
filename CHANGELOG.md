@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.87.3] — fiber-kit.yaml: no clean and no unmix on the main line; recluster reads the merge
+
+- **Plan (a trial):** the main line of `fiber-kit.yaml` is now flag -> flag-collisions -> session -> polish -> merge (fc_polish -> fc_xcm) -> ... -> recluster (fc_xcm -> fc_rc) -> merge-rc. `clean` and `unmix` are kept in the file, commented, with how to restore them; the PCA branch (polish-pca, clean-pca, merge-pca, unmix-pca) is unchanged. Why: on 0312 g8 (stderiv_C5_D34) clean left 473,219 spikes in doubtful clusters (cut 220,101, dirty 127,545, the polish residue 123,555, small 2,018) and fiber-unmix, `--one-as cluster` by default, put every one-unit detection among them into one new cluster.
+- What changes with it: no doubtful list reaches the merge, so every cluster is a merge candidate, the polish residue (cluster 2223, 123,555 spikes on g8) included; the residue is above recluster's `max-size` and is not reclustered. Not measured against a curation.
+- Docs: `docs/pipeline.md` (a paragraph after the collision-plan table; the other profiles keep that plan), `docs/stages.md` (fiber-recluster).
+- Tests: `test_plan_steps.py` (the step names, merge on fc_polish, recluster on fc_xcm), `test_profiles.py` (the default profile is the collision plan without those two steps, then recluster and merge-rc).
+
 ## [0.87.2] — fk run / fiber-pipeline --prefix: keep runs of one plan apart
 
 - **Added:** `--prefix P` on `fk run` and `fiber-pipeline` (exported as `$FK_PREFIX`; plans only): P goes before every stage tag the plan writes -- each step's `out:`, and each `in:` / `units:` / `cpos:` / `drift:` that names one (`plan_steps.apply_prefix`, applied in `runner_rows`, so the runner's preflight and `--final-clu` see the prefixed names). `fk run 8 --prefix test1_` writes test1_fc_session ... test1_fc_rc_xcm. A tag no step writes keeps its name (an outside input); `spk:` names a waveform space and is not a tag. `fk list --prefix P` shows the tags a prefixed run uses. A prefix must fit a file name (letters, digits, `.`, `_`, `-`). Shared between runs still: the artifact mask, and the `.res`/`.spk`/`.fet` fiber-session's end-of-run realign rewrites (separate folders or `FK_SESSION_REALIGN=off` for that).

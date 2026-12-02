@@ -80,9 +80,12 @@ def main():
           in btext and "name: psame-chunk" not in btext.split("pipeline:")[1].split("# ====")[0],
           "best keeps, commented, the plan it was tuned on: no psame-chunk, psame at theta 0.9 / chunk-aware 1")
     base = load("fiber-kit.yaml")
-    check(base["pipeline"][:-2] == exp["pipeline"]
+    nomain = [s for s in exp["pipeline"] if s.get("name") not in ("clean", "unmix")]
+    nomain = [dict(s, **{"in": "fc_polish"}) if s.get("name") == "merge" else s for s in nomain]
+    check(base["pipeline"][:-2] == nomain
           and [s["name"] for s in base["pipeline"][-2:]] == ["recluster", "merge-rc"],
-          "the default profile runs the collision plan too, then recluster and a second xcorr merge (0.87.1)")
+          "the default profile runs the collision plan without clean and unmix on the main line (0.87.3), "
+          "then recluster and a second xcorr merge (0.87.1)")
     for k in ("FK_SESSION_EXCLUDE", "FK_SESSION_LINK"):
         check(str(base[k]) == "1", f"the default profile's {k} is 1: the collision plan has no linker, and flag-collisions needs the exclusion")
     try:
