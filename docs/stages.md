@@ -1756,10 +1756,13 @@ as good as it gets), against a random cluster's as the negative control.
 - The thresholds (good, grouping, matching) are on the standard windows; before 0.87.0 shipped the stage read
   the clu space's windows for them by mistake, and the earlier numbers of this section were on those.
 
+In `fiber-kit.yaml` (0.87.1) the plan ends with it and a second xcorr merge, both hierarchical:
+
 ```yaml
 pipeline:
+  # ... the collision plan ...
   - {stage: fiber-recluster,   name: recluster, in: fc_unmix, out: fc_rc}
-  - {stage: fiber-xcorr-merge, name: merge-rc,  in: fc_rc,    out: fc_rc_xcm}   # carries fc_rc's .clc/.clp
+  - {stage: fiber-xcorr-merge, name: merge-rc,  in: fc_rc,    out: fc_rc_xcm}
 ```
 
 Positional: `base`, `elec`

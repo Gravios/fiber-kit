@@ -80,7 +80,9 @@ def main():
           in btext and "name: psame-chunk" not in btext.split("pipeline:")[1].split("# ====")[0],
           "best keeps, commented, the plan it was tuned on: no psame-chunk, psame at theta 0.9 / chunk-aware 1")
     base = load("fiber-kit.yaml")
-    check(base["pipeline"] == exp["pipeline"], "the default profile runs the collision plan too")
+    check(base["pipeline"][:-2] == exp["pipeline"]
+          and [s["name"] for s in base["pipeline"][-2:]] == ["recluster", "merge-rc"],
+          "the default profile runs the collision plan too, then recluster and a second xcorr merge (0.87.1)")
     for k in ("FK_SESSION_EXCLUDE", "FK_SESSION_LINK"):
         check(str(base[k]) == "1", f"the default profile's {k} is 1: the collision plan has no linker, and flag-collisions needs the exclusion")
     try:

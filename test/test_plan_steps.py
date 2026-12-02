@@ -88,8 +88,15 @@ def main():
     check(len(set(ids)) == len(ids), "every id unique")
     dflt = [s["name"] for s in ps.load_steps(os.path.join(ROOT, "src", "fiber_kit", "fiber-kit.yaml"))]
     check(dflt == ["flag", "flag-collisions", "session", "polish", "clean", "merge", "unmix",
-                   "polish-pca", "clean-pca", "merge-pca", "unmix-pca"],
-          "fiber-kit.yaml: the collision plan (0.72.0) and its polish-pca branch (0.79.1)")
+                   "polish-pca", "clean-pca", "merge-pca", "unmix-pca", "recluster", "merge-rc"],
+          "fiber-kit.yaml: the collision plan (0.72.0), its polish-pca branch (0.79.1), then recluster and a "
+          "second xcorr merge (0.87.1)")
+    tail = ps.load_steps(os.path.join(ROOT, "src", "fiber_kit", "fiber-kit.yaml"))[-2:]
+    check([(s["stage"], s["in"], s["out"]) for s in tail] == [("fiber-recluster", "fc_unmix", "fc_rc"),
+                                                            ("fiber-xcorr-merge", "fc_rc", "fc_rc_xcm")],
+          "fiber-kit.yaml: recluster reads the main line's fc_unmix, merge-rc reads its output")
+    check(tail[0]["params"].get("kk-max-iter") == 80 and tail[0]["params"].get("kk-chunk-min") == "classic",
+          f"fiber-kit.yaml: recluster runs KiloKlustaKwik's classic pass with -MaxIter 80 ({tail[0]['params']})")
     for f, rname, rid in (("fiber-kit.yaml", "merge", "fiber-xcorr-merge-1"),
                           ("fiber-kit-exp.yaml", "unmix", "fiber-unmix-1")):
         sh = ps.load_steps(os.path.join(ROOT, "src", "fiber_kit", f))

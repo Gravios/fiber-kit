@@ -25,7 +25,7 @@
 #  Each comment gives:  DEFAULT | useful RANGE | the reasoning.
 #  The plan (0.72.0, the embedded pipeline below): the COLLISION plan, as in fiber-kit-exp.yaml:
 #    fiber-flag-artifacts -> fiber-flag-collisions -> fiber-session -> fiber-polish -> fiber-clean
-#    -> fiber-xcorr-merge -> fiber-unmix
+#    -> fiber-xcorr-merge -> fiber-unmix  [-> fiber-recluster -> fiber-xcorr-merge, since 0.87.1]
 #  Canonical stage order of a stage-list run (no plan):
 #    fiber-session -> fiber-realign -> fiber-refine -> fiber-peel -> fiber-cpos -> fiber-psame-merge (per chunk)
 #    -> fiber-intrachunk -> fiber-link -> fiber-psame-merge
@@ -49,6 +49,9 @@
 #  SINCE 0.72.0 -- the COLLISION plan, the same as fiber-kit-exp.yaml's (its notes there):
 #  flag -> flag-collisions -> session -> polish (each cluster realigned on its two largest channels)
 #  -> clean (the polish residue to the noise) -> merge (xcorr) -> unmix (+ fc_unmix_h for Klusters).
+#  SINCE 0.87.1 the plan ends (after the PCA branch) with recluster (fc_unmix -> fc_rc, Klusters'
+#  Recluster Against References per cluster) -> merge-rc (a second xcorr merge, fc_rc -> fc_rc_xcm);
+#  both write .clu/.clc/.clp.  fiber-kit-exp.yaml and fiber-kit-best.yaml do not have these two steps.
 #  The knobs of those stages are fiber-kit-best.yaml's (the section at the end of this file, and the
 #  values marked `# 0.72.0:`); the combination has not been tuned (plans/tune/collision-search.yaml).
 #  The fiber-link route below was this file's plan up to 0.71.24; its steps are kept, commented, and
@@ -88,6 +91,11 @@ pipeline:
   - {stage: fiber-clean,           name: clean-pca,   in: fc_ppca,       out: fc_ppca_clean, params: {junk: residue}}   # the branch's clean
   - {stage: fiber-xcorr-merge,     name: merge-pca,   in: fc_ppca_clean, out: fc_ppca_xcm}   # the branch's merge
   - {stage: fiber-unmix,           name: unmix-pca,   in: fc_ppca_xcm,   out: fc_ppca_unmix, params: {children: 1}}   # the branch's unmix; also fc_ppca_unmix_h for Klusters
+  - {stage: fiber-recluster,       name: recluster,   in: fc_unmix,      out: fc_rc,       # (0.87.1) the main line's units: Recluster Against References on each of 100-5,000 spikes, references unchanged by the sort, new clusters checked by windowed xcorr and folded, messy clusters grouped, collisions to a collision cluster; .clu/.clc/.clp (a child per piece).  KiloKlustaKwik_cpu on the PATH or FK_KK_BIN, else the much slower klustakwik.py
+     params: {sorter: kk, kk-chunk-min: classic, kk-max-iter: 80, max-clusters: 12, rounds: 2, refs: 3, ref-pick: random,
+              max-size: 5000, pool-max: 6000, good-min-n: 50, good-resid: 1.5, group-thr: 0.95, group-size: 300,
+              xcorr-thr: 0.98, collision-q: 0.99}}                                                # kk-max-iter 80: on 0312 g8 the same labels as the binary's 500, 63 s instead of 314 (one pool cycled to the cap: 278 s -> 12 s); the classic pass, -MaxPossibleClusters max-clusters + 3 (the stage's own)
+  - {stage: fiber-xcorr-merge,     name: merge-rc,    in: fc_rc,         out: fc_rc_xcm}   # a second xcorr merge after the recluster; carries fc_rc's .clc/.clp, so fc_rc_xcm is hierarchical too
   # the fiber-link route (this file's plan up to 0.71.24):
   # - {stage: fiber-session,        name: session,         out: fiber_session}
   # - {stage: fiber-psame-merge,    name: psame-chunk,     in: fiber_session, out: fk_psc, params: {per-chunk: 1}}   # section [F]

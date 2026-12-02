@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.87.0-orange)
+![version](https://img.shields.io/badge/version-0.87.1-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -422,7 +422,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-consensus` | Resampled-t-SNE consensus over a neighbourhood of similar clusters (the ones a curator would lasso together): many t-SNE runs of random subsets in ... |
 | `fiber-lowmix` | Split low-amplitude units that are mixtures of sources; return the parts that copy existing units. |
 | `fiber-clean` | Separate the clean part of a sort: Klusters' core cut per cluster and the quality value of what is left; cut-off spikes (a cluster per source), dirty clusters and clusters left too small stay clusters, listed as doubtful for the merge, fiber-unmix and the hierarchy step (flat `.clu` + report + doubtful list). |
-| `fiber-recluster` | Klusters' Recluster Against References, per cluster of 100–5,000 spikes, in rounds: the cluster is sorted by KlustaKwik (2..12) pooled with 3 random good clusters that overlap it (the references, up to max(1000, 3 x its size) spikes each, coming out unchanged); its largest piece keeps its id, and each new cluster is checked by a windowed waveform xcorr (Hamming ±0.3 ms, ≥ 0.98, refractory CCG veto): it joins its own cluster, is folded into a good existing one after the round's checks (`--no-fold`: reported), or stays; messy clusters are grouped by xcorr into ~300-spike groups and reclustered again (`.clu/.clc/.clp`, a child per piece, + report + doubtful list). |
+| `fiber-recluster` | Klusters' Recluster Against References, per cluster of 100–5,000 spikes, in rounds: the cluster is sorted by KlustaKwik (2..12) pooled with 3 random good clusters that overlap it (the references, up to max(1000, 3 x its size) spikes each, coming out unchanged); its largest piece keeps its id, and each new cluster is checked by a windowed waveform xcorr (Hamming ±0.3 ms, ≥ 0.98, refractory CCG veto): it joins its own cluster, is folded into a good existing one after the round's checks (`--no-fold`: reported), or stays; messy clusters are grouped by xcorr into ~300-spike groups and reclustered again (`.clu/.clc/.clp`, a child per piece, + report + doubtful list). In `fiber-kit.yaml`'s plan it is the last-but-one step, followed by a second fiber-xcorr-merge. |
 | `fiber-spkc` | Write a stage's sparse `.spkc`: every collision row (two or more classes in its `.eap` row) with its partners' fitted templates subtracted — what Klusters shows for it. The `.spk` is not changed. |
 | `fiber-unmix` | Explain the noise cluster's and the doubtful clusters' spikes on the `.fil` as kept units and their sums: one unit, a collision of two, a neighbour's flank, a unit plus a remainder, or nothing known. Kept spikes are a mask; writes a flat `.clu`, a manifest and the `.eap` membership (synthetic recordings only so far). |
 | `fiber-unmix-children` | A `fiber-unmix` stage as a hierarchical session (`.clu` + `.clc` + `.clp`): every one-unit spike under the unit it was named for, as a child of its own beside the unit's spikes. `fiber-unmix --children 1` runs it. |
