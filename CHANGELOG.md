@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.87.2] — fk run / fiber-pipeline --prefix: keep runs of one plan apart
+
+- **Added:** `--prefix P` on `fk run` and `fiber-pipeline` (exported as `$FK_PREFIX`; plans only): P goes before every stage tag the plan writes -- each step's `out:`, and each `in:` / `units:` / `cpos:` / `drift:` that names one (`plan_steps.apply_prefix`, applied in `runner_rows`, so the runner's preflight and `--final-clu` see the prefixed names). `fk run 8 --prefix test1_` writes test1_fc_session ... test1_fc_rc_xcm. A tag no step writes keeps its name (an outside input); `spk:` names a waveform space and is not a tag. `fk list --prefix P` shows the tags a prefixed run uses. A prefix must fit a file name (letters, digits, `.`, `_`, `-`). Shared between runs still: the artifact mask, and the `.res`/`.spk`/`.fet` fiber-session's end-of-run realign rewrites (separate folders or `FK_SESSION_REALIGN=off` for that).
+- Test: `test_plan_steps.py` (prefix rules, the runner rows with and without `$FK_PREFIX`, a bad prefix refused).
+
 ## [0.87.1] — fiber-kit.yaml: the plan ends with fiber-recluster and a second xcorr merge
 
 - **Plan:** `fiber-kit.yaml`'s embedded plan ends, after the PCA branch, with `recluster` (fiber-recluster, fc_unmix -> fc_rc; its flags written out in the step, KiloKlustaKwik's classic pass with `kk-max-iter: 80` -- on 0312 g8 the same labels as the binary's 500, 63 s instead of 314 on the slice) and `merge-rc` (a second fiber-xcorr-merge, fc_rc -> fc_rc_xcm). Both write `.clu/.clc/.clp`: fiber-recluster a child per recluster piece, the merge carrying it. fiber-recluster reads the main line's flat fc_unmix rather than fc_unmix_h, whose children put unmix-explained detections (mostly collisions) under the units, which a waveform recluster would cut out again. `fiber-kit-exp.yaml` and `fiber-kit-best.yaml` are unchanged.

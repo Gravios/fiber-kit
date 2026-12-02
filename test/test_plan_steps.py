@@ -255,6 +255,35 @@ def main():
             errs, _ = ed.lint(steps2)
             check(any("already" in x for x in errs), "lint: a duplicate name is an error")
 
+    print("--prefix:")
+    import tempfile as _tf
+    with _tf.TemporaryDirectory() as d:
+        pf = os.path.join(d, "p.yaml")
+        with open(pf, "w") as fh:
+            fh.write("pipeline:\n"
+                     "  - {stage: fiber-session, name: s, out: a}\n"
+                     "  - {stage: fiber-xcorr-merge, name: m, in: a, out: b}\n"
+                     "  - {stage: fiber-recluster, name: r, in: curated, out: c, spk: standard}\n"
+                     "  - {stage: fiber-link, name: l, in: b, units: a, out: d}\n")
+        st = ps.apply_prefix(ps.load_steps(pf), "t1_")
+        check([(x["in"], x["out"]) for x in st] == [("", "t1_a"), ("t1_a", "t1_b"), ("curated", "t1_c"),
+                                                    ("t1_b", "t1_d")] and st[3]["units"] == "t1_a"
+              and st[2]["spk"] == "standard",
+              "every out: and every in:/units: the plan writes take the prefix; an outside tag and spk: keep theirs")
+        os.environ["FK_PREFIX"] = "t1_"
+        try:
+            rows = [r.split("\x1f") for r in ps.runner_rows(pf).split("\n")]
+        finally:
+            del os.environ["FK_PREFIX"]
+        check([(r[4], r[5]) for r in rows] == [("", "t1_a"), ("t1_a", "t1_b"), ("curated", "t1_c"), ("t1_b", "t1_d")],
+              "fiber-pipeline's plan rows carry the prefixed tags ($FK_PREFIX)")
+        check([(r[4], r[5]) for r in (x.split("\x1f") for x in ps.runner_rows(pf).split("\n"))]
+              == [("", "a"), ("a", "b"), ("curated", "c"), ("b", "d")], "without a prefix the tags are unchanged")
+        try:
+            ps.check_prefix("bad/prefix"); ok = False
+        except ps.PlanError:
+            ok = True
+        check(ok, "a prefix that cannot be part of a file name is refused")
     print(f"\ntest_plan_steps: {'FAIL' if fails else 'PASS'} ({fails} failed)")
     return 1 if fails else 0
 

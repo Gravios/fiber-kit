@@ -200,12 +200,38 @@ def step_args(s):
     return args + list(s["args"])
 
 
-def runner_rows(path, selectors=(), known=None):
+PREFIX_TAGS = ("in", "out", "units", "cpos", "drift")   # the stage-tag fields (spk names a waveform space)
+
+
+def check_prefix(prefix):
+    """A run prefix must be usable inside a file name: letters, digits, '.', '_', '-'."""
+    if prefix and not NAME_RE.match(prefix):
+        raise PlanError(f"--prefix {prefix!r}: letters, digits, '.', '_' and '-' only")
+    return prefix or ""
+
+
+def apply_prefix(steps, prefix):
+    """The steps with `prefix` on every stage tag the plan itself writes: each `out:`, and each `in:`,
+    `units:`, `cpos:`, `drift:` naming a tag some step's `out:` writes.  A tag no step writes comes from
+    outside the plan (a curated stage, an earlier run) and keeps its name.  In place; returns steps."""
+    prefix = check_prefix(prefix)
+    if not prefix:
+        return steps
+    made = {s["out"] for s in steps if s["out"]}
+    for s in steps:
+        for k in PREFIX_TAGS:
+            if s[k] and (k == "out" or s[k] in made):
+                s[k] = prefix + s[k]
+    return steps
+
+
+def runner_rows(path, selectors=(), known=None, prefix=None):
     """fiber-pipeline's plan rows: one \\x1f-separated line per step -- selected flag (1 when the
     step runs: all steps without selectors), id, name, stage, in, out, units, spk, cpos, drift,
     shell-quoted args.  `known`: the stages the runner can dispatch; any other stage is refused
-    before a step runs."""
-    steps = load_steps(path)
+    before a step runs.  `prefix` (default $FK_PREFIX): put before every tag the plan writes
+    (apply_prefix), so runs of one plan with different prefixes keep their files apart."""
+    steps = apply_prefix(load_steps(path), os.environ.get("FK_PREFIX", "") if prefix is None else prefix)
     if known:
         for n, s in enumerate(steps, 1):
             if s["stage"] not in known:
@@ -244,7 +270,7 @@ def _cmd_list(a):
     if not path:
         raise PlanError("no plan: give --plan <file>, or run where fiber-kit.yaml (or $FK_CONFIG) has a "
                         "'pipeline:' section")
-    steps = load_steps(path)
+    steps = apply_prefix(load_steps(path), getattr(a, "prefix", "") or "")
     selected = set(resolve(steps, a.select)) if a.select else None
     if a.names:
         for i, s in enumerate(steps):
@@ -305,6 +331,10 @@ def _cmd_run(a):
         cmd += ["--session", a.session]
     if a.final_clu:
         cmd += ["--final-clu", a.final_clu]
+    if a.prefix:
+        if not path:
+            raise PlanError("--prefix needs a plan (--plan, or a 'pipeline:' section in fiber-kit.yaml / $FK_CONFIG)")
+        cmd += ["--prefix", check_prefix(a.prefix)]
     if a.dry_run:
         cmd.append("--dry-run")
     for k, v in a.knobs:                                     # --FK_<knob> value: exported, so it wins over the config
@@ -356,7 +386,7 @@ _fk_complete() {
                     else opts="$(_fk_steps) --plan --names"; fi ;;
                 run)
                     if (( cword == 2 )); then opts="1 2 3 4 5 6 7 8 9 10 11 12"
-                    else opts="$(_fk_steps) --from --to --plan --method --profile --config --session --final-clu --dry-run -n"; fi ;;
+                    else opts="$(_fk_steps) --from --to --plan --method --profile --config --session --final-clu --prefix --dry-run -n"; fi ;;
                 set)
                     if (( cword == 2 )); then opts="config"; else opts="--profile --output --force"; fi ;;
                 completion)
@@ -489,6 +519,7 @@ def main(argv=None):
     pl.add_argument("--plan", help="plan file (default: the 'pipeline:' section of $FK_CONFIG or "
                                    "./fiber-kit.yaml, as fiber-pipeline)")
     pl.add_argument("--names", action="store_true", help="print only the step names, one per line")
+    pl.add_argument("--prefix", default="", metavar="P", help="show the tags as `fk run --prefix P` would use them")
     pr = sub.add_parser("run", help="run the plan, or chosen steps of it (fk run 6 | fk run 6 fiber-realign-2)")
     pr.add_argument("elec", type=int, help="electrode group")
     pr.add_argument("steps", nargs="*", help="steps to run: names, positions, ranges A..B (e.g. fiber-realign-2, "
@@ -504,6 +535,10 @@ def main(argv=None):
     pr.add_argument("--session", metavar="BASE", help="the session by its base path (= FK_DIR/FK_SESS), e.g. a "
                                                        "Klusters recluster sub-session (fk subsession)")
     pr.add_argument("--final-clu", metavar="PATH", help="copy the run's final .clu (and .clc/.clp) to PATH when it ends")
+    pr.add_argument("--prefix", default="", metavar="P",
+                    help="put P before every stage tag the plan writes (fc_session -> P fc_session ...), so runs of "
+                         "one plan keep their .clu/.clc/.clp, reports and lists apart; a tag no step writes keeps its "
+                         "name.  Shared still: the .res/.spk/.fet fiber-session's realign rewrites, the artifact mask")
     pr.add_argument("-n", "--dry-run", action="store_true", help="print the stage commands only")
     st = sub.add_parser("set", help="fk set config --profile <name>: write a shipped config profile as "
                                     "./fiber-kit.yaml (the file fiber-pipeline reads here)")

@@ -248,10 +248,21 @@ fk list config                         # the shipped profiles, and which one ./f
 fk list                                # list the plan's steps by their unique names
 fk run 5                               # the whole plan (same as fiber-pipeline 5)
 fk run 5 --session <sub> --final-clu <sub>.clu.5   # the plan on a sub-session (see "Reclustering a selection")
+fk run 5 --prefix test1_               # the plan with test1_ before every tag it writes: test1_fc_session ... test1_fc_rc_xcm
+fk list --prefix test1_                # the steps with the tags such a run uses
 eval "$(fk completion bash)"           # tab completion for all of the above (zsh: fk completion zsh)
 fiber-pipeline 5 fiber-realign-2       # run ONE plan step (its plan in/out/params)
 fiber-pipeline 5 --from fiber-cpos-2   # the plan from that step on (--to <step> ends a span)
 ```
+
+**Keeping runs apart: `--prefix P`** (`fk run`, `fiber-pipeline`; plans only) puts P before every stage tag
+the plan writes -- each step's `out:`, and each `in:` / `units:` / `cpos:` / `drift:` that names one -- so
+`fk run 8 --prefix test1_` writes `test1_fc_session`, `test1_fc_polish`, ... `test1_fc_rc_xcm`: their `.clu/.clc/.clp`,
+reports, doubtful lists and `.eap` stay apart from an unprefixed run's.  A tag no step of the plan writes (a curated
+stage, an earlier run's output) keeps its name, so a prefixed run can start from it.  Shared between runs
+still: the artifact mask (the flag steps) and the `.res` / `.spk` / `.fet` that fiber-session's end-of-run realign
+(`FK_SESSION_REALIGN`, on by default) rewrites in place -- for runs that must not see each other's realign, use
+separate session folders or `FK_SESSION_REALIGN=off`.
 
 **Dispatch precedence:** `--plan <file>` wins; otherwise a `pipeline:` section embedded in
 `$FK_CONFIG` runs **only when no stage is named** (bare or `all`); naming stage(s) runs exactly those.

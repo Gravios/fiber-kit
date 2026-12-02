@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.87.1"
+FK_RUNNER_VERSION="0.87.2"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -773,6 +773,7 @@ usage() {
     echo "config via env: FK_DIR (default \$PWD), FK_SESS (default basename); <elec> is the first arg (or FK_ELEC)"
     echo "         --session <base>  the session by path (= FK_DIR/FK_SESS), e.g. a Klusters recluster sub-session"
     echo "         --final-clu <path>  copy the plan's final .clu (and its .clc/.clp) to <path> when the run ends"
+    echo "         --prefix <P>    put P before every stage tag the plan writes (fc_session -> P""fc_session), to keep runs apart"
 }
 
 fiber_backbone_link() {   # link fiber-session fragments on the invariant backbone -> .backbone_linked
@@ -1323,6 +1324,11 @@ main() {
             --final-clu)   [ -n "${2:-}" ] || { echo "error: --final-clu needs a path" >&2; exit 2; }
                            FINAL_CLU="$2"; shift 2 ;;
             --final-clu=*) FINAL_CLU="${1#--final-clu=}"; shift ;;
+            # --prefix <P>: put P before every stage tag the plan writes (its out: tags, and the in:/units:/
+            # cpos:/drift: that name them), so runs of one plan keep their files apart.  Plans only.
+            --prefix)      [ -n "${2:-}" ] || { echo "error: --prefix needs a value" >&2; exit 2; }
+                           FK_PREFIX="$2"; export FK_PREFIX; shift 2 ;;
+            --prefix=*)    FK_PREFIX="${1#--prefix=}"; export FK_PREFIX; shift ;;
             *)             pos+=("$1"); shift ;;
         esac
     done
@@ -1477,8 +1483,13 @@ print(n.layout_base(sys.argv[1], "clu", sys.argv[2]))' "$SESS" "$ELEC")" || {
         echo "fiber-pipeline: running the primary plan embedded in $FK_CONFIG (no --plan / no stage named)" >&2
     fi
     if [ -n "$PLAN" ]; then
+        [ -n "${FK_PREFIX:-}" ] && echo "fiber-pipeline: --prefix $FK_PREFIX: on every stage tag the plan writes" \
+            "(shared still: the .res/.spk/.fet fiber-session's realign rewrites, and the artifact mask)" >&2
         run_plan "$PLAN" "${STEPSEL[@]+"${STEPSEL[@]}"}"
         return
+    fi
+    if [ -n "${FK_PREFIX:-}" ]; then
+        echo "error: --prefix needs a plan (--plan, or a 'pipeline:' section in \$FK_CONFIG)" >&2; exit 2
     fi
 
     # the LAST stage that both runs and triggers a post-step realign gets the final (re-extract) treatment,
