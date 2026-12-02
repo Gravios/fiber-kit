@@ -16,6 +16,7 @@ distrusted set stays a cluster of its own and is listed here:
     dirty   a whole cluster whose quality value is poor        itself
     small   a cluster left with too few spikes after the cut   itself
     junk    a cluster named for removal (the polish residue)   itself
+    collision  spikes ranked as collisions (fiber-recluster)  itself
 
 The downstream stages read the list for their input stage and write it for their output:
   fiber-xcorr-merge  does not merge a doubtful cluster (it would spoil a clean unit's template)
@@ -36,7 +37,7 @@ try:
 except ImportError:
     import neuro_io as nio
 
-KINDS = ("cut", "dirty", "small", "junk")
+KINDS = ("cut", "dirty", "small", "junk", "collision")
 COLS = ("cluster", "kind", "source", "n", "level")
 
 

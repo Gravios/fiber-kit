@@ -90,6 +90,9 @@ STAGES = (
     Stage("fiber-clean", "fiber_clean", "post",
           "core cut per cluster + quality value: cut-off spikes, dirty and too-small clusters -> noise -> "
           ".<in>_clean"),
+    Stage("fiber-recluster", "fiber_recluster", "post",
+          "Klusters' Recluster Against References per cluster, in rounds: pooled with random overlapping good "
+          "clusters (unchanged by the sort), the new clusters checked by a windowed waveform xcorr and folded -> .<in>_recluster"),
 )
 _BY_NAME = {s.name: s for s in STAGES}
 
@@ -114,7 +117,7 @@ for _n in ("fiber-peel", "fiber-cpos", "fiber-intrachunk", "fiber-link", "fiber-
            "fiber-anchor-link", "fiber-xcorr-merge", "fiber-residual-merge", "fiber-psame-merge"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-stage", "--method": "--clu-method"}
 for _n in ("fiber-consensus", "fiber-lowmix", "fiber-manifold", "fiber-polish", "fiber-polish-pca", "fiber-unmix",
-           "fiber-clean"):
+           "fiber-clean", "fiber-recluster"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-tag", "--method": "--clu-method"}
 del _n
 

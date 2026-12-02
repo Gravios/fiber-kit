@@ -1617,6 +1617,198 @@ Positional: `base`, `elec`
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_clean) |
 | `--readmit` | `0.0` | after the core cut, return the cut spikes that fit their source's median as well as the kept spikes' Nth percentile does (e.g. 90; default 0 = off) |
 | `--jobs` | `0` | worker processes for the core cuts (default 0 = one per core; 1 = in this process). The labels do not depend on it |
+### `fiber-recluster`
+
+Klusters' **Recluster Against References** (Actions ▸ Recluster; neurosuite-3
+`Data::createFeatureFileAgainst` / `integrateReclusteredClusters(.., against)`), run on every cluster of
+`--min-size` (100) to `--max-size` (5,000) spikes, or `--clusters`, or the input stage's doubtful list
+(`--doubtful`), in rounds (0.87.0).  Larger clusters are left to the core and noise strips.
+
+A **good** cluster -- a reference, or a cluster a piece can be folded into -- has at least `--good-min-n` (50)
+spikes and, on **every** channel, a residual variance around its median waveform of at most `--good-resid`
+(1.5) times the channel's noise: the standard `.spk`, the variance over the window without its edges, the noise
+the mean square of the edge samples (the first and last tenth), as Klusters' waveform quality dot takes it but
+per channel and as a ratio (1 = the background only).  It is taken on the labels at the start of each round.
+On 0312 g8 stage X (231 clusters of >= 50 spikes) the worst channel's ratio has a median of 1.05 among the
+clusters not on the doubtful list and 2.13 among the doubtful ones; at 1.5, 85 % of the first and 23 % of the
+second are good (at 2.0: 94 % and 45 %).
+
+1. **References.**  The good clusters that overlap the mixed one: each spike of the mixed cluster votes
+   for its nearest other cluster (Mahalanobis distance in the features, time left out), and a cluster
+   with at least `--ref-min-share` (0.05) of the votes overlaps.  `--refs` (3) are drawn at random among them
+   (`--ref-pick nearest`: the 3 with the most votes).  `--pairs '5:3,7;9:2'` names them by hand.
+   **The references come out exactly as they went in.**
+2. **The pool**, as Klusters writes it: the mixed cluster whole; each reference up to max(1000, 3 × the
+   mixed cluster) spikes (`--ref-cap`) -- inside the mixed cluster's time span, evenly thinned, or, with
+   too few, the span widened to the nearest outside it.
+3. **KlustaKwik** on every column of the space's features, time last (the `.fet` of `--spk-method`, else
+   the waveforms projected on its `.pca`, else on a 3-component basis per channel fitted here),
+   `-MinClusters 2 -MaxClusters 12`, in KiloKlustaKwik's classic two-phase pass (`--kk-chunk-min classic`,
+   `-ChunkMinutes 0`).  `one` runs the pool as one chunk of the chunked pass; `sorter` passes no flag, so the
+   binary's own default applies -- 7-minute chunks in neurosuite-3 main, and Klusters' default preference.
+   **Speed of the classic pass:** every array of KiloKlustaKwik is sized by `-MaxPossibleClusters` (500 by default)
+   and cleared on each split it tries; the stage passes `--max-clusters + 3` (`--kk-max-possible`), which never
+   binds because splits stop at `-MaxClusters`: the same labels on 16 pools and on the whole slice, 2.0-2.8 times
+   faster per pool (30 % of the instructions were that clearing).  The slice still took 314 s, 286 of them one
+   pool whose K=3 and K=4 starts collapse to one cluster and cycle (split, deleted, split) to `-MaxIter` 500 --
+   which caps every sub-CEM of a split try as well, so the cost multiplies.  `--kk-max-iter 50`: that pool 4 s,
+   the slice 58 s; not the same labels (4.8 % of the spikes differ) but the same quality (83.9 % of the spikes in
+   a good cluster against 83.8 %, worst-channel *r* 1.37 / 1.92 against 1.38 / 2.04).  Off by default (the
+   binary's 500, classic KlustaKwik's).
+4. **The new clusters.**  The largest piece keeps the mixed cluster's id.  Pieces under `--min-piece` (25)
+   spikes become one doubtful `small` cluster per mixed cluster.  Every other piece is checked by a
+   **windowed waveform xcorr**: its median waveform (standard `.spk`) against every cluster's, the best
+   cosine over ±`--xcorr-shift` (4) samples under Klusters' Hamming correlation window
+   (±`--xcorr-window-ms` 0.3 ms around the peak), DC removed per channel.  The best match at or above
+   `--xcorr-thr` (0.98) whose refractory CCG with the piece (±`--refrac-ms` 2) is not a veto:
+   - the mixed cluster's kept part, or another new cluster of the round: the piece **joins** it;
+   - an existing good cluster, reference or not: the piece is **folded into it** (`--fold`, the default) once every piece of the round has been
+     checked -- the sort and the checks see the references and every other cluster as they went in, and
+     only the fold adds to them.  `--no-fold`: the piece stays a cluster of its own, the match reported
+     (doubtful `cut`); so does a match to a cluster that is not good;
+   - none: it stays a cluster of its own.
+
+   A messy target's (a group's) kept part is folded the same way.  Any other kept part is checked for the
+   report only: a match is a possible same-cell pair, left to the merge step.
+5. **Messy clusters are grouped** before each round: the pairs of messy clusters (not good) at a windowed
+   xcorr of at least `--group-thr` (0.95; a messy cluster's best partner on the slice below: median 0.98,
+   10th percentile 0.96), best first, join while both groups are under `--group-size` (300) spikes, and
+   each group is reclustered as one cluster -- an ordinary cluster too small to recluster can join one.
+   Round 1 looks at every cluster up to `--max-size` (or the ones named); each later round (`--rounds` 2)
+   at what the round before touched -- its pieces, kept parts, crumbs, the clusters it folded into -- that
+   is still messy; after the last round the messy ones are grouped once more and left so.  At the end every
+   cluster the stage made and every group is in the doubtful list: `cut` when good, `small` under
+   `--good-min-n` spikes, `dirty` otherwise.
+6. **The pool is capped** at `--pool-max` (6,000) spikes: past it each reference's share is cut evenly
+   below Klusters' cap; the mixed cluster always goes in whole.  Uncapped, one KiloKlustaKwik pass on a pool
+   of ~16,000 spikes took 158 s and another more than 18 minutes.
+7. **Collisions.**  The spikes still in a messy cluster after every round (`--collision-min-rounds`, default
+   `--rounds`) are fitted, with a gain and a shift of up to 2 samples, to their own cluster's median and to
+   its 5 nearest good clusters' (standard `.spk`), and ranked by the residual left at their centre: the
+   Hamming-weighted mean of residual^2 / channel noise over the peak +- `--xcorr-window-ms`.  Those at or above
+   the `--collision-q` (0.99) quantile of the same score on 3,000 spikes of good clusters (each fitted to its
+   own and 4 nearest) go to one **collision cluster** -- doubtful `collision`, so fiber-unmix explains it on
+   the `.fil` against the good clusters -- and every candidate is ranked in
+   `<base>.collisions.<method>.<g>.<out>.tsv` (rank, row, time, cluster, rounds, score, centre, outer,
+   best template, gain, shift, collision).  The own cluster's median is a candidate so that a real cell left
+   messy is not taken for collisions whole.  On 0312 g8 (synthetic: a good spike plus another good cluster's
+   at 0.3-1x): recall at the threshold 31 % at 0-4 samples (46 % for a partner >= 0.6x), 30 % at 5-8, 12 % at
+   9-16; AUC 0.91 against clean spikes (centre minus outer 0.83: a collision's tail reaches outside the
+   window).  On the slice (stage X, `--kk-max-iter 50`): 16,848 candidates, threshold 2.36, 3,208 to the
+   collision cluster; no source cluster had more than 80 % of its candidates flagged (median 16 %).  A
+   second good template, fitted to what the best single one leaves (any template, +-16 samples), explains a
+   median 23 % of it for the collision cluster, 14 % for the candidates below the threshold and 10 % for clean
+   spikes (the floor of fitting noise); more than half in 7 %, 2 % and 0 %: enriched, but most partners are
+   not among the good clusters.
+
+Each mixed cluster is reclustered against the labels at the start of its round, so the runs are independent
+(`--jobs`).  Writes `.clu` + `.clc` + `.clp` (`<in>_recluster`; `--no-emit-hierarchy`: the `.clu` only): a child per
+(input child, recluster piece) -- the input's `.clc` when it has one, else its clusters -- so a folded or joined
+piece is a child of its own under the cluster it went into, and a following fiber-xcorr-merge carries the
+hierarchy.  Also `<base>.recluster.<method>.<g>.<out>.tsv` (a row per
+piece and round: the references with their vote shares, the spikes pooled per reference, the reference the
+piece sorted with, its xcorr match, score and CCG verdict, what was done) and the doubtful list (the
+input's, carried, and the new clusters).
+
+The xcorr threshold, on the slice below (standard `.spk`, clusters of ≥ 200 spikes): random halves of one
+cluster score ≥ 0.98 in 96.8 % of clusters with the ±0.3 ms window (91.5 % without a window). The 39
+pairs that a powered refractory CCG shows to be two cells score up to 0.992, and the CCG vetoes those that
+pass. 1 % of all pairs of distinct clusters score above 0.9875.
+
+**The sorter.**  `--sorter kk` (default) is Klusters' recluster: KiloKlustaKwik on the space's features.
+`--sorter rkk` is fiber-session's fine splitter (`fiber_session._rkk_realign`): fiber-kit's CEM with a noise
+cluster on the top `--rkk-dims` (6) PCs of the masked waveforms of the clu's space, each cluster realigned to
+its own median and the pool re-clustered `--rkk-iters` (2) times, starting at `--max-clusters`; its reserve
+is a piece of its own.  A mixed cluster's small pieces, together, are judged by the xcorr like any piece
+once they reach `--min-piece` spikes.  The stage ends with a summary: time per round, the pieces and their
+spikes by outcome, the spikes that changed cluster, and the good and messy clusters before and after.
+
+On the 0312 group 8 slice (minutes 146-206, stage X, stderiv_C5; every cluster up to 5,000 spikes; 2
+cores; KiloKlustaKwik_cpu), all defaults but the sorter and KiloKlustaKwik's mode.  Measures on the raw `.spk.standard`: *r*, the
+worst channel's residual variance over noise (the stage's measure); the misfit, each spike's gain-fitted
+residual to a median in noise units (`.fil` off-spike windows); for a set of spikes that changed cluster,
+its misfit to the receiving cluster's median (built without them) over its misfit to its own median (1 =
+as good as it gets), against a random cluster's as the negative control.
+
+| | `--sorter kk` (classic, the default) | `--sorter kk --kk-chunk-min one` | `--sorter rkk` |
+|---|---|---|---|
+| time | 451 s (314 s with `--kk-max-possible`, now the default; 58 s with `--kk-max-iter 50`) | 18 s | 525 s |
+| clusters of >= 50 spikes (input 231) | 165 | 147 | 193 |
+| good clusters (input 106) | 105 | 86 | 121 |
+| spikes in a good cluster (input 79.6 %) | 83.8 % | 81.1 % | 83.2 % |
+| worst-channel *r*, median over the clusters (input 1.64) | 1.38 | 1.39 | 1.38 |
+| spikes that changed cluster | 15.3 % | 12.0 % | 20.3 % |
+| reclustered clusters that lost spikes / median share lost | 60 of 145 / 8.1 % | 35 of 145 / 0.9 % | 73 of 145 / 32 % |
+| ... misfit improved (as many removed at random) | 46 (32) | 30 (22) | 60 (41) |
+| sets moved into an existing cluster: spikes; fit ratio 25/50/75 % (random cluster) | 19,168; 1.03/1.07/1.15 (1.89) | 19,296; 1.02/1.07/1.22 (1.78) | 19,214; 1.02/1.05/1.11 (1.85) |
+| sets moved into a new cluster: spikes; fit ratio 25/50/75 % | 6,825; 1.05/1.10/1.16 | 1,025; 1.14/1.23/1.69 (4 sets) | 15,356; 1.04/1.10/1.20 |
+| groups of messy clusters (round 1 + 2) | 74 | 47 | 128 |
+| ... their spikes ending in a good cluster | 29.2 % | 15.1 % | 30.1 % |
+| existing clusters that received spikes, with ISIs < 2 ms | 3 -> 9 of 59 | 2 -> 8 of 50 | 4 -> 9 of 80 |
+| references neither reclustered nor folded into, changed | 0 of 8 | 0 of 9 | 0 of 6 |
+
+- The classic pass ends with the most spikes in good clusters and the lowest worst-channel *r*, at 25 times
+  the one-chunk time (it sweeps 2..12 clusters per pool).  rkk splits harder (a reclustered cluster loses a
+  median 32 % of its spikes, most of them joined back or folded); kk in one chunk merges most (231 -> 147).
+- The folds fit: a median 1.05-1.07 times the floor against 1.8-1.9 for a random cluster.  The upper quartile
+  in one chunk (1.22) and the new refractory violations (every run) show some joins of two cells: the
+  refractory CCG abstained on every match on these 60 minutes, so nothing vetoed them.
+- The thresholds (good, grouping, matching) are on the standard windows; before 0.87.0 shipped the stage read
+  the clu space's windows for them by mistake, and the earlier numbers of this section were on those.
+
+```yaml
+pipeline:
+  - {stage: fiber-recluster,   name: recluster, in: fc_unmix, out: fc_rc}
+  - {stage: fiber-xcorr-merge, name: merge-rc,  in: fc_rc,    out: fc_rc_xcm}   # carries fc_rc's .clc/.clp
+```
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from: standard \| stderiv \| stderiv_C5 |
+| `--clu-stage` (`--in`) | `fiber_session` | post-fiber stage tag at the end of the .clu name |
+| `--in-clu` | — | explicit .clu path, overriding --clu-method/--clu-stage |
+| `--clusters` | `""` | recluster only these clusters (ids; default every cluster) |
+| `--doubtful` | flag (off) | recluster only the clusters of the input stage's doubtful list |
+| `--pairs` | `""` | mixed clusters and their references by hand: '5:3,7;9:2' (in place of --clusters and the chosen references) |
+| `--keep-ids` | `""` | clusters never reclustered and never references |
+| `--noise-id` | `1` | the noise cluster (default 1) |
+| `--min-size` | `100` | a cluster under this many spikes is not reclustered (default 100) |
+| `--good-min-n` | `50` | a GOOD cluster (a reference, a cluster a piece can be folded into) has at least this many spikes (default 50) ... |
+| `--good-resid` | `1.5` | ... and a residual variance around its median waveform of at most this many times the noise on EVERY channel (default 1.5; standard .spk, the noise from the window's edge samples as Klusters' quality dot). On 0312 g8 stage X: 85 %% of the clusters not on the doubtful list pass, 23 %% of the doubtful ones |
+| `--max-size` | `5000` | a cluster over this many spikes is not reclustered (left to the core and noise strips; default 5000); it can still be a reference |
+| `--min-piece` | `25` | a piece under this many spikes is not checked: the small pieces of a mixed cluster become one doubtful `small` cluster (default 25) |
+| `--refs` | `3` | references per mixed cluster (default 3) |
+| `--ref-pick` | `random` | random (default): --refs drawn at random among the good clusters that overlap the mixed one (>= --ref-min-share of its nearest-cluster votes); nearest: the --refs with the most votes — choices: `random`, `nearest` |
+| `--ref-min-share` | `0.05` | a cluster overlaps the mixed one when it gets at least this share of the mixed cluster's nearest-cluster votes (default 0.05) |
+| `--ref-cap` | `0` | most spikes pooled per reference (default 0 = Klusters' rule: max(1000, 3 x the mixed cluster)) |
+| `--pool-max` | `6000` | most spikes in a pool: past it each reference's share is cut evenly below Klusters' cap, the mixed cluster always whole (default 6000; 0 = Klusters' cap only). One KiloKlustaKwik pass on a pool of ~16,000 spikes took 158 s on 0312 g8, another over 18 minutes |
+| `--ref-hold` | `0.5` | report a piece as 'sorted with' a reference when that reference's spikes are at least this share of its sorter cluster (default 0.5) |
+| `--xcorr-thr` | `0.98` | windowed waveform xcorr at which a new cluster matches another (default 0.98) |
+| `--xcorr-window-ms` | `0.3` | half-width of the Hamming correlation window around the peak sample, in ms (default 0.3) |
+| `--xcorr-shift` | `4` | largest shift of the xcorr, in samples (default 4) |
+| `--refrac-ms` | `2.0` | refractory window of the CCG veto on a match (default 2.0 ms) |
+| `--fold` / `--no-fold` | flag (on) | fold a new cluster that matches a good existing cluster (a reference or any other) into it, after the round's sort and checks (default on; --no-fold: it stays a cluster of its own, the match reported) |
+| `--group-thr` | `0.95` | before each round, and once after the last, messy clusters (not good) whose windowed xcorr is at least this are folded together, best pair first, into groups of about --group-size spikes; a group is reclustered as one cluster (default 0.95; a messy cluster's best partner on 0312 g8 stage X: median 0.98, 10th percentile 0.96) |
+| `--group-size` | `300` | a group of messy clusters stops growing at this many spikes (default 300; 0 = no grouping) |
+| `--collision-q` | `0.99` | collisions: the spikes still in a messy cluster after --collision-min-rounds rounds are fitted to their cluster's 5 nearest good clusters and ranked by the residual left at their centre (Hamming +- --xcorr-window-ms around the peak, in noise units); those at or above this quantile of the same score on spikes of good clusters go to one collision cluster (doubtful `collision`, for fiber-unmix to explain against the good clusters). Default 0.99 (about 1 %% of clean spikes would pass); 0 = off. All are ranked in <base>.collisions.<method>.<g>.<out>.tsv |
+| `--collision-min-rounds` | `-1` | rounds a spike's cluster must have been reclustered in (default -1 = --rounds: all of them) |
+| `--emit-hierarchy` / `--no-emit-hierarchy` | flag (on) | write the output as .clu + .clc + .clp (default on): a child per (input child, recluster piece) -- the input's .clc when it has one, else its clusters -- so a folded or joined piece is a child of its own under the cluster it went into; the next stage (fiber-xcorr-merge) carries it |
+| `--rounds` | `2` | rounds: a new cluster that matches no cluster is reclustered again against references of its own, up to this many rounds in all (default 2) |
+| `--sorter` | `kk` | the pool's sorter: kk (default: KlustaKwik on the space's features, as Klusters) or rkk (fiber-session's fine splitter: fiber-kit's CEM with a noise cluster on the top --rkk-dims PCs of the masked waveforms of the clu's space, each cluster realigned to its own median and the pool re-clustered --rkk-iters times; its reserve is a piece of its own) — choices: `kk`, `rkk` |
+| `--rkk-dims` | `6` | rkk: PCs (default 6, fiber-session's) |
+| `--rkk-iters` | `2` | rkk: realign-and-recluster passes (default 2) |
+| `--kk` | `auto` | the KlustaKwik: auto (default: $FK_KK_BIN, else KiloKlustaKwik_cpu on the PATH, else python), python (fiber-kit's klustakwik.py), or a path |
+| `--min-clusters` | `2` | KlustaKwik -MinClusters (default 2, as Klusters) |
+| `--max-clusters` | `12` | KlustaKwik -MaxClusters (default 12, as Klusters) |
+| `--kk-chunk-min` | `classic` | KiloKlustaKwik's mode: classic (default: -ChunkMinutes 0, the classic two-phase KlustaKwik pass), one (the pool as one chunk of the chunked pass, -ChunkMinutes 1000000), sorter (no flag: the binary's own default, 7-minute chunks in neurosuite-3 main, which is also Klusters' default preference), or minutes. On 0312 group 8 the 7-minute chunks cut the mixed clusters into pieces per chunk |
+| `--kk-max-possible` | `-1` | KiloKlustaKwik -MaxPossibleClusters (default -1 = --max-clusters + 3; 0 = the binary's own, 500). Every array of the sorter is sized by it and cleared on each split it tries; its splits stop at -MaxClusters, so the cap never binds. On 16 pools of 0312 g8 the classic pass gave the same labels at 15 as at 500, 2.0-2.8 times faster |
+| `--kk-max-iter` | `0` | KiloKlustaKwik -MaxIter (default 0 = the binary's, 500). It caps the main CEM and every sub-CEM of a split try, so a CEM that cycles (a start collapsing to one cluster, split and deleted again) costs up to 500 x 500 iterations: one pool of 0312 g8 took 278 s, 4 s at 50, the same labels (and on 16 other pools). A cap can change a CEM that needs the iterations |
+| `--spk-method` | `""` | the space whose .fet / .pca / waveforms give the features (default the .clu's method) |
+| `--seed` | `0` |  |
+| `--jobs` | `0` | worker processes, one mixed cluster each (default 0 = one per core; 1 = in this process). The labels do not depend on it |
+| `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_recluster) |
 ### `fiber-spkc`
 
 Write a stage's sparse `.spkc` (0.70.0): every collision row -- two or more template classes in
