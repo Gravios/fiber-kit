@@ -33,6 +33,10 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+# The tests compare against numpy results, some bit for bit.  Since 0.87.5 the GPU backend is on by
+# default wherever CuPy sees a device, so the suite pins numpy unless FIBER_KIT_GPU is set already
+# (test/verify_optimizations.py --gpu is the GPU-vs-numpy check).
+os.environ.setdefault("FIBER_KIT_GPU", "0")
 
 # Each spawns one interpreter per stage, so they cost about a minute.  Worth it
 # in CI, not worth it on every save -- hence --fast.

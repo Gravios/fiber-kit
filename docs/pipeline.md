@@ -471,7 +471,7 @@ model and the position spans the whole group.  Sub-modes of the unit's own wavef
 coincident fields near the dominant channel (g6 0312 unit 5: 22% at SNR ≥ 4 against 19% on the off
 channels, 63% of them coincident); look at `off` first.
 Units run in parallel (`FK_MANIFOLD_JOBS`, one process each; the BLAS threads are split between them);
-`FIBER_KIT_GPU=1` puts the matched-filter products on the GPU instead (CuPy, `fiber_kit.backend`).
+With the GPU backend on (the default where CuPy sees a device, 0.87.5) the matched-filter products run on the GPU instead and the units serially (CuPy, `fiber_kit.backend`); `FIBER_KIT_GPU=0` for the processes.
 `fk run --FK_<knob> value` (or `--FK_<knob>=value`) sets any knob for one run, over the config.
 
 **From Klusters**: the plugin fits in the waveform space Klusters shows (`FK_MANIFOLD_SPK` defaults to the
@@ -593,7 +593,7 @@ from the environment only.
 | `FK_PYTHON` | runner | the python the runner's own helpers use (default `python3`) |
 | `FK_RUNNER_ANY_VERSION` | runner | `1` = start even when the runner and the fiber_kit package differ in version |
 | `FK_SPK_VARIANT` | `neuro_io` | names the exact `.spk` when a method family has more than one on disk and the caller gave no token |
-| `FIBER_KIT_GPU` | `backend` | `1` = use CuPy where a stage supports it (off by default) |
+| `FIBER_KIT_GPU` | `backend` | unset / `auto` (the default since 0.87.5) = use CuPy where a stage supports it when CuPy imports and sees a device, numpy otherwise; `0` = numpy; `1` = ask for the GPU.  A worker forked from a process that opened CUDA stays on numpy |
 | `FIBER_ALIGN` | `fiber_lib` | feature alignment `xcorr` / `centroid` / `off`; `--feature-align` of fiber-session and fiber-refine sets it so pool workers see it |
 | `FIBER_ALIGN_CHANNELS` | `fiber_lib` | only the first N channels of a window vote in the alignment (0 = all); fiber-session sets it for the hybrid feature space |
 | `FIBER_SUBSAMPLE` | `fiber_lib` | `0` = realign on the integer grid (default: sub-sample) |

@@ -2211,7 +2211,9 @@ def add_core_arguments(ap):
                     help="emit the .clu/.clc/.clp microfiber triple (atoms = pre-link fine fragments, "
                          "fibers = linked global ids) via FiberHierarchy, instead of a flat .clu only. "
                          "--no-emit-hierarchy writes just the flat .clu (legacy). Ignored with --out.")
-    ap.add_argument("--gpu", action="store_true", help="run the realign/whiten kernels on GPU (CuPy; needs the [gpu] extra)")
+    ap.add_argument("--gpu", action="store_true", help="run the realign/whiten kernels on GPU (CuPy; needs the [gpu] extra).  "
+                    "Since 0.87.5 the default wherever CuPy sees a device (FIBER_KIT_GPU=0 to keep a run on the CPU); "
+                    "--gpu asks for it even under FIBER_KIT_GPU=0")
     ap.add_argument("--jobs", "-j", type=int,
                     default=cfgmod.knob_value("FK_SESSION_JOBS", int, int(1), _gc),
                     help="FK_SESSION_JOBS. parallel worker processes over chunks (1 = serial, the default; "
@@ -2500,8 +2502,8 @@ def main():
         os.environ["FIBER_SUBSAMPLE"] = "1" if a.subsample else "0"   # reach forked/spawned pool workers
         fl.set_realign_subsample(a.subsample)                          # this (parent) process
     _gpu_line = None
-    if a.gpu:
-        _on = _bk.use_gpu(True)
+    _on = _bk.use_gpu(True) if a.gpu else _bk.gpu_enabled()   # on by default where CuPy sees a device
+    if a.gpu or _on:
         _gpu_line = _bk.backend_name() + ("" if _on else "  (unavailable -> CPU)")
     cfg = sy.resolve_session_params(a.session, a.group, channels=a.channels, ntotal=a.ntotal,
                                     nchan=a.nchan, nsamp=a.nsamp, sr=a.sr, sdiff_pairs=a.sdiff_pairs)

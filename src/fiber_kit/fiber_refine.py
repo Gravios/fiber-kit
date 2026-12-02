@@ -1442,8 +1442,8 @@ def main():
         os.environ["FIBER_SUBSAMPLE"] = "1" if a.subsample else "0"    # reach any spawned workers
         fl.set_realign_subsample(a.subsample)                           # this process
     _gpu_line = None
-    if a.gpu:
-        _on = _bk.use_gpu(True)
+    _on = _bk.use_gpu(True) if a.gpu else _bk.gpu_enabled()   # on by default where CuPy sees a device
+    if a.gpu or _on:
         _gpu_line = _bk.backend_name() + ("" if _on else "  (unavailable -> CPU)")
 
     cfg = sy.resolve_session_params(a.session, a.group, channels=a.channels, ntotal=a.ntotal,

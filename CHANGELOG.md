@@ -4,6 +4,14 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.87.5] — the GPU backend on by default, numpy where it cannot run
+
+- **Changed:** `fiber_kit.backend` uses the GPU by default: with `FIBER_KIT_GPU` unset (or `auto`) the stages that have GPU kernels (fiber-session's realign/whiten, fiber-refine, fiber-tracer's residuals, fiber-polish's pair scores, fiber-manifold's matched filter, ...) run them on CuPy whenever CuPy imports and sees a device, and on numpy otherwise -- no CuPy, no driver, no device: never an error. `FIBER_KIT_GPU=0` (`off`/`false`/`no`) keeps a run on numpy; `1` asks for the GPU as before; `fiber-session --gpu` / `fiber-refine --gpu` still ask for it under `FIBER_KIT_GPU=0`, and both print the backend in their header whenever it is on.
+- **Fork:** a worker FORKED from a process that opened CUDA stays on numpy (CUDA does not survive a fork; it would have failed, not fallen back): the stages that fork workers (fiber-clean, fiber-recluster, fiber-unmix, morpho-localize) run them on the CPU. Spawned workers detect for themselves. fiber-manifold, which forks its units only when the backend is off, now runs them serially on the GPU where there is one (`FIBER_KIT_GPU=0` for the processes).
+- The GPU path is compared with numpy by `test/verify_optimizations.py --gpu` on a machine with a device; not run here (no CUDA).
+- `test/run_all.py` pins `FIBER_KIT_GPU=0` unless it is set: the tests compare against numpy, some bit for bit.
+- Test: `test_backend.py` (a stand-in `cupy`: the default, the variable's values, no CuPy / no device / no driver, `use_gpu`, a forked child of a CUDA parent and of one that never opened CUDA).
+
 ## [0.87.4] — fiber-kit.yaml: the main line is polish -> recluster -> merge-rc
 
 - **Plan (a trial):** `fiber-kit.yaml`'s main line is flag -> flag-collisions -> session -> polish -> recluster (fc_polish -> fc_rc) -> merge-rc (fc_rc -> fc_rc_xcm); the first merge goes too (0.87.3 had dropped clean and unmix and kept it). The PCA branch, unchanged, now comes last, so `fk run <g> --from polish --to merge-rc` runs the main line alone. clean, merge and unmix stay in the file, commented. The polish residue (123,555 spikes on 0312 g8) is an ordinary cluster: above recluster's `max-size`, a candidate of merge-rc. Not measured against a curation. Step ids: merge-rc is now fiber-xcorr-merge-1, merge-pca fiber-xcorr-merge-2.
