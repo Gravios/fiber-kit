@@ -4,6 +4,12 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.86.0] — the .rsf: the sub-sample part of each spike time
+
+- **Added:** the `.rsf` beside a `.res` (its name with `res` replaced by `rsf`): one float32 per row, the spike's offset in samples from its `.res` sample (later positive, at most half a sample either way). The spike's time is `res + offset`; no `.rsf` means every offset is 0. `neuro_io.read_rsf` / `write_rsf` / `rsf_path_for_res` / `rsf_offsets_for`, the same format as neurosuite-3's `neurofileio::readRsf` / `writeRsf` (doc/ndmanager-plugins/formats/rsf.md there).
+- **Added:** `neuro_io.cut_fractional`: windows cut at `res + offset` from the recording. An offset of 0 is the recording's samples; another is the natural cubic spline through the raw samples (three of margin on either side) at the fractional times, rounded. It is byte for byte neurosuite-3's `extractSpikeWindows` with `SpikeWindowSpec::offsets` (the shared reference case `rsf_cut_case`).
+- **Contract 6:** format `rsf` 1/1; `ndm_fiber-kit --ndm-version` prints it; `golden.rsf.1` and `rsf_cut_case.{fil,res,rsf,spk}` are shared with neurosuite-3 (`contract.yaml`).
+
 ## [0.85.0] — collision rows: the raw records decide, every space follows
 
 - **Changed:** whether a collision row's partner is subtracted, and at what shift, was decided separately in each waveform space, so on 0312 g8 minutes 146–206 (stage U) the raw .spkc corrected 11,359 of 12,275 rows and the stderiv_C5 one 8,959. The raw (standard) records now decide: another space fits only the amplitude, at the raw space's shift, and subtracts every partner the raw space accepted whose amplitude there is positive. Same slice: 11,359 and 11,027 (332 partners had no positive amplitude in stderiv_C5). `fiber_spkc.build(decide=)`, `correct_row(decided=)`, `follow_partner`; fiber-spkc and fiber-unmix build the standard .spkc first (fiber-spkc also when it is not among `--variants`). With no standard .spk a space decides its own, as before.

@@ -113,6 +113,10 @@ fails = 0
 ran = 0
 
 
+# golden.rsf.1: neurosuite-3's golden_formats_test.cpp rsf()
+RSF_OFFSETS = [0.0, 0.25, -0.5, 0.5, -0.125, 0.375, 0.0]
+
+
 def check(ok, what):
     global fails, ran
     ran += 1
@@ -315,6 +319,21 @@ def main():
         fpt.write(os.path.join(d, "golden.pct.1"), pct_tree())
         check(read_bytes(os.path.join(d, "golden.pct.1")) == read_bytes(os.path.join(GOLDEN, "golden.pct.1")),
               "golden.pct.1: fiber_pcatree writes the C++ bytes")
+
+        # golden.rsf.1 / rsf_cut_case: the .rsf, and the windows cut at its fractional times
+        nio.write_rsf(os.path.join(d, "golden.rsf.1"), RSF_OFFSETS, group=3)
+        check(read_bytes(os.path.join(d, "golden.rsf.1")) == read_bytes(os.path.join(GOLDEN, "golden.rsf.1")),
+              "golden.rsf.1: neuro_io writes the C++ bytes")
+        r = nio.read_rsf(os.path.join(GOLDEN, "golden.rsf.1"))
+        check(r["ok"] and r["group"] == 3 and r["flags"] == 0 and np.array_equal(r["offsets"], np.float32(RSF_OFFSETS)),
+              "golden.rsf.1: header and every offset")
+        fil = np.fromfile(os.path.join(GOLDEN, "rsf_cut_case.fil"), np.int16).reshape(-1, 5)
+        res = np.fromfile(os.path.join(GOLDEN, "rsf_cut_case.res"), np.int64)
+        rc = nio.read_rsf(os.path.join(GOLDEN, "rsf_cut_case.rsf"))
+        want = np.fromfile(os.path.join(GOLDEN, "rsf_cut_case.spk"), np.int16).reshape(res.size, 16, 3)
+        got = nio.cut_fractional(fil, [4, 1, 2], res, 16, 6, rc["offsets"])
+        check(rc["ok"] and np.array_equal(got, want),
+              "rsf_cut_case.spk: cut_fractional cuts the C++ windows at the fractional times, byte for byte")
 
         print("\nread_mti/read_mtf read the committed-model names (same schemas):")
         shutil.copy(os.path.join(GOLDEN, "golden.wti.2"), os.path.join(d, "m.mti.3.final"))

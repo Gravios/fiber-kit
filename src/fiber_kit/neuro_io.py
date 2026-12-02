@@ -86,6 +86,7 @@ WTL_VERSION = (2, 1)   # "wtl <v>"; v2 node summaries are read, v1 spike lists w
 TCL_VERSION = (1, 1)   # "tcl <v>"
 EAP_VERSION = (1, 1)   # 4th byte of the b"EAP" magic
 SPKC_VERSION = (1, 1)  # 4th byte of the b"SPC" magic
+RSF_VERSION = (1, 1)   # 4th byte of the b"RSF" magic
 NST_VERSION = (1, 1)   # NSTE header int32 #1 (neurosuite-3 core/noise_stats.hpp kNsteVersion)
 NSTE_MAGIC = 0x4E535445
 
@@ -1439,6 +1440,146 @@ def read_spkc_file(path):
 def read_spkc(base, elec, variant="standard", tag=""):
     """read_spkc_file at <base>.spkc.<variant>.<elec>[.<tag>]."""
     return read_spkc_file(session_path(base, "spkc", elec, variant=variant, tag=tag))
+
+
+# ── .rsf: the sub-sample part of each spike time (neurosuite-3 neurofileio readRsf/writeRsf) ─────
+# Beside a .res, its name with `res` replaced by `rsf`.  One float32 per .res row: the offset in samples
+# from the .res sample (later positive, -0.5 <= offset <= 0.5); the spike's time is res + offset, and
+# every waveform space is cut there (cut_fractional).  No .rsf = every offset 0.
+# 32-byte header: b"RSF" + version byte, nSpikes u64, group u32, flags u32, 12 zero bytes.
+
+def _rsf_ok(off):
+    off = np.asarray(off, np.float32)
+    return bool(np.all(np.isfinite(off)) and np.all(np.abs(off) <= 0.5))
+
+
+def write_rsf(path, offsets, group=0, flags=0):
+    """Write a .rsf (atomically).  Raises ValueError on an offset that is not finite or beyond +-0.5."""
+    import struct
+    off = np.ascontiguousarray(offsets, dtype="<f4").ravel()
+    if not _rsf_ok(off):
+        raise ValueError("write_rsf: every offset must be finite and within +-0.5 sample")
+    with atomic_write(path, "wb") as f:
+        f.write(b"RSF" + bytes([RSF_VERSION[1]]))
+        f.write(struct.pack("<QII", int(off.size), int(group), int(flags)))
+        f.write(b"\x00" * 12)
+        f.write(off.tobytes())
+    return path
+
+
+def read_rsf(path):
+    """Read a .rsf -> dict(offsets float32 (n,), group, flags, ok).  ok=False on a missing file, a bad
+    magic or newer version, a size that is not the header plus nSpikes floats, or a bad offset."""
+    import struct
+    out = dict(offsets=np.zeros(0, np.float32), group=0, flags=0, ok=False)
+    try:
+        with open(path, "rb") as f:
+            hdr = f.read(32)
+            if len(hdr) < 32 or hdr[:3] != b"RSF" or not 1 <= hdr[3] <= RSF_VERSION[0]:
+                return out
+            n, grp, flags = struct.unpack("<QII", hdr[4:20])
+            if os.fstat(f.fileno()).st_size - 32 != 4 * n:
+                return out
+            off = np.frombuffer(f.read(4 * n), dtype="<f4").astype(np.float32)
+    except OSError:
+        return out
+    if off.size != n or not _rsf_ok(off):
+        return out
+    out.update(offsets=off, group=int(grp), flags=int(flags), ok=True)
+    return out
+
+
+def rsf_path_for_res(res_path):
+    """The .rsf beside a .res: the last ".res." (or a trailing ".res") of the file name becomes
+    ".rsf."; "" when the name has no res component.  Mirrors neurofileio::rsfPathForRes."""
+    d, name = os.path.split(str(res_path))
+    i = name.rfind(".res.")
+    if i >= 0:
+        return os.path.join(d, name[:i] + ".rsf." + name[i + 5:])
+    if name.endswith(".res"):
+        return os.path.join(d, name[:-4] + ".rsf")
+    return ""
+
+
+def rsf_offsets_for(res_path, n_spikes):
+    """(offsets float32 (n_spikes,), found): the .rsf beside res_path when it holds n_spikes rows,
+    else zeros.  Mirrors neurofileio::rsfOffsetsFor."""
+    p = rsf_path_for_res(res_path)
+    if p and os.path.exists(p):
+        r = read_rsf(p)
+        if r["ok"] and r["offsets"].size == int(n_spikes):
+            return r["offsets"], True
+    return np.zeros(int(n_spikes), np.float32), False
+
+
+def _natural_spline_m(x):
+    """Second derivatives of the natural cubic spline through the columns of x (n, k) at unit
+    spacing -- supersample.hpp naturalSplineCoeffs, column-wise, the same arithmetic."""
+    n = x.shape[0]
+    m = np.zeros_like(x)
+    if n < 3:
+        return m
+    l = np.ones(n); mu = np.zeros(n); z = np.zeros_like(x)
+    for i in range(1, n - 1):
+        alpha = 3.0 * (x[i + 1] - 2.0 * x[i] + x[i - 1])
+        l[i] = 4.0 - mu[i - 1]
+        mu[i] = 1.0 / l[i]
+        z[i] = (alpha - z[i - 1]) / l[i]
+    for j in range(n - 2, 0, -1):
+        m[j] = z[j] - mu[j] * m[j + 1]
+    m[1:n - 1] *= 2.0
+    return m
+
+
+def _spline_at(x, m, t):
+    """The spline at fractional position t (scalar) for every column -- supersample.hpp splineAt."""
+    n = x.shape[0]
+    if n == 1 or t <= 0.0:
+        return x[0]
+    if t >= n - 1:
+        return x[n - 1]
+    i = min(int(t), n - 2)
+    u = t - i; v = 1.0 - u
+    return v * x[i] + u * x[i + 1] + ((v * v * v - v) * m[i] + (u * u * u - u) * m[i + 1]) / 6.0
+
+
+SUBSAMPLE_MARGIN = 3     # supersample.hpp kSupersampleMargin
+
+
+def cut_fractional(filmm, gch, res, nsamp, peak, offsets=None, lead=0):
+    """Waveform windows cut at res + offsets (the .rsf) from the recording `filmm` ((nSamples, ntotal)
+    int16): (n, lead + nsamp, len(gch)) int16, sample-major.  `peak` is the 0-based index of the
+    timestamp in the window (the .spk's peakSampleIndex - 1); `lead` extra samples before the window
+    (1 for a temporal-difference space's seed).  A spike with offset 0 is the recording's samples
+    themselves; another is the natural cubic spline through the raw samples (SUBSAMPLE_MARGIN of them
+    on either side, as far as the recording holds them) at the fractional times, rounded half to even
+    -- neurosuite-3's extractSpikeWindows with SpikeWindowSpec::offsets, byte for byte.  A window
+    outside the recording is clamped to its ends (as fiber_realign.reextract_from_fil)."""
+    gch = np.asarray(gch, int)
+    res = np.asarray(res, np.int64)
+    n, T = res.size, filmm.shape[0]
+    off = np.zeros(n, np.float32) if offsets is None else np.asarray(offsets, np.float32)
+    width = int(nsamp) + int(lead)
+    out = np.empty((n, width, gch.size), np.int16)
+    whole = np.flatnonzero(off == 0)
+    if whole.size:
+        idx = (res[whole][:, None] - int(peak) - int(lead)) + np.arange(width)[None, :]
+        np.clip(idx, 0, T - 1, out=idx)
+        out[whole] = np.asarray(filmm[idx])[:, :, gch]
+    for i in np.flatnonzero(off != 0):
+        start = int(res[i]) - int(peak)
+        if start < 0 or start + int(nsamp) > T:              # not inside the recording: as a whole-sample cut
+            idx = np.clip(start - int(lead) + np.arange(width), 0, T - 1)
+            out[i] = np.asarray(filmm[idx])[:, gch]
+            continue
+        lo = min(SUBSAMPLE_MARGIN, start)
+        hi = min(SUBSAMPLE_MARGIN, T - (start + int(nsamp)))
+        x = np.asarray(filmm[start - lo:start + int(nsamp) + hi])[:, gch].astype(np.float64)
+        m = _natural_spline_m(x)
+        f = float(off[i])
+        vals = np.stack([_spline_at(x, m, lo + k + f) for k in range(-int(lead), int(nsamp))])
+        out[i] = np.clip(np.rint(vals), -32768, 32767).astype(np.int16)
+    return out
 
 
 def read_eap(base, elec, tag=""):

@@ -16,7 +16,7 @@
 # (vectors; with a neurosuite-3 checkout, against neurosuite-3's
 # contract.yaml).  Kept flat, in this layout, so both are read without a YAML
 # library.  How to change it: neurosuite-3 doc/dev/RECIPES.md §2.5.
-contract: 5
+contract: 6
 repository: fiber-kit
 plugin_protocol: 1
 session_schema: '1.1'
@@ -29,6 +29,7 @@ formats:
   spkc: {read: 1, write: 1}
   nst: {read: 1, write: 1}
   pct: {read: 1, write: 1}
+  rsf: {read: 1, write: 1}
 vectors:
   custody_vectors.tsv: 76c7d581a265de43cf123e7ff3142fae
   databank_vectors.tsv: 2270d789b833d363c58cb512454426af
@@ -50,3 +51,8 @@ vectors:
   golden/spkc_fit_cases.bin: 950f04c1e7eceda598c270090a4c5827
   golden/pct_fit_case.pct: 24ca586cbcdc175a68f61b36e6f291f1
   golden/pct_fit_case.spk: 55a011671a800e7e55f80c3984efc414
+  golden/golden.rsf.1: cc492b591f2f54e90691e0d8bdb51c68
+  golden/rsf_cut_case.fil: 065f286fe2e1f35d3f698db57307d7af
+  golden/rsf_cut_case.res: e0c3e4df19d66da6906ac696fa60c571
+  golden/rsf_cut_case.rsf: eb38fae0e0dae9b86d5f1ab0e94da2b7
+  golden/rsf_cut_case.spk: 3234bc496c1a7af5a22656750aeb95a7
