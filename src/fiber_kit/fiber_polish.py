@@ -160,7 +160,11 @@ _KNOBS = {
     "FK_POLISH_POOL_MAX": ("pool_max", int, 50, "pool: clusters below this many spikes join the pool whole"),
     "FK_POLISH_POOL_MIN": ("pool_min", int, 50, "pool: smallest cluster the pool rkk may create (smaller -> the residue cluster)"),
     "FK_POLISH_POOL_K": ("pool_k", int, 50, "pool: starting cluster count of the full-dimensional rkk"),
-    "FK_POLISH_POOL_CAP": ("pool_cap", int, 30000, "pool: most spikes the rkk is run on (the rest go to the residue cluster)"),
+    "FK_POLISH_POOL_CAP": ("pool_cap", int, 30000, "pool: most spikes one rkk is run on (POOL_BATCH sample: the rest go to the residue cluster)"),
+    "FK_POLISH_POOL_BATCH": ("pool_batch", str, "channel", "pool larger than POOL_CAP (0.87.8): channel = all of it, in batches of at "
+                                                         "most POOL_CAP ordered by each spike's peak channel, then time; time = in "
+                                                         "time order; sample = one random sample of POOL_CAP, the rest to the residue "
+                                                         "cluster (before 0.87.8)"),
     "FK_POLISH_ROUNDS": ("rounds", int, 2, "island -> merge rounds (0 = skip both)"),
     "FK_POLISH_ISLAND": ("island", int, 1, "1 = run the island pass (needs the [consensus] extra), 0 = merge only"),
     "FK_POLISH_LEAF": ("leaf", int, 300, "islands: most spikes per t-SNE leaf (the 200-300 regime)"),
@@ -301,7 +305,7 @@ def core_cut_pass(labels, raw, sr, *, cc_min=200, cc_max=40000, skip=(), noise_i
 
 def strip_pool_pass(labels, raw, feats, *, k_on=3.0, k_off=3.0, strip_min=100, pool_max=50, pool_min=50,
                     pool_k=50, pool_cap=30000, residue=None, rng=None, seed=42, rkk=None, log=None,
-                    core_cut=0, cc_min=200, cc_max=40000, sr=0.0):
+                    core_cut=0, cc_min=200, cc_max=40000, sr=0.0, pool_batch="channel"):
     """One loop round.  `raw(ix)` -> (m, S, C) raw windows; `feats(ix)` -> (m, d) full features.
     core_cut 1 / 2 (needs `sr`, the sampling rate): the core cut beside / in place of the residual
     strip.  Both are taken on the clusters as they came in, so with 1 a spike either parks is
@@ -331,14 +335,34 @@ def strip_pool_pass(labels, raw, feats, *, k_on=3.0, k_off=3.0, strip_min=100, p
     if residue is None:
         residue = _fch.next_free_id(lab)
     lab[pool] = residue
-    use = _sub(pool, int(pool_cap), rng)
-    if use.size >= max(2 * pool_min, 20):
+    if pool_batch not in ("channel", "time", "sample"):
+        raise ValueError(f"pool_batch: {pool_batch!r} (channel, time or sample)")
+    if pool_batch != "sample" and pool.size > int(pool_cap) > 0:
+        # the whole pool, in batches of at most pool_cap spikes -- the rkk's time grows faster than the
+        # pool (15 s at 12,500 spikes, 92 s at 25,000, a 50,000 one unfinished after 8 min), so one rkk
+        # over a large pool is out of reach.  channel: ordered by each spike's peak channel, then time,
+        # so a cell's spikes stay in one batch or few; time: in time order.  A cell's pieces from two
+        # batches are two clusters, for the island / merge rounds to join.  On the 0312 g8 slice, cap
+        # 5,000 against a 25,000 pool, of the 22,327 spikes the sample left in the residue: 40 % in a
+        # good cluster by channel, 18 % by time, 48 % with one rkk over the pool, 0 % at random.
+        order = pool
+        if pool_batch == "channel":
+            pch = np.concatenate([np.ptp(np.asarray(raw(pool[i:i + 20000]), float), axis=1).argmax(1)
+                                  for i in range(0, pool.size, 20000)])
+            order = pool[np.lexsort((pool, pch))]
+        batches = [np.sort(b) for b in np.array_split(order, -(-pool.size // int(pool_cap)))]
+    else:
+        batches = [_sub(pool, int(pool_cap), rng)]
+    stats["batches"] = len(batches)
+    for b, use in enumerate(batches):
+        if use.size < max(2 * pool_min, 20):
+            continue
         if rkk is None:
             try:
                 from .fiber_session import _rkk_labels as rkk
             except ImportError:
                 from fiber_session import _rkk_labels as rkk
-        sub = rkk(np.asarray(feats(use), float), max_clusters=int(pool_k), min_size=int(pool_min), seed=seed)
+        sub = rkk(np.asarray(feats(use), float), max_clusters=int(pool_k), min_size=int(pool_min), seed=seed + 1000 * b)
         for c in np.unique(sub[sub >= 0]):
             lab[use[sub == c]] = _fch.next_free_id(lab)
             stats["born"] += 1
@@ -346,7 +370,8 @@ def strip_pool_pass(labels, raw, feats, *, k_on=3.0, k_off=3.0, strip_min=100, p
     stats["core_cut"] = int(cc_parked)
     if log:
         cc = f"; core cut parked {cc_parked:,} from {cc_cut} clusters" if cc_lab is not None else ""
-        log(f"  strip parked {stats['stripped']:,} from {tot['resid_clusters']} clusters{cc}; pool {stats['pool']:,} "
+        bt = f" in {stats['batches']} batches" if stats.get("batches", 1) > 1 else ""
+        log(f"  strip parked {stats['stripped']:,} from {tot['resid_clusters']} clusters{cc}; pool {stats['pool']:,}{bt} "
             f"-> {stats['born']} clusters, {stats['residue']:,} in residue cluster {residue}")
     return lab, stats, residue
 
@@ -796,7 +821,7 @@ def merge_pass(labels, raw, *, thr=0.7, cos=0.5, min_n=50, tpl_cap=1000, k=3.0, 
 
 # ── driver ───────────────────────────────────────────────────────────────────
 def polish(labels, raw, feats, F=None, *, loops=2, rounds=2, island=1, merge=1, strip_k_on=3.0,
-           strip_k_off=3.0, strip_min=100, pool_max=50, pool_min=50, pool_k=50, pool_cap=30000, leaf=300,
+           strip_k_off=3.0, strip_min=100, pool_max=50, pool_min=50, pool_k=50, pool_cap=30000, pool_batch="channel", leaf=300,
            island_runs=8, island_min=10, island_min_clu=60, island_margin=0.5, merge_thr=0.7, merge_min=50,
            cos=0.5, tpl_cap=1000, seed=0, rkk=None, log=None, on_stage=None,
            core_cut=0, cc_min=200, cc_max=40000, merge_q=-1.0, merge_q_max=0.0, sr=0.0, merge_stats=None,
@@ -821,7 +846,7 @@ def polish(labels, raw, feats, F=None, *, loops=2, rounds=2, island=1, merge=1, 
             realign(lab, () if residue is None else (int(residue),))
         lab, _, residue = strip_pool_pass(lab, raw, feats, k_on=strip_k_on, k_off=strip_k_off,
                                           strip_min=strip_min, pool_max=pool_max, pool_min=pool_min,
-                                          pool_k=pool_k, pool_cap=pool_cap, residue=residue, rng=rng,
+                                          pool_k=pool_k, pool_cap=pool_cap, pool_batch=pool_batch, residue=residue, rng=rng,
                                           seed=42 + it + int(seed), rkk=rkk, log=log,
                                           core_cut=core_cut, cc_min=cc_min, cc_max=cc_max, sr=sr)
         if on_stage:

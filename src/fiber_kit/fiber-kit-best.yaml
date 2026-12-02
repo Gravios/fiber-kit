@@ -806,7 +806,12 @@ FK_POLISH_POOL_MAX:      50       # 50.  pool: clusters below this many spikes j
 FK_POLISH_POOL_MIN:      50       # 50.  pool: smallest cluster the pool rkk may create; smaller -> the run's residue
                                   #   cluster (a real cluster id, never 0 or 1).
 FK_POLISH_POOL_K:        50       # 50.  pool: starting cluster count of the full-dimensional rkk.
-FK_POLISH_POOL_CAP:      30000    # 30000.  pool: most spikes the rkk runs on.
+FK_POLISH_POOL_CAP:      30000    # 30000.  pool: most spikes one rkk runs on (its time grows faster than the pool).
+FK_POLISH_POOL_BATCH:    channel  # channel | time | sample.  A pool larger than the cap (0.87.8): channel = all of it, in
+                                  #   batches of at most the cap ordered by each spike's peak channel, then time; time = in
+                                  #   time order; sample = one random sample of the cap, the rest to the residue cluster (before).
+                                  #   0312 g8 slice, cap 5,000 vs a 25,000 pool: of the 22,327 spikes the sample left in the
+                                  #   residue, 40 % in a good cluster by channel, 18 % by time (one rkk over the pool 48 %).
 FK_POLISH_ROUNDS:        2        # 2 | 0-3.  island -> merge rounds.  Round 2 added +3 pt `good` on the standard sort
                                   #   and ~0 on the hybrid, at -5 pt completeness.  0 = skip both.
 FK_POLISH_ISLAND:        1        # 1 | 0.  0 = merge only (keeps completeness; the island pass is the slow step,

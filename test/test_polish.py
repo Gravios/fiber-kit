@@ -171,6 +171,28 @@ two = lambda F, max_clusters, min_size, seed: (np.arange(len(F)) % 2)   # noqa: 
 b_lab, b_st, _ = fpo.strip_pool_pass(sp, rawi, feats, strip_min=100, pool_max=50, pool_min=5, rkk=two,
                                      rng=np.random.default_rng(0))
 check(b_st["born"] == 2 and b_st["residue"] == 0, "pool: the rkk's clusters become new clusters with fresh ids")
+calls = []
+def rec(F, max_clusters, min_size, seed):                 # noqa: E302
+    calls.append(len(F))
+    return np.arange(len(F)) % 2
+n_pool = b_st["pool"]
+for mode in ("channel", "time"):
+    calls.clear()
+    m_lab, m_st, _ = fpo.strip_pool_pass(sp, rawi, feats, strip_min=100, pool_max=50, pool_min=1, rkk=rec,
+                                         pool_cap=25, pool_batch=mode, rng=np.random.default_rng(0))
+    check(sum(calls) == n_pool and max(calls) <= 25 and len(calls) == -(-n_pool // 25) and m_st["residue"] == 0
+          and m_st["born"] == 2 * len(calls),
+          f"pool {mode}: a pool of {n_pool} over a cap of 25 runs whole, in {len(calls)} batches of <= 25 "
+          f"({calls}); no residue")
+calls.clear()
+o_lab, o_st, _ = fpo.strip_pool_pass(sp, rawi, feats, strip_min=100, pool_max=50, pool_min=1, rkk=rec,
+                                     pool_cap=25, pool_batch="sample", rng=np.random.default_rng(0))
+check(calls == [25] and o_st["residue"] == n_pool - 25, "pool sample: one sample of the cap, the rest in the residue (before 0.87.8)")
+try:
+    fpo.strip_pool_pass(sp, rawi, feats, rkk=rec, pool_cap=15, pool_batch="nope", rng=np.random.default_rng(0))
+    check(False, "pool: an unknown pool_batch is refused")
+except ValueError:
+    check(True, "pool: an unknown pool_batch is refused")
 
 # ── the driver ──
 stages = []
