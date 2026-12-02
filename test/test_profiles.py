@@ -80,12 +80,13 @@ def main():
           in btext and "name: psame-chunk" not in btext.split("pipeline:")[1].split("# ====")[0],
           "best keeps, commented, the plan it was tuned on: no psame-chunk, psame at theta 0.9 / chunk-aware 1")
     base = load("fiber-kit.yaml")
-    nomain = [s for s in exp["pipeline"] if s.get("name") not in ("clean", "unmix")]
-    nomain = [dict(s, **{"in": "fc_polish"}) if s.get("name") == "merge" else s for s in nomain]
-    check(base["pipeline"][:-2] == nomain
-          and [s["name"] for s in base["pipeline"][-2:]] == ["recluster", "merge-rc"],
-          "the default profile runs the collision plan without clean and unmix on the main line (0.87.3), "
-          "then recluster and a second xcorr merge (0.87.1)")
+    names = [s["name"] for s in base["pipeline"]]
+    br = [s for s in exp["pipeline"] if s.get("name") in ("polish-pca", "clean-pca", "merge-pca", "unmix-pca")]
+    check(base["pipeline"][:4] == exp["pipeline"][:4] and base["pipeline"][6:] == br
+          and names[4:6] == ["recluster", "merge-rc"]
+          and base["pipeline"][4].get("in") == "fc_polish",
+          "the default profile: the collision plan's flag..polish, then recluster on fc_polish and an xcorr merge "
+          "(0.87.4: no clean, no first merge, no unmix), then the polish-pca branch as in exp")
     for k in ("FK_SESSION_EXCLUDE", "FK_SESSION_LINK"):
         check(str(base[k]) == "1", f"the default profile's {k} is 1: the collision plan has no linker, and flag-collisions needs the exclusion")
     try:

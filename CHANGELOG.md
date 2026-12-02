@@ -4,6 +4,12 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.87.4] — fiber-kit.yaml: the main line is polish -> recluster -> merge-rc
+
+- **Plan (a trial):** `fiber-kit.yaml`'s main line is flag -> flag-collisions -> session -> polish -> recluster (fc_polish -> fc_rc) -> merge-rc (fc_rc -> fc_rc_xcm); the first merge goes too (0.87.3 had dropped clean and unmix and kept it). The PCA branch, unchanged, now comes last, so `fk run <g> --from polish --to merge-rc` runs the main line alone. clean, merge and unmix stay in the file, commented. The polish residue (123,555 spikes on 0312 g8) is an ordinary cluster: above recluster's `max-size`, a candidate of merge-rc. Not measured against a curation. Step ids: merge-rc is now fiber-xcorr-merge-1, merge-pca fiber-xcorr-merge-2.
+- Docs: `docs/pipeline.md`, `docs/stages.md`.
+- Tests: `test_plan_steps.py`, `test_profiles.py` (the step order, recluster on fc_polish, the branch last as in exp).
+
 ## [0.87.3] — fiber-kit.yaml: no clean and no unmix on the main line; recluster reads the merge
 
 - **Plan (a trial):** the main line of `fiber-kit.yaml` is now flag -> flag-collisions -> session -> polish -> merge (fc_polish -> fc_xcm) -> ... -> recluster (fc_xcm -> fc_rc) -> merge-rc. `clean` and `unmix` are kept in the file, commented, with how to restore them; the PCA branch (polish-pca, clean-pca, merge-pca, unmix-pca) is unchanged. Why: on 0312 g8 (stderiv_C5_D34) clean left 473,219 spikes in doubtful clusters (cut 220,101, dirty 127,545, the polish residue 123,555, small 2,018) and fiber-unmix, `--one-as cluster` by default, put every one-unit detection among them into one new cluster.

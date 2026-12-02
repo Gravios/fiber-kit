@@ -86,20 +86,19 @@ def main():
                    "fiber-polish-pca-1", "fiber-clean-2", "fiber-xcorr-merge-2", "fiber-unmix-2"],
           "fiber-kit-exp.yaml: <stage>-<k> ids of the collision plan (" + ", ".join(ids[:3]) + ", ...)")
     check(len(set(ids)) == len(ids), "every id unique")
-    dflt = [s["name"] for s in ps.load_steps(os.path.join(ROOT, "src", "fiber_kit", "fiber-kit.yaml"))]
-    check(dflt == ["flag", "flag-collisions", "session", "polish", "merge",
-                   "polish-pca", "clean-pca", "merge-pca", "unmix-pca", "recluster", "merge-rc"],
-          "fiber-kit.yaml: the collision plan without clean and unmix on the main line (0.87.3), its polish-pca "
-          "branch (0.79.1), then recluster and a second xcorr merge (0.87.1)")
-    main_ = {s["name"]: (s["in"], s["out"]) for s in ps.load_steps(os.path.join(ROOT, "src", "fiber_kit", "fiber-kit.yaml"))}
-    check(main_["merge"] == ("fc_polish", "fc_xcm"), f"fiber-kit.yaml: merge reads fc_polish ({main_['merge']})")
-    tail = ps.load_steps(os.path.join(ROOT, "src", "fiber_kit", "fiber-kit.yaml"))[-2:]
-    check([(s["stage"], s["in"], s["out"]) for s in tail] == [("fiber-recluster", "fc_xcm", "fc_rc"),
+    dsteps = ps.load_steps(os.path.join(ROOT, "src", "fiber_kit", "fiber-kit.yaml"))
+    dflt = [s["name"] for s in dsteps]
+    check(dflt == ["flag", "flag-collisions", "session", "polish", "recluster", "merge-rc",
+                   "polish-pca", "clean-pca", "merge-pca", "unmix-pca"],
+          "fiber-kit.yaml: session, polish, then recluster and an xcorr merge (0.87.4: no clean, no first merge, "
+          "no unmix), the polish-pca branch (0.79.1) last")
+    tail = dsteps[4:6]
+    check([(s["stage"], s["in"], s["out"]) for s in tail] == [("fiber-recluster", "fc_polish", "fc_rc"),
                                                             ("fiber-xcorr-merge", "fc_rc", "fc_rc_xcm")],
-          "fiber-kit.yaml: recluster reads the main line's merge (fc_xcm), merge-rc reads its output")
+          "fiber-kit.yaml: recluster reads the polish output (fc_polish), merge-rc reads its output")
     check(tail[0]["params"].get("kk-max-iter") == 80 and tail[0]["params"].get("kk-chunk-min") == "classic",
           f"fiber-kit.yaml: recluster runs KiloKlustaKwik's classic pass with -MaxIter 80 ({tail[0]['params']})")
-    for f, rname, rid in (("fiber-kit.yaml", "merge", "fiber-xcorr-merge-1"),
+    for f, rname, rid in (("fiber-kit.yaml", "merge-rc", "fiber-xcorr-merge-1"),
                           ("fiber-kit-exp.yaml", "unmix", "fiber-unmix-1")):
         sh = ps.load_steps(os.path.join(ROOT, "src", "fiber_kit", f))
         nm = [s["name"] for s in sh]

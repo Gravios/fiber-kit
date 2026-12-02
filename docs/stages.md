@@ -1757,14 +1757,15 @@ as good as it gets), against a random cluster's as the negative control.
   the clu space's windows for them by mistake, and the earlier numbers of this section were on those.
 
 In `fiber-kit.yaml` (0.87.1) the plan ends with it and a second xcorr merge, both hierarchical.  Since
-0.87.3 the main line has no clean and no unmix, and the recluster reads the first merge's output
-(fc_unmix before):
+0.87.4 the main line has no clean, no first merge and no unmix: the recluster reads the polish output
+(fc_unmix before), and the PCA branch follows the two steps:
 
 ```yaml
 pipeline:
-  # ... flag, flag-collisions, session, polish, merge (fc_polish -> fc_xcm), the PCA branch ...
-  - {stage: fiber-recluster,   name: recluster, in: fc_xcm,   out: fc_rc}
-  - {stage: fiber-xcorr-merge, name: merge-rc,  in: fc_rc,    out: fc_rc_xcm}
+  # ... flag, flag-collisions, session, polish ...
+  - {stage: fiber-recluster,   name: recluster, in: fc_polish, out: fc_rc}
+  - {stage: fiber-xcorr-merge, name: merge-rc,  in: fc_rc,     out: fc_rc_xcm}
+  # ... the PCA branch ...
 ```
 
 Positional: `base`, `elec`
