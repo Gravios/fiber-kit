@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.86.1] — fiber-realign keeps the sub-sample part of each time
+
+- **Changed:** `fiber-realign --upsample N --reextract` measured sub-sample offsets and then rounded the `.res` to whole samples, cutting every window there. It now writes the whole samples to the `.res` and the rest to the `.rsf` beside it, and cuts every space at the sub-sample time (`neuro_io.cut_fractional`; a stderiv space from the fractionally cut raw samples). A realign measures from the windows on disk, which were cut at `res + offset`, so the offsets accumulate across runs; `--recut` re-cuts at them; `--shift-spk` (a roll of the `.spk`) moves whole samples and keeps the `.rsf`. The commit journal carries the offsets, and the `.rsf` is written with the `.res` (only when an offset is not 0 or the `.res` had one).
+- Test `test_realign_rsf.py`: spikes planted between samples; the `.res` + `.rsf` time is within 0.125 sample of the planted one (95th percentile); a unit's windows agree at its peak sample (sd 4 against 29 for the whole-sample realign, the negative control); a second realign moves nothing; `--recut` re-cuts the same bytes.
+
 ## [0.86.0] — the .rsf: the sub-sample part of each spike time
 
 - **Added:** the `.rsf` beside a `.res` (its name with `res` replaced by `rsf`): one float32 per row, the spike's offset in samples from its `.res` sample (later positive, at most half a sample either way). The spike's time is `res + offset`; no `.rsf` means every offset is 0. `neuro_io.read_rsf` / `write_rsf` / `rsf_path_for_res` / `rsf_offsets_for`, the same format as neurosuite-3's `neurofileio::readRsf` / `writeRsf` (doc/ndmanager-plugins/formats/rsf.md there).

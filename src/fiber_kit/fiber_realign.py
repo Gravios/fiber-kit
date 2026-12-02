@@ -895,11 +895,12 @@ def _journal_path(base, group, tag):
     return nio.session_path(base, "realign", group, tag=tag or "") + ".pending.npz"
 
 
-def _journal_save(path, res_corr, off, ioff, **meta):
+def _journal_save(path, res_corr, off, ioff, frac=None, **meta):
     import json
+    frac = np.zeros(len(res_corr), np.float32) if frac is None else np.asarray(frac, np.float32)
     with nio.atomic_write(path) as fh:
         np.savez(fh, res_corr=np.asarray(res_corr, np.int64), off=np.asarray(off, np.float32),
-                 ioff=np.asarray(ioff, np.int32), meta=np.array(json.dumps(meta)))
+                 ioff=np.asarray(ioff, np.int32), frac=frac, meta=np.array(json.dumps(meta)))
 
 
 def _with_done(refreshed, R, base, group, nsamp, nch):
@@ -920,7 +921,8 @@ def _with_done(refreshed, R, base, group, nsamp, nch):
 def _journal_load(path):
     import json
     with np.load(path, allow_pickle=False) as z:
-        st = dict(res_corr=z["res_corr"], off=z["off"], ioff=z["ioff"])
+        st = dict(res_corr=z["res_corr"], off=z["off"], ioff=z["ioff"],
+                  frac=z["frac"] if "frac" in z.files else np.zeros(z["res_corr"].size, np.float32))
         st.update(json.loads(str(z["meta"])))
     return st
 
@@ -986,7 +988,9 @@ def main(argv=None):
                          "[FK_REALIGN_KERNEL_WIDTH]")
     ap.add_argument("--upsample", type=int, default=1,
                     help="klusters: cubic-spline upsample factor for sub-sample matching "
-                         "(2 = half-sample lags); .res is rounded back to whole samples at save")
+                         "(2 = half-sample lags).  With --reextract the .res takes the whole samples and "
+                         "the .rsf beside it the rest, and every space is cut at the sub-sample time "
+                         "(neuro_io.cut_fractional); with --shift-spk the shift is rounded to whole samples")
     ap.add_argument("--reextract", action="store_true",
                     help="re-extract each spike's window from .fil at the corrected timestamp -> new .spk")
     ap.add_argument("--shift-spk", dest="shift_spk", action="store_true",
@@ -1192,6 +1196,31 @@ def main(argv=None):
     # (without it the realigned .res has no matching .clu and the set can't be opened as a unit).
     # Skipped under --no-emit-clu: when --clu is stage-tagged but outputs commit canonically, this write
     # would overwrite the BASE .clu.<variant>.<group> with the stage's labels (the stage clu already exists).
+    # The sub-sample part of each time (the .rsf beside the .res; neuro_io.rsf_offsets_for): the windows on
+    # disk were cut at res + its offsets, so a measured offset is from there.  A re-cut from the .fil keeps
+    # the whole sub-sample time -- the .res takes the whole samples, the .rsf the rest -- and cuts every
+    # space there (cut_fractional); a roll of the .spk (--shift-spk) moves whole samples and keeps the .rsf.
+    _rr_in = nio.resolve_any(base, "res", group)
+    _rsf_in = nio.rsf_path_for_res(_rr_in.path) if getattr(_rr_in, "found", False) else ""
+    frac_old, had_rsf = (nio.rsf_offsets_for(_rr_in.path, res.size) if _rsf_in else
+                         (np.zeros(res.size, np.float32), False))
+    if R is not None:
+        frac = np.asarray(R["frac"], np.float32)
+    elif (a.reextract or (a.refeaturize and not a.shift_spk)) and not a.recut:
+        total = np.asarray(off, np.float64) + frac_old
+        ioff = np.rint(total).astype(np.int32)
+        res_corr, held = keep_in_order(res, res + ioff.astype(np.int64))
+        ioff[held] = 0
+        frac = np.where(held, frac_old, total - ioff).astype(np.float32)
+        frac = np.clip(frac, -0.5, 0.5)
+        if np.any(frac != 0):
+            _det("sub-sample", f"{int(np.count_nonzero(frac)):,} spikes keep a sub-sample offset "
+                               f"(mean |offset| {float(np.abs(frac).mean()):.3f} sample) -> the .rsf beside the .res")
+    else:
+        frac = frac_old
+    if had_rsf:
+        _det("rsf", f"{os.path.basename(_rsf_in)}: the windows were cut at the sub-sample times")
+
     if a.emit_clu:
         clu_out = nio.write_clu(base, group, np.asarray(labels, np.int64), variant=out_variant, tag=a.out_tag)
         _det("clu", f"{clu_out}   (ids unchanged)")
@@ -1211,7 +1240,7 @@ def main(argv=None):
         refreshed = {}                                     # resolved token -> committed waveform
         want = _drop_supersampled(list(dict.fromkeys(_resolve_variant_token(base, group, v) for v in want)), base, group)
         want, done = (list(R["want"]), list(R["done"])) if R is not None else (want, [])
-        _journal_save(J, res_corr, off, ioff, mode="shift", want=want, done=done, refeaturize=bool(a.refeaturize))
+        _journal_save(J, res_corr, off, ioff, frac=frac, mode="shift", want=want, done=done, refeaturize=bool(a.refeaturize))
         for v in want:
             if v in done:
                 continue
@@ -1243,7 +1272,7 @@ def main(argv=None):
                     fet_out = nio.write_fet(base, group, fet, variant=vout, tag=a.out_tag)
                     _det("fet", f"{fet_out}   ({fet.shape[1]} features incl. time)")
             done.append(v)
-            _journal_save(J, res_corr, off, ioff, mode="shift", want=want, done=done, refeaturize=bool(a.refeaturize))
+            _journal_save(J, res_corr, off, ioff, frac=frac, mode="shift", want=want, done=done, refeaturize=bool(a.refeaturize))
         if a.refeaturize:
             _refresh_lag_alias_fets(base, group, _with_done(refreshed, R, base, group, nsamp, nch), res_corr,
                                     a.out_tag)
@@ -1254,7 +1283,11 @@ def main(argv=None):
         # one preceding sample (nsamp+1) so the stderiv temporal diff at t=0 uses the true previous .fil
         # sample; standard = raw_ext[:, 1:, :].  (Until 0.51 this read at peakSampleIndex: every committed
         # window sat one sample after its alignment target and after a fresh extraction at the same time.)
-        raw_ext = reextract_from_fil(filmm, cfg["channels"], res_corr, nsamp + 1, timestamp_index(peak) + 1)
+        # with sub-sample offsets every window is cut at res + offset (cut_fractional, byte for byte
+        # neurosuite-3's extractSpikeWindows with SpikeWindowSpec::offsets); without, at whole samples
+        raw_ext = (nio.cut_fractional(filmm, cfg["channels"], res_corr, nsamp, timestamp_index(peak),
+                                      offsets=frac, lead=1) if np.any(frac != 0) else
+                   reextract_from_fil(filmm, cfg["channels"], res_corr, nsamp + 1, timestamp_index(peak) + 1))
         # which feature spaces to refresh: standard always; stderiv (+any listed) when present
         if a.variants and a.variants.strip() == "all":
             want = _variants_on_disk(base, group) + [out_variant]
@@ -1271,7 +1304,7 @@ def main(argv=None):
         want = _drop_supersampled(list(dict.fromkeys(_resolve_variant_token(base, group, v) for v in want)), base, group)
         refreshed = {}                                     # resolved token -> committed waveform
         want, done = (list(R["want"]), list(R["done"])) if R is not None else (want, [])
-        _journal_save(J, res_corr, off, ioff, mode="reextract", want=want, done=done,
+        _journal_save(J, res_corr, off, ioff, frac=frac, mode="reextract", want=want, done=done,
                       refeaturize=bool(a.refeaturize))
         for v in want:
             if v in done:
@@ -1305,7 +1338,7 @@ def main(argv=None):
                     fet_out = nio.write_fet(base, group, fet, variant=v, tag=a.out_tag)
                     _det("fet", f"{fet_out}   ({fet.shape[1]} features incl. time)")
             done.append(v)
-            _journal_save(J, res_corr, off, ioff, mode="reextract", want=want, done=done,
+            _journal_save(J, res_corr, off, ioff, frac=frac, mode="reextract", want=want, done=done,
                           refeaturize=bool(a.refeaturize))
         if a.refeaturize:
             _refresh_lag_alias_fets(base, group, _with_done(refreshed, R, base, group, nsamp, nch), res_corr,
@@ -1322,9 +1355,16 @@ def main(argv=None):
     _rr = nio.resolve_any(base, "res", group)
     _res_variant = _rr.variant if getattr(_rr, "found", False) else out_variant
     res_out = nio.write_res(base, group, res_corr, variant=_res_variant, tag=a.out_tag)
+    # the .rsf follows the .res it belongs to: written whenever an offset is not 0 or the .res had one
+    rsf_out = nio.rsf_path_for_res(res_out)
+    if rsf_out and (had_rsf or np.any(frac != 0)):
+        nio.write_rsf(rsf_out, frac, group=group)
+        _det("rsf", f"{rsf_out}   ({int(np.count_nonzero(frac)):,} spikes off the whole sample)")
     np.save(a.out_off or nio.session_path(base, "offsets", group) + ".npy", off.astype(np.float32))
     if a.out_res:                                          # optional extra explicit copy
         nio.write_res_file(a.out_res, res_corr)
+        if rsf_out and (had_rsf or np.any(frac != 0)) and nio.rsf_path_for_res(a.out_res):
+            nio.write_rsf(nio.rsf_path_for_res(a.out_res), frac, group=group)
     if os.path.exists(J):
         os.remove(J)                                       # the commit is complete
     _log("committed timestamps")

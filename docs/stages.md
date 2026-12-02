@@ -289,7 +289,7 @@ Positional: `session`, `group`
 | `--rmin` | `0.4` | klusters --recenter-rms: minimum mean resultant length of the energy profile; below it the recenter is skipped (Klusters --rmin, default 0.4) [FK_REALIGN_RMIN] |
 | `--kernel` | `hamming` | klusters: the correlation window (Klusters --kernel, Preferences > Realignment > Correlation window): hamming (default) / hann / gauss = a bell of --kernel-width samples each side of the peak sample; template = the template's own energy profile; none = the whole window (the pre-0.67.9 kernel). Under a window the score is normalised by the energy the window admits at each lag, so a second spike in the window (a collision) cannot steer the lag [FK_REALIGN_KERNEL] — choices: `none`, `gauss`, `hann`, `hamming`, `template` |
 | `--kernel-width` | `16` | klusters --kernel-width: half-width of the gauss / hann / hamming window in samples of the recording (default 16 = 0.49 ms at 32,552 Hz; 0 = half the peak position, Klusters' automatic) [FK_REALIGN_KERNEL_WIDTH] |
-| `--upsample` | `1` | klusters: cubic-spline upsample factor for sub-sample matching (2 = half-sample lags); .res is rounded back to whole samples at save |
+| `--upsample` | `1` | klusters: cubic-spline upsample factor for sub-sample matching (2 = half-sample lags). With --reextract the .res takes the whole samples and the .rsf beside it the rest, and every space is cut at the sub-sample time (neuro_io.cut_fractional); with --shift-spk the shift is rounded to whole samples |
 | `--reextract` | flag (off) | re-extract each spike's window from .fil at the corrected timestamp -> new .spk |
 | `--shift-spk` | flag (off) | commit WITHOUT a .fil: circularly roll the existing .spk of each variant by the per-spike integer offset (valid for high-pass .spk; the stderiv transform commutes with a time shift). The no-.fil equivalent of --reextract; pair with --refeaturize to reproject the rolled windows onto .pca. Mutually exclusive with --reextract. |
 | `--refeaturize` | flag (off) | reproject the re-extracted/rolled windows onto .pca.<variant> -> new .fet (implies --reextract, or --shift-spk when that is set) |
@@ -1615,6 +1615,8 @@ Positional: `base`, `elec`
 | `--q-spikes` | `1000` | spikes per cluster the quality value is taken on |
 | `--min-keep` | `50` | a cluster left with fewer spikes is small (doubtful) |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_clean) |
+| `--readmit` | `0.0` | after the core cut, return the cut spikes that fit their source's median as well as the kept spikes' Nth percentile does (e.g. 90; default 0 = off) |
+| `--jobs` | `0` | worker processes for the core cuts (default 0 = one per core; 1 = in this process). The labels do not depend on it |
 ### `fiber-spkc`
 
 Write a stage's sparse `.spkc` (0.70.0): every collision row -- two or more template classes in
@@ -1735,6 +1737,7 @@ Positional: `base`, `elec`
 | `--skip-marked` | flag (off) | leave out the noise rows the INPUT stage's .eap already holds a class for |
 | `--block-min` | `30.0` | minutes per block: templates, noise model and thresholds are per block (default 30) |
 | `--blocks` | `""` | run only these 0-based blocks, e.g. 0-2,7 (default all) |
+| `--jobs` | `0` | worker processes, one block each (default 0 = one per block up to the core count; 1 = in this process). The result does not depend on it |
 | `--phases` | `4` | sub-sample phases per template (1 = whole samples) |
 | `--order` | `4` | order of the VAR noise-whitening filter |
 | `--refrac-ms` | `1.0` | a unit is not placed twice within this |
