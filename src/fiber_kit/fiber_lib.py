@@ -655,8 +655,10 @@ def wcos_cross(Tq, T, peak, half_width, shift):
     A = wcos_bank(Tq, peak, half_width, shift)                   # (m, S, d)
     B = wcos_bank(T, peak, half_width, shift)                    # (K, S, d)
     s0 = A.shape[1] // 2
-    one = np.max(np.einsum("id,ksd->iks", A[:, s0, :], B), axis=2)
-    two = np.max(np.einsum("isd,kd->iks", A, B[:, s0, :]), axis=2)
+    m, S = A.shape[0], A.shape[1]
+    K = B.shape[0]
+    one = (A[:, s0, :] @ B.reshape(K * S, -1).T).reshape(m, K, S).max(2)     # one BLAS product each way
+    two = (A.reshape(m * S, -1) @ B[:, s0, :].T).reshape(m, S, K).max(1)
     return np.maximum(one, two)
 
 
@@ -669,3 +671,14 @@ def wcos_matrix(T, peak, half_width, shift):
 def wcos_row(t, T, peak, half_width, shift):
     """(K,): the windowed shift cosine of template t with each of T (wcos_matrix's row)."""
     return wcos_cross(np.asarray(t)[None], T, peak, half_width, shift)[0]
+
+def roll_stack(T, ml, axis=0):
+    """np.roll(T, L, axis) for L = -ml..ml, stacked on a new first axis: (2*ml+1,) + T.shape.  One
+    gather instead of a Python loop of rolls; element for element what the loop gives (circular, as
+    np.roll -- the callers that keep a circular shift keep their scores)."""
+    T = np.asarray(T)
+    n = T.shape[axis]
+    L = np.arange(-int(ml), int(ml) + 1)
+    idx = (np.arange(n)[None, :] - L[:, None]) % n               # roll by L: out[i] = T[i - L]
+    out = np.take(T, idx, axis=axis)                              # axis replaced by (2ml+1, n)
+    return np.moveaxis(out, axis, 0)

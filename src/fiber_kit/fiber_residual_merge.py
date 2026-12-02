@@ -156,12 +156,10 @@ def best_lag(A, B, shift):
     B rolled by s along time.  shift 0 -> the plain cosine at lag 0."""
     if shift <= 0:
         return float((A["tn"] * B["tn"]).sum()), 0
-    best, lag = -2.0, 0
-    for s in range(-shift, shift + 1):
-        c = float((A["tn"] * np.roll(B["tn"], s, axis=0)).sum())
-        if c > best:
-            best, lag = c, s
-    return best, lag
+    R = fl.roll_stack(B["tn"], shift, 0)                          # every lag at once (circular, as before)
+    c = (R * A["tn"][None]).reshape(len(R), -1).sum(1)
+    k = int(np.argmax(c))                                          # the first best, as the loop kept it
+    return float(c[k]), k - int(shift)
 
 
 def _inside(t, to, tf):

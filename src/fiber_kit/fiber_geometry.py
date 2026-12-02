@@ -299,15 +299,23 @@ def ci_xcorr_score(sa, sb, template=None, amp_frac=0.3, maxlag=4):
     else:
         chans = np.flatnonzero((A.std(0) > 1e-9) & (B.std(0) > 1e-9))
         wts = np.ones(nc)
-    num = den = 0.0
-    for c in chans:
-        a = A[:, c] - A[:, c].mean(); b = B[:, c] - B[:, c].mean()
-        na = float(np.linalg.norm(a)); nb = float(np.linalg.norm(b))
-        if na < 1e-9 or nb < 1e-9:
-            continue
-        best = max(float(a @ np.roll(b, lag)) / (na * nb) for lag in range(-maxlag, maxlag + 1))
-        num += wts[c] * best; den += wts[c]
-    return float(num / den) if den > 0 else 0.0
+    try:
+        from . import fiber_lib as _fl
+    except ImportError:
+        import fiber_lib as _fl
+    chans = np.asarray(chans, int)
+    if not chans.size:
+        return 0.0
+    a = A[:, chans] - A[:, chans].mean(0); b = B[:, chans] - B[:, chans].mean(0)
+    na = np.linalg.norm(a, axis=0); nb = np.linalg.norm(b, axis=0)
+    ok = (na >= 1e-9) & (nb >= 1e-9)
+    if not ok.any():
+        return 0.0
+    R = _fl.roll_stack(b[:, ok], maxlag, 0)                       # (lags, nsamp, chans): every lag at once
+    best = ((R * a[:, ok][None]).sum(1) / (na[ok] * nb[ok])[None]).max(0)
+    w = wts[chans[ok]]
+    den = float(w.sum())
+    return float((w * best).sum() / den) if den > 0 else 0.0
 
 
 def warp_channel_incongruity(gd_a, gd_b, warp_hi=0.85, min_local=4):

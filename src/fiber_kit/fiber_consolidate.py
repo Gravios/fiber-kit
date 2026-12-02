@@ -96,10 +96,10 @@ except ImportError:
     import fiber_chunks as _fch
 try:
     from . import fiber_lib as fl
-    from .fiber_refine import _knn_apply, _ncorr
+    from .fiber_refine import _knn_apply, _ncorr_matrix
 except ImportError:                                   # script / flat-layout fallback
     import fiber_lib as fl
-    from fiber_refine import _knn_apply, _ncorr
+    from fiber_refine import _knn_apply, _ncorr_matrix
 
 
 # ── knob resolution: default <- global yaml (FK_CONS_*) <- FK_* env <- CLI ──
@@ -346,10 +346,10 @@ def strip_pass(get_waves, labels, idx, *, max_dist=0.5, gmin=0.0, gmax=10.0,
     pair_ok = np.ones((C + 1, C), bool)                # row C = spikes with no own template
     if twin_thr is not None:
         meds = [terms[c]["flat"].reshape(terms[c]["shape"]) for c in tids]
-        for i in range(C):
-            for j in range(C):
-                if i != j and _ncorr(meds[i], meds[j]) >= twin_thr:
-                    pair_ok[i, j] = False
+        if C:
+            twin = _ncorr_matrix(meds) >= twin_thr                # every pair at once
+            np.fill_diagonal(twin, False)
+            pair_ok[:C][twin] = False
     Wmat = np.stack([terms[c]["w"] for c in tids])              # (C, P)
     WTm = np.stack([terms[c]["wT"] for c in tids])              # (C, P)
     Ev = np.array([terms[c]["E"] for c in tids])

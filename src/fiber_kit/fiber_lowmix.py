@@ -157,17 +157,22 @@ def split_unit(W, noise_flat, Wh, *, k_max=4, n_fit=3000, null_mult=2.0, null_ad
 
 def best_match(m, templates, exclude, max_shift):
     """(cos, unit, shift) of the template closest in shape to m over +-max_shift samples."""
-    best = (-1.0, None, 0)
-    mv = m.ravel(); nm = np.linalg.norm(mv) + 1e-12
-    for v, t in templates.items():
-        if v == exclude:
-            continue
-        for sh in range(-max_shift, max_shift + 1):
-            tt = np.roll(t, sh, 0).ravel()
-            c = float(mv @ tt / nm / (np.linalg.norm(tt) + 1e-12))
-            if c > best[0]:
-                best = (c, int(v), sh)
-    return best
+    try:
+        from . import fiber_lib as fl
+    except ImportError:
+        import fiber_lib as fl
+    keys = [v for v in templates if v != exclude]
+    if not keys:
+        return (-1.0, None, 0)
+    mv = np.asarray(m, float).ravel(); nm = np.linalg.norm(mv) + 1e-12
+    S = 2 * int(max_shift) + 1
+    R = fl.roll_stack(np.stack([np.asarray(templates[v], float) for v in keys]), max_shift, 1)   # (S, K, ...)
+    R = np.moveaxis(R, 0, 1).reshape(len(keys) * S, -1)            # units in order, shifts ascending
+    c = (R @ mv) / nm / (np.linalg.norm(R, axis=1) + 1e-12)
+    k = int(np.argmax(c))                                          # the first best, as the loop kept it
+    if not c[k] > -1.0:
+        return (-1.0, None, 0)
+    return (float(c[k]), int(keys[k // S]), k % S - int(max_shift))
 
 
 def _cross(ta, tb, lo, hi):

@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.87.7] — the remaining shift loops vectorised
+
+- **Faster, the same scores:** every remaining best-over-shift template comparison computes all its shifts at once (`fiber_lib.roll_stack`, one gather instead of a Python loop of `np.roll`): fiber-refine's `_ncorr`, `_match` and `_tmpl_scores`; fiber-consolidate's twin gate, now one matrix over every pair (`fiber_refine._ncorr_matrix`, instead of `_ncorr` per pair: 100 templates 0.8 s -> 4 ms); fiber-residual-merge's `best_lag`; `fiber_geometry.ci_xcorr_score`; fiber-lowmix's `best_match` (250 units 16 -> 4 ms). The shifts stay circular where they were (a separate question); the first best on a tie is kept as the loops kept it.
+- `fiber_lib.wcos_cross` (0.87.6) takes one BLAS product each way instead of `einsum`: 250 x 250 templates 118 -> 27 ms, the same scores.
+- fiber-xcorr-merge's full-window `roll_cos_matrix` / `roll_cos_row` (`FK_XCM_WINDOW_MS 0`) keep their loop over shifts: each pass is already one product over all templates, and one product over all shifts measured no faster.
+- Test: `test_vec_xcorr.py` (each function against a copy of the loop it replaced, within 1e-12; ties).
+
 ## [0.87.6] — windowed, non-circular template cosine: ±6 samples under a Hamming window
 
 - **Changed (fiber-recluster):** the windowed waveform xcorr (piece checks, grouping of messy clusters, the nearest good clusters of the collision ranking) shifts up to `--xcorr-shift` **6** samples (4 before) and never wraps: the other template's window is cut at peak + shift from its own samples (`fiber_lib.wcos_bank` / `wcos_cross` / `wcos_matrix` / `wcos_row`) instead of `np.roll`ing the whole record, and the shift is cut so the window stays inside the record (the half-width first). DC is still the record's per-channel mean, so where the window stays inside the record the score is the former one exactly (test: 7.8e-16) and `--xcorr-thr 0.98` / `--group-thr 0.95` stand. The collision ranking's least-squares fit shifts its templates with zeros shifted in (`_shift0`) instead of `np.roll`.

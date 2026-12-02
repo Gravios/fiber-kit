@@ -364,22 +364,34 @@ def _med(idx, waves):
 def _ncorr(a, b, ml=4):
     """Shape-only (amplitude-normalised) best-lag correlation in [-1,1]: high when
     waveform SHAPE matches regardless of scale, so energy levels of one neuron
-    (same fiber direction) score high and merge into one cell."""
-    A = a.ravel(); A = A / (np.linalg.norm(A) + 1e-9); best = -1.0
-    for L in range(-ml, ml + 1):
-        B = np.roll(b, L, axis=0).ravel(); B = B / (np.linalg.norm(B) + 1e-9)
-        best = max(best, float(A @ B))
-    return best
+    (same fiber direction) score high and merge into one cell.  All lags at once
+    (fiber_lib.roll_stack; the circular shift as before)."""
+    A = np.asarray(a, float).ravel(); A = A / (np.linalg.norm(A) + 1e-9)
+    R = fl.roll_stack(np.asarray(b, float), ml, 0).reshape(2 * int(ml) + 1, -1)
+    R = R / (np.linalg.norm(R, axis=1, keepdims=True) + 1e-9)
+    return max(-1.0, float((R @ A).max()))
+
+
+def _ncorr_matrix(meds, ml=4):
+    """(C, C): _ncorr(meds[i], meds[j]) for every pair at once (the diagonal included)."""
+    M = np.stack([np.asarray(m, float) for m in meds])
+    C = len(M)
+    A = M.reshape(C, -1); A = A / (np.linalg.norm(A, axis=1, keepdims=True) + 1e-9)
+    R = fl.roll_stack(M, ml, 1).reshape(2 * int(ml) + 1, C, -1)          # (lags, C, d)
+    R = R / (np.linalg.norm(R, axis=2, keepdims=True) + 1e-9)
+    L = R.shape[0]
+    return np.maximum(-1.0, (A @ R.reshape(L * C, -1).T).reshape(C, L, C).max(1))   # one BLAS product
 
 
 def _match(a, b, ml=4):
     """NON-normalised (amplitude-sensitive) best-lag xcorr ratio in [0,1]: high
-    only when both shape AND scale match, so energy levels are NOT collapsed."""
-    A = a.ravel(); aa = float((A * A).sum()); best = 0.0
-    for L in range(-ml, ml + 1):
-        B = np.roll(b, L, axis=0).ravel(); num = float((A * B).sum())
-        best = max(best, min(num / (aa + 1e-9), num / (float((B * B).sum()) + 1e-9)))
-    return best
+    only when both shape AND scale match, so energy levels are NOT collapsed.
+    All lags at once (the circular shift as before)."""
+    A = np.asarray(a, float).ravel(); aa = float((A * A).sum())
+    R = fl.roll_stack(np.asarray(b, float), ml, 0).reshape(2 * int(ml) + 1, -1)
+    num = R @ A
+    bb = (R * R).sum(1)
+    return max(0.0, float(np.minimum(num / (aa + 1e-9), num / (bb + 1e-9)).max()))
 
 
 def _knn_apply(lab, F, waves, res, ctx, K, thr, minref, minnew, hi, scorr=1.0, off_thr=None):
@@ -689,12 +701,10 @@ def _tmpl_scores(WB, tmpl, mask, ml=4):
     n = len(WB)
     Wm = WB[:, mask, :].reshape(n, -1); Wm = Wm - Wm.mean(1, keepdims=True)
     Wm = Wm / (np.linalg.norm(Wm, axis=1, keepdims=True) + 1e-9)
-    best = np.full(n, -1.0)
-    for L in range(-ml, ml + 1):
-        t = np.roll(tmpl, L, axis=0)[mask].ravel(); t = t - t.mean()
-        t = t / (np.linalg.norm(t) + 1e-9)
-        best = np.maximum(best, Wm @ t)
-    return best
+    t = fl.roll_stack(np.asarray(tmpl, float), ml, 0)[:, mask].reshape(2 * int(ml) + 1, -1)   # all lags
+    t = t - t.mean(1, keepdims=True)
+    t = t / (np.linalg.norm(t, axis=1, keepdims=True) + 1e-9)
+    return np.maximum(-1.0, (Wm @ t.T).max(1))
 
 
 def _ab_reclaim(lab, waves, res, ctx, *, distinct=0.93, abs_thr=0.50, margin=0.05,
