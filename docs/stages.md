@@ -264,6 +264,41 @@ Positional: `session`, `group`
 | `--realign-algo` | `klusters` | FK_REALIGN_ALGO. fiber-realign --align-algo for the end-of-run commit; its other knobs (FK_REALIGN_MAX_SHIFT / _ITERS / _MIN_SCORE / _RECENTER_RMS / _RMIN) apply as they do there — choices: `klusters`, `template`, `centroid` |
 | `--realign-fil` | — | filtered signal the end-of-run re-extraction reads (default <base>.fil) |
 | `--chunks` | `""` | FK_CHUNKS: process only these 0-based chunks, e.g. 14-16 or 3,7 ('' = all); the other chunks' spikes go to the reserved clusters 16777116+chunk |
+### `fiber-session-multishank`
+
+Sorts several spike groups (shanks) **together** as one new spike group, then runs fiber-session on
+it.  A unit between two shanks reaches the neighbour at up to about a third of its amplitude
+(0312 probe 0); sorted shank by shank that footprint is not used.
+
+    fiber-session-multishank <session> --groups 6,7 --method stderiv_C5_D34 [-- <fiber-session args>]
+
+- **The group:** a new `spikeDetection.channelGroups` entry, numbered above the highest (the YAML
+  is edited as text and backed up once to `<yaml>.pre-multishank`; an existing group with the same
+  channels is reused): the groups' channels in the order given, their `nSamples` /
+  `peakSampleIndex` / `nFeatures` (must agree), `probeId`, and the groups' `sdiffPairs` side by side
+  (order 5 sets and order 6 expressions; order 4 partner maps do not combine -- then fiber-session
+  needs `--whiten-source spk` or `nst`).
+- **`.res.<N>`:** the groups' times merged; copies of one event on two groups within `--tol-ms`
+  (0.3) are one spike, the copy with the larger trough kept.  `<base>.multishank.<N>.tsv` maps each
+  row to its source group, row and number of copies.
+- **`.spk.<v>.<N>`** for `--variants` (default standard and the method's waveform space), cut from
+  the `.fil`; a stderiv variant applies each group's own transform to its block of channels.
+- **`.pca.<v>.<N>` / `.fet.<v>.<N>`:** the groups' own `.pca` bases stacked by channel block when
+  every group has one for the variant, else a per-channel PCA fitted on the new windows.
+- `--prepare-only` builds the files without sorting; `--force` rebuilds them.  The source groups are
+  not touched.  From then on the group is an ordinary group: `fk run <N> ...`.
+
+Positional: `session`
+
+| flag | default | description |
+|---|---|---|
+| `--groups` | — | the spike groups to sort together, e.g. 6,7 (in channel order) |
+| `--group` | — | the new group's id (default: one above the highest in the YAML; must be that one or an existing group with the same channels) |
+| `--method` | `stderiv_C5_D34` | fiber-session's --method; its waveform space is cut too (default stderiv_C5_D34) |
+| `--variants` | `""` | waveform variants to cut, comma-separated (default: standard and the method's space) |
+| `--tol-ms` | `0.3` | spikes of two groups this close are one event (default 0.3 ms) |
+| `--prepare-only` | flag (off) | build the group's files; do not run fiber-session |
+| `--force` | flag (off) | rebuild the group's .res/.spk/.fet/.pca when they exist |
 ### `fiber-realign`
 
 Per-spike Klusters-style realignment + corrected .res spike times, with optional re-extraction from .fil and re-featurisation (commit-and-reextract finalize).

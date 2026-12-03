@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fiber-kit"
-version = "0.87.8"
+version = "0.88.0"
 description = "Drift-stable 'fiber' reorganization of spike sorts (neurosuite-3)"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -50,6 +50,7 @@ consensus = ["openTSNE>=1.0", "networkx>=2.8", "scikit-image>=0.19"]  # fiber-co
 
 [project.scripts]
 fiber-session = "fiber_kit.fiber_session:main"
+fiber-session-multishank = "fiber_kit.fiber_multishank:main"
 fiber-stochastic = "fiber_kit.fiber_stochastic:main"
 fiber-raw-vs-stderiv = "fiber_kit.raw_vs_stderiv:main"
 fiber-chan-svd = "fiber_kit.fiber_chan_svd:main"

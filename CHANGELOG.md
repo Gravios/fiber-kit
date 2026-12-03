@@ -4,6 +4,14 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.88.0] — fiber-session-multishank: several shanks sorted as one new spike group
+
+- **New `fiber-session-multishank <session> --groups 6,7 [--method M] [-- <fiber-session args>]`:** builds a super group from the chosen spike groups and runs fiber-session on it. A unit between two shanks reaches the neighbour at up to about a third of its amplitude (0312 probe 0, `claude/inter-shank-derivative-2026-12-03.md`); sorted shank by shank that footprint is unused.
+  - **The group:** a new `spikeDetection.channelGroups` entry above the highest (text edit, comments kept, backup `<yaml>.pre-multishank`, re-read and checked; a group with the same channels is reused): the channels in the order given, the shared `nSamples` / `peakSampleIndex` / `nFeatures`, `probeId`, and the groups' `sdiffPairs` side by side (order 5 / 6; an order 4 partner map does not combine, the entry then has none).
+  - **`.res.<N>`:** the groups' times merged; one event on two groups within `--tol-ms` 0.3 is one spike (the larger trough kept); `<base>.multishank.<N>.tsv` maps rows to their source.
+  - **`.spk.<v>.<N>`** (standard and the method's waveform space by default) cut from the `.fil`, each group's own stderiv transform on its block; **`.pca` / `.fet`** from the groups' bases stacked by channel block, or fitted when a group has none.
+- Checked on a synthetic two-group session (merge of planted copies, the YAML entry, fiber-session and its end-of-run re-extraction with the combined pattern); not run on a real session.
+
 ## [0.87.8] — fiber-polish: the whole pool goes through the rkk, in batches by peak channel
 
 - **Changed:** fiber-polish's pool (stripped spikes, small clusters, the noise cluster and the previous residue) ran one rkk on a random sample of `FK_POLISH_POOL_CAP` (30,000) spikes and left every other pool spike in the residue cluster. On 0312 g8 that residue held 125,781 spikes (15.4 %). Now (`FK_POLISH_POOL_BATCH channel`, new) a pool larger than the cap goes through whole, in batches of at most the cap, ordered by each spike's peak channel and then time, so a cell's spikes stay in one batch or few; a cell's pieces from two batches are two clusters, for the island / merge rounds to join. `time` batches in time order; `sample` is the former behaviour. One rkk over the whole pool is out of reach: its time grows faster than the pool (15 s at 12,500 spikes, 92 s at 25,000, 50,000 unfinished after 8 minutes).
