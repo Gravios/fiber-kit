@@ -277,9 +277,10 @@ it.  A unit between two shanks reaches the neighbour at up to about a third of i
   channels is reused): the groups' channels in the order given, their `nSamples` /
   `peakSampleIndex` / `nFeatures` (must agree), `probeId`, and the groups' `sdiffPairs` side by side
   (order 5 sets and order 6 expressions; order 4 partner maps do not combine -- then fiber-session
-  needs `--whiten-source spk` or `nst`).
-- **`.res.<N>`:** the groups' times merged; copies of one event on two groups within `--tol-ms`
-  (0.3) are one spike, the copy with the larger trough kept.  `<base>.multishank.<N>.tsv` maps each
+  needs `--whiten-source spk` or `nst`).  The edit is kept only when the YAML reads back as the old
+  groups unchanged plus the new one last.
+- **`.res.<N>`:** the groups' times merged; a spike with a larger spike of another group within
+  `--tol-ms` (0.3) is a copy of it and is dropped (two spikes of one group are never merged).  `<base>.multishank.<N>.tsv` maps each
   row to its source group, row and number of copies.
 - **`.spk.<v>.<N>`** for `--variants` (default standard and the method's waveform space), cut from
   the `.fil`; a stderiv variant applies each group's own transform to its block of channels.

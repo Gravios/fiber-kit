@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.88.1] — fiber-session-multishank: audit fixes
+
+- **Fixed (merge):** a run of spikes chained within `--tol-ms` across groups kept ONE spike in all, so two real spikes of one shank close together, or a busy stretch chained over several units, lost spikes. Now a spike is dropped only as a copy of a LARGER spike on ANOTHER group within the tolerance (strongest first); two spikes of one group are never merged.
+- **Fixed (YAML):** with the list items at the same indent as `channelGroups:` (`- channels:` under it) the entry went in FIRST, renumbering every group; the check only counted groups. The item indent is now read from the first item, the entry written at it, and the edit kept only when the YAML reads back as the old groups unchanged plus the new one last (the backup is made only then). A flow-style list is refused.
+- The `.spk` is written in place (no second copy on disk and in memory); a source `.pca` whose channel count is not its group's is not stacked (a fitted basis instead); the `.tsv` is written in one call.
+- Checked on the synthetic two-group session: the merge example (two group-1 spikes 3 samples apart and a group-2 copy between them: both kept, the copy dropped), the same-indent YAML, the `.spk` against the `.fil` windows and each group's transform, the `.fet` time column, fiber-session to the end.
+
 ## [0.88.0] — fiber-session-multishank: several shanks sorted as one new spike group
 
 - **New `fiber-session-multishank <session> --groups 6,7 [--method M] [-- <fiber-session args>]`:** builds a super group from the chosen spike groups and runs fiber-session on it. A unit between two shanks reaches the neighbour at up to about a third of its amplitude (0312 probe 0, `claude/inter-shank-derivative-2026-12-03.md`); sorted shank by shank that footprint is unused.

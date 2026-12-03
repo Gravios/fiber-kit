@@ -11,11 +11,11 @@ This builds a SUPER GROUP from the chosen groups and runs fiber-session on it:
      sdiffPairs pattern made of each group's own pattern shifted to its block (order 5 sets and
      order 6 expressions combine; order 4 partner maps do not -- one root per group -- so the entry
      then has none and fiber-session cannot whiten from the .fil: give --whiten-source spk/nst).
-     The YAML is edited as text (comments and layout kept), backed up once to <yaml>.pre-multishank,
-     and re-read to check the new entry.  An existing group with the same channels is reused.
-  2. <base>.res.<N>: the groups' spike times merged.  A spike seen on two of the groups within
-     --tol-ms (0.3) is ONE event: the copy with the larger trough (its own group's channels, the
-     standard window) is kept, the others dropped.  <base>.multishank.<N>.tsv records, per super
+     The YAML is edited as text (comments and layout kept) and kept only when it reads back as the
+     old groups unchanged plus the new one last; it is backed up once to <yaml>.pre-multishank.  An existing group with the same channels is reused.
+  2. <base>.res.<N>: the groups' spike times merged.  A spike with a larger spike of ANOTHER group
+     within --tol-ms (0.3) is a copy of it and is dropped (troughs on each spike's own group's
+     channels, the .fil window; strongest first); two spikes of one group are never merged.  <base>.multishank.<N>.tsv records, per super
      row, the source group and row and how many copies were merged into it.
   3. <base>.spk.<v>.<N> for every waveform variant asked for (--variants; default: standard and the
      method's waveform space), cut from the .fil at the merged times -- standard is the .fil window;
@@ -105,53 +105,60 @@ def combined_sdiff(specs, sizes):
 
 
 # ── the YAML entry ─────────────────────────────────────────────────────────────────────────────
-def _entry_text(channels, nsamp, peak, nfeat, sdiff, probe_id, groups):
-    lines = [f"    # fiber-session-multishank: groups {'+'.join(str(g) for g in groups)} sorted together",
-             f"    - channels: [{', '.join(str(c) for c in channels)}]",
-             f"      nSamples: {nsamp}",
-             f"      peakSampleIndex: {peak}",
-             f"      nFeatures: {nfeat}"]
+def _entry_text(channels, nsamp, peak, nfeat, sdiff, probe_id, groups, dash=4):
+    d, k = " " * dash, " " * (dash + 2)
+    lines = [f"{d}# fiber-session-multishank: groups {'+'.join(str(g) for g in groups)} sorted together",
+             f"{d}- channels: [{', '.join(str(c) for c in channels)}]",
+             f"{k}nSamples: {nsamp}",
+             f"{k}peakSampleIndex: {peak}",
+             f"{k}nFeatures: {nfeat}"]
     if sdiff:
-        lines.append(f"      sdiffPairs: {sdiff}")
+        lines.append(f"{k}sdiffPairs: {sdiff}")
     if probe_id is not None:
-        lines.append(f"      probeId: {probe_id}")
+        lines.append(f"{k}probeId: {probe_id}")
     return "\n".join(lines) + "\n"
 
 
-def add_yaml_group(path, entry, n_before):
-    """Insert `entry` after the last spikeDetection.channelGroups item; returns the new group id.
-    Text edit (comments and layout kept); the result is re-read and checked."""
+def add_yaml_group(path, entry_fn, old_groups, chans):
+    """Append a group after the last spikeDetection.channelGroups item; returns the new group id.  A text
+    edit (comments and layout kept); the result is re-read, and kept only if every old group is unchanged
+    and the new one is the last, with `chans`.  entry_fn(dash_indent) -> the entry's text."""
     text = open(path).read()
     lines = text.splitlines(keepends=True)
     try:
-        sd = next(i for i, l in enumerate(lines) if re.match(r"^spikeDetection\s*:", l))
-        cg = next(i for i in range(sd + 1, len(lines)) if re.match(r"^\s+channelGroups\s*:", lines[i]))
+        sd = next(i for i, l in enumerate(lines) if re.match(r"^spikeDetection\s*:\s*(#.*)?$", l))
+        cg = next(i for i in range(sd + 1, len(lines)) if re.match(r"^\s+channelGroups\s*:\s*(#.*)?$", lines[i]))
+        first = next(i for i in range(cg + 1, len(lines))
+                     if lines[i].strip() and not lines[i].lstrip().startswith("#"))
     except StopIteration:
-        raise SystemExit(f"{path}: no spikeDetection.channelGroups block to add to") from None
-    item = len(re.match(r"^(\s*)", lines[cg]).group(1))            # indent of 'channelGroups:'
-    last = cg
-    for i in range(cg + 1, len(lines)):
+        raise SystemExit(f"{path}: no block-style spikeDetection.channelGroups list to add to") from None
+    if not lines[first].lstrip().startswith("- "):
+        raise SystemExit(f"{path}: channelGroups is not a block list ('- channels: ...'); add the group by hand")
+    dash = len(lines[first]) - len(lines[first].lstrip())
+    last = first
+    for i in range(first + 1, len(lines)):
         s = lines[i]
-        if not s.strip():
+        if not s.strip() or s.lstrip().startswith("#"):
             continue
         ind = len(s) - len(s.lstrip())
-        if ind <= item and not s.lstrip().startswith("#"):
-            break                                                  # the block is over
-        if s.lstrip().startswith("#") and ind <= item + 2:
-            continue                                               # a comment between / after items
+        if ind < dash or (ind == dash and not s.lstrip().startswith("- ")):
+            break                                                  # the list is over
         last = i
+    entry = entry_fn(dash)
     new = "".join(lines[:last + 1]) + entry + "".join(lines[last + 1:])
-    bak = path + ".pre-multishank"
-    if not os.path.exists(bak):
-        shutil.copy2(path, bak)
     tmp = path + ".tmp-multishank"
     with open(tmp, "w") as f:
         f.write(new)
     groups = ((sy._safe_load(tmp) or {}).get("spikeDetection") or {}).get("channelGroups") or []
-    if len(groups) != n_before + 1:
+    ok = (len(groups) == len(old_groups) + 1 and groups[:-1] == old_groups
+          and [int(c) for c in (groups[-1] or {}).get("channels", [])] == list(chans))
+    if not ok:
         os.remove(tmp)
-        raise SystemExit(f"{path}: adding the group gave {len(groups)} groups, not {n_before + 1}; "
-                         "the YAML is unchanged -- add the entry by hand:\n" + entry)
+        raise SystemExit(f"{path}: the edited YAML did not read back as the old groups plus the new one last; "
+                         "it is unchanged -- add this entry by hand:\n" + entry)
+    bak = path + ".pre-multishank"
+    if not os.path.exists(bak):
+        shutil.copy2(path, bak)
     os.replace(tmp, path)
     return len(groups)
 
@@ -170,38 +177,44 @@ def cut_windows(filmm, chans, times, nsamp, tidx, batch=20000):
 
 
 def merge_times(per_group, amps_fn, tol):
-    """Merge the groups' spike times.  per_group: [(group, times)].  A run of spikes from more than one
-    group, each within tol of the next, is one event: the copy with the largest trough is kept.
-    Returns (times, src_group, src_row, n_merged)."""
+    """Merge the groups' spike times.  per_group: [(group, times)].  A spike is a copy of an event when a
+    spike of ANOTHER group with a larger trough lies within tol: the larger one is kept, the copy
+    dropped (strongest first).  Two spikes of the same group are never merged, however close.
+    Returns (times, src_group, src_row, n_copies) -- n_copies counts the kept spike itself."""
     t = np.concatenate([np.asarray(tt, np.int64) for _, tt in per_group])
     g = np.concatenate([np.full(len(tt), gi) for gi, (_, tt) in enumerate(per_group)])
     r = np.concatenate([np.arange(len(tt)) for _, tt in per_group])
     o = np.lexsort((g, t))
     t, g, r = t[o], g[o], r[o]
-    amp = amps_fn(t, g)
-    brk = np.r_[True, np.diff(t) > tol]                            # a new run starts here
-    run = np.cumsum(brk) - 1
-    nrun = run[-1] + 1 if len(run) else 0
-    ngrp = np.zeros(nrun, int)
-    for gi in range(len(per_group)):
-        ngrp += np.bincount(run[g == gi], minlength=nrun) > 0
     keep = np.ones(len(t), bool)
-    multi = np.flatnonzero(ngrp > 1)
-    nmerged = np.ones(len(t), int)
-    if multi.size:
-        m = np.isin(run, multi)
-        idx = np.flatnonzero(m)
-        # within each multi-group run keep the largest trough, drop the rest
-        best = {}
-        for i in idx:
-            k = run[i]
-            if k not in best or amp[i] > amp[best[k]]:
-                best[k] = i
-        keep[idx] = False
-        win = np.fromiter(best.values(), int)
-        keep[win] = True
-        nmerged[win] = np.bincount(run[idx], minlength=nrun)[run[win]]
-    return t[keep], g[keep], r[keep], nmerged[keep]
+    ncop = np.ones(len(t), int)
+    if len(t) < 2:
+        return t, g, r, ncop
+    # only spikes with a spike of another group within tol can be copies; they come in runs
+    close = np.diff(t) <= tol
+    near = np.zeros(len(t), bool)
+    near[:-1] |= close
+    near[1:] |= close
+    cand = np.flatnonzero(near)
+    if cand.size:
+        amp = np.full(len(t), -np.inf)
+        amp[cand] = amps_fn(t[cand], g[cand])
+        brk = np.r_[True, np.diff(cand) > 1] | np.r_[True, np.diff(t[cand]) > tol]
+        starts = np.flatnonzero(brk)
+        ends = np.r_[starts[1:], cand.size]
+        for a0, a1 in zip(starts, ends):
+            ix = cand[a0:a1]
+            if len(np.unique(g[ix])) < 2:
+                continue
+            kept = []
+            for i in ix[np.argsort(-amp[ix], kind="stable")]:
+                hit = next((k for k in kept if g[k] != g[i] and abs(t[k] - t[i]) <= tol), None)
+                if hit is None:
+                    kept.append(i)
+                else:
+                    keep[i] = False
+                    ncop[hit] += 1
+    return t[keep], g[keep], r[keep], ncop[keep]
 
 
 def stacked_basis(bases):
@@ -276,7 +289,8 @@ def main(argv=None):
     else:
         if a.group is not None and a.group != len(groups_yaml) + 1:
             raise SystemExit(f"--group {a.group}: the next free group is {len(groups_yaml) + 1}")
-        N = add_yaml_group(yp, _entry_text(chans, nsamp, peak, nfeat, sdiff, probe_id, src), len(groups_yaml))
+        N = add_yaml_group(yp, lambda dash: _entry_text(chans, nsamp, peak, nfeat, sdiff, probe_id, src, dash),
+                           groups_yaml, chans)
         det("group", f"{N} added to {os.path.basename(yp)} (backup {os.path.basename(yp)}.pre-multishank)")
 
     spk_v = re.sub(r"_D\d+$", "", a.method)                        # the method's waveform space
@@ -327,14 +341,15 @@ def build(a, base, src, info, N, chans, nsamp, peak, nfeat, variants, yp):
         return out
     tol = int(round(a.tol_ms * 1e-3 * sr))
     t, g, r, nm = merge_times(per, amps, tol)
+    if not len(t):
+        raise SystemExit("the groups have no spikes")
     nsrc = sum(len(tt) for _, tt in per)
-    det("merged", f"{len(t):,} spikes ({nsrc - len(t):,} copies of an event on another group within "
-                  f"{a.tol_ms:g} ms dropped; {int((nm > 1).sum()):,} events seen on more than one group)")
+    det("merged", f"{len(t):,} spikes ({nsrc - len(t):,} copies of a larger spike on another group within "
+                  f"{a.tol_ms:g} ms dropped; {int((nm > 1).sum()):,} spikes seen on more than one group)")
     nio.write_res_file(nio.session_path(base, "res", N), t)
-    with open(f"{base}.multishank.{N}.tsv", "w") as f:
-        f.write("row\ttime\tgroup\tsource_row\tcopies\n")
-        for k in range(len(t)):
-            f.write(f"{k}\t{t[k]}\t{src[g[k]]}\t{r[k]}\t{nm[k]}\n")
+    np.savetxt(f"{base}.multishank.{N}.tsv",
+               np.c_[np.arange(len(t)), t, np.asarray(src)[g], r, nm].astype(np.int64), fmt="%d", delimiter="\t",
+               header="row\ttime\tgroup\tsource_row\tcopies", comments="")
 
     for v in variants:
         tf = []
@@ -344,7 +359,8 @@ def build(a, base, src, info, N, chans, nsamp, peak, nfeat, variants, yp):
             except ValueError as e:
                 raise SystemExit(f"variant {v!r}: {e}") from None
         path = nio.session_path(base, "spk", N, variant=v)
-        mm = np.lib.format.open_memmap(path + ".tmp.npy", "w+", np.int16, (len(t), nsamp, len(chans)))
+        tmp = path + ".tmp-multishank"
+        mm = np.memmap(tmp, np.int16, "w+", shape=(len(t), nsamp, len(chans)))
         for b in range(0, len(t), 50000):
             raw = cut_windows(filmm, chans, t[b:b + 50000], nsamp, tidx)
             for k, f_ in enumerate(tf):
@@ -352,14 +368,17 @@ def build(a, base, src, info, N, chans, nsamp, peak, nfeat, variants, yp):
                 mm[b:b + 50000, :, blocks[k]:blocks[k + 1]] = blk[:, 1:, :] if f_ is None else \
                     np.clip(np.rint(f_(blk)), -32768, 32767).astype(np.int16)
         mm.flush()
-        nio.write_spk_file(path, mm)
+        del mm
+        os.replace(tmp, path)
+        mm = nio.open_spk_file(path, nsamp, len(chans))
         det("spk", f"{os.path.basename(path)}  ({fst.space_label(v, info[0]['sdiff_pairs'])}, per group)")
 
         # features: the groups' own bases stacked, or a PCA fitted on the super windows
         bases = []
         for gsrc in src:
             r_ = nio.resolve_input(base, "pca", gsrc, [v])
-            bases.append(fpca.read_pcad(r_.path) if r_.found and r_.variant == v else None)
+            b_ = fpca.read_pcad(r_.path) if r_.found and r_.variant == v else None
+            bases.append(b_ if b_ is not None and b_["nCh"] == info[len(bases)]["nchan"] else None)
         basis = stacked_basis(bases)
         how = "the groups' bases stacked"
         if basis is None:
@@ -380,7 +399,6 @@ def build(a, base, src, info, N, chans, nsamp, peak, nfeat, variants, yp):
         nio.write_fet(base, N, fet, variant=v)
         det("fet/pca", f"{os.path.basename(nio.session_path(base, 'fet', N, variant=v))} -- {how}")
         del mm
-        os.remove(path + ".tmp.npy")
 
 
 if __name__ == "__main__":
