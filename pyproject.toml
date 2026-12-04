@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fiber-kit"
-version = "0.88.4"
+version = "0.89.0"
 description = "Drift-stable 'fiber' reorganization of spike sorts (neurosuite-3)"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -41,6 +41,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dip = ["diptest>=0.5"]            # enables DipSplit (bimodal cluster splitting)
+cnn = ["jax>=0.4.20", "optax>=0.1.7"]   # fiber-cnn (NVIDIA GPU: also pip install "jax[cuda13]", or "jax[cuda12]")
 viz = ["matplotlib>=3.5", "pyqtgraph>=0.13", "PySide6>=6.4"]  # fiber-view (figures) + fiber-view-gui (rotatable)
 qc = ["holoviews>=1.18", "bokeh>=3.3"]  # fiber-qc interactive report
 editor = ["PySide6>=6.8", "pyyaml"]  # fiber-plan-edit (node-graph plan editor), fiber-config-edit (knob form editor); Qt >= 6.8
@@ -68,6 +69,7 @@ fiber-lowmix = "fiber_kit.fiber_lowmix:main"
 fiber-polish = "fiber_kit.fiber_polish:main"
 fiber-polish-pca = "fiber_kit.fiber_polish_pca:main"
 fiber-unmix = "fiber_kit.fiber_unmix:main"
+fiber-cnn = "fiber_kit.fiber_cnn:main"
 fiber-unmix-children = "fiber_kit.fiber_unmix_children:main"
 fiber-clean = "fiber_kit.fiber_clean:main"
 fiber-recluster = "fiber_kit.fiber_recluster:main"

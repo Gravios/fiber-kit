@@ -87,6 +87,9 @@ STAGES = (
           "t-SNE -> .<in>_polish_pca (flat .clu)"),
     Stage("fiber-unmix", "fiber_unmix", "post",
           "explain the noise cluster's spikes as kept units and their sums, on the .fil -> .<in>_unmix"),
+    Stage("fiber-cnn", "fiber_cnn", "post",
+          "explain the noise cluster's spikes with a CNN trained per block on sums of the block's clean spikes, "
+          "checked by the residual of the units it names, on the .fil -> .<in>_cnn (needs fiber-kit[cnn])"),
     Stage("fiber-clean", "fiber_clean", "post",
           "core cut per cluster + quality value: cut-off spikes, dirty and too-small clusters -> noise -> "
           ".<in>_clean"),
@@ -117,7 +120,7 @@ for _n in ("fiber-peel", "fiber-cpos", "fiber-intrachunk", "fiber-link", "fiber-
            "fiber-anchor-link", "fiber-xcorr-merge", "fiber-residual-merge", "fiber-psame-merge"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-stage", "--method": "--clu-method"}
 for _n in ("fiber-consensus", "fiber-lowmix", "fiber-manifold", "fiber-polish", "fiber-polish-pca", "fiber-unmix",
-           "fiber-clean", "fiber-recluster"):
+           "fiber-cnn", "fiber-clean", "fiber-recluster"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-tag", "--method": "--clu-method"}
 del _n
 

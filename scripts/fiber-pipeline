@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.88.4"
+FK_RUNNER_VERSION="0.89.0"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -374,7 +374,7 @@ STAGES=(fiber-session fiber-realign fiber-refine fiber-peel fiber-cpos fiber-int
 CURATED_STAGES=(fiber-refit)                  # post-curation; recognized + plannable, but not part of `all`
 PRE_STAGES=(fiber-flag-artifacts fiber-flag-collisions)              # preprocessing; runs BEFORE fiber-session, plannable, not in `all`
 ALT_STAGES=(fiber-backbone-link fiber-anchor-link fiber-xcorr-merge fiber-residual-merge fiber-psame-merge fiber-stochastic)              # alternative linker (fiber-session fragments); plannable, not in `all`
-POST_STAGES=(fiber-consensus fiber-lowmix fiber-rdr fiber-manifold fiber-polish fiber-polish-pca fiber-unmix fiber-clean fiber-recluster)   # post-sort review / refinement: runs AFTER the plan's final stage; plannable, not in `all`
+POST_STAGES=(fiber-consensus fiber-lowmix fiber-rdr fiber-manifold fiber-polish fiber-polish-pca fiber-unmix fiber-cnn fiber-clean fiber-recluster)   # post-sort review / refinement: runs AFTER the plan's final stage; plannable, not in `all`
 KNOWN_STAGES=("${STAGES[@]}" "${CURATED_STAGES[@]}" "${ALT_STAGES[@]}" "${PRE_STAGES[@]}" "${POST_STAGES[@]}")
 
 # The stage lists above are compared with fiber_kit/stages.py (the one table: name, module, group,
@@ -905,6 +905,19 @@ fiber_unmix() {   # explain the noise cluster's spikes as kept units and their s
         "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
 }
 
+fiber_cnn() {   # explain the noise cluster's spikes with a CNN trained per block on the block's own clean spikes -> .<in>_cnn
+    # Reads the clu at STEP_IN, the .res and the .fil (a step param `signal:` names another filtered file).  Kept units
+    # are the classes (and are never moved); an answer counts only when subtracting the units named leaves a residual
+    # as small as a kept spike's own.  Writes a flat .clu and the .cnn.<method>.<elec>.<out>.tsv manifest.
+    # Needs fiber-kit[cnn] (JAX + optax); JAX uses the GPU when jax[cuda13] (or jax[cuda12]) is installed.
+    _hdr "fiber-cnn  (.${STEP_IN:-fiber_session} -> .${STEP_OUT:-${STEP_IN:-fiber_session}_cnn})"
+    _run fiber-cnn "$SESS" "$ELEC" \
+        --signal "$SESS.fil" \
+        --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-fiber_session}" \
+        --out-tag "${STEP_OUT:-${STEP_IN:-fiber_session}_cnn}" \
+        "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
+}
+
 fiber_manifold() {   # refinement: the off-spike-channel field manifold of each unit -> .<in>_manifold (.clu copy + .clc/.clp children) + .fet.manifold.<elec> + .mft table
     # Reads the clu at STEP_IN, the standard .spk, the group's .nst (or --signal / FK_MANIFOLD_SIGNAL: the .fil) for the
     # noise covariance.  Never moves a spike between units.  FK_MANIFOLD_* knobs come from $FK_CONFIG / the env.
@@ -964,6 +977,7 @@ _shield_tags() {    # "<in> <out>": the clu tags a shielded stage reads and writ
         fiber-polish)        echo "${STEP_IN:-fiber_session} ${STEP_OUT:-${STEP_IN:-fiber_session}_polish}" ;;
         fiber-polish-pca)    echo "${STEP_IN:-fiber_session} ${STEP_OUT:-${STEP_IN:-fiber_session}_polish_pca}" ;;
         fiber-unmix)         echo "${STEP_IN:-fiber_session} ${STEP_OUT:-${STEP_IN:-fiber_session}_unmix}" ;;
+        fiber-cnn)           echo "${STEP_IN:-fiber_session} ${STEP_OUT:-${STEP_IN:-fiber_session}_cnn}" ;;
         fiber-clean)         echo "${STEP_IN:-fiber_session} ${STEP_OUT:-${STEP_IN:-fiber_session}_clean}" ;;
         fiber-recluster)     echo "${STEP_IN:-fiber_session} ${STEP_OUT:-${STEP_IN:-fiber_session}_recluster}" ;;
         fiber-manifold)      if [ -n "${STEP_IN+x}" ]; then echo "$STEP_IN ${STEP_OUT:-${STEP_IN:+${STEP_IN}_}manifold}"; else echo "exp_final ${STEP_OUT:-exp_final_manifold}"; fi ;;
@@ -1061,6 +1075,7 @@ run_stage_direct() {
         fiber-polish)     fiber_polish     "${ov[@]}" ;;
         fiber-polish-pca) fiber_polish_pca "${ov[@]}" ;;
         fiber-unmix)      fiber_unmix      "${ov[@]}" ;;
+        fiber-cnn)        fiber_cnn        "${ov[@]}" ;;
         fiber-clean)      fiber_clean      "${ov[@]}" ;;
         fiber-recluster)  fiber_recluster  "${ov[@]}" ;;
         *) echo "unknown stage: $1" >&2; usage >&2; exit 2 ;;
@@ -1098,6 +1113,7 @@ run_plan_stage_direct() {
         fiber-polish)     fiber_polish     ;;
         fiber-polish-pca) fiber_polish_pca ;;
         fiber-unmix)      fiber_unmix      ;;
+        fiber-cnn)        fiber_cnn        ;;
         fiber-clean)      fiber_clean      ;;
         fiber-recluster)  fiber_recluster  ;;
         *) echo "unknown stage in plan: $1" >&2; exit 2 ;;

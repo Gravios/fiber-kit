@@ -4,6 +4,33 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.89.0] — fiber-cnn: the noise cluster explained by a per-block CNN, checked by the residual
+
+- **New stage `fiber-cnn`** (post stage, plannable, not in `all`). It answers fiber-unmix's question: which kept units, at which lags, make up each detection in the noise and doubtful clusters. The answer comes from a small 1-D CNN trained per block (`--block-min`, default 30) on sums of the block's own clean spikes: real noise windows, 0–3 PC-denoised clean spikes at random lags with sub-sample shifts and ×0.8–1.15 amplitude, too-small clusters as unlabelled spikes. The net is conv 7, then 8 dilated residual blocks, then 1×1 conv, with a per-sample, per-class output.
+- **Residual check.** An answer counts only when subtracting the named classes' templates (net's sub-sample time, gain 0.6–1.6) leaves a residual within the `--resid-q` quantile of what the same check leaves on kept spikes of the block. Kinds: one, collision, shadow, unexplained. The `.clu` is like fiber-unmix's: `--one-as cluster|units|assign`, `--collision-as unit|cluster`, kept spikes never moved. The manifest `<base>.cnn.<method>.<g>.<out>.tsv` lists up to three units with offsets and probabilities per row, `n_net` (units named before the check), the residual and the block's bound. Units at least `--equiv-cos` (0.97) alike are one class, named as the largest. No `.eap`/`.spkc` yet.
+- **Install.** It needs `fiber-kit[cnn]` (JAX + optax, a new optional extra). With `jax[cuda13]` (`jax[cuda12]` on a CUDA 12 driver) it trains on the GPU. Without JAX it stops with the install line.
+- **Reference (0312 group 8, minutes 186–196, 16 classes from 18 units; analysis/cnn-collision).** Spikes were added at known times, and fiber-unmix ran on the same rows (its second unit counted for every kind but unexplained). Both the stage and unmix train on or fit the block itself.
+
+  | | added spikes | stage: pairs both found | stage: extra unit named | unmix: pairs both found | unmix: extra unit named |
+  |---|---|---|---|---|---|
+  | pairs | denoised | 72.0% | 18.5% | 54.2% | 31.6% |
+  | pairs | raw (their own noise added) | 49.2% | 18.6% | 43.4% | 42.5% |
+
+  - Single known spikes: 79.9% (unmix 87.0%).
+  - A never-seen unit's spike alone named as a known unit: 51–60% (unmix 90%; the net without the check about 70%).
+  - Noise detections: 0% (unmix 0.2–0.7%).
+  - One block took 13–22 min to train on 2 CPU cores.
+  - The open-set rate is why `--one-as cluster` (one new cluster to review) is the default.
+- **Wiring.** `fiber-pipeline` (POST_STAGES, `fiber_cnn`, the tag default `<in>_cnn`), `stages.py` (registry and `--in`/`--out`/`--method` aliases), the plan editor's parameters, `docs/stages.md`, the README stage table.
+- **Checked.** test_cnn, on test_unmix's synthetic group in one block (width 32, 800 steps):
+  - one-unit rows 98.7% the right unit; collisions 84.2% both units, 0% a wrong first unit;
+  - D (no class) alone 0% named;
+  - the residual check rejects 100% of D's spikes with the closest unit forced on them, and passes 94% of kept spikes with their own;
+  - NEGATIVE CONTROL: noise-only detections 0%;
+  - kept rows untouched; the command writes `relabel()`'s `.clu` and a full manifest.
+
+  test_stage_table, test_contract, gen_stages_doc and gen_config_doc checks pass.
+
 ## [0.88.4] — fk install klusters-plugin: the profiles out of the descriptor folder
 
 - **Fixed:** `fk install klusters-plugin` put `fiber-kit-klusters.yaml` and `fiber-kit-klusters-manifold.yaml` in Klusters' descriptor folder. Since Klusters reads YAML descriptors (neurosuite-3, 2026-11-30) it reads every `*.yaml` there as one, so both were listed as `not loaded: no program name`. The profiles now go in `plugins/fiber-kit-configs/`, next to `plugins/descriptions/`, and the descriptors' `config` default points there.

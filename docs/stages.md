@@ -1995,6 +1995,71 @@ Positional: `base`, `elec`
 | `--n-cells` | `128` | template-class columns a fresh .eap starts with / grows by |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_unmix) |
 | `--children` | `0` | 1 = also write the stage as a hierarchical session under <out-tag>_h (fiber-unmix-children: .clu + .clc + .clp, every one-unit spike under its unit as a child of its own). The flat .clu is written as always — choices: `0`, `1` |
+### `fiber-cnn`
+
+The question `fiber-unmix` answers -- which kept units, at which lags, make up the window of each
+detection in the noise cluster (and the doubtful clusters, `--doubtful auto`) -- answered by a small
+1-D CNN instead of a greedy pursuit (0.89.0).  Needs `fiber-kit[cnn]` (JAX + optax; with
+`jax[cuda13]`, or `jax[cuda12]` on a CUDA 12 driver, it trains on the GPU).  Per block of `--block-min` minutes:
+
+- **classes**: every kept cluster with `--min-n` spikes in the block; clusters whose templates are at
+  least `--equiv-cos` alike are one class, named as the largest of them.
+- **training windows** (128 samples): a real detection-free noise window of the block plus 0-3 clean
+  spikes of the classes (isolated, the better half by misfit, denoised by the unit's 8 principal
+  components) at random times -- the others at a lag of ±8 (half) or ±30 samples from the first --
+  each with a random sub-sample shift and an amplitude scale of 0.8-1.15.  Spikes of clusters too
+  small for a class go in unlabelled.  Target: a Gaussian bump (σ 1 sample) per class at the trough.
+- **net**: conv 7, 8 residual blocks of two dilated convs (width 5, dilations 1 2 4 8 1 2 4 8), a 1x1
+  conv to the classes; weighted binary cross-entropy, Adam, cosine decay, `--steps` × `--batch`.
+- **explain**: the output's peaks ≥ `--thr` per class near the detection.  **Residual check**: the
+  named classes' templates (sub-sample time from the net, a gain of 0.6-1.6) are subtracted, and the
+  answer counts only when the residual over the detection's `.spk` window is within the
+  `--resid-q` quantile of what the same check leaves on kept spikes of the block.  Without it the net
+  names the nearest known unit for most spikes of a unit it never saw (70-90 % in the reference test).
+
+| kind | meaning | `.clu` |
+|---|---|---|
+| `one` | one class on the detection (within `--on-dt` samples), residual clean | `--one-as`: one new cluster (default), one per unit, or into the unit |
+| `collision` | two or more classes, one on the detection, residual clean | `--collision-as`: into the unit on the detection (default) or one new cluster |
+| `shadow` | residual clean, no class on the detection | one new cluster |
+| `unexplained` | nothing named, or the residual not clean | keeps its label |
+
+Kept spikes are never moved.  Outputs: the flat `.clu` and `<base>.cnn.<method>.<g>.<out>.tsv`, one
+row per explained detection (kind, up to three units with offset in samples and the net's
+probability, `n_net` = units the net named before the residual check, the residual and the block's
+bound).  No `.eap`/`.spkc` yet.
+
+Reference (0312 group 8, analysis/cnn-collision; claude/cnn-collision-test-2026-12-04): on spikes
+added to minutes 186-196 the net alone found both spikes of a pair in 80 % against fiber-unmix's
+54 %, at fewer wrong extras.  Checked on the synthetic group of test/test_cnn.py; one block of a
+real session takes about 25 minutes to train on 2 CPU cores, a minute or two on a GPU.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from: standard \| stderiv \| stderiv_C5 |
+| `--clu-stage` (`--in`) | `fiber_session` | post-fiber stage tag at the end of the .clu name |
+| `--in-clu` | — | explicit .clu path, overriding --clu-method/--clu-stage |
+| `--res-variant` | `""` | pin the .res variant ('' = the shared .res) |
+| `--signal` | `""` | the filtered recording (default <base>.fil) |
+| `--noise-ids` | `0,1` | clusters whose spikes are explained (default 0,1) |
+| `--doubtful` | `auto` | auto (default): the input stage's doubtful clusters are explained too and give no class — choices: `auto`, `off` |
+| `--block-min` | `30.0` | minutes per block: one net per block (default 30) |
+| `--blocks` | `""` | run only these 0-based blocks, e.g. 0-2,7 (default all) |
+| `--min-n` | `30` | spikes a kept unit needs in a block to be a class |
+| `--equiv-cos` | `0.97` | units whose templates are at least this alike are one class, named as the largest |
+| `--steps` | `3000` | training steps per block (default 3000) |
+| `--batch` | `64` | windows per training step (default 64) |
+| `--width` | `64` | channels of the net's hidden layers (default 64) |
+| `--thr` | `0.7` | output probability a class must reach (default 0.7) |
+| `--resid-q` | `0.95` | an answer is clean within this quantile of the kept spikes' own residual (default 0.95) |
+| `--on-dt` | `3.0` | samples a class may be off the detection and be on it |
+| `--calib-n` | `400` | kept spikes per block the residual bound is measured on |
+| `--seed` | `0` |  |
+| `--one-as` | `cluster` | one-unit spikes: one new cluster (default), one new cluster per unit, or into the unit — choices: `cluster`, `units`, `assign` |
+| `--collision-as` | `unit` | collisions: into the unit on the detection (default) or one new cluster — choices: `unit`, `cluster` |
+| `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_cnn) |
 ### `fiber-unmix-children`
 
 A `fiber-unmix` stage as a hierarchical session (`.clu` + `.clc` + `.clp`): every one-unit spike sits

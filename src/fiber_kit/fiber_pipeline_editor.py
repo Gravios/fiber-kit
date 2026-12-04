@@ -202,6 +202,17 @@ CATALOG = {
         _p("min-n", "int", 30, "spikes a kept unit needs in a block for a template"),
         _p("resid-q", "float", 0.95, "a fit is clean within this quantile of the kept spikes' own residual"),
         _p("equiv-cos", "float", 0.93, "templates at least this similar count as one unit")]),
+    "fiber-cnn": dict(input=True, tags=["in", "out"], params=[  # the noise cluster explained by a per-block CNN; not in `all`
+        _p("noise-ids", "str", "0,1", "clusters whose spikes are explained; every other cluster is a kept unit"),
+        _p("block-min", "float", 30.0, "minutes per block (one net per block)"),
+        _p("steps", "int", 3000, "training steps per block"),
+        _p("width", "int", 64, "channels of the net's hidden layers"),
+        _p("thr", "float", 0.7, "output probability a unit must reach"),
+        _p("resid-q", "float", 0.95, "an answer is clean within this quantile of the kept spikes' own residual"),
+        _p("equiv-cos", "float", 0.97, "units at least this alike are one class"),
+        _p("min-n", "int", 30, "spikes a kept unit needs in a block to be a class"),
+        _p("one-as", "str", "cluster", "where one-unit spikes go", choices=("cluster", "units", "assign")),
+        _p("collision-as", "str", "unit", "where collisions go", choices=("unit", "cluster"))]),
     "fiber-polish": dict(input=True, tags=["in", "out"], params=[  # strip + pool rkk, islands, reverse-strip merge; not in `all`
         _p("loops", "int", 2, "strip -> pool -> full-dimensional rkk rounds (0 = skip)"),
         _p("rounds", "int", 2, "island -> merge rounds (0 = skip)"),
