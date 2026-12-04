@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test_profiles.py -- the shipped config profiles, `fk list config`, `fk set config`, `fk completion`.
+# test_profiles.py -- the shipped config profiles, `fk list profiles` / `fk list config`, `fk set config`, `fk completion`.
 #
 #   * fiber-kit-best.yaml lists exactly fiber-kit-exp.yaml's knobs, once each, and differs from it in
 #     exactly the exp-search winner (the knobs below); since 0.72.0 both run the same plan, the collision
@@ -111,6 +111,14 @@ def main():
     try:
         r = fk("list", "config", cwd=tmp)
         check(r.returncode == 0 and "not present" in r.stdout and " best " in r.stdout, "fk list config: no ./fiber-kit.yaml yet")
+        for word in ("profiles", "profile"):
+            r2 = fk("list", word, cwd=tmp)
+            check(r2.returncode == 0 and r2.stdout == r.stdout and "TUNED" in r2.stdout,
+                  f"fk list {word} prints the profiles and their descriptions, as fk list config")
+        r = fk("list", "profiles", "extra", cwd=tmp)
+        check(r.returncode != 0 and "no further arguments" in (r.stderr + r.stdout), "fk list profiles takes no further arguments")
+        r = fk("list", "profiles", "--names", cwd=tmp)
+        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold"], f"fk list profiles --names ({r.stdout.split()})")
         r = fk("list", "config", "--names", cwd=tmp)
         check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold"], f"fk list config --names ({r.stdout.split()})")
         r = fk("set", "config", "--profile", "best.yaml", cwd=tmp)
@@ -226,7 +234,8 @@ t fk ""; t fk set ""; t fk set config --profile ""; t fk run 6 --from ""; t fk l
             check(len(lines) == 5 and lines[2].split()[:3] == ["base", "exp", "best"], f"completes --profile with the profiles ({lines[2:3]})")
             check(len(lines) == 5 and "psame-mine" in lines[3].split() and "unmix" in lines[3].split(),
                   "completes --from with the plan's step names")
-            check(len(lines) == 5 and lines[4].split()[0] == "config" and "session" in lines[4].split(), "completes `fk list` with config + steps")
+            check(len(lines) == 5 and lines[4].split()[:2] == ["profiles", "config"] and "session" in lines[4].split(),
+                  "completes `fk list` with profiles, config + steps")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f"test_profiles: {'PASS' if not fails else 'FAIL'} ({fails} failed)")

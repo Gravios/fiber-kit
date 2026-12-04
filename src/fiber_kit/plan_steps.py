@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # ─────────────────────────────────────────────────────────────────────────────
 #  plan_steps.py — unique, addressable names for the steps of a pipeline plan,
-#  and the `fk` command (`fk list`, `fk run`, `fk list config`, `fk set config`,
+#  and the `fk` command (`fk list`, `fk run`, `fk list profiles` (= `fk list config`), `fk set config`,
 #  `fk completion`).
 #
 #  A plan may run a stage several times (fiber-kit-exp.yaml runs fiber-realign
@@ -261,10 +261,13 @@ def _table(steps, selected=None):
     return "\n".join(o.rstrip() for o in out)
 
 
+PROFILE_WORDS = ("profiles", "profile", "config")      # `fk list <word>` lists the shipped config profiles
+
+
 def _cmd_list(a):
-    if a.select and a.select[0] == "config":                 # `fk list config [--names]`
+    if a.select and a.select[0] in PROFILE_WORDS:            # `fk list profiles|config [--names]`
         if len(a.select) > 1:
-            raise PlanError("`fk list config` takes no further arguments")
+            raise PlanError(f"`fk list {a.select[0]}` takes no further arguments")
         return _profiles.list_profiles(names_only=a.names)
     path = default_plan(a.plan)
     if not path:
@@ -370,7 +373,7 @@ _fk_complete() {
     _fk_steps() { if [[ -n "$plan" ]]; then fk list --names --plan "$plan" 2>/dev/null; else fk list --names 2>/dev/null; fi; }
     case "$prev" in
         --plan)              files=yaml ;;
-        --profile|-p)        opts=$(fk list config --names 2>/dev/null); files=yaml ;;
+        --profile|-p)        opts=$(fk list profiles --names 2>/dev/null); files=yaml ;;
         -o|--output|--session|--final-clu|--clu|--out|--config)  files=any ;;
         --from|--to)         opts=$(_fk_steps) ;;
         --method|--variant)  return ;;
@@ -381,8 +384,8 @@ _fk_complete() {
         else
             case "$cmd" in
                 list)
-                    if (( cword == 2 )); then opts="config $(_fk_steps) --plan --names"
-                    elif [[ "${words[2]}" == "config" ]]; then opts="--names"
+                    if (( cword == 2 )); then opts="profiles config $(_fk_steps) --plan --names"
+                    elif [[ "${words[2]}" == "profiles" || "${words[2]}" == "profile" || "${words[2]}" == "config" ]]; then opts="--names"
                     else opts="$(_fk_steps) --plan --names"; fi ;;
                 run)
                     if (( cword == 2 )); then opts="1 2 3 4 5 6 7 8 9 10 11 12"
@@ -513,9 +516,11 @@ def main(argv=None):
                                "stage, in plan order) or by its own `name:` in the plan; a stage that runs once is "
                                "also its bare stage name.")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    pl = sub.add_parser("list", help="list the plan's steps and their names; `fk list config` lists the "
-                                     "shipped config profiles and which one ./fiber-kit.yaml is")
-    pl.add_argument("select", nargs="*", help="only these steps (names, positions, ranges A..B); or `config`")
+    pl = sub.add_parser("list", help="list the plan's steps and their names; `fk list profiles` (or `fk list "
+                                     "config`) lists the shipped config profiles with their descriptions and "
+                                     "which one ./fiber-kit.yaml is")
+    pl.add_argument("select", nargs="*", help="only these steps (names, positions, ranges A..B); or `profiles` "
+                                              "(= `config`)")
     pl.add_argument("--plan", help="plan file (default: the 'pipeline:' section of $FK_CONFIG or "
                                    "./fiber-kit.yaml, as fiber-pipeline)")
     pl.add_argument("--names", action="store_true", help="print only the step names, one per line")

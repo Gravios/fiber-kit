@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.88.2] — `fk list profiles`
+
+- **New `fk list profiles`** (also `fk list profile`): the shipped config profiles with their descriptions (the tagline of each file), knob and plan-step counts, and which one `./fiber-kit.yaml` is; `--names` prints the short names. The same listing as `fk list config`, which stays. Shell completion offers `profiles`, and `fk run --profile` completes from it.
+- "1 step" instead of "1 steps" in the listing (klusters-manifold).
+
 ## [0.88.1] — fiber-session-multishank: audit fixes
 
 - **Fixed (merge):** a run of spikes chained within `--tol-ms` across groups kept ONE spike in all, so two real spikes of one shank close together, or a busy stretch chained over several units, lost spikes. Now a spike is dropped only as a copy of a LARGER spike on ANOTHER group within the tolerance (strongest first); two spikes of one group are never merged.

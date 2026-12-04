@@ -265,7 +265,7 @@ fiber-pipeline 5 --plan plans/09-backbone-xcorr.yaml   # a custom, reorderable, 
 fiber-pipeline 5 --dry-run …           # print the stage commands instead of running them
 fiber-pipeline -l                      # list stages
 fk set config --profile best           # write the tuned profile as ./fiber-kit.yaml (base | exp | best, or a path)
-fk list config                         # the shipped profiles, and which one ./fiber-kit.yaml is
+fk list profiles                       # the shipped profiles, their descriptions, and which one ./fiber-kit.yaml is (= fk list config)
 fk list                                # list the plan's steps by their unique names
 fk run 5                               # the whole plan (same as fiber-pipeline 5)
 fk run 5 --session <sub> --final-clu <sub>.clu.5   # the plan on a sub-session (see "Reclustering a selection")

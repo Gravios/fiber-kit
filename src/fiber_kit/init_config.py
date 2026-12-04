@@ -122,7 +122,8 @@ def current_profile(target=TARGET):
 
 
 def list_profiles(names_only=False, target=TARGET, out=sys.stdout):
-    """`fk list config`: the shipped profiles, and which one the target file is."""
+    """`fk list profiles` (= `fk list config`): the shipped profiles with their descriptions, and which one
+    the target file is."""
     if names_only:
         for short in PROFILES:
             out.write(short + "\n")
@@ -137,7 +138,7 @@ def list_profiles(names_only=False, target=TARGET, out=sys.stdout):
             continue
         knobs, steps = summarize(text)
         mark = ("*" if how == "exact" else "~") if short == cur else " "
-        rows.append((mark + short, fn, describe(text), f"{knobs} knobs", f"{len(steps)} steps: " + " ".join(steps)))
+        rows.append((mark + short, fn, describe(text), f"{knobs} knobs", f"{len(steps)} step{'' if len(steps) == 1 else 's'}: " + " ".join(steps)))
     w0 = max(len(r[0]) for r in rows); w1 = max(len(r[1]) for r in rows)
     for r in rows:
         out.write(f"{r[0].ljust(w0)}  {r[1].ljust(w1)}  {r[2]}\n")
