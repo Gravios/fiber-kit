@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.89.3-orange)
+![version](https://img.shields.io/badge/version-0.90.0-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -465,7 +465,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-refiberize` | Edit the fiber<-microfiber hierarchy and regenerate the aligned .clu/.clc/.clp from the child->parent map. |
 | `fiber-qc` | Per-group QC report (rate, ISI violation, SNR, amplitude, presence) rendered as an interactive HoloViz/Bokeh HTML, with a metrics CSV. |
 | `fiber-plan-lint` | Statically check plans: stage names, tag wiring, cycles, unknown or mistyped param flags. |
-| `fk` | Plan steps by name (`fk list`, `fk run <elec> <step>...`, `fk run --profile best`), the config profiles (`fk list profiles`, `fk set config --profile best`), sub-sessions of chosen clusters for a plan to run on (`fk subsession`, `fk run --session --final-clu`), the Klusters plugin descriptor (`fk install klusters-plugin`) and shell completion (`fk completion bash`). |
+| `fk` | Plan steps by name (`fk list`, `fk run <elec> <step>...`, `fk run --profile best`), the config profiles (`fk list profiles`, `fk set config --profile best`), sub-sessions of chosen clusters for a plan to run on (`fk subsession`, `fk run --session --final-clu`), the Klusters plugin descriptor (`fk install klusters-plugin`), the GPU builds that match the machine's NVIDIA driver (`fk install gpu`) and shell completion (`fk completion bash`). |
 | `fiber-view` | Visualise fibers: template montages, a 3-D manifold of local fiber curves, and ISI/geometry panels. |
 | `fiber-view-gui` | A standalone, rotatable bundle viewer. |
 | `fiber-view-tour` | Interesting-projection tour video of the fibers. |
@@ -582,10 +582,12 @@ so ndmanager can warn about a mismatch.
 ## Requirements
 
 Python ≥ 3.9 · numpy ≥ 1.21 · scipy ≥ 1.7 · scikit-learn ≥ 1.0 ·
-pyyaml ≥ 5.3 · optional: diptest ≥ 0.5 (for DipSplit), cupy-cuda13x ≥ 14
+pyyaml ≥ 5.3 · GPU: `fk install gpu` reads the driver's CUDA version from `nvidia-smi` and installs the
+matching CuPy, JAX and cuML builds (`--dry-run` to see them first) · optional: diptest ≥ 0.5 (for DipSplit), cupy-cuda13x ≥ 14
 (for `--gpu`; `pip install "fiber-kit[gpu]"`, or `fiber-kit[gpu-cuda12]` with a CUDA 12 driver),
 JAX + optax (for `fiber-cnn`; `fiber-kit[cnn]` on the CPU, `fiber-kit[cnn-gpu]` on a CUDA 13 GPU,
-`fiber-kit[cnn-gpu-cuda12]` on CUDA 12).
+`fiber-kit[cnn-gpu-cuda12]` on CUDA 12), RAPIDS cuML (fiber-consensus t-SNE on the GPU;
+`fiber-kit[consensus-gpu]`, CUDA 13, or `consensus-gpu-cuda12`).
 
 ## License
 

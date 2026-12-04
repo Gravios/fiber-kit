@@ -1,0 +1,109 @@
+"""fk install gpu: the GPU builds that match the driver.
+
+Checked without installing anything: nvidia-smi's header is read (CUDA 13.0, 12.4, none, garbage); the
+driver version maps to the CUDA 13 builds (13 and newer), the CUDA 12 builds (12.x) or the CPU JAX only
+(older, none); a build for the other CUDA version that is installed is removed first, nothing else is;
+`fk install gpu --dry-run` prints the pip commands for a fake nvidia-smi on PATH and installs nothing;
+the install path runs uninstall, then install, then one check per part, and stops at a failing pip;
+an unknown part and an unknown CUDA version are refused.
+"""
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, "..")
+sys.path.insert(0, os.path.join(ROOT, "src"))
+from fiber_kit import gpu_install as gi      # noqa: E402
+
+ok = 0
+
+
+def check(name, cond, extra=""):
+    global ok
+    if not cond:
+        print(f"  FAIL {name} {extra}")
+        sys.exit(1)
+    ok += 1
+    print(f"  ok  {name}")
+
+
+SMI13 = "| NVIDIA-SMI 580.95.05   Driver Version: 580.95.05   CUDA Version: 13.0     |"
+SMI12 = "| NVIDIA-SMI 550.54.15   Driver Version: 550.54.15   CUDA Version: 12.4     |"
+check("nvidia-smi's header is read", gi.parse_smi(SMI13) == (13, 0) and gi.parse_smi(SMI12) == (12, 4)
+      and gi.parse_smi("No devices were found") is None and gi.parse_smi("") is None)
+check("13 and newer -> the CUDA 13 builds; 12.x -> CUDA 12; older or no driver -> CPU",
+      [gi.target(x) for x in [(13, 0), (14, 1), (12, 8), (11, 8), None]] == [13, 13, 12, 0, 0])
+
+have = {"cupy-cuda12x": "13.6", "jax-cuda12-plugin": "0.6", "numpy": "2.3", "cuml-cu13": "26.10"}
+req, rm, skip = gi.plan(13, list(gi.PARTS), have)
+check("CUDA 13: cupy-cuda13x, jax[cuda13] + optax, cuml-cu13; the installed CUDA 12 builds removed",
+      req == ["cupy-cuda13x>=14.0", "jax[cuda13]>=0.7", "optax>=0.1.7", "cuml-cu13>=25.10"]
+      and rm == ["cupy-cuda12x", "jax-cuda12-plugin"] and skip == [], f"{req} {rm}")
+req, rm, skip = gi.plan(12, ["cupy", "consensus"], have)
+check("CUDA 12, --only cupy,consensus: those two; NEGATIVE CONTROL: a matching build is not removed, numpy never",
+      req == ["cupy-cuda12x>=12.0", "cuml-cu12>=25.10"] and rm == ["cuml-cu13"], f"{req} {rm}")
+req, rm, skip = gi.plan(0, list(gi.PARTS), have)
+check("no GPU: the CPU JAX only, the CUDA JAX plugins removed, cupy and cuML skipped",
+      req == ["jax>=0.4.20", "optax>=0.1.7"] and rm == ["jax-cuda12-plugin"] and skip == ["cupy", "consensus"])
+
+
+def fk(*args, smi=None):
+    env = dict(os.environ, PYTHONPATH=os.path.join(ROOT, "src"))
+    if smi is not None:
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, "nvidia-smi"), "w") as f:
+            f.write(f"#!/bin/sh\necho '{smi}'\n")
+        os.chmod(os.path.join(d, "nvidia-smi"), 0o755)
+        env["PATH"] = d + os.pathsep + env["PATH"]
+    else:
+        env["PATH"] = "/usr/bin:/bin"                    # no nvidia-smi
+    return subprocess.run([sys.executable, "-c", "from fiber_kit.plan_steps import main; import sys; "
+                           "sys.exit(main(sys.argv[1:]))", *args], env=env, capture_output=True, text=True)
+
+
+r = fk("install", "gpu", "--dry-run", smi=SMI13)
+check("fk install gpu -n, CUDA 13.0 driver: says so, prints the quoted pip line, installs nothing",
+      r.returncode == 0 and "CUDA 13.0 -> the CUDA 13 builds" in r.stdout
+      and "pip install --upgrade 'cupy-cuda13x>=14.0' 'jax[cuda13]>=0.7' 'optax>=0.1.7' 'cuml-cu13>=25.10'" in r.stdout and "nothing installed" in r.stdout,
+      r.stdout + r.stderr)
+r = fk("install", "gpu", "-n", "--only", "cnn", smi=SMI12)
+check("CUDA 12.4 driver, --only cnn: jax[cuda12] + optax", r.returncode == 0 and "'jax[cuda12]>=0.4.20' 'optax>=0.1.7'" in r.stdout
+      and "cupy" not in r.stdout.split("->", 1)[1], r.stdout)
+r = fk("install", "gpu", "-n")
+check("no nvidia-smi: the CPU JAX only", r.returncode == 0 and "no NVIDIA driver" in r.stdout
+      and "pip install --upgrade 'jax>=0.4.20'" in r.stdout, r.stdout)
+r = fk("install", "gpu", "-n", "--only", "cnn,torch", smi=SMI13)
+check("an unknown part is refused", r.returncode != 0 and "unknown part(s) torch" in (r.stdout + r.stderr))
+r = fk("install", "gpu", "-n", "--cuda", "11", smi=SMI13)
+check("an unknown CUDA version is refused", r.returncode != 0 and "invalid choice" in r.stderr)
+
+# the install path, with subprocess.run recorded instead of run
+calls = []
+
+
+def fake_run(cmd, **kw):
+    calls.append(list(cmd))
+    rc = 1 if fail_on and fail_on in " ".join(cmd) else 0
+    return subprocess.CompletedProcess(cmd, rc, stdout="cupy 14.2.0: 1 device(s)\n" if "-c" in cmd else "", stderr="")
+
+
+real_run, real_have = gi.subprocess.run, gi.installed
+gi.subprocess.run, gi.installed = fake_run, lambda: {"cupy-cuda12x": "13.6"}
+try:
+    fail_on, log = None, []
+    rc = gi.main(cuda="13", only="cupy,cnn", log=log.append)
+    kinds = [("uninstall" if "uninstall" in c else "install" if "install" in c else "check") for c in calls]
+    check("install path: uninstall the clash, install, then a check per part; exit 0",
+          rc == 0 and kinds == ["uninstall", "install", "check", "check"] and "cupy-cuda12x" in calls[0]
+          and all(c[0] == sys.executable for c in calls), f"{kinds} {log}")
+    calls.clear()
+    fail_on = "install --upgrade"
+    rc = gi.main(cuda="13", only="cupy", log=log.append)
+    check("a failing pip install stops it: no checks run, its exit code returned",
+          rc == 1 and len(calls) == 2 and not any("-c" in c for c in calls))
+finally:
+    gi.subprocess.run, gi.installed = real_run, real_have
+
+print(f"\ntest_gpu_install: {ok} checks, 0 failed")

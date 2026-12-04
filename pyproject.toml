@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fiber-kit"
-version = "0.89.3"
+version = "0.90.0"
 description = "Drift-stable 'fiber' reorganization of spike sorts (neurosuite-3)"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -50,7 +50,8 @@ editor = ["PySide6>=6.8", "pyyaml"]  # fiber-plan-edit (node-graph plan editor),
 gpu = ["cupy-cuda13x>=14.0"]      # optional GPU acceleration of realign/whiten kernels (CUDA 13 driver)
 gpu-cuda12 = ["cupy-cuda12x>=12.0"]  # the same with a CUDA 12 driver (before 0.89.1 this was `gpu`)
 consensus = ["openTSNE>=1.0", "networkx>=2.8", "scikit-image>=0.19"]  # fiber-consensus (resampled t-SNE + Louvain + watershed)
-# consensus on the GPU: pip install "cuml-cu12>=25.4" --extra-index-url=https://pypi.nvidia.com (not a PyPI extra)
+consensus-gpu = ["cuml-cu13>=25.10"]          # fiber-consensus t-SNE on the GPU (RAPIDS cuML, on PyPI since 25.10; CUDA 13)
+consensus-gpu-cuda12 = ["cuml-cu12>=25.10"]   # the same with a CUDA 12 driver
 
 [project.scripts]
 fiber-session = "fiber_kit.fiber_session:main"

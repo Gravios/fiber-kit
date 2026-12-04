@@ -89,8 +89,9 @@ def _jax():
         import jax.numpy as jnp
         import optax
     except ImportError:
-        raise SystemExit("fiber-cnn needs JAX and optax: pip install 'fiber-kit[cnn]' (CPU), "
-                         "'fiber-kit[cnn-gpu]' (NVIDIA GPU, CUDA 13) or 'fiber-kit[cnn-gpu-cuda12]'") from None
+        raise SystemExit("fiber-cnn needs JAX and optax: `fk install gpu --only cnn` installs the build for "
+                         "this machine's driver (or pip install 'fiber-kit[cnn]' (CPU), 'fiber-kit[cnn-gpu]' "
+                         "(CUDA 13), 'fiber-kit[cnn-gpu-cuda12]')") from None
     return jax, jnp, optax
 
 

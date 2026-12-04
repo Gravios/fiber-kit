@@ -395,7 +395,9 @@ _fk_complete() {
                 completion)
                     (( cword == 2 )) && opts="bash zsh" ;;
                 install)
-                    if (( cword == 2 )); then opts="klusters-plugin"; else opts="--dir --force"; files=any; fi ;;
+                    if (( cword == 2 )); then opts="klusters-plugin gpu"
+                    elif [[ "${words[2]}" == "gpu" ]]; then opts="--cuda --only --dry-run"
+                    else opts="--dir --force"; files=any; fi ;;
                 subsession)
                     if (( cword == 2 )); then opts="export clean"
                     else opts="--clu --clusters --out --variant --seed-tag --no-links --force --quiet"; files=any; fi ;;
@@ -463,8 +465,14 @@ def klusters_plugin_dir():
 def _cmd_install(a):
     """`fk install klusters-plugin [--dir D]`: copy the shipped Klusters descriptor(s) where Klusters
     finds them."""
+    if a.what == "gpu":
+        try:
+            from . import gpu_install as _gpu
+        except ImportError:                               # pragma: no cover
+            import gpu_install as _gpu
+        return _gpu.main(cuda=a.cuda, only=a.only, dry_run=a.dry_run)
     if a.what != "klusters-plugin":
-        raise PlanError(f"`fk install` knows `klusters-plugin` only, not {a.what!r}")
+        raise PlanError(f"`fk install` knows `klusters-plugin` and `gpu`, not {a.what!r}")
     try:
         from importlib.resources import files
     except ImportError:                                   # pragma: no cover
@@ -598,8 +606,14 @@ def main(argv=None):
     cp = sub.add_parser("completion", help="print the shell completion script: eval \"$(fk completion bash)\"")
     cp.add_argument("shell", nargs="?", default="bash", choices=["bash", "zsh"])
     ins = sub.add_parser("install", help="fk install klusters-plugin [--dir D] [--force]: install the Klusters "
-                                         "plugin descriptor (Recluster with fiber-kit) where Klusters finds it")
-    ins.add_argument("what", help="`klusters-plugin`")
+                                         "plugin descriptor (Recluster with fiber-kit) where Klusters finds it; "
+                                         "fk install gpu [--cuda auto|13|12|cpu] [--only cupy,cnn,consensus] "
+                                         "[--dry-run]: pip-install the GPU builds that match this machine's driver")
+    ins.add_argument("what", help="`klusters-plugin` or `gpu`")
+    ins.add_argument("--cuda", default="auto", choices=("auto", "13", "12", "cpu"),
+                     help="gpu: the CUDA builds to install (default auto: from nvidia-smi's 'CUDA Version')")
+    ins.add_argument("--only", default="", help="gpu: these parts only, from cupy,cnn,consensus (default all)")
+    ins.add_argument("-n", "--dry-run", action="store_true", help="gpu: print the pip commands, install nothing")
     ins.add_argument("--dir", help="destination (default: Klusters' per-user plugin directory, or $KLUSTERS_PLUGIN_PATH)")
     ins.add_argument("-f", "--force", action="store_true", help="overwrite a differing descriptor")
     ss = sub.add_parser("subsession", help="export the spikes of chosen clusters as a sub-session a plan can run on "

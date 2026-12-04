@@ -4,6 +4,30 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.90.0] — fk install gpu: the GPU builds that match the driver; cuML for CUDA 13
+
+- **New `fk install gpu [--cuda auto|13|12|cpu] [--only cupy,cnn,consensus] [--dry-run]`.** pip extras cannot look at the hardware, so this reads the highest CUDA version the driver supports from `nvidia-smi` and pip-installs the matching builds into the running interpreter's environment:
+
+  | part | used by | CUDA 13 | CUDA 12 |
+  |---|---|---|---|
+  | `cupy` | the `--gpu` kernels | `cupy-cuda13x>=14.0` | `cupy-cuda12x>=12.0` |
+  | `cnn` | fiber-cnn | `jax[cuda13]>=0.7` + optax | `jax[cuda12]` + optax |
+  | `consensus` | fiber-consensus t-SNE | `cuml-cu13>=25.10` | `cuml-cu12>=25.10` |
+
+  - A driver newer than CUDA 13 takes the CUDA 13 builds. With no driver, or one older than 12, only the CPU JAX is installed.
+  - Installed builds for the other CUDA version are uninstalled first: two CuPy builds break each other, and two JAX CUDA plugins compete.
+  - Afterwards each library is imported in a fresh interpreter and must see the GPU.
+  - `--dry-run` prints the (shell-quoted) pip commands and installs nothing. fiber-cnn's missing-JAX message points to it.
+- **New extras `consensus-gpu` = `cuml-cu13>=25.10` and `consensus-gpu-cuda12` = `cuml-cu12>=25.10`.** cuML has been on PyPI since 25.10, so the `--extra-index-url` note is gone. The `FK_CONSENSUS_TSNE_BACKEND` help (exp, best, klusters; docs/config.md) names them. With 0.89.1's `gpu` and `cnn-gpu`, every GPU extra now has a CUDA 13 default and a `-cuda12` variant.
+- **Checked.** test_gpu_install (12 checks):
+  - nvidia-smi parsing; the version → build mapping (13, 14 → 13; 12.8 → 12; 11, none → CPU);
+  - clash removal, with a negative control: a matching build and an unrelated package are not removed;
+  - `fk install gpu -n` with a fake nvidia-smi (13.0, 12.4, none);
+  - an unknown part and an unknown CUDA version refused;
+  - the install path (uninstall, install, then a check per part) and its stop at a failing pip.
+
+  `pip install --dry-run "cuml-cu13>=25.10"` resolves from PyPI to cuml-cu13 26.10.0 with cupy-cuda13x 14.2.0. The gen_best_profile and gen_config_doc checks pass.
+
 ## [0.89.3] — fiber-cnn: a .res out of time order
 
 - **Fixed:** fiber-cnn stopped with "res must be sorted by time" on a `.res` that a realign had left a few rows out of order (g7 of 0316, 2026-12-04). It now works in time order and gives the answer back in the `.res` row order, as fiber-unmix does.
