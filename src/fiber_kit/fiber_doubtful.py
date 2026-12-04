@@ -29,6 +29,11 @@ The downstream stages read the list for their input stage and write it for their
 File: <base>.doubtful.<method>.<group>.<stage>.tsv, columns cluster, kind, source, n, level.
 level is `parent` (the id is a .clu cluster) or `child` (a .clc child, in a hierarchical stage
 written by fiber-unmix-children, under parent `source`).
+
+A list is written for the stage's ids as the stage wrote them.  Curation in Klusters (merges, splits,
+a renumber) saves the .clu under the same name and leaves the list as it was, so an id in it may now
+name another cluster -- a curated unit the list still calls dirty.  fresh() keeps the entries whose
+cluster still holds the `n` spikes the list says, and names the rest.
 """
 import os
 
@@ -72,6 +77,24 @@ def read(base, elec, method, stage):
             out[int(r["cluster"])] = dict(kind=r["kind"], source=int(r["source"]), n=int(r["n"]),
                                           level=r.get("level") or "parent")
     return out
+
+
+def fresh(entries, labels):
+    """(entries still true of `labels`, [stale cluster ids]): a parent entry is kept when its cluster
+    holds exactly the `n` spikes the list was written with; a child entry is kept as it is (it names a
+    .clc id, which these labels do not hold)."""
+    import numpy as np
+    if not entries:
+        return entries, []
+    ids, cnt = np.unique(np.asarray(labels), return_counts=True)
+    n_of = dict(zip(ids.tolist(), cnt.tolist()))
+    keep, stale = {}, []
+    for c, e in entries.items():
+        if e.get("level", "parent") != "parent" or n_of.get(int(c), 0) == int(e["n"]):
+            keep[c] = e
+        elif n_of.get(int(c), 0):
+            stale.append(int(c))
+    return keep, sorted(stale)
 
 
 def carry(entries, labels, mapping=None):

@@ -697,6 +697,12 @@ def main(argv=None):
     noise_ids = _id_list(a.noise_ids)
     dbt = fdb.read(base, a.elec, a.clu_method, a.clu_stage) if a.doubtful == "auto" else None
     if dbt:
+        dbt, stale = fdb.fresh(dbt, clu)
+        if stale:
+            log(f"[unmix] {len(stale)} doubtful entries no longer match their cluster's size (the stage was "
+                f"edited, e.g. in Klusters): not doubtful any more -- {', '.join(map(str, stale[:12]))}"
+                + (" ..." if len(stale) > 12 else ""))
+    if dbt:
         present = set(np.unique(clu).tolist())
         dids = tuple(sorted(c for c in dbt if c in present and c not in noise_ids))
         log(f"[unmix] {len(dids)} doubtful clusters of '{a.clu_stage}' "

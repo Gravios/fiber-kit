@@ -4,6 +4,23 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.93.4] — fiber-cnn on a curated hierarchy: its children kept, a stale doubtful list ignored
+
+Seen on the second round of 0316 group 7: fiber-cnn run on the curated `fc_cnn_1_h` (`--in fc_cnn_1_h`).
+- **A stale doubtful list.** The doubtful list of `fc_cnn_1_h` was written for the ids fiber-cnn gave it. Curation in Klusters merged, split and renumbered, and saved the `.clu` under the same name, so id 236 in the list (a dirty cluster of 53 spikes) now named a curated neuron of 20,153 spikes (68, 67, 558, 206). That neuron was explained like a dirty cluster and was no class.
+  - New `fiber_doubtful.fresh()`: an entry counts only while its cluster holds the `n` spikes the list was written with; the rest are named in the log and not treated as doubtful.
+  - Used by fiber-cnn and fiber-unmix, the two stages that explain doubtful clusters.
+  - On the curated `fc_cnn_1_h`, all 40 of the list's ids still present are stale.
+- **The curated children.** fiber-cnn read only the input `.clu`, so its `_h` output gave every kept spike its parent's self child. The children you had built inside each parent (237: 72, 343, their fiber-cnn children, the cut pieces) were gone.
+  - Now, when the input stage has a `.clc` that fits its `.clu`, kept and unexplained spikes keep their child, and the new children are numbered above the input's.
+  - A `.clc` that does not fit (another length, a child in two parents) is reported and not carried.
+- **Checked:** test_cnn_curated (30 checks; 4 new):
+  - fresh(): kept, stale, a child entry, a gone cluster;
+  - build_children with an input child layer, and without;
+  - NEGATIVE CONTROL: a `.clc` with a child in two parents is refused.
+
+  test_cnn (23); test_unmix (47).
+
 ## [0.93.3] — fiber-cnn reads an old Klusters merge's dashes in a .cli as no quality
 
 - Klusters before ns-0241 joined every field of merged units with `--`, empty or not. A unit merged from unlabelled ones had a Quality of `--`, `----` and so on (0316 group 7, fc_cnn_1_h: 25 units, up to 32 dashes). `read_cli` now reads a quality of dashes only as none, so `--train-quality` / `--explain-quality` and the curation table see those units as unmarked. A real mark merged with them (`good--`) is still not `good`; ns-0241 stops Klusters writing them, and its next save of the `.cli` drops them.

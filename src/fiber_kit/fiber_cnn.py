@@ -40,7 +40,9 @@ The .clu: one-unit spikes go to one new cluster (--one-as cluster, default), one
 unit (units), or into the unit (assign); collisions into the unit on the detection (--collision-as
 unit, default) or one new cluster; shadows to one new cluster; unexplained keep their label.  Kept
 spikes are never moved.  The manifest <base>.cnn.<method>.<g>.<out>.tsv holds every explained row.
-With --children 1 (default) the stage is also written as a hierarchy under <out>_h (.clu/.clc/.clp):
+With --children 1 (default) the stage is also written as a hierarchy under <out>_h (.clu/.clc/.clp);
+an input that is itself a hierarchy (its .clc beside the .clu, e.g. a curated <out>_h) keeps its
+children for the spikes that stay:
 every explained detection under ONE new collision cluster, as a child per kind and unit (the one-unit
 spikes named for unit k; the collisions whose first unit is k) and one child for the shadows, to
 look at and move onto their units in Klusters; <base>.cnn.<method>.<g>.<out>_h.children.tsv names
@@ -486,14 +488,20 @@ def relabel(clu, u, one_as="cluster", collision_as="unit"):
     return new, ids
 
 
-def build_children(clu, u):
+def build_children(clu, u, child_in=None):
     """The stage as a hierarchy: every explained detection (one, collision, shadow) under ONE new parent,
     the collision cluster, as a child per kind and unit -- the one-unit spikes named for unit k, the
     collisions whose first unit (the one on the detection) is k -- and one child for the shadows.  Kept
     and unexplained spikes keep their cluster as their self child.  Returns (parent, child, clp, table)
     with table [(child id, kind, unit or -1, spikes)].  Numbering as fiber-unmix-children (hierarchyfiles.h):
-    a parent's self child is p + 10000, other children 20000 and up; parents must be below 10000."""
+    a parent's self child is p + 10000, other children 20000 and up; parents must be below 10000.
+    child_in: the input stage's own child layer (.clc), when it has one -- a curated hierarchy.  Kept and
+    unexplained spikes then keep their child, and the new children are numbered above its ids."""
     clu = np.asarray(clu, np.int64)
+    if child_in is not None:
+        child_in = np.asarray(child_in, np.int64)
+        if child_in.shape != clu.shape or not fuc.check_nesting(clu, child_in):
+            raise ValueError("the input's .clc does not fit its .clu (another length, or a child in two parents)")
     ordinary = clu[~fuc.is_reserved(clu)]
     top = int(ordinary.max()) if ordinary.size else 1
     P = max(top, 1) + 1
@@ -506,8 +514,10 @@ def build_children(clu, u):
     if bad.size:
         raise ValueError(f"parent ids of {fuc.SELF_CHILD_BASE} and above cannot carry a child layer "
                          f"({bad.size} of them, from {int(bad[0])}); renumber the stage first")
-    child = fuc.self_child(parent)
+    child = fuc.self_child(parent) if child_in is None else np.where(expl, fuc.self_child(parent), child_in)
     table, nxt = [], fuc.FREE_CHILD_BASE
+    if child_in is not None and child_in.size:
+        nxt = max(nxt, int(child_in.max()) + 1)
     for kind in (ONE, COLLISION):
         m = u["kind"] == kind
         for k in np.unique(u["k1"][m]):
@@ -767,6 +777,12 @@ def main(argv=None):
     noise_ids = fu._id_list(a.noise_ids)
     dbt = fdb.read(base, a.elec, a.clu_method, a.clu_stage) if a.doubtful == "auto" else None
     if dbt:
+        dbt, stale = fdb.fresh(dbt, clu)
+        if stale:
+            log(f"[cnn] {len(stale)} doubtful entries no longer match their cluster's size (the stage was edited, "
+                f"e.g. in Klusters): not doubtful any more -- {', '.join(map(str, stale[:12]))}"
+                + (" ..." if len(stale) > 12 else ""))
+    if dbt:
         present = set(np.unique(clu).tolist())
         dids = tuple(sorted(c for c in dbt if c in present and c not in noise_ids))
         log(f"[cnn] {len(dids)} doubtful clusters of '{a.clu_stage}' "
@@ -859,7 +875,18 @@ def main(argv=None):
                if big else ""))
     if a.children:
         htag = f"{tag}_h"
-        parent, child, clp, table, P = build_children(clu, u)
+        clc_in = nio.session_path(base, "clc", a.elec, variant=a.clu_method, tag=a.clu_stage) if a.clu_stage else ""
+        child_in = None
+        if clc_in and os.path.exists(clc_in):
+            _, child_in = nio.read_clu_file(clc_in)
+            child_in = np.asarray(child_in, np.int64)
+            if child_in.size != n or not fuc.check_nesting(clu, child_in):
+                log(f"[cnn] {os.path.basename(clc_in)} does not fit the input .clu -- its children are not carried")
+                child_in = None
+            else:
+                log(f"[cnn] the input is a hierarchy: kept and unexplained spikes keep their child of "
+                    f"{os.path.basename(clc_in)}")
+        parent, child, clp, table, P = build_children(clu, u, child_in)
         if not fuc.check_nesting(parent, child):                     # cannot happen; refuse rather than write
             raise SystemExit("fiber-cnn: a child spans two parents -- nothing written under " + htag)
         paths = [nio.write_clu_file(nio.session_path(base, t, a.elec, variant=a.clu_method, tag=htag), ids)

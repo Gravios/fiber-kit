@@ -99,6 +99,38 @@ def main():
             raised = str(e)
         check(f"curation refuses: {why}", why in raised)
 
+    # ---- a curated input: stale doubtful entries, and its own child layer ------------------------------
+    from fiber_kit import fiber_doubtful as fdb
+    from fiber_kit import fiber_unmix_children as fuc
+    lab = np.array([5, 5, 5, 6, 6, 6, 6, 9])
+    ent = {5: dict(kind="dirty", source=5, n=3), 6: dict(kind="cut", source=2, n=10),
+           7: dict(kind="cut", source=2, n=4, level="child"), 8: dict(kind="small", source=8, n=2)}
+    keep, stale = fdb.fresh(ent, lab)
+    check("doubtful entries: kept when the cluster still holds its n spikes; a renumbered / edited id is stale; "
+          "a child entry is kept; a gone cluster is dropped, not called stale", set(keep) == {5, 7} and stale == [6])
+    clu = np.array([2, 2, 2, 2, 3, 3, 1, 1, 0])
+    cin = np.array([20000, 20000, 20001, 20001, 10003, 10003, 10001, 10001, 10000])
+    k = np.zeros(len(clu), np.int8)
+    k1 = np.full(len(clu), -1)
+    k[[1, 6]] = fc.ONE
+    k1[[1, 6]] = 3
+    k[7] = fc.UNEXPLAINED
+    uu = dict(kind=k, k1=k1)
+    par, chi, clp, tab, P = fc.build_children(clu, uu, cin)
+    stay = k != fc.ONE
+    check("a hierarchical input: kept and unexplained spikes keep their child; the explained go under the new "
+          "parent as a child numbered above the input's", np.array_equal(chi[stay], cin[stay])
+          and (par[~stay] == P).all() and tab[0][0] == 20002 and (chi[~stay] == 20002).all()
+          and fuc.check_nesting(par, chi) and clp[20001 - 1] == 2 and clp[20002 - 1] == P)
+    check("without the input's children every kept spike is its parent's self child (as before)",
+          np.array_equal(fc.build_children(clu, uu)[1][stay], fuc.self_child(clu)[stay]))
+    try:
+        fc.build_children(clu, uu, np.where(np.arange(len(clu)) == 4, 20000, cin))
+        bad = False
+    except ValueError:
+        bad = True
+    check("NEGATIVE CONTROL: a .clc with a child in two parents is refused", bad)
+
     try:
         import jax  # noqa: F401
         import optax  # noqa: F401
