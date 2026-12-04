@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 from fiber_kit import gpu_install as gi      # noqa: E402
 
 _TMP = tempfile.mkdtemp(prefix="fk-gpu-")
-os.environ["FK_MACHINE_FILE"] = os.path.join(_TMP, "machine.yaml")     # never the user's own record
+os.environ["FIBER_KIT_MACHINE_FILE"] = os.path.join(_TMP, "machine.yaml")     # never the user's own record
 
 ok = 0
 
@@ -98,23 +98,23 @@ check("cores: no quota file, 'max' quota -> none",
 rec = gi.gather((13, 0), 13, ["cnn"], {"cnn": (True, "jax 0.12.1: cuda:0")})
 path = gi.write_record(rec)
 back = gi.read_record()
-check("the record is written to $FK_MACHINE_FILE and reads back the same",
-      path == os.environ["FK_MACHINE_FILE"] and back == rec and back["builds"] == "cuda13"
+check("the record is written to $FIBER_KIT_MACHINE_FILE and reads back the same",
+      path == os.environ["FIBER_KIT_MACHINE_FILE"] and back == rec and back["builds"] == "cuda13"
       and back["memory"]["usable_mib"] and back["cpus"]["logical"])
 new = dict(back, driver_cuda="13.1", recorded="later")
 new["checks"] = {"cnn": dict(ok=True, line="something else")}
 d = gi.changes(back, new)
 check("changes: a new driver is listed; the date and the check's text are not", d == ["driver_cuda: 13.0 -> 13.1"], d)
 os.environ["XDG_CONFIG_HOME"] = "/x"
-saved = os.environ.pop("FK_MACHINE_FILE")
+saved = os.environ.pop("FIBER_KIT_MACHINE_FILE")
 check("default path: one file per host under the XDG config dir",
       gi.record_path("srv1") == "/x/fiber-kit/machine-srv1.yaml")
-os.environ["FK_MACHINE_FILE"] = saved
+os.environ["FIBER_KIT_MACHINE_FILE"] = saved
 del os.environ["XDG_CONFIG_HOME"]
 
 
 def fk(*args, smi=None):
-    env = dict(os.environ, PYTHONPATH=os.path.join(ROOT, "src"))           # FK_MACHINE_FILE goes along
+    env = dict(os.environ, PYTHONPATH=os.path.join(ROOT, "src"))           # FIBER_KIT_MACHINE_FILE goes along
     if smi is not None:
         d = tempfile.mkdtemp()
         with open(os.path.join(d, "nvidia-smi"), "w") as f:
@@ -144,7 +144,7 @@ check("an unknown part is refused", r.returncode != 0 and "unknown part(s) torch
 r = fk("install", "gpu", "-n", "--cuda", "11", smi=SMI13)
 check("an unknown CUDA version is refused", r.returncode != 0 and "invalid choice" in r.stderr)
 
-os.remove(os.environ["FK_MACHINE_FILE"])
+os.remove(os.environ["FIBER_KIT_MACHINE_FILE"])
 r = fk("install", "gpu", "--check", "--only", "cnn", smi=SMI13)
 rec = gi.read_record()
 check("fk install gpu --check: checks, records the machine (GPU from nvidia-smi, RAM, cores) and installs nothing",

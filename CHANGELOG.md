@@ -6,7 +6,7 @@ All notable changes to **fiber-kit**. Format loosely follows
 
 ## [0.91.0] — fk install gpu records the machine: GPU, RAM limit, cores
 
-- **New: the machine record.** After installing and checking, `fk install gpu` records the machine in `<XDG config>/fiber-kit/machine-<host>.yaml` (one file per host, so a shared home keeps both machines; `$FK_MACHINE_FILE` overrides). It holds:
+- **New: the machine record.** After installing and checking, `fk install gpu` records the machine in `<XDG config>/fiber-kit/machine-<host>.yaml` (one file per host, so a shared home keeps both machines; `$FIBER_KIT_MACHINE_FILE` overrides). It holds:
   - the GPU(s) from `nvidia-smi --query-gpu`: name, memory, compute capability, driver;
   - the driver's CUDA version and the builds chosen;
   - the versions of the GPU packages (and pandas, numpy) and each library's check;

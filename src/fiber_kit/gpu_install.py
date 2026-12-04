@@ -15,7 +15,7 @@ uninstalled first: two CuPy builds in one environment break each other, and a se
 JAX pick one at random.
 
 Afterwards the machine is RECORDED (for dispatch: how many cores and how much memory a run may use) in
-<XDG config>/fiber-kit/machine-<host>.yaml ($FK_MACHINE_FILE overrides): the GPU(s) (name, memory,
+<XDG config>/fiber-kit/machine-<host>.yaml ($FIBER_KIT_MACHINE_FILE overrides): the GPU(s) (name, memory,
 compute capability, driver), the driver's CUDA version and the builds chosen, the GPU packages' versions
 and the checks; system RAM (installed, and a cgroup memory limit below it) and cores (logical, physical,
 this process's affinity, a cgroup CPU quota).  `fk install gpu --check` installs nothing: it checks,
@@ -70,10 +70,10 @@ CHECK = {   # run in a fresh interpreter; prints one line, exits 0 when the libr
 # ─────────────────────────── the machine record ───────────────────────────
 
 def record_path(host=None):
-    """$FK_MACHINE_FILE, else <XDG config>/fiber-kit/machine-<host>.yaml: one file per host, so a home
+    """$FIBER_KIT_MACHINE_FILE, else <XDG config>/fiber-kit/machine-<host>.yaml: one file per host, so a home
     directory shared by two machines keeps both."""
-    if os.environ.get("FK_MACHINE_FILE"):
-        return os.environ["FK_MACHINE_FILE"]
+    if os.environ.get("FIBER_KIT_MACHINE_FILE"):
+        return os.environ["FIBER_KIT_MACHINE_FILE"]
     base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
     host = host or platform.node().split(".")[0] or "localhost"
     return os.path.join(base, "fiber-kit", f"machine-{host}.yaml")
