@@ -73,24 +73,63 @@ Bank = namedtuple("Bank", "atoms unit frac norm2 lam amin amax keys lead G order
 
 
 # ── transformed continuous signal ───────────────────────────────────────────
-def memmap_reader(mm, channels):
+class MemmapReader:
     """read_raw(a, b) over a (nSamples, nTotal) memmap restricted to `channels`.
     Rows outside the recording read as zeros, so every request returns exactly
-    b - a rows (segments at the record edges keep their geometry)."""
-    ch = np.asarray(channels, np.int64)
-    N = mm.shape[0]
-    contiguous = ch.size > 0 and bool((np.diff(ch) == 1).all())
-    lo, hi = int(ch[0]), int(ch[-1]) + 1
+    b - a rows (segments at the record edges keep their geometry).
 
-    def read_raw(a, b):
+    A class, not a closure, so it pickles for SPAWNED workers: a file-backed
+    np.memmap is sent as its file name, dtype, offset and shape and reopened
+    read-only in the worker (never its data); any other array is sent as is."""
+
+    def __init__(self, mm, channels):
+        self.ch = np.asarray(channels, np.int64)
+        self.contiguous = self.ch.size > 0 and bool((np.diff(self.ch) == 1).all())
+        self.lo, self.hi = (int(self.ch[0]), int(self.ch[-1]) + 1) if self.ch.size else (0, 0)
+        self._set(mm)
+
+    def _set(self, mm):
+        self.mm = mm
+        self.N = mm.shape[0]
+
+    def __call__(self, a, b):
         a, b = int(a), int(b)
-        out = np.zeros((max(0, b - a), ch.size), np.float64)
-        a0, b0 = max(0, a), min(N, b)
+        out = np.zeros((max(0, b - a), self.ch.size), np.float64)
+        a0, b0 = max(0, a), min(self.N, b)
         if b0 > a0:
-            blk = mm[a0:b0, lo:hi] if contiguous else mm[a0:b0][:, ch]
+            blk = self.mm[a0:b0, self.lo:self.hi] if self.contiguous else self.mm[a0:b0][:, self.ch]
             out[a0 - a:b0 - a] = blk
         return out
-    return read_raw
+
+    def __getstate__(self):
+        st = {k: v for k, v in self.__dict__.items() if k != "mm"}
+        mm = self.mm
+        base = mm
+        while isinstance(base, np.ndarray) and not isinstance(base, np.memmap) and base.base is not None:
+            base = base.base
+        fn = getattr(mm, "filename", None) or getattr(base, "filename", None)
+        if fn and isinstance(mm, np.ndarray) and mm.flags.c_contiguous:
+            off = getattr(mm, "offset", None)
+            if off is None:
+                off = getattr(base, "offset", 0)
+            st["_mm"] = ("file", str(fn), mm.dtype.str, int(off), tuple(mm.shape))
+        else:
+            st["_mm"] = ("array", np.asarray(mm))
+        return st
+
+    def __setstate__(self, st):
+        how = st.pop("_mm")
+        self.__dict__.update(st)
+        if how[0] == "file":
+            _, fn, dt, off, shape = how
+            self._set(np.memmap(fn, dtype=np.dtype(dt), mode="r", offset=off, shape=shape))
+        else:
+            self._set(how[1])
+
+
+def memmap_reader(mm, channels):
+    """read_raw(a, b) over a (nSamples, nTotal) memmap restricted to `channels` (a MemmapReader)."""
+    return MemmapReader(mm, channels)
 
 
 

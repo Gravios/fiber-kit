@@ -112,6 +112,28 @@ def main():
           all(np.array_equal(uj[k], u[k], equal_nan=True) for k in u if k != "blocks")
           and uj["blocks"] == u["blocks"])
 
+    # the workers are SPAWNED by default (a forked worker can hang under MKL / Intel OpenMP): the reader
+    # pickles a file-backed memmap as its file name, never its data, and the result does not change
+    import pickle, tempfile
+    tmpd = tempfile.mkdtemp(prefix="fk-unmix-")
+    path = os.path.join(tmpd, "x.fil")
+    np.asarray(fil, np.float64).tofile(path)
+    mm = np.memmap(path, dtype=np.float64, mode="r").reshape(-1, C)
+    rr = fd.memmap_reader(mm, np.arange(C))
+    st = rr.__getstate__()
+    check("a file-backed reader pickles as its file name, not its data",
+          st["_mm"][0] == "file" and len(pickle.dumps(rr)) < 4096)
+    rr2 = pickle.loads(pickle.dumps(rr))
+    check("the unpickled reader reads the same rows (edges zero-padded)",
+          np.array_equal(rr2(-5, 300), rr(-5, 300)) and np.array_equal(rr2(fil.shape[0] - 9, fil.shape[0] + 4),
+                                                                         rr(fil.shape[0] - 9, fil.shape[0] + 4)))
+    check("the default start method is spawn", fu.start_method() == "spawn")
+    for how in ("spawn", "fork"):
+        us = fu.unmix(rr, res, clu, NSAMP, PEAK, SR, n_samples=fil.shape[0], block_min=1.0, jobs=3, start=how)
+        check(f"jobs 3, {how}ed workers, file-backed .fil: the serial result exactly",
+              all(np.array_equal(us[k], u[k], equal_nan=True) for k in u if k != "blocks")
+              and us["blocks"] == u["blocks"])
+
     def rate(kind, cond=None):
         m = truth["kind"] == kind
         hit = u["kind"][m] == kind

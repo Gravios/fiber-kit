@@ -224,7 +224,7 @@ def add_back(read_raw, r, res_sub, own_free, nsamp, peak, nst, pkt, T):
 def unmix(read_raw, res, clu, nsamp, peak, sr, *, todo=None, noise_ids=(0, 1), n_samples=None,
           block_min=30.0, blocks=None, R=4, order=4, refrac_ms=1.0, thr_floor=16.0, null_q=0.995,
           min_n=30, equiv_cos=0.93, resid_q=0.95, calib_n=300, tol=4, extend=8, seed=0,
-          transform=None, log=None, addback=False, jobs=1):
+          transform=None, log=None, addback=False, jobs=1, start=None):
     """Explain the detections `todo` (default: the rows of a noise cluster) by
     the kept units of `clu`, on the continuous signal `read_raw` (see the header).
 
@@ -260,7 +260,7 @@ def unmix(read_raw, res, clu, nsamp, peak, sr, *, todo=None, noise_ids=(0, 1), n
                   n_samples=n_samples, block_min=block_min, blocks=blocks, R=R, order=order,
                   refrac_ms=refrac_ms, thr_floor=thr_floor, null_q=null_q, min_n=min_n,
                   equiv_cos=equiv_cos, resid_q=resid_q, calib_n=calib_n, tol=tol, extend=extend, seed=seed,
-                  transform=transform, log=log, addback=addback, jobs=jobs)
+                  transform=transform, log=log, addback=addback, jobs=jobs, start=start)
         back = {}
         for key, val in r.items():
             if key == "blocks":
@@ -296,7 +296,7 @@ def unmix(read_raw, res, clu, nsamp, peak, sr, *, todo=None, noise_ids=(0, 1), n
              refrac_ms=refrac_ms, thr_floor=thr_floor, null_q=null_q, min_n=min_n, equiv_cos=equiv_cos,
              resid_q=resid_q, calib_n=calib_n, tol=tol, seed=seed, transform=transform, addback=addback)
     todo_b = [b for b in range(nb) if blocks is None or b in blocks]
-    for b, st, g, c, ab, line in _run_blocks(todo_b, P, jobs, log):
+    for b, st, g, c, ab, line in _run_blocks(todo_b, P, jobs, log, start=start):
         if st is None:
             continue
         if g is not None:
@@ -387,14 +387,19 @@ def _unmix_block(b, P):
     return b, st, g, c, ab, line
 
 
-_POOL_P = None                     # the block parameters, inherited by forked workers (read_raw holds a memmap)
+_POOL_P = None                     # the block parameters, in each worker (set by _pool_init)
 
 
 def _pool_block(b):
     return _unmix_block(b, _POOL_P)
 
 
-def _pool_init(threads):
+def _pool_init(threads, P=None):
+    """Worker initializer: the block parameters (spawned workers get them pickled; forked ones
+    inherit them), and BLAS limited to this worker's share of the cores."""
+    global _POOL_P
+    if P is not None:
+        _POOL_P = P
     try:
         from threadpoolctl import threadpool_limits
         threadpool_limits(threads)
@@ -402,8 +407,22 @@ def _pool_init(threads):
         pass
 
 
-def _run_blocks(blocks, P, jobs, log):
-    """Yield _unmix_block results in block order, in this process or in forked workers."""
+START_METHODS = ("spawn", "forkserver", "fork")
+
+
+def start_method(want=None):
+    """The worker start method: --start-method (a plan's params: {start_method: ...}), else spawn.  spawn because a
+    FORKED worker of a parent that has already run threaded BLAS can hang for good at 0% CPU (Intel
+    OpenMP under MKL, e.g. Anaconda's NumPy, is not fork-safe; 2026-12-04, three workers stuck at the
+    first block).  fork is kept for a platform without the others."""
+    m = (want or "spawn").strip().lower()
+    if m not in START_METHODS:
+        raise SystemExit(f"fiber-unmix: start method {m!r}: one of {', '.join(START_METHODS)}")
+    return m
+
+
+def _run_blocks(blocks, P, jobs, log, start=None):
+    """Yield _unmix_block results in block order, in this process or in worker processes."""
     jobs = int(jobs)
     ncpu = os.cpu_count() or 1
     n = min(len(blocks), ncpu if jobs <= 0 else jobs)
@@ -414,11 +433,16 @@ def _run_blocks(blocks, P, jobs, log):
     import multiprocessing as mp
     from concurrent.futures import ProcessPoolExecutor
     global _POOL_P
-    _POOL_P = P
-    log(f"[unmix] {len(blocks)} blocks on {n} processes ({max(1, ncpu // n)} BLAS threads each)")
+    method = start_method(start)
+    threads = max(1, ncpu // n)
+    log(f"[unmix] {len(blocks)} blocks on {n} processes ({method}; {threads} BLAS threads each)")
+    if method == "fork":
+        _POOL_P, initargs = P, (threads,)
+    else:
+        initargs = (threads, P)          # pickled once per worker; the .fil goes as its file name
     try:
-        with ProcessPoolExecutor(max_workers=n, mp_context=mp.get_context("fork"),
-                                 initializer=_pool_init, initargs=(max(1, ncpu // n),)) as ex:
+        with ProcessPoolExecutor(max_workers=n, mp_context=mp.get_context(method),
+                                 initializer=_pool_init, initargs=initargs) as ex:
             yield from ex.map(_pool_block, blocks)
     finally:
         _POOL_P = None
@@ -606,6 +630,9 @@ def main(argv=None):
     ap.add_argument("--jobs", type=int, default=0,
                     help="worker processes, one block each (default 0 = one per block up to the core count; "
                          "1 = in this process).  The result does not depend on it")
+    ap.add_argument("--start-method", default=None, choices=START_METHODS,
+                    help="how the workers start (default spawn: a forked worker of a "
+                         "parent that has run threaded BLAS can hang at zero CPU under MKL / Intel OpenMP)")
     ap.add_argument("--phases", type=int, default=4, help="sub-sample phases per template (1 = whole samples)")
     ap.add_argument("--order", type=int, default=4, help="order of the VAR noise-whitening filter")
     ap.add_argument("--refrac-ms", type=float, default=1.0, help="a unit is not placed twice within this")
@@ -693,7 +720,7 @@ def main(argv=None):
               block_min=a.block_min, blocks=_block_set(a.blocks), R=a.phases, order=a.order,
               refrac_ms=a.refrac_ms, thr_floor=a.floor, null_q=a.null_q, min_n=a.min_n,
               equiv_cos=a.equiv_cos, resid_q=a.resid_q, calib_n=a.calib_n, extend=a.extend, log=log,
-              addback=(a.spkc == 2), jobs=a.jobs)
+              addback=(a.spkc == 2), jobs=a.jobs, start=a.start_method)
     done = u["kind"] != NONE
     nd = max(1, int(done.sum()))
     log("[unmix] " + "  ".join(f"{KIND_NAMES[k]} {int((u['kind'] == k).sum()):,} ({(u['kind'] == k).sum() / nd:.1%})"

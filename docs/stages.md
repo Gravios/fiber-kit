@@ -1976,6 +1976,7 @@ Positional: `base`, `elec`
 | `--block-min` | `30.0` | minutes per block: templates, noise model and thresholds are per block (default 30) |
 | `--blocks` | `""` | run only these 0-based blocks, e.g. 0-2,7 (default all) |
 | `--jobs` | `0` | worker processes, one block each (default 0 = one per block up to the core count; 1 = in this process). The result does not depend on it |
+| `--start-method` | — | how the workers start (default spawn: a forked worker of a parent that has run threaded BLAS can hang at zero CPU under MKL / Intel OpenMP) — choices: `spawn`, `forkserver`, `fork` |
 | `--phases` | `4` | sub-sample phases per template (1 = whole samples) |
 | `--order` | `4` | order of the VAR noise-whitening filter |
 | `--refrac-ms` | `1.0` | a unit is not placed twice within this |
