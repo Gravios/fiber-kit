@@ -481,7 +481,8 @@ With the GPU backend on (the default where CuPy sees a device, 0.87.5) the match
 *Recluster ▸ Plugin* ring (or *Recluster ▸ Engine ▸ Refine: fiber-kit manifold*) and press
 `Shift+R`; or run *Plugins ▸ fiber-kit-manifold* with the dialog.  `fk install klusters-plugin`
 installs its descriptor and the `klusters-manifold` profile (`fiber-kit-klusters-manifold.yaml`, the
-one step `fiber-manifold` with `in: ""`) beside the recluster plugin's.  The descriptor declares
+one step `fiber-manifold` with `in: ""`) beside the recluster plugin's, the profiles in
+`plugins/fiber-kit-configs/` next to the descriptor folder (Klusters reads every `*.yaml` in that folder as a descriptor).  The descriptor declares
 `<integration>refine</integration>` (neurosuite-3 0948): Klusters runs it on the ATOMS of the selected
 units -- the sub-session's seed `.clu` carries the parent ids, so the stage sees each unit whole, and a
 seed `.clc`/`.clp` beside it the atoms, which the stage keeps for the units it does not examine -- and

@@ -164,9 +164,12 @@ def main():
             x = fh.read()
         check("  kind: recluster" in x and "  input: subsession" in x and "%final" in x,
               "the descriptor is a recluster plugin on the sub-session with a %final token")
-        cfg = os.path.join(tmp, "plug", "fiber-kit-klusters.yaml")
+        cfg = os.path.join(tmp, "fiber-kit-configs", "fiber-kit-klusters.yaml")
         check(os.path.isfile(cfg) and f"value: {json.dumps(cfg)}" in x and "@KLUSTERS_CONFIG@" not in x,
-              "the klusters profile is installed beside it and the descriptor's config default points at that copy")
+              "the klusters profile is installed in fiber-kit-configs beside the descriptor folder and the "
+              "descriptor's config default points at that copy")
+        check(sorted(os.listdir(os.path.join(tmp, "plug"))) == ["fiber-kit-manifold.yaml", "fiber-kit-recluster.yaml"],
+              "the descriptor folder holds the two descriptors only (Klusters reads every *.yaml there)")
         with open(cfg) as fh:
             ky = fh.read()
         check("fiber-rdr" not in [ln.strip()[:30] for ln in ky.splitlines() if ln.strip().startswith("- {stage")]
@@ -188,12 +191,38 @@ def main():
         r = fk("run", "6", "--profile", "klusters", "--dry-run", cwd=tmp)
         check(r.returncode == 0 and "fiber-rdr" not in r.stdout and "fiber-unmix" in r.stdout, "fk run --profile klusters: the collision plan, no rdr")
         # the manifold plugin: its descriptor and profile are installed beside the recluster one
-        mdesc = os.path.join(tmp, "plug", "fiber-kit-manifold.yaml"); mcfg = os.path.join(tmp, "plug", "fiber-kit-klusters-manifold.yaml")
+        mdesc = os.path.join(tmp, "plug", "fiber-kit-manifold.yaml"); mcfg = os.path.join(tmp, "fiber-kit-configs", "fiber-kit-klusters-manifold.yaml")
         with open(mdesc) as fh:
             mx = fh.read()
         check(os.path.isfile(mdesc) and os.path.isfile(mcfg) and f"value: {json.dumps(mcfg)}" in mx and "@KLUSTERS_MANIFOLD_CONFIG@" not in mx
               and "  input: subsession" in mx and "%final" in mx and "FK_MANIFOLD_WINDOW_MIN" in mx,
-              "fk install also writes the manifold descriptor, its profile beside it, the config default pointing there")
+              "fk install also writes the manifold descriptor, its profile in fiber-kit-configs, the config default pointing there")
+
+        # an install before 0.88.4: the profiles IN the descriptor folder, the descriptors pointing at them
+        old = os.path.join(tmp, "old", "plug"); os.makedirs(old)
+        from importlib.resources import files as _files
+        for fn in ps.KLUSTERS_PLUGIN_FILES:
+            t = (_files("fiber_kit") / "klusters" / fn).read_text(encoding="utf-8")
+            t = t.replace('"@KLUSTERS_CONFIG@"', json.dumps(os.path.join(old, "fiber-kit-klusters.yaml")))
+            t = t.replace('"@KLUSTERS_MANIFOLD_CONFIG@"', json.dumps(os.path.join(old, "fiber-kit-klusters-manifold.yaml")))
+            with open(os.path.join(old, fn), "w") as fh:
+                fh.write(t)
+        with open(os.path.join(old, "fiber-kit-klusters.yaml"), "w") as fh:
+            fh.write(ic.profile_text("klusters")[2] + "FK_CHUNKS: \"0-1\"\n")       # edited by the user
+        with open(os.path.join(old, "fiber-kit-klusters-manifold.yaml"), "w") as fh:
+            fh.write(ic.profile_text("klusters-manifold")[2])                        # as shipped
+        with open(os.path.join(old, "my-plugin.yaml"), "w") as fh:
+            fh.write("program:\n  name: mine\n")
+        r = fk("install", "klusters-plugin", "--dir", old, cwd=tmp)
+        ncfg = os.path.join(tmp, "old", "fiber-kit-configs", "fiber-kit-klusters.yaml")
+        check(r.returncode == 0 and sorted(os.listdir(old)) == ["fiber-kit-manifold.yaml", "fiber-kit-recluster.yaml", "my-plugin.yaml"],
+              f"upgrade: the profiles leave the descriptor folder without --force; NEGATIVE CONTROL: another descriptor stays ({sorted(os.listdir(old))}; {r.stderr.strip()})")
+        with open(ncfg) as fh:
+            moved = fh.read()
+        with open(os.path.join(old, "fiber-kit-recluster.yaml")) as fh:
+            nd = fh.read()
+        check('FK_CHUNKS: "0-1"' in moved and f"value: {json.dumps(ncfg)}" in nd,
+              "upgrade: the edited profile is moved with its edits and the descriptor points at the new copy")
         r = fk("run", "6", "--profile", "klusters-manifold", "--dry-run", cwd=tmp)
         check(r.returncode == 0 and "fiber-manifold" in r.stdout and "fiber-session" not in r.stdout,
               "fk run --profile klusters-manifold: the manifold stage alone")

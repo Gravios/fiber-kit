@@ -19,8 +19,8 @@ fiber-kit-exp.yaml, then run this tool; run_all.py checks fiber-kit-best.yaml is
     python3 tools/gen_best_profile.py --check   # exit 1 when either is stale
 
 fiber-kit-klusters.yaml is the best profile made session-agnostic for Klusters' recluster sub-sessions
-(KLUSTERS_OVERRIDES, KLUSTERS_DROP_STEPS below); `fk install klusters-plugin` installs it beside the
-plugin descriptor and the descriptor passes it at run time.
+(KLUSTERS_OVERRIDES, KLUSTERS_DROP_STEPS below); `fk install klusters-plugin` installs it next to the
+plugin descriptor folder and the descriptor passes it at run time.
 """
 import argparse
 import os
@@ -37,7 +37,7 @@ OUT_KLUSTERS = os.path.join(ROOT, "src", "fiber_kit", "fiber-kit-klusters.yaml")
 # Klusters' Recluster with fiber-kit runs a plan on the selected clusters' spikes, exported as a
 # session of their own, in ANY session folder.  So nothing in the profile may name a session: the
 # three RUN knobs that do are neutralised, and the QC-report step that writes files nobody reads in a
-# recluster is dropped.  Installed beside the plugin descriptor by `fk install klusters-plugin` and
+# recluster is dropped.  Installed next to the plugin descriptor folder by `fk install klusters-plugin` and
 # passed at run time (`--config`), so it is the one place to tune what Klusters runs.
 KLUSTERS_OVERRIDES = {
     "FK_CHUNKS":              ('""', "every chunk of the sub-session: a selection is reclustered whole"),

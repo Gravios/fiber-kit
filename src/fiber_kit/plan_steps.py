@@ -429,8 +429,18 @@ KLUSTERS_PLUGIN_FILES = ("fiber-kit-recluster.yaml", "fiber-kit-manifold.yaml")
 # The XML descriptors fiber-kit installed before 0.80.0; Klusters reads YAML ones only (neurosuite-3,
 # 2026-11-30), so `fk install` removes these copies when it writes the YAML ones.
 KLUSTERS_OLD_XML_FILES = ("fiber-kit-recluster.xml", "fiber-kit-manifold.xml")
-KLUSTERS_PLUGIN_CONFIG = "fiber-kit-klusters.yaml"      # the profile installed beside the descriptor
-KLUSTERS_MANIFOLD_CONFIG = "fiber-kit-klusters-manifold.yaml"   # the refinement profile, beside the second descriptor
+KLUSTERS_PLUGIN_CONFIG = "fiber-kit-klusters.yaml"      # the profile the recluster descriptor runs with
+KLUSTERS_MANIFOLD_CONFIG = "fiber-kit-klusters-manifold.yaml"   # the refinement profile, for the second descriptor
+# The profiles go in a folder of their own NEXT TO the descriptor folder: Klusters reads every *.yaml in
+# the descriptor folder as a descriptor (since the YAML descriptors, neurosuite-3 2026-11-30), so a
+# profile there was listed as "not loaded: no program name".  Installs before 0.88.4 put them there;
+# `fk install` moves such copies over, edits kept.
+KLUSTERS_CONFIG_DIRNAME = "fiber-kit-configs"
+
+
+def klusters_config_dir(desc_dir):
+    """Where `fk install klusters-plugin` puts the profiles: beside the descriptor folder, not in it."""
+    return os.path.join(os.path.dirname(os.path.abspath(desc_dir)), KLUSTERS_CONFIG_DIRNAME)
 
 
 def klusters_plugin_dir():
@@ -461,21 +471,52 @@ def _cmd_install(a):
         from importlib_resources import files             # type: ignore
     dest = a.dir or klusters_plugin_dir()
     os.makedirs(dest, exist_ok=True)
-    # The profile the plugin runs with, beside the descriptor; the descriptor's `config` default is
-    # pointed at that copy (@KLUSTERS_CONFIG@), so Klusters passes it at run time whatever session is
-    # open.  An EDITED profile is kept (the user's tuning); --force replaces it with the shipped one.
+    cdir = klusters_config_dir(dest)
+    os.makedirs(cdir, exist_ok=True)
+    # The profile the plugin runs with, in the folder beside the descriptors; the descriptor's `config`
+    # default is pointed at that copy (@KLUSTERS_CONFIG@), so Klusters passes it at run time whatever
+    # session is open.  An EDITED profile is kept (the user's tuning); --force replaces it with the shipped one.
     # The placeholder is a quoted YAML value; the path replaces it with its quotes as a JSON string,
     # which is a YAML double-quoted scalar (a Windows path's backslashes stay backslashes).
-    cfg_path = os.path.abspath(os.path.join(dest, KLUSTERS_PLUGIN_CONFIG))
-    man_path = os.path.abspath(os.path.join(dest, KLUSTERS_MANIFOLD_CONFIG))
+    cfg_path = os.path.join(cdir, KLUSTERS_PLUGIN_CONFIG)
+    man_path = os.path.join(cdir, KLUSTERS_MANIFOLD_CONFIG)
     cfg_text = _profiles.profile_text("klusters")[2]
     man_text = _profiles.profile_text("klusters-manifold")[2]
-    items = [(fn, (files("fiber_kit") / "klusters" / fn).read_text(encoding="utf-8")
-              .replace('"@KLUSTERS_CONFIG@"', json.dumps(cfg_path))
-              .replace('"@KLUSTERS_MANIFOLD_CONFIG@"', json.dumps(man_path)))
-             for fn in KLUSTERS_PLUGIN_FILES] + [(KLUSTERS_PLUGIN_CONFIG, cfg_text), (KLUSTERS_MANIFOLD_CONFIG, man_text)]
-    for fn, text in items:
-        q = os.path.join(dest, fn)
+    profiles = {KLUSTERS_PLUGIN_CONFIG: cfg_text, KLUSTERS_MANIFOLD_CONFIG: man_text}
+    # a profile an older install left IN the descriptor folder: moved to the new folder (an edited one
+    # keeps its edits there); when the new folder already holds one, the old copy is dropped if it is
+    # the same or the shipped text, else renamed <name>.old (no longer *.yaml, so Klusters skips it)
+    for fn, shipped in profiles.items():
+        old, new = os.path.join(dest, fn), os.path.join(cdir, fn)
+        if not os.path.isfile(old):
+            continue
+        with open(old, encoding="utf-8") as fh:
+            otext = fh.read()
+        if not os.path.exists(new):
+            os.replace(old, new)
+            print(f"fk install: moved {old} -> {new} (Klusters read it as a descriptor)")
+            continue
+        with open(new, encoding="utf-8") as fh:
+            ntext = fh.read()
+        if otext in (ntext, shipped):
+            os.remove(old)
+            print(f"fk install: removed {old} (the profile lives in {cdir} now)")
+        else:
+            os.replace(old, old + ".old")
+            print(f"fk install: {old} differs from {new}: renamed it {fn}.old (Klusters skips it); "
+                  "merge any edits you want into the new copy", file=sys.stderr)
+    def descriptor(fn, cp, mp):
+        return ((files("fiber_kit") / "klusters" / fn).read_text(encoding="utf-8")
+                .replace('"@KLUSTERS_CONFIG@"', json.dumps(cp)).replace('"@KLUSTERS_MANIFOLD_CONFIG@"', json.dumps(mp)))
+    items = [(os.path.join(dest, fn), descriptor(fn, cfg_path, man_path)) for fn in KLUSTERS_PLUGIN_FILES] \
+        + [(os.path.join(cdir, fn), t) for fn, t in profiles.items()]
+    # the shipped descriptor as an older install wrote it (profiles in the descriptor folder): replaced
+    # without --force, since only its config paths differ
+    previous = {os.path.join(dest, fn): descriptor(fn, os.path.join(os.path.abspath(dest), KLUSTERS_PLUGIN_CONFIG),
+                                                   os.path.join(os.path.abspath(dest), KLUSTERS_MANIFOLD_CONFIG))
+                for fn in KLUSTERS_PLUGIN_FILES}
+    for q, text in items:
+        fn = os.path.basename(q)
         if os.path.exists(q) and not a.force:
             with open(q, encoding="utf-8") as fh:
                 cur = fh.read()
@@ -483,8 +524,9 @@ def _cmd_install(a):
                 print(f"fk install: {q} is current"); continue
             if fn in (KLUSTERS_PLUGIN_CONFIG, KLUSTERS_MANIFOLD_CONFIG):
                 print(f"fk install: {q} is edited -- kept (--force replaces it with the shipped profile)"); continue
-            print(f"fk install: {q} exists and differs; --force overwrites it", file=sys.stderr)
-            return 1
+            if cur != previous.get(q):                    # an older install's copy is rewritten below
+                print(f"fk install: {q} exists and differs; --force overwrites it", file=sys.stderr)
+                return 1
         with open(q, "w", encoding="utf-8") as fh:
             fh.write(text)
         print(f"fk install: wrote {q}")

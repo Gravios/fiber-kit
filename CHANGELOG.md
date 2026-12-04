@@ -4,6 +4,12 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.88.4] — fk install klusters-plugin: the profiles out of the descriptor folder
+
+- **Fixed:** `fk install klusters-plugin` put `fiber-kit-klusters.yaml` and `fiber-kit-klusters-manifold.yaml` in Klusters' descriptor folder. Since Klusters reads YAML descriptors (neurosuite-3, 2026-11-30) it reads every `*.yaml` there as one, so both were listed as `not loaded: no program name`. The profiles now go in `plugins/fiber-kit-configs/`, next to `plugins/descriptions/`, and the descriptors' `config` default points there.
+- **Upgrade:** a profile an older install left in the descriptor folder is moved over, edits kept; when the new folder already holds one, the old copy is removed if it is the same or the shipped text, else renamed `<name>.old`. A descriptor an older install wrote (only its config paths differ) is rewritten without `--force`. The XML descriptors of fiber-kit before 0.80.0 are removed as before.
+- Checked: test_profiles (the descriptor folder holds the two descriptors only; an old layout with an edited profile, a shipped one and another plugin's descriptor upgrades, the other descriptor kept), test_klusters_contract.
+
 ## [0.88.3] — fiber-unmix: spawned workers (a forked one could hang)
 
 - **Fixed:** with `--jobs` > 1 (the default 0 = one per block) fiber-unmix FORKED its block workers. Under Anaconda's NumPy (MKL with Intel OpenMP, not fork-safe) a worker forked after the parent had run threaded BLAS could hang for good at zero CPU: g6 of 0316, 2026-12-04, three workers stuck in the first block. The workers are now **spawned**: each starts a fresh interpreter, gets the block parameters pickled once and reopens the `.fil` read-only by its file name. `--start-method spawn|forkserver|fork` (a plan's `params: {start_method: fork}`) chooses; the result does not depend on it.

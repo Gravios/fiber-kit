@@ -140,8 +140,9 @@ def main():
         check(left == ["my-plugin.xml"], "the XML descriptors of an older fiber-kit are removed; NEGATIVE CONTROL: another .xml is kept: " + str(left))
         inst = {f: load(os.path.join(plug, f)) for f in files}
         cfg = {f: next(p["value"] for p in d["program"]["parameters"] if p["name"] == "config") for f, d in inst.items()}
-        check(cfg == {"fiber-kit-manifold.yaml": os.path.join(plug, "fiber-kit-klusters-manifold.yaml"),
-                      "fiber-kit-recluster.yaml": os.path.join(plug, "fiber-kit-klusters.yaml")},
+        cdir = os.path.join(td, "fiber-kit-configs")
+        check(cfg == {"fiber-kit-manifold.yaml": os.path.join(cdir, "fiber-kit-klusters-manifold.yaml"),
+                      "fiber-kit-recluster.yaml": os.path.join(cdir, "fiber-kit-klusters.yaml")},
               "the installed descriptors' config is the installed profile's path: " + str(cfg))
         win = r"C:\Users\a b\AppData\fiber-kit-klusters.yaml"
         text = 'value: "@KLUSTERS_CONFIG@"'.replace('"@KLUSTERS_CONFIG@"', json.dumps(win))
