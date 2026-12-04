@@ -4,6 +4,17 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.93.2] — fiber-cnn --auto-quality: no marks needed
+
+- **`--auto-quality [green|yellow|orange]`** (`green` when given bare): `--train-dot green --explain-rest`. The green units train and every other unit is explained; nothing has to be marked in Klusters first. A `.cli`, when there is one, still decides: `good` trains, `messy` is explained (overridable with `--train-quality` / `--explain-quality`). Spikes of a non-green unit that the net cannot explain stay in that unit, so a cell that adapts in bursts keeps the spikes the good units do not account for.
+- **No `.cli` with the dot on:** `--train-quality` / `--explain-quality` are ignored with a note. Before, the run stopped (0316 group 7, `--train-dot green --train-quality good --explain-quality messy` on fc_xcm). Without the dot they still need the `.cli`.
+- **With a `.cli`, the log counts the marks it holds.**
+- **Checked:** test_cnn_curated (26 checks). New:
+  - `--auto-quality` on a stage with no `.cli`: the green units train, a cluster holding two cells is explained, and the note is logged.
+  - NEGATIVE CONTROL: a quality filter with neither a `.cli` nor the dot is still refused.
+
+  gen_stages_doc.
+
 ## [0.93.1] — fk install gpu moves a PyTorch of the other CUDA major with the GPU builds
 
 - **The problem (2026-12-04, the RTX 5070 Ti machine).** torch 2.10.0+cu128 pins `cuda-bindings==12.9.4`; the CUDA 13 cuML/cuDF need `cuda-bindings` 13.x. `fk install gpu` moved it to 13.2, breaking torch's pin. Reinstalling torch then moved it back to 12.9.4, breaking `cuda-python`. pip leaves one side broken whichever goes second.

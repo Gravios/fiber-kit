@@ -153,6 +153,31 @@ def main():
               and rows[M]["quality"] == "messy" and rows[M]["role"] == "explain"
               and all(rows[c]["role"] == ("train" if dots[c][1] == "green" else "untouched") for c in (A, B, CC)))
 
+        # --auto-quality on a stage with no .cli: green trains, the rest is explained
+        mix = clu.copy()
+        mix[mix == CC] = B                                   # two cells in one cluster: not green
+        nio.write_clu(base, 1, mix, variant="stderiv", tag="nocli")
+        cmd2 = [x if x != "cur" else "nocli" for x in cmd]
+        # (the synthetic units' dots sit below 0, the mixed one highest: a yellow level between them)
+        mv = fc.cluster_dots(spk.reshape(-1, NSAMP, C), mix, (A, B, M))
+        cut_at = (max(mv[A][0], mv[M][0]) + mv[B][0]) / 2
+        r = subprocess.run(cmd2 + ["--auto-quality", "--train-quality", "good", "--spk", f"{base}.spk.1",
+                                   f"--dot-levels={cut_at:.4f},5,10",
+                                   "--blocks", "50", "--out-tag", "auto"], capture_output=True, text=True, env=env, timeout=600)
+        if r.returncode != 0:
+            print((r.stdout + r.stderr)[-3000:])
+        with open(f"{base}.cnn.stderiv.1.auto.curation.tsv") as fh:
+            rows = {int(x["cluster"]): x for x in csv.DictReader(fh, delimiter="\t")}
+        check("--auto-quality with no .cli: green units train, the rest (B+C in one cluster) is explained; the "
+              "quality filter is ignored with a note",
+              r.returncode == 0 and "ignored, the dot decides" in r.stdout + r.stderr
+              and rows[B]["colour"] != "green" and rows[B]["role"] == "explain"
+              and all(rows[c]["role"] == "train" for c in rows if rows[c]["colour"] == "green") and rows[A]["role"] == "train")
+        r = subprocess.run(cmd2 + ["--train-quality", "good", "--blocks", "50", "--out-tag", "noq"],
+                           capture_output=True, text=True, env=env, timeout=600)
+        check("NEGATIVE CONTROL: a quality filter with no .cli and no dot is still refused",
+              r.returncode != 0 and "need the stage's .cli" in r.stdout + r.stderr)
+
         # the net, on the marks
         r = subprocess.run(cmd + ["--train-quality", "good", "--explain-quality", "messy", "--steps", "800",
                                   "--width", "32"], capture_output=True, text=True, env=env, timeout=1800)

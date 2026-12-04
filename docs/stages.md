@@ -2044,6 +2044,7 @@ units as the only classes and the messy units' spikes explained like the noise:
 
 | flag | the units that |
 |---|---|
+| `--auto-quality` (or `--auto-quality yellow`) | train: green (or the colour given); every other unit is explained -- no marks needed, a `.cli` when there is one still decides (good trains, messy is explained) |
 | `--train-dot green` (or `yellow`, `orange`) | train: Klusters' quality dot this colour or better, measured as Klusters does (residual variance about the median over the background, on up to `--dot-n` spikes spread over the session, of the method's `.spk`; thresholds `--dot-levels`) |
 | `--train-quality good` | train: the Quality field set in Klusters (saved in the stage's `.cli`) |
 | `--explain-quality messy` | are explained: their Quality field |
@@ -2053,7 +2054,8 @@ units as the only classes and the messy units' spikes explained like the noise:
 A mark is the curator's word over the dot's: a green unit marked messy is explained, a yellow one
 marked good trains (as a unit whose waveform adapts in bursts, read high by the dot, should).  Units
 that neither train nor are explained keep their spikes and are no class.  With only `--explain-*`
-given every other unit trains.  The doubtful clusters are explained as before (`--doubtful off` to
+given every other unit trains; with the dot on and no `.cli`, `--train-quality` / `--explain-quality`
+are ignored with a note.  The doubtful clusters are explained as before (`--doubtful off` to
 curate them too).  The good units also set the residual bound.  In the hierarchy the messy units'
 spikes the net names go under the collision cluster as a child per kind and unit, the rest stay in
 their messy cluster; `<base>.cnn.<method>.<g>.<out>.curation.tsv` gives each unit's role, dot,
@@ -2096,6 +2098,7 @@ Positional: `base`, `elec`
 | `--train-ids` | `""` | comma list / ranges of clusters that train (with or instead of --train-quality) |
 | `--explain-ids` | `""` | comma list / ranges of clusters to explain |
 | `--explain-rest` | flag (off) | explain every unit that does not train |
+| `--auto-quality` | `""` | no marks needed: units whose quality dot is green (or the colour given) train, every other unit is explained (--train-dot green --explain-rest); a .cli, when there is one, still decides (good trains, messy is explained) — choices: ``, `green`, `yellow`, `orange` |
 | `--train-dot` | `""` | units whose Klusters quality dot is this colour or better train (green: residual variance under 0.12); marks and ids add to it, an explain mark takes a unit out — choices: ``, `green`, `yellow`, `orange` |
 | `--dot-levels` | `0.12,0.27,0.52` | the dot's yellow, orange and red thresholds (Klusters' defaults, for stderiv_C5) |
 | `--dot-n` | `1000` | spikes per unit the dot is measured on, spread over the session (default 1000) |

@@ -52,6 +52,9 @@ Curated input: after a pass in Klusters, mark units with the Quality field (save
 messy units' spikes are explained like the noise -- in the hierarchy, those named go under the new
 collision cluster as a child per kind and unit, the rest stay in their messy cluster.  Units marked
 neither keep their spikes and are no class.  With only --explain-* given, every other unit trains.
+--auto-quality needs no marks: green units train, every other unit is explained (--train-dot green
+--explain-rest), and a .cli, when there is one, still decides (good trains, messy is explained).  With
+the dot on and no .cli, --train-quality / --explain-quality are ignored with a note.
 
 Needs JAX and optax: pip install "fiber-kit[cnn]" (CPU), "fiber-kit[cnn-gpu]" (NVIDIA GPU, CUDA 13
 driver) or "fiber-kit[cnn-gpu-cuda12]" (CUDA 12 driver).
@@ -721,6 +724,10 @@ def main(argv=None):
                    "--train-quality)")
     g.add_argument("--explain-ids", default="", help="comma list / ranges of clusters to explain")
     g.add_argument("--explain-rest", action="store_true", help="explain every unit that does not train")
+    g.add_argument("--auto-quality", nargs="?", const="green", default="", choices=("", "green", "yellow", "orange"),
+                   help="no marks needed: units whose quality dot is green (or the colour given) train, every other "
+                        "unit is explained (--train-dot green --explain-rest); a .cli, when there is one, still "
+                        "decides (good trains, messy is explained)")
     g.add_argument("--train-dot", default="", choices=("", "green", "yellow", "orange"),
                    help="units whose Klusters quality dot is this colour or better train (green: residual "
                         "variance under 0.12); marks and ids add to it, an explain mark takes a unit out")
@@ -765,6 +772,18 @@ def main(argv=None):
         noise_ids = tuple(noise_ids) + dids
     cli_path = a.cli or nio.session_path(base, "cli", a.elec, variant=a.clu_method, tag=a.clu_stage)
     quality = read_cli(cli_path, a.elec) if os.path.exists(cli_path) else None
+    if a.auto_quality:
+        a.train_dot = a.train_dot or a.auto_quality
+        a.explain_rest = True
+        if quality is not None:
+            a.train_quality = a.train_quality or "good"
+            a.explain_quality = a.explain_quality or "messy"
+    if quality is None and (a.train_quality or a.explain_quality) and a.train_dot:
+        log(f"[cnn] no {os.path.basename(cli_path)}: --train-quality / --explain-quality ignored, the dot decides")
+        a.train_quality = a.explain_quality = ""
+    elif quality is not None and (a.train_quality or a.explain_quality):
+        log(f"[cnn] marks from {os.path.basename(cli_path)}: "
+            + ", ".join(f"{q or '(none)'} {sum(1 for v in quality.values() if v == q)}" for q in sorted(set(quality.values()))))
     dots, dot_train = {}, None
     if a.train_dot:
         levels = tuple(float(x) for x in a.dot_levels.split(","))
