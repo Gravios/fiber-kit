@@ -12,7 +12,9 @@ the matching builds of the three GPU libraries fiber-kit uses:
 A driver newer than CUDA 13 takes the CUDA 13 builds (a driver runs every older CUDA).  With no driver, or
 one older than CUDA 12, only the CPU JAX for fiber-cnn is installed.  Builds for the other CUDA version are
 uninstalled first: two CuPy builds in one environment break each other, and a second JAX CUDA plugin makes
-JAX pick one at random.  Then each library is imported in a fresh interpreter to check it sees the GPU.
+JAX pick one at random.  The installed major versions of pandas, numpy and packaging are held (`pandas<3`
+on the pip line when pandas 2 is installed): cuML 26.8 and newer pull a cuDF that wants pandas 3, which
+pip would otherwise install under every package that needs pandas 2; held, pip takes cuML 26.6.  Then each library is imported in a fresh interpreter to check it sees the GPU.
 """
 import importlib.metadata as md
 import re
@@ -39,6 +41,10 @@ CLASH = {
          "consensus": ["cuml-cu13", "libcuml-cu13"]},
     0: {"cnn": ["jax-cuda12-plugin", "jax-cuda12-pjrt", "jax-cuda13-plugin", "jax-cuda13-pjrt"]},
 }
+# shared packages whose installed MAJOR version is held: cuML 26.8+ pulls cuDF, which wants pandas 3, and pip
+# would upgrade pandas under every other package in the environment that pins pandas < 3 (2026-12-04, an
+# Anaconda base env with streamlit and mufasa); held, pip picks the newest cuML that fits (26.6 for pandas 2)
+HOLD = ("pandas", "numpy", "packaging")
 CHECK = {   # run in a fresh interpreter; prints one line, exits 0 when the library sees a GPU (or, for 0, imports)
     "cupy": "import cupy; n = cupy.cuda.runtime.getDeviceCount(); print(f'cupy {cupy.__version__}: {n} device(s)'); "
             "raise SystemExit(0 if n > 0 else 1)",
@@ -86,6 +92,17 @@ def installed():
     return out
 
 
+def holds(have, names=HOLD):
+    """'<name><<major + 1>' for each held package installed: its major version stays as it is."""
+    out = []
+    for n in names:
+        v = have.get(n)
+        m = re.match(r"(\d+)", v or "")
+        if m:
+            out.append(f"{n}<{int(m.group(1)) + 1}")
+    return out
+
+
 def plan(t, parts, have):
     """(requirements to install, distributions to remove, parts skipped) for build target t."""
     req, rm, skipped = [], [], []
@@ -98,7 +115,7 @@ def plan(t, parts, have):
     return req, sorted(set(rm)), skipped
 
 
-def main(cuda="auto", only="", dry_run=False, log=print, smi="nvidia-smi"):
+def main(cuda="auto", only="", dry_run=False, log=print, smi="nvidia-smi", hold=True):
     parts = [p.strip() for p in only.split(",") if p.strip()] if only else list(PARTS)
     bad = [p for p in parts if p not in PARTS]
     if bad:
@@ -123,8 +140,11 @@ def main(cuda="auto", only="", dry_run=False, log=print, smi="nvidia-smi"):
     cmds = []
     if rm:
         cmds.append([py, "-m", "pip", "uninstall", "-y", *rm])
+    hd = holds(have) if (hold and req) else []
+    if hd:
+        log("  holding the installed major versions (--no-hold to let pip move them): " + ", ".join(hd))
     if req:
-        cmds.append([py, "-m", "pip", "install", "--upgrade", *req])
+        cmds.append([py, "-m", "pip", "install", "--upgrade", *req, *hd])
     for c in cmds:
         log("  python " + shlex.join(c[1:]))
     if dry_run or not cmds:

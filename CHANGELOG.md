@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.90.1] — fk install gpu: hold pandas / numpy / packaging at their installed major
+
+- **Fixed:** `fk install gpu` upgraded pandas 2 → 3.0.6 in an Anaconda base environment (2026-12-04), breaking streamlit and mufasa, which pin pandas < 3. cuML 26.8 and newer pull cuDF 26.8+, which wants pandas ≥ 3.0 (26.6 and older take pandas 2.0–2.3).
+- The pip line now holds the installed major version of pandas, numpy and packaging (`pandas<3`, `numpy<3`, ...). pip then picks the newest cuML that fits instead of moving pandas. `--no-hold` lets pip move them.
+- Checked:
+  - `pip install --dry-run "cuml-cu13>=25.10" "pandas<3" "numpy<3"` resolves to cuml-cu13 26.6.0, cudf-cu13 26.6.0 and pandas 2.3.3; without the hold, cuml-cu13 26.10.0 and pandas 3.0.6.
+  - test_gpu_install (15 checks): the holds for what is installed, the hold on the pip line, `--no-hold`.
+- Repair of an environment the earlier version changed: `pip install "pandas>=2.2,<3" "packaging<26" "cuml-cu13>=25.10,<26.8"`.
+
 ## [0.90.0] — fk install gpu: the GPU builds that match the driver; cuML for CUDA 13
 
 - **New `fk install gpu [--cuda auto|13|12|cpu] [--only cupy,cnn,consensus] [--dry-run]`.** pip extras cannot look at the hardware, so this reads the highest CUDA version the driver supports from `nvidia-smi` and pip-installs the matching builds into the running interpreter's environment:

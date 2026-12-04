@@ -49,6 +49,11 @@ check("no GPU: the CPU JAX only, the CUDA JAX plugins removed, cupy and cuML ski
       req == ["jax>=0.4.20", "optax>=0.1.7"] and rm == ["jax-cuda12-plugin"] and skip == ["cupy", "consensus"])
 
 
+check("holds: the installed major of pandas / numpy / packaging, nothing for what is not installed",
+      gi.holds({"pandas": "2.2.3", "numpy": "2.3.1", "streamlit": "1.51"}) == ["pandas<3", "numpy<3"]
+      and gi.holds({"pandas": "3.0.6", "packaging": "25.0"}) == ["pandas<4", "packaging<26"] and gi.holds({}) == [])
+
+
 def fk(*args, smi=None):
     env = dict(os.environ, PYTHONPATH=os.path.join(ROOT, "src"))
     if smi is not None:
@@ -93,11 +98,17 @@ real_run, real_have = gi.subprocess.run, gi.installed
 gi.subprocess.run, gi.installed = fake_run, lambda: {"cupy-cuda12x": "13.6"}
 try:
     fail_on, log = None, []
+    gi.installed = lambda: {"cupy-cuda12x": "13.6", "pandas": "2.2.3"}
     rc = gi.main(cuda="13", only="cupy,cnn", log=log.append)
     kinds = [("uninstall" if "uninstall" in c else "install" if "install" in c else "check") for c in calls]
     check("install path: uninstall the clash, install, then a check per part; exit 0",
           rc == 0 and kinds == ["uninstall", "install", "check", "check"] and "cupy-cuda12x" in calls[0]
           and all(c[0] == sys.executable for c in calls), f"{kinds} {log}")
+    check("the pip install line holds pandas at its installed major (pandas<3 with pandas 2)",
+          calls[1][-1] == "pandas<3" and any("holding" in s for s in log))
+    calls.clear()
+    rc = gi.main(cuda="13", only="cupy", log=log.append, hold=False)
+    check("--no-hold: no hold on the pip line", rc == 0 and not any("pandas<" in x for x in calls[-2]))
     calls.clear()
     fail_on = "install --upgrade"
     rc = gi.main(cuda="13", only="cupy", log=log.append)
