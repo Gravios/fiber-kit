@@ -4,6 +4,23 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.89.2] — fiber-cnn: the explained spikes as children of a collision cluster
+
+- **New `--children 1` (the default).** fiber-cnn also writes the stage as a hierarchy under `<out>_h` (`.clu`/`.clc`/`.clp`).
+  - Every explained detection (one, collision, shadow) goes under ONE new collision cluster (the highest cluster id + 1).
+  - Within it, one child per kind and unit: the one-unit spikes named for unit k, and the collisions whose first unit (the one on the detection) is k. The shadows are one child.
+  - Kept and unexplained spikes keep their cluster as their self child.
+  - In Klusters each child can be moved onto the unit it names, or left.
+  - `<base>.cnn.<method>.<g>.<out>_h.children.tsv` lists the children (id, parent, kind, unit, spikes).
+  - Numbering as fiber-unmix-children (self child p + 10000, others 20000 and up). Cluster ids of 9999 and above refuse, as there.
+  - The flat `.clu` is written as before; `--children 0` writes only that. The plan editor has the parameter.
+- **Checked.** test_cnn (20 checks):
+  - in-process, every explained detection and nothing else under the new parent;
+  - kept and unexplained rows keep their self child;
+  - one child per kind and unit plus the shadows, each holding exactly its rows;
+  - nesting and the `.clp`;
+  - the command writes the same triple and a children table that matches.
+
 ## [0.89.1] — GPU extras for CUDA 13
 
 - **`gpu` now installs `cupy-cuda13x>=14.0`**, for a CUDA 13 driver. `gpu-cuda12` is the old `cupy-cuda12x>=12.0`, for a CUDA 12 driver.

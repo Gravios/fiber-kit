@@ -212,7 +212,9 @@ CATALOG = {
         _p("equiv-cos", "float", 0.97, "units at least this alike are one class"),
         _p("min-n", "int", 30, "spikes a kept unit needs in a block to be a class"),
         _p("one-as", "str", "cluster", "where one-unit spikes go", choices=("cluster", "units", "assign")),
-        _p("collision-as", "str", "unit", "where collisions go", choices=("unit", "cluster"))]),
+        _p("collision-as", "str", "unit", "where collisions go", choices=("unit", "cluster")),
+        _p("children", "int", 1, "also write <out>_h: the explained spikes under one collision cluster, a child "
+           "per kind and unit", choices=(0, 1))]),
     "fiber-polish": dict(input=True, tags=["in", "out"], params=[  # strip + pool rkk, islands, reverse-strip merge; not in `all`
         _p("loops", "int", 2, "strip -> pool -> full-dimensional rkk rounds (0 = skip)"),
         _p("rounds", "int", 2, "island -> merge rounds (0 = skip)"),

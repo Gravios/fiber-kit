@@ -40,6 +40,11 @@ The .clu: one-unit spikes go to one new cluster (--one-as cluster, default), one
 unit (units), or into the unit (assign); collisions into the unit on the detection (--collision-as
 unit, default) or one new cluster; shadows to one new cluster; unexplained keep their label.  Kept
 spikes are never moved.  The manifest <base>.cnn.<method>.<g>.<out>.tsv holds every explained row.
+With --children 1 (default) the stage is also written as a hierarchy under <out>_h (.clu/.clc/.clp):
+every explained detection under ONE new collision cluster, as a child per kind and unit (the one-unit
+spikes named for unit k; the collisions whose first unit is k) and one child for the shadows, to
+look at and move onto their units in Klusters; <base>.cnn.<method>.<g>.<out>_h.children.tsv names
+each child.
 
 Needs JAX and optax: pip install "fiber-kit[cnn]" (CPU), "fiber-kit[cnn-gpu]" (NVIDIA GPU, CUDA 13
 driver) or "fiber-kit[cnn-gpu-cuda12]" (CUDA 12 driver).
@@ -59,12 +64,14 @@ try:
     from . import fiber_deconv as fd
     from . import fiber_doubtful as fdb
     from . import fiber_unmix as fu
+    from . import fiber_unmix_children as fuc
     from . import neuro_io as nio
     from . import session_yaml as sy
 except ImportError:
     import fiber_deconv as fd
     import fiber_doubtful as fdb
     import fiber_unmix as fu
+    import fiber_unmix_children as fuc
     import neuro_io as nio
     import session_yaml as sy
 
@@ -437,6 +444,48 @@ def relabel(clu, u, one_as="cluster", collision_as="unit"):
     return new, ids
 
 
+def build_children(clu, u):
+    """The stage as a hierarchy: every explained detection (one, collision, shadow) under ONE new parent,
+    the collision cluster, as a child per kind and unit -- the one-unit spikes named for unit k, the
+    collisions whose first unit (the one on the detection) is k -- and one child for the shadows.  Kept
+    and unexplained spikes keep their cluster as their self child.  Returns (parent, child, clp, table)
+    with table [(child id, kind, unit or -1, spikes)].  Numbering as fiber-unmix-children (hierarchyfiles.h):
+    a parent's self child is p + 10000, other children 20000 and up; parents must be below 10000."""
+    clu = np.asarray(clu, np.int64)
+    ordinary = clu[~fuc.is_reserved(clu)]
+    top = int(ordinary.max()) if ordinary.size else 1
+    P = max(top, 1) + 1
+    if P >= fuc.SELF_CHILD_BASE:
+        raise ValueError(f"cluster ids reach {top}: a new parent must be below {fuc.SELF_CHILD_BASE}; renumber the stage first")
+    parent = clu.copy()
+    expl = np.isin(u["kind"], (ONE, COLLISION, SHADOW))
+    parent[expl] = P
+    bad = np.unique(parent[(parent >= fuc.SELF_CHILD_BASE) & ~fuc.is_reserved(parent)])
+    if bad.size:
+        raise ValueError(f"parent ids of {fuc.SELF_CHILD_BASE} and above cannot carry a child layer "
+                         f"({bad.size} of them, from {int(bad[0])}); renumber the stage first")
+    child = fuc.self_child(parent)
+    table, nxt = [], fuc.FREE_CHILD_BASE
+    for kind in (ONE, COLLISION):
+        m = u["kind"] == kind
+        for k in np.unique(u["k1"][m]):
+            rows = m & (u["k1"] == k)
+            child[rows] = nxt
+            table.append((nxt, KIND_NAMES[kind], int(k), int(rows.sum())))
+            nxt += 1
+    m = u["kind"] == SHADOW
+    if m.any():
+        child[m] = nxt
+        table.append((nxt, KIND_NAMES[SHADOW], -1, int(m.sum())))
+        nxt += 1
+    atoms, first = np.unique(child, return_index=True)
+    clp = np.zeros(int(atoms.max()) if atoms.size else 0, np.int64)
+    for a_, i in zip(atoms, first):
+        if a_ >= 1:
+            clp[int(a_) - 1] = parent[i]
+    return parent, child, clp, table, P
+
+
 def write_manifest(path, res, u):
     def fmt(v):
         if isinstance(v, (float, np.floating)):
@@ -489,6 +538,10 @@ def main(argv=None):
                     help="one-unit spikes: one new cluster (default), one new cluster per unit, or into the unit")
     ap.add_argument("--collision-as", choices=("unit", "cluster"), default="unit",
                     help="collisions: into the unit on the detection (default) or one new cluster")
+    ap.add_argument("--children", type=int, default=1, choices=(0, 1),
+                    help="1 (default) = also write the stage as a hierarchy under <out-tag>_h: every explained "
+                         "detection under one new collision cluster, a child per kind and unit (and one for the "
+                         "shadows), to move onto their units in Klusters; 0 = the flat .clu only")
     ap.add_argument("--out-tag", default=None, help="output stage tag (default <clu-stage>_cnn)")
     try:
         from . import stages as _stages
@@ -549,6 +602,25 @@ def main(argv=None):
     log(f"[cnn] wrote {os.path.basename(path)}: {int((new != clu).sum()):,} spikes left the noise | {where}, "
         f"{cw}, shadows -> {ids['shadow']}; unexplained keep their label")
     log(f"[cnn] wrote {os.path.basename(man)}")
+    if a.children:
+        htag = f"{tag}_h"
+        parent, child, clp, table, P = build_children(clu, u)
+        if not fuc.check_nesting(parent, child):                     # cannot happen; refuse rather than write
+            raise SystemExit("fiber-cnn: a child spans two parents -- nothing written under " + htag)
+        paths = [nio.write_clu_file(nio.session_path(base, t, a.elec, variant=a.clu_method, tag=htag), ids)
+                 for t, ids in (("clu", parent), ("clc", child), ("clp", clp))]
+        if dbt is not None:
+            fdb.write(base, a.elec, a.clu_method, htag, fdb.carry(dbt, parent))
+        tpath = nio.session_path(base, "cnn", a.elec, variant=a.clu_method, tag=htag) + ".children.tsv"
+        with nio.atomic_write(tpath, "w") as f:
+            f.write("child\tparent\tkind\tunit\tspikes\n")
+            for ch, kind, k, nsp in table:
+                f.write(f"{ch}\t{P}\t{kind}\t{'' if k < 0 else k}\t{nsp}\n")
+        nk = {kn: sum(1 for t in table if t[1] == kn) for kn in ("one", "collision", "shadow")}
+        log(f"[cnn] wrote {', '.join(os.path.basename(x) for x in paths)}: {sum(t[3] for t in table):,} explained "
+            f"spikes under collision cluster {P} as {len(table)} children ({nk['one']} one-unit, "
+            f"{nk['collision']} collision, {nk['shadow']} shadow; ids {fuc.FREE_CHILD_BASE}..) | "
+            f"{os.path.basename(tpath)} names them")
     return 0
 
 

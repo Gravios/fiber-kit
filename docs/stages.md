@@ -2029,6 +2029,15 @@ row per explained detection (kind, up to three units with offset in samples and 
 probability, `n_net` = units the net named before the residual check, the residual and the block's
 bound).  No `.eap`/`.spkc` yet.
 
+`--children 1` (default, 0.89.2) also writes the stage as a hierarchy under `<out>_h`
+(`.clu`/`.clc`/`.clp`): every explained detection under ONE new collision cluster, as a child per
+kind and unit -- the one-unit spikes named for unit k, the collisions whose first unit (the one on
+the detection) is k -- and one child for the shadows.  Kept and unexplained spikes keep their
+cluster as their self child.  In Klusters each child can be looked at beside the unit it names and
+moved onto it, or left.  `<base>.cnn.<method>.<g>.<out>_h.children.tsv` names every child (id,
+parent, kind, unit, spikes).  Numbering as fiber-unmix-children: self child p + 10000, other
+children 20000 and up.
+
 Reference (0312 group 8, analysis/cnn-collision; claude/cnn-collision-test-2026-12-04): on spikes
 added to minutes 186-196 the net alone found both spikes of a pair in 80 % against fiber-unmix's
 54 %, at fewer wrong extras.  Checked on the synthetic group of test/test_cnn.py; one block of a
@@ -2059,6 +2068,7 @@ Positional: `base`, `elec`
 | `--seed` | `0` |  |
 | `--one-as` | `cluster` | one-unit spikes: one new cluster (default), one new cluster per unit, or into the unit — choices: `cluster`, `units`, `assign` |
 | `--collision-as` | `unit` | collisions: into the unit on the detection (default) or one new cluster — choices: `unit`, `cluster` |
+| `--children` | `1` | 1 (default) = also write the stage as a hierarchy under <out-tag>_h: every explained detection under one new collision cluster, a child per kind and unit (and one for the shadows), to move onto their units in Klusters; 0 = the flat .clu only — choices: `0`, `1` |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_cnn) |
 ### `fiber-unmix-children`
 

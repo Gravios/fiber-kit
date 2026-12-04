@@ -10,7 +10,8 @@ Checked: only the noise rows are explained and kept rows never move; one-unit ro
 their unit; collisions name both units; D alone -- a cell the net never saw -- is not passed off as
 a known unit, and the residual check rejects D's spikes even with the closest known unit forced on
 them while passing kept spikes with their own; the command writes the .clu that relabel() gives and a manifest
-of every explained row.
+of every explained row, and the hierarchy (every explained detection under one collision cluster,
+a child per kind and unit) under <out>_h with a table naming the children.
 NEGATIVE CONTROL: detections of pure noise (in the same run) get a unit <= 3 % of the time.
 Skipped when JAX / optax are not installed (pip install 'fiber-kit[cnn]').
 """
@@ -125,6 +126,23 @@ def main():
     check("collisions go into the unit on the detection",
           np.array_equal(new[u["kind"] == fc.COLLISION], u["k1"][u["kind"] == fc.COLLISION]))
 
+    # the hierarchy: every explained detection under one collision cluster, a child per kind and unit
+    from fiber_kit import fiber_unmix_children as fuc
+    parent, child, clp, table, P = fc.build_children(clu, u)
+    expl = np.isin(u["kind"], (fc.ONE, fc.COLLISION, fc.SHADOW))
+    check("hierarchy: every explained detection, and nothing else, is under the new collision cluster",
+          P == int(clu.max()) + 1 and np.array_equal(parent == P, expl))
+    check("hierarchy: kept and unexplained spikes keep their cluster as their self child",
+          np.array_equal(parent[~expl], clu[~expl]) and np.array_equal(child[~expl], fuc.self_child(clu[~expl])))
+    want = {(fc.KIND_NAMES[k], int(x)) for k in (fc.ONE, fc.COLLISION) for x in np.unique(u["k1"][u["kind"] == k])}
+    want |= {("shadow", -1)} if (u["kind"] == fc.SHADOW).any() else set()
+    got_t = {(kind, k) for _, kind, k, _ in table}
+    check("hierarchy: one child per kind and unit, and one for the shadows; each child holds what it says",
+          got_t == want and all(np.array_equal(child == ch, (u["kind"] == {"one": fc.ONE, "collision": fc.COLLISION,
+                                "shadow": fc.SHADOW}[kind]) & ((u["k1"] == k) if k >= 0 else True)) for ch, kind, k, _ in table))
+    check("hierarchy: nests (a child in one parent) and the .clp gives each child its parent",
+          fuc.check_nesting(parent, child) and all(clp[ch - 1] == P for ch, _, _, _ in table))
+
     # the command
     with tempfile.TemporaryDirectory() as td:
         base = os.path.join(td, "syn")
@@ -150,6 +168,14 @@ def main():
             lines = fh.read().splitlines()
         check("the manifest has a row per explained detection",
               lines[0].split("\t") == list(fc.MANIFEST_COLS) and len(lines) - 1 == int(noise_rows.sum()))
+        hp = {t: nio.read_clu_file(f"{base}.{t}.stderiv.1.clean_cnn_h")[1] for t in ("clu", "clc", "clp")}
+        check("the command writes the hierarchy under <out>_h as build_children() gives it",
+              np.array_equal(hp["clu"], parent) and np.array_equal(hp["clc"], child) and np.array_equal(hp["clp"], clp))
+        with open(f"{base}.cnn.stderiv.1.clean_cnn_h.children.tsv") as fh:
+            rows_t = [l.split("\t") for l in fh.read().splitlines()[1:]]
+        check("the children table names every child with its parent, kind, unit and size",
+              [(int(r[0]), int(r[1]), r[2], int(r[3]) if r[3] else -1, int(r[4])) for r in rows_t]
+              == [(ch, P, kind, k, nsp) for ch, kind, k, nsp in table])
     print(f"\ntest_cnn: {ok} checks, 0 failed")
 
 
