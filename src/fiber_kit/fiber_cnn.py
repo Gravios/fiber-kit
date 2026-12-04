@@ -41,8 +41,8 @@ unit (units), or into the unit (assign); collisions into the unit on the detecti
 unit, default) or one new cluster; shadows to one new cluster; unexplained keep their label.  Kept
 spikes are never moved.  The manifest <base>.cnn.<method>.<g>.<out>.tsv holds every explained row.
 
-Needs JAX and optax: pip install "fiber-kit[cnn]" (for an NVIDIA GPU also "jax[cuda13]",
-or "jax[cuda12]" with a CUDA 12 driver).
+Needs JAX and optax: pip install "fiber-kit[cnn]" (CPU), "fiber-kit[cnn-gpu]" (NVIDIA GPU, CUDA 13
+driver) or "fiber-kit[cnn-gpu-cuda12]" (CUDA 12 driver).
 
 Reference (0312 group 8, minutes 186-196, 18 known units, analysis/cnn-collision): on added pairs
 the net found both spikes in 80 % (fiber-unmix 54 %) at fewer wrong extras (24 % vs 32 %); single
@@ -82,8 +82,8 @@ def _jax():
         import jax.numpy as jnp
         import optax
     except ImportError:
-        raise SystemExit("fiber-cnn needs JAX and optax: pip install 'fiber-kit[cnn]' "
-                         "(for an NVIDIA GPU also 'jax[cuda13]', or 'jax[cuda12]' with a CUDA 12 driver)") from None
+        raise SystemExit("fiber-cnn needs JAX and optax: pip install 'fiber-kit[cnn]' (CPU), "
+                         "'fiber-kit[cnn-gpu]' (NVIDIA GPU, CUDA 13) or 'fiber-kit[cnn-gpu-cuda12]'") from None
     return jax, jnp, optax
 
 

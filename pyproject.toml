@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fiber-kit"
-version = "0.89.0"
+version = "0.89.1"
 description = "Drift-stable 'fiber' reorganization of spike sorts (neurosuite-3)"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -41,11 +41,14 @@ dependencies = [
 
 [project.optional-dependencies]
 dip = ["diptest>=0.5"]            # enables DipSplit (bimodal cluster splitting)
-cnn = ["jax>=0.4.20", "optax>=0.1.7"]   # fiber-cnn (NVIDIA GPU: also pip install "jax[cuda13]", or "jax[cuda12]")
+cnn = ["jax>=0.4.20", "optax>=0.1.7"]   # fiber-cnn on the CPU
+cnn-gpu = ["jax[cuda13]>=0.7", "optax>=0.1.7"]          # fiber-cnn on an NVIDIA GPU, CUDA 13 driver (Linux)
+cnn-gpu-cuda12 = ["jax[cuda12]>=0.4.20", "optax>=0.1.7"]  # the same with a CUDA 12 driver
 viz = ["matplotlib>=3.5", "pyqtgraph>=0.13", "PySide6>=6.4"]  # fiber-view (figures) + fiber-view-gui (rotatable)
 qc = ["holoviews>=1.18", "bokeh>=3.3"]  # fiber-qc interactive report
 editor = ["PySide6>=6.8", "pyyaml"]  # fiber-plan-edit (node-graph plan editor), fiber-config-edit (knob form editor); Qt >= 6.8
-gpu = ["cupy-cuda12x>=12.0"]      # optional GPU acceleration of realign/whiten kernels
+gpu = ["cupy-cuda13x>=14.0"]      # optional GPU acceleration of realign/whiten kernels (CUDA 13 driver)
+gpu-cuda12 = ["cupy-cuda12x>=12.0"]  # the same with a CUDA 12 driver (before 0.89.1 this was `gpu`)
 consensus = ["openTSNE>=1.0", "networkx>=2.8", "scikit-image>=0.19"]  # fiber-consensus (resampled t-SNE + Louvain + watershed)
 # consensus on the GPU: pip install "cuml-cu12>=25.4" --extra-index-url=https://pypi.nvidia.com (not a PyPI extra)
 

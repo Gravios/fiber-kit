@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.89.0-orange)
+![version](https://img.shields.io/badge/version-0.89.1-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -425,7 +425,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-recluster` | Klusters' Recluster Against References, per cluster of 100–5,000 spikes, in rounds: the cluster is sorted by KlustaKwik (2..12) pooled with 3 random good clusters that overlap it (the references, up to max(1000, 3 x its size) spikes each, coming out unchanged); its largest piece keeps its id, and each new cluster is checked by a windowed waveform xcorr (Hamming ±0.3 ms, ≥ 0.98, refractory CCG veto): it joins its own cluster, is folded into a good existing one after the round's checks (`--no-fold`: reported), or stays; messy clusters are grouped by xcorr into ~300-spike groups and reclustered again (`.clu/.clc/.clp`, a child per piece, + report + doubtful list). In `fiber-kit.yaml`'s plan it is the last-but-one step, followed by a second fiber-xcorr-merge. |
 | `fiber-spkc` | Write a stage's sparse `.spkc`: every collision row (two or more classes in its `.eap` row) with its partners' fitted templates subtracted — what Klusters shows for it. The `.spk` is not changed. |
 | `fiber-unmix` | Explain the noise cluster's and the doubtful clusters' spikes on the `.fil` as kept units and their sums: one unit, a collision of two, a neighbour's flank, a unit plus a remainder, or nothing known. Kept spikes are a mask; writes a flat `.clu`, a manifest and the `.eap` membership (synthetic recordings only so far). |
-| `fiber-cnn` | The same question as `fiber-unmix` (which kept units, at which lags, make up each noise or doubtful detection), answered by a small 1-D CNN trained per block on sums of the block's own clean spikes (real noise windows, 0–3 spikes at random lags, sub-sample shifts, amplitude jitter). An answer counts only when subtracting the units it names leaves a residual within the `--resid-q` quantile of a kept spike's own, which keeps a unit the net never saw from being named as the nearest one it knows. One, collision, shadow or unexplained per detection; flat `.clu` + `.cnn.<method>.<g>.<out>.tsv`. Needs `fiber-kit[cnn]` (JAX; `jax[cuda13]` or `jax[cuda12]` for the GPU). Not in `all`. |
+| `fiber-cnn` | The same question as `fiber-unmix` (which kept units, at which lags, make up each noise or doubtful detection), answered by a small 1-D CNN trained per block on sums of the block's own clean spikes (real noise windows, 0–3 spikes at random lags, sub-sample shifts, amplitude jitter). An answer counts only when subtracting the units it names leaves a residual within the `--resid-q` quantile of a kept spike's own, which keeps a unit the net never saw from being named as the nearest one it knows. One, collision, shadow or unexplained per detection; flat `.clu` + `.cnn.<method>.<g>.<out>.tsv`. Needs `fiber-kit[cnn]` (JAX on the CPU) or `fiber-kit[cnn-gpu]` (CUDA 13; `cnn-gpu-cuda12` for CUDA 12). Not in `all`. |
 | `fiber-unmix-children` | A `fiber-unmix` stage as a hierarchical session (`.clu` + `.clc` + `.clp`): every one-unit spike under the unit it was named for, as a child of its own beside the unit's spikes. `fiber-unmix --children 1` runs it. |
 | `fiber-polish` | Polish an over-split sort: residual strip + pooled full-dimensional rkk, small-leaf t-SNE islands, and the reverse residual strip as a merge (flat `.clu`; untuned). |
 | `fiber-polish-pca` | `fiber-polish` with the islands found by a local per-channel PCA (2 components per channel) and rkk per leaf instead of t-SNE (flat `.clu`; unmeasured). |
@@ -582,8 +582,10 @@ so ndmanager can warn about a mismatch.
 ## Requirements
 
 Python ≥ 3.9 · numpy ≥ 1.21 · scipy ≥ 1.7 · scikit-learn ≥ 1.0 ·
-pyyaml ≥ 5.3 · optional: diptest ≥ 0.5 (for DipSplit), cupy-cuda12x ≥ 12
-(for `--gpu`; `pip install "fiber-kit[gpu]"`).
+pyyaml ≥ 5.3 · optional: diptest ≥ 0.5 (for DipSplit), cupy-cuda13x ≥ 14
+(for `--gpu`; `pip install "fiber-kit[gpu]"`, or `fiber-kit[gpu-cuda12]` with a CUDA 12 driver),
+JAX + optax (for `fiber-cnn`; `fiber-kit[cnn]` on the CPU, `fiber-kit[cnn-gpu]` on a CUDA 13 GPU,
+`fiber-kit[cnn-gpu-cuda12]` on CUDA 12).
 
 ## License
 

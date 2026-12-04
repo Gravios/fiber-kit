@@ -4,6 +4,12 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.89.1] — GPU extras for CUDA 13
+
+- **`gpu` now installs `cupy-cuda13x>=14.0`**, for a CUDA 13 driver. `gpu-cuda12` is the old `cupy-cuda12x>=12.0`, for a CUDA 12 driver.
+- **fiber-cnn extras:** `cnn` (JAX + optax, CPU), `cnn-gpu` (`jax[cuda13]>=0.7`), and `cnn-gpu-cuda12` (`jax[cuda12]`). fiber-cnn's missing-JAX message, the runner, docs/stages.md and the README name them.
+- **Checked:** `pip install --dry-run` resolves `.[cnn-gpu]` to jax 0.12.1 with `jax-cuda13-plugin`, and `.[gpu]` to `cupy-cuda13x` 14.2.0 (Python 3.13, x86_64).
+
 ## [0.89.0] — fiber-cnn: the noise cluster explained by a per-block CNN, checked by the residual
 
 - **New stage `fiber-cnn`** (post stage, plannable, not in `all`). It answers fiber-unmix's question: which kept units, at which lags, make up each detection in the noise and doubtful clusters. The answer comes from a small 1-D CNN trained per block (`--block-min`, default 30) on sums of the block's own clean spikes: real noise windows, 0–3 PC-denoised clean spikes at random lags with sub-sample shifts and ×0.8–1.15 amplitude, too-small clusters as unlabelled spikes. The net is conv 7, then 8 dilated residual blocks, then 1×1 conv, with a per-sample, per-class output.

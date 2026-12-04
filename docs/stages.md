@@ -1999,8 +1999,8 @@ Positional: `base`, `elec`
 
 The question `fiber-unmix` answers -- which kept units, at which lags, make up the window of each
 detection in the noise cluster (and the doubtful clusters, `--doubtful auto`) -- answered by a small
-1-D CNN instead of a greedy pursuit (0.89.0).  Needs `fiber-kit[cnn]` (JAX + optax; with
-`jax[cuda13]`, or `jax[cuda12]` on a CUDA 12 driver, it trains on the GPU).  Per block of `--block-min` minutes:
+1-D CNN instead of a greedy pursuit (0.89.0).  Needs `fiber-kit[cnn]` (JAX + optax, on the CPU) or
+`fiber-kit[cnn-gpu]` (an NVIDIA GPU with a CUDA 13 driver; `fiber-kit[cnn-gpu-cuda12]` for CUDA 12).  Per block of `--block-min` minutes:
 
 - **classes**: every kept cluster with `--min-n` spikes in the block; clusters whose templates are at
   least `--equiv-cos` alike are one class, named as the largest of them.

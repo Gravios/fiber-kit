@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.89.0"
+FK_RUNNER_VERSION="0.89.1"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -909,7 +909,7 @@ fiber_cnn() {   # explain the noise cluster's spikes with a CNN trained per bloc
     # Reads the clu at STEP_IN, the .res and the .fil (a step param `signal:` names another filtered file).  Kept units
     # are the classes (and are never moved); an answer counts only when subtracting the units named leaves a residual
     # as small as a kept spike's own.  Writes a flat .clu and the .cnn.<method>.<elec>.<out>.tsv manifest.
-    # Needs fiber-kit[cnn] (JAX + optax); JAX uses the GPU when jax[cuda13] (or jax[cuda12]) is installed.
+    # Needs fiber-kit[cnn] (JAX + optax, CPU) or fiber-kit[cnn-gpu] (CUDA 13; cnn-gpu-cuda12 for CUDA 12).
     _hdr "fiber-cnn  (.${STEP_IN:-fiber_session} -> .${STEP_OUT:-${STEP_IN:-fiber_session}_cnn})"
     _run fiber-cnn "$SESS" "$ELEC" \
         --signal "$SESS.fil" \
