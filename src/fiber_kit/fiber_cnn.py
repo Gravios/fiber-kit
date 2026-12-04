@@ -606,7 +606,8 @@ def cluster_dots(spk, clu, ids, n=1000, levels=DOT_LEVELS):
 
 def read_cli(path, group=None):
     """{cluster: quality} from a Klusters cluster-information file (.cli.<method>.<group>[.<stage>]);
-    quality lower-cased and stripped, '' when the unit has none."""
+    quality lower-cased and stripped, '' when the unit has none.  A quality of dashes only ("--", "----")
+    is none: Klusters before ns-0241 wrote it for every field of merged unlabelled units."""
     out = {}
     with open(path, encoding="utf-8") as f:
         for line in f:
@@ -619,7 +620,8 @@ def read_cli(path, group=None):
                 continue
             if group is not None and g != int(group):
                 continue
-            out[c] = (r[5] if len(r) > 5 else "").strip().lower()
+            q = (r[5] if len(r) > 5 else "").strip().lower()
+            out[c] = "" if q and not q.strip("-") else q          # "--", "----": an old Klusters merge, no value
     return out
 
 

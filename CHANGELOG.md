@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.93.3] — fiber-cnn reads an old Klusters merge's dashes in a .cli as no quality
+
+- Klusters before ns-0241 joined every field of merged units with `--`, empty or not. A unit merged from unlabelled ones had a Quality of `--`, `----` and so on (0316 group 7, fc_cnn_1_h: 25 units, up to 32 dashes). `read_cli` now reads a quality of dashes only as none, so `--train-quality` / `--explain-quality` and the curation table see those units as unmarked. A real mark merged with them (`good--`) is still not `good`; ns-0241 stops Klusters writing them, and its next save of the `.cli` drops them.
+- **Checked:** test_cnn_curated (26 checks; read_cli with a row of dashes).
+
 ## [0.93.2] — fiber-cnn --auto-quality: no marks needed
 
 - **`--auto-quality [green|yellow|orange]`** (`green` when given bare): `--train-dot green --explain-rest`. The green units train and every other unit is explained; nothing has to be marked in Klusters first. A `.cli`, when there is one, still decides: `good` trains, `messy` is explained (overridable with `--train-quality` / `--explain-quality`). Spikes of a non-green unit that the net cannot explain stay in that unit, so a cell that adapts in bursts keeps the spikes the good units do not account for.

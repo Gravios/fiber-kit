@@ -76,10 +76,11 @@ def main():
         p = os.path.join(td, "x.cli")
         with open(p, "w") as f:
             f.write("# klusters units v2\n# group\tcluster\tstructure\ttype\tisolationDistance\tquality\tnotes\n"
-                    "1\t2\tCA1\tpyramidal\t\tGood \t\n1\t3\t\t\t\tmessy\n2\t3\t\t\t\tgood\n1\t5\tCA1\tint\n")
+                    "1\t2\tCA1\tpyramidal\t\tGood \t\n1\t3\t\t\t\tmessy\n2\t3\t\t\t\tgood\n1\t5\tCA1\tint\n"
+                    "1\t6\t----\t----\t----\t----\t----\n")
         q = fc.read_cli(p, 1)
-    check("read_cli: quality per cluster of the group, lower-cased; a row without one reads ''",
-          q == {2: "good", 3: "messy", 5: ""})
+    check("read_cli: quality per cluster of the group, lower-cased; a row without one, or with an old merge's "
+          "dashes, reads ''", q == {2: "good", 3: "messy", 5: "", 6: ""})
     clu = np.array([0, 1, 2, 2, 3, 4, 5, 6, 6])
     cur = lambda **kw: fc.curation(clu, (0, 1), **kw)
     check("curation: nothing asked -> every kept unit trains", cur() == (None, (), ()))
