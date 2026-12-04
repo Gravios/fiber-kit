@@ -126,6 +126,18 @@ def main():
     check("collisions go into the unit on the detection",
           np.array_equal(new[u["kind"] == fc.COLLISION], u["k1"][u["kind"] == fc.COLLISION]))
 
+    # a .res a few rows out of time order (as a realign leaves it) is explained the same, row for row
+    sub = np.flatnonzero((res > 0) & (res < 40 * SR))                   # a small block, a short net
+    rs, cs, ts = res[sub], clu[sub], noise_rows[sub]
+    kw = dict(block_min=1.0, steps=60, width=16, batch=32)
+    ua = fc.cnn(read_raw, rs, cs, NSAMP, PEAK, SR, todo=ts, n_samples=fil.shape[0], **kw)
+    sw = rng.choice(len(rs) - 1, 20, replace=False)
+    perm = np.arange(len(rs)); perm[sw], perm[sw + 1] = perm[sw + 1], perm[sw]          # swap 20 neighbours
+    ub = fc.cnn(read_raw, rs[perm], cs[perm], NSAMP, PEAK, SR, todo=ts[perm], n_samples=fil.shape[0], **kw)
+    check("a .res with rows out of time order: the same answer, given back in the caller's row order",
+          (np.diff(rs[perm]) < 0).any() and all(np.array_equal(ub[k], ua[k][perm], equal_nan=True)
+                                                 for k in ("kind", "k1", "k2", "dt1", "resid", "block")))
+
     # the hierarchy: every explained detection under one collision cluster, a child per kind and unit
     from fiber_kit import fiber_unmix_children as fuc
     parent, child, clp, table, P = fc.build_children(clu, u)

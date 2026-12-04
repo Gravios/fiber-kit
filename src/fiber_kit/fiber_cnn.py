@@ -358,16 +358,39 @@ def explain_block(p, D, read_raw, res, rows_todo, rows_calib, *, thr=0.7, resid_
 def cnn(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids=(0, 1), n_samples=None, block_min=30.0,
         blocks=None, min_n=30, equiv_cos=0.97, steps=3000, batch=64, width=64, thr=0.7, resid_q=0.95,
         on_dt=3.0, calib_n=400, seed=0, log=None):
-    """Explain the rows `todo`.  Returns per-row arrays kind, block, k1..k3, dt1..dt3, p1..p3, n_net (units
+    """Explain the rows `todo` (res in any order: rows out of time order, as a realign leaves a few, are
+    sorted for the work and the answer given back in the caller's order).  Returns per-row arrays kind, block, k1..k3, dt1..dt3, p1..p3, n_net (units
     the net named before the residual check), resid, resid_max (NONE / -1 / nan where not explained) and
     `blocks`, one dict per block."""
-    log = log or (lambda s: None)
     res = np.asarray(res, np.int64)
     clu = np.asarray(clu, np.int64)
-    n = len(res)
+    todo = np.asarray(todo, bool)
     o = np.argsort(res, kind="stable")
-    if not np.array_equal(o, np.arange(n)):
-        raise ValueError("fiber_cnn.cnn: res must be sorted by time")
+    if np.array_equal(o, np.arange(len(res))):
+        return _cnn_sorted(read_raw, res, clu, nsamp, peak, sr, todo=todo, noise_ids=noise_ids, n_samples=n_samples,
+                           block_min=block_min, blocks=blocks, min_n=min_n, equiv_cos=equiv_cos, steps=steps,
+                           batch=batch, width=width, thr=thr, resid_q=resid_q, on_dt=on_dt, calib_n=calib_n,
+                           seed=seed, log=log)
+    # a realign leaves a few rows out of time order: the work is done in time order, the answer is
+    # given back in the caller's row order
+    u = _cnn_sorted(read_raw, res[o], clu[o], nsamp, peak, sr, todo=todo[o], noise_ids=noise_ids, n_samples=n_samples,
+                    block_min=block_min, blocks=blocks, min_n=min_n, equiv_cos=equiv_cos, steps=steps, batch=batch,
+                    width=width, thr=thr, resid_q=resid_q, on_dt=on_dt, calib_n=calib_n, seed=seed, log=log)
+    out = {}
+    for key, v in u.items():
+        if isinstance(v, np.ndarray) and v.shape[:1] == (len(res),):
+            w = np.empty_like(v)
+            w[o] = v
+            out[key] = w
+        else:
+            out[key] = v
+    return out
+
+
+def _cnn_sorted(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids, n_samples, block_min, blocks, min_n,
+                equiv_cos, steps, batch, width, thr, resid_q, on_dt, calib_n, seed, log):
+    log = log or (lambda s: None)
+    n = len(res)
     kept = fu.kept_mask(clu, noise_ids)
     n_samples = int(n_samples if n_samples is not None else res.max() + 4 * nsamp)
     L = max(1, int(round(block_min * 60 * sr)))

@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.89.3] — fiber-cnn: a .res out of time order
+
+- **Fixed:** fiber-cnn stopped with "res must be sorted by time" on a `.res` that a realign had left a few rows out of order (g7 of 0316, 2026-12-04). It now works in time order and gives the answer back in the `.res` row order, as fiber-unmix does.
+- Checked: test_cnn. 20 swapped neighbour rows give the same kinds, units, offsets, residuals and blocks, row for row.
+
 ## [0.89.2] — fiber-cnn: the explained spikes as children of a collision cluster
 
 - **New `--children 1` (the default).** fiber-cnn also writes the stage as a hierarchy under `<out>_h` (`.clu`/`.clc`/`.clp`).
