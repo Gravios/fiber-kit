@@ -4,6 +4,37 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.92.0] — FK_AUTO_TUNE: the performance knobs from the machine
+
+- **New knob `FK_AUTO_TUNE: off | on | report`** (default off, so an unedited config is used as written). With `on`, the worker and thread knobs are set from this machine's cores and memory, over fiber-kit.yaml's values:
+  - Sources: the record `fk install gpu` wrote for this host, or a probe when there is none.
+  - Cores: the usable CPUs, capped by a cgroup quota.
+  - Memory: the usable RAM, capped by a cgroup limit.
+
+  | knob | value |
+  |---|---|
+  | `FK_SESSION_JOBS` | 0: the stage's own cap by cores and MemAvailable |
+  | `FK_REFINE_CHUNK_JOBS` | min(cores, RAM / `FK_SESSION_JOB_MEM_GIB`) |
+  | `FK_REFINE_AB_JOBS` | cores |
+  | `FK_POLISH_JOBS` | min(cores, RAM / 1 GiB) |
+  | `FK_STOCH_JOBS` | min(cores, RAM / 1 GiB) |
+  | `FK_CONSENSUS_WORKERS` | 0 |
+  | `FK_CONSENSUS_JOBS` | 1 |
+  | `FK_MANIFOLD_JOBS` | 0 |
+
+  - Every one of these only sets how much runs at once (the stages give the same result for any value), so a sort does not change with the machine, only its speed and memory.
+  - An exported FK_* variable or a CLI flag still wins.
+  - `report` logs what `on` would set and changes nothing.
+  - It applies in the runner's export of the yaml (logged once per run) and in `config.load_global_config`, so a stage called directly sees the same values.
+- **Rename:** the record's path override is now `FIBER_KIT_MACHINE_FILE` (was `FK_MACHINE_FILE` in 0.91.0's patch). It is an environment path, not a config knob, and every FK_* the code reads must be a listed knob.
+- **Checked.** test_auto_tune (16 checks):
+  - the mode words; the values for small and large machines and the job-memory knob;
+  - this host's record (quota and cgroup limit applied), another host's record not used;
+  - off / on / report; an exported variable kept; NEGATIVE CONTROL: knobs outside the list untouched;
+  - `load_global_config` / `knob_value`; the runner's export block with and without the knob.
+
+  test_knobs, test_runner_knobs, test_profiles, test_contract, test_config_editor, gen_config_doc and gen_best_profile checks pass.
+
 ## [0.91.0] — fk install gpu records the machine: GPU, RAM limit, cores
 
 - **New: the machine record.** After installing and checking, `fk install gpu` records the machine in `<XDG config>/fiber-kit/machine-<host>.yaml` (one file per host, so a shared home keeps both machines; `$FIBER_KIT_MACHINE_FILE` overrides). It holds:

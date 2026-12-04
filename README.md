@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.91.0-orange)
+![version](https://img.shields.io/badge/version-0.92.0-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -585,7 +585,8 @@ Python ≥ 3.9 · numpy ≥ 1.21 · scipy ≥ 1.7 · scikit-learn ≥ 1.0 ·
 pyyaml ≥ 5.3 · GPU: `fk install gpu` reads the driver's CUDA version from `nvidia-smi` and installs the
 matching CuPy, JAX and cuML builds (`--dry-run` to see them first), then records the machine (GPU, RAM and
 its cgroup limit, cores) in `~/.config/fiber-kit/machine-<host>.yaml`; `fk install gpu --check` re-checks and
-lists what changed · optional: diptest ≥ 0.5 (for DipSplit), cupy-cuda13x ≥ 14
+lists what changed; `FK_AUTO_TUNE: on` in fiber-kit.yaml then sets the worker / thread knobs from that record
+(the same sort, sized to the machine) · optional: diptest ≥ 0.5 (for DipSplit), cupy-cuda13x ≥ 14
 (for `--gpu`; `pip install "fiber-kit[gpu]"`, or `fiber-kit[gpu-cuda12]` with a CUDA 12 driver),
 JAX + optax (for `fiber-cnn`; `fiber-kit[cnn]` on the CPU, `fiber-kit[cnn-gpu]` on a CUDA 13 GPU,
 `fiber-kit[cnn-gpu-cuda12]` on CUDA 12), RAPIDS cuML (fiber-consensus t-SNE on the GPU;

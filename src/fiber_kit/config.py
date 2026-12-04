@@ -389,7 +389,13 @@ def load_global_config(path=None):
             d = yaml_load(fh) or {}
     except (OSError, yaml.YAMLError) as e:
         raise KnobError(f"cannot read the config {p}: {e}") from None
-    return d if isinstance(d, dict) else {}
+    if not isinstance(d, dict):
+        return {}
+    try:                                   # FK_AUTO_TUNE: the performance knobs from this machine
+        from . import auto_tune as _at
+    except ImportError:                    # pragma: no cover (run as a script)
+        import auto_tune as _at
+    return _at.apply(d)[0]
 
 
 def knob(default, help="", *, env=None, choices=None, type=float, cli=None, recommended=_UNSET):
