@@ -4,6 +4,14 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.90.2] — fiber-cnn: no GPU memory reserved up front; the card named
+
+- **No preallocation.** JAX reserves 75% of the GPU's memory at its first use: 12 GB of an RTX 5070 Ti, 72 GB of an RTX PRO 6000. fiber-cnn needs a few hundred MB, so a CuPy stage of another run on the same card was left short. fiber-cnn now sets `XLA_PYTHON_CLIENT_PREALLOCATE=false` before JAX is imported, unless the caller set it.
+- **The card named.** The startup line says which card JAX runs on (`JAX on GPU 0: NVIDIA RTX PRO 6000 Blackwell ...`, or `CPU`).
+- **Checked.** test_cnn (23 checks):
+  - in a fresh interpreter the variable is `false` by default and a caller's `true` is kept;
+  - the device line for a GPU and for the CPU.
+
 ## [0.90.1] — fk install gpu: hold pandas / numpy / packaging at their installed major
 
 - **Fixed:** `fk install gpu` upgraded pandas 2 → 3.0.6 in an Anaconda base environment (2026-12-04), breaking streamlit and mufasa, which pin pandas < 3. cuML 26.8 and newer pull cuDF 26.8+, which wants pandas ≥ 3.0 (26.6 and older take pandas 2.0–2.3).

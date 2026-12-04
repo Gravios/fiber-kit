@@ -84,6 +84,10 @@ MANIFEST_COLS = ("row", "res", "block", "kind", "k1", "dt1", "p1", "k2", "dt2", 
 
 
 def _jax():
+    # JAX reserves 75 % of the GPU's memory at its first use; fiber-cnn needs a few hundred MB, and a CuPy
+    # stage of another run on the same card would be left short.  Allocate on demand unless the caller
+    # chose otherwise (set before jax is imported: it reads the variable then).
+    os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
     try:
         import jax
         import jax.numpy as jnp
@@ -531,6 +535,16 @@ def write_manifest(path, res, u):
     return path
 
 
+def device_line(jax):
+    """'GPU 0: NVIDIA RTX PRO 6000 Blackwell ...' or 'CPU', for the startup line."""
+    d = jax.devices()[0]
+    if d.platform == "cpu":
+        return "CPU"
+    kind = getattr(d, "device_kind", "") or d.platform
+    n = len(jax.devices())
+    return f"{d.platform.upper()} {d.id}: {kind}" + (f" (1 of {n})" if n > 1 else "")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description="Explain the spikes outside the kept units with a CNN trained per block on sums of the "
@@ -605,7 +619,7 @@ def main(argv=None):
     jax, _, _ = _jax()
     log(f"[cnn] {os.path.basename(base)} group {a.elec}: {n:,} spikes, stage '{a.clu_stage}' | "
         f"{int(kept.sum()):,} in {len(np.unique(clu[kept]))} kept units, {int(todo.sum()):,} to explain | "
-        f"{os.path.basename(sig)}, {NS} samples, peak {peak} | JAX on {jax.devices()[0].platform}")
+        f"{os.path.basename(sig)}, {NS} samples, peak {peak} | JAX on {device_line(jax)}")
     u = cnn(read_raw, res, clu, NS, peak, sr, todo=todo, noise_ids=noise_ids, n_samples=mm.shape[0],
             block_min=a.block_min, blocks=fu._block_set(a.blocks), min_n=a.min_n, equiv_cos=a.equiv_cos,
             steps=a.steps, batch=a.batch, width=a.width, thr=a.thr, resid_q=a.resid_q, on_dt=a.on_dt,

@@ -188,6 +188,23 @@ def main():
         check("the children table names every child with its parent, kind, unit and size",
               [(int(r[0]), int(r[1]), r[2], int(r[3]) if r[3] else -1, int(r[4])) for r in rows_t]
               == [(ch, P, kind, k, nsp) for ch, kind, k, nsp in table])
+    code = ("import os; from fiber_kit import fiber_cnn as f; f._jax(); "
+            "print(os.environ.get('XLA_PYTHON_CLIENT_PREALLOCATE'))")
+    env0 = {k: v for k, v in os.environ.items() if k != "XLA_PYTHON_CLIENT_PREALLOCATE"}
+    env0["PYTHONPATH"] = os.path.join(HERE, "..", "src")
+    r0 = subprocess.run([sys.executable, "-c", code], env=env0, capture_output=True, text=True)
+    r1 = subprocess.run([sys.executable, "-c", code], env=dict(env0, XLA_PYTHON_CLIENT_PREALLOCATE="true"),
+                        capture_output=True, text=True)
+    check("JAX does not preallocate the GPU by default; a value the caller set is kept",
+          r0.stdout.strip() == "false" and r1.stdout.strip() == "true")
+    class _D:
+        platform, id, device_kind = "gpu", 0, "NVIDIA RTX PRO 6000 Blackwell Workstation Edition"
+    class _J:
+        @staticmethod
+        def devices():
+            return [_D()]
+    check("the startup line names the card", fc.device_line(_J) == "GPU 0: NVIDIA RTX PRO 6000 Blackwell Workstation Edition"
+          and fc.device_line(__import__("jax")) == "CPU")
     print(f"\ntest_cnn: {ok} checks, 0 failed")
 
 

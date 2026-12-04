@@ -2027,7 +2027,8 @@ detection in the noise cluster (and the doubtful clusters, `--doubtful auto`) --
 Kept spikes are never moved.  Outputs: the flat `.clu` and `<base>.cnn.<method>.<g>.<out>.tsv`, one
 row per explained detection (kind, up to three units with offset in samples and the net's
 probability, `n_net` = units the net named before the residual check, the residual and the block's
-bound).  No `.eap`/`.spkc` yet.
+bound).  No `.eap`/`.spkc` yet.  JAX does not reserve the GPU's memory up front
+(`XLA_PYTHON_CLIENT_PREALLOCATE=false` unless set; 0.90.2), and the startup line names the card.
 
 `--children 1` (default, 0.89.2) also writes the stage as a hierarchy under `<out>_h`
 (`.clu`/`.clc`/`.clp`): every explained detection under ONE new collision cluster, as a child per
