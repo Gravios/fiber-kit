@@ -396,7 +396,7 @@ _fk_complete() {
                     (( cword == 2 )) && opts="bash zsh" ;;
                 install)
                     if (( cword == 2 )); then opts="klusters-plugin gpu"
-                    elif [[ "${words[2]}" == "gpu" ]]; then opts="--cuda --only --dry-run --no-hold"
+                    elif [[ "${words[2]}" == "gpu" ]]; then opts="--cuda --only --dry-run --check --no-hold"
                     else opts="--dir --force"; files=any; fi ;;
                 subsession)
                     if (( cword == 2 )); then opts="export clean"
@@ -470,7 +470,7 @@ def _cmd_install(a):
             from . import gpu_install as _gpu
         except ImportError:                               # pragma: no cover
             import gpu_install as _gpu
-        return _gpu.main(cuda=a.cuda, only=a.only, dry_run=a.dry_run, hold=not a.no_hold)
+        return _gpu.main(cuda=a.cuda, only=a.only, dry_run=a.dry_run, hold=not a.no_hold, check_only=a.check)
     if a.what != "klusters-plugin":
         raise PlanError(f"`fk install` knows `klusters-plugin` and `gpu`, not {a.what!r}")
     try:
@@ -614,6 +614,9 @@ def main(argv=None):
                      help="gpu: the CUDA builds to install (default auto: from nvidia-smi's 'CUDA Version')")
     ins.add_argument("--only", default="", help="gpu: these parts only, from cupy,cnn,consensus (default all)")
     ins.add_argument("-n", "--dry-run", action="store_true", help="gpu: print the pip commands, install nothing")
+    ins.add_argument("--check", action="store_true",
+                     help="gpu: install nothing; check the GPU libraries, record the machine (GPU, RAM, cores) and "
+                          "list what changed since the last record")
     ins.add_argument("--no-hold", action="store_true",
                      help="gpu: let pip change the major version of pandas / numpy / packaging (held by default)")
     ins.add_argument("--dir", help="destination (default: Klusters' per-user plugin directory, or $KLUSTERS_PLUGIN_PATH)")

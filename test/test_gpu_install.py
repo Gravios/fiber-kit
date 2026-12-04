@@ -5,7 +5,10 @@ driver version maps to the CUDA 13 builds (13 and newer), the CUDA 12 builds (12
 (older, none); a build for the other CUDA version that is installed is removed first, nothing else is;
 `fk install gpu --dry-run` prints the pip commands for a fake nvidia-smi on PATH and installs nothing;
 the install path runs uninstall, then install, then one check per part, and stops at a failing pip;
-an unknown part and an unknown CUDA version are refused.
+an unknown part and an unknown CUDA version are refused.  The machine record: nvidia-smi's GPU query, RAM
+with and without a cgroup limit, physical cores and a CPU quota (fake /proc and /sys), the record written
+and read back, what a re-check lists as changed, the per-host default path; `--check` records without
+installing.
 """
 import os
 import subprocess
@@ -16,6 +19,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, os.path.join(ROOT, "src"))
 from fiber_kit import gpu_install as gi      # noqa: E402
+
+_TMP = tempfile.mkdtemp(prefix="fk-gpu-")
+os.environ["FK_MACHINE_FILE"] = os.path.join(_TMP, "machine.yaml")     # never the user's own record
 
 ok = 0
 
@@ -54,12 +60,66 @@ check("holds: the installed major of pandas / numpy / packaging, nothing for wha
       and gi.holds({"pandas": "3.0.6", "packaging": "25.0"}) == ["pandas<4", "packaging<26"] and gi.holds({}) == [])
 
 
+# the machine record
+CSV = "0, NVIDIA RTX PRO 6000 Blackwell Workstation Edition, 97887, 12.0, 580.95.05\n"
+g = gi.parse_gpu_csv(CSV)
+check("nvidia-smi --query-gpu is read (name, memory, compute capability, driver)",
+      g == [dict(index=0, name="NVIDIA RTX PRO 6000 Blackwell Workstation Edition", memory_mib=97887,
+                 compute_cap="12.0", driver="580.95.05")] and gi.parse_gpu_csv("No devices were found") == [])
+
+
+def fake_root(meminfo_kb, memmax=None, cpumax=None, cpuinfo=None):
+    r = tempfile.mkdtemp()
+    os.makedirs(os.path.join(r, "proc")); os.makedirs(os.path.join(r, "sys/fs/cgroup"))
+    open(os.path.join(r, "proc/meminfo"), "w").write(f"MemTotal:       {meminfo_kb} kB\nMemFree: 1 kB\n")
+    if memmax is not None:
+        open(os.path.join(r, "sys/fs/cgroup/memory.max"), "w").write(memmax + "\n")
+    if cpumax is not None:
+        open(os.path.join(r, "sys/fs/cgroup/cpu.max"), "w").write(cpumax + "\n")
+    if cpuinfo is not None:
+        open(os.path.join(r, "proc/cpuinfo"), "w").write(cpuinfo)
+    return r
+
+
+m = gi.system_memory(fake_root(64 * 1024 * 1024, memmax=str(16 * 1024 ** 3)))
+check("RAM: a cgroup limit below the installed RAM is recorded and is what is usable",
+      m == dict(total_mib=65536, limit_mib=16384, usable_mib=16384), m)
+m = gi.system_memory(fake_root(64 * 1024 * 1024, memmax="max"))
+m2 = gi.system_memory(fake_root(64 * 1024 * 1024, memmax=str(2 ** 62)))
+check("RAM: 'max' or a limit above the RAM is no limit", m["limit_mib"] is None and m2["limit_mib"] is None
+      and m["usable_mib"] == 65536)
+ci = "".join(f"processor\t: {i}\nphysical id\t: {i // 32}\ncore id\t\t: {(i % 32) // 2}\n\n" for i in range(64))
+c = gi.system_cpus(fake_root(1024, cpumax="800000 100000", cpuinfo=ci))
+check("cores: physical cores counted per socket (64 threads, 2 x 16 cores), a cgroup quota in cores",
+      c["physical"] == 32 and c["quota"] == 8.0 and c["usable"] >= 1, c)
+check("cores: no quota file, 'max' quota -> none",
+      gi.system_cpus(fake_root(1024, cpumax="max 100000"))["quota"] is None)
+
+rec = gi.gather((13, 0), 13, ["cnn"], {"cnn": (True, "jax 0.12.1: cuda:0")})
+path = gi.write_record(rec)
+back = gi.read_record()
+check("the record is written to $FK_MACHINE_FILE and reads back the same",
+      path == os.environ["FK_MACHINE_FILE"] and back == rec and back["builds"] == "cuda13"
+      and back["memory"]["usable_mib"] and back["cpus"]["logical"])
+new = dict(back, driver_cuda="13.1", recorded="later")
+new["checks"] = {"cnn": dict(ok=True, line="something else")}
+d = gi.changes(back, new)
+check("changes: a new driver is listed; the date and the check's text are not", d == ["driver_cuda: 13.0 -> 13.1"], d)
+os.environ["XDG_CONFIG_HOME"] = "/x"
+saved = os.environ.pop("FK_MACHINE_FILE")
+check("default path: one file per host under the XDG config dir",
+      gi.record_path("srv1") == "/x/fiber-kit/machine-srv1.yaml")
+os.environ["FK_MACHINE_FILE"] = saved
+del os.environ["XDG_CONFIG_HOME"]
+
+
 def fk(*args, smi=None):
-    env = dict(os.environ, PYTHONPATH=os.path.join(ROOT, "src"))
+    env = dict(os.environ, PYTHONPATH=os.path.join(ROOT, "src"))           # FK_MACHINE_FILE goes along
     if smi is not None:
         d = tempfile.mkdtemp()
         with open(os.path.join(d, "nvidia-smi"), "w") as f:
-            f.write(f"#!/bin/sh\necho '{smi}'\n")
+            f.write("#!/bin/sh\ncase \"$1\" in --query-gpu*) echo '0, NVIDIA RTX PRO 6000 Blackwell Workstation Edition, "
+                    f"97887, 12.0, 580.95.05';; *) echo '{smi}';; esac\n")
         os.chmod(os.path.join(d, "nvidia-smi"), 0o755)
         env["PATH"] = d + os.pathsep + env["PATH"]
     else:
@@ -83,6 +143,16 @@ r = fk("install", "gpu", "-n", "--only", "cnn,torch", smi=SMI13)
 check("an unknown part is refused", r.returncode != 0 and "unknown part(s) torch" in (r.stdout + r.stderr))
 r = fk("install", "gpu", "-n", "--cuda", "11", smi=SMI13)
 check("an unknown CUDA version is refused", r.returncode != 0 and "invalid choice" in r.stderr)
+
+os.remove(os.environ["FK_MACHINE_FILE"])
+r = fk("install", "gpu", "--check", "--only", "cnn", smi=SMI13)
+rec = gi.read_record()
+check("fk install gpu --check: checks, records the machine (GPU from nvidia-smi, RAM, cores) and installs nothing",
+      "recorded" in r.stdout and "pip install" not in r.stdout and rec is not None and rec["driver_cuda"] == "13.0"
+      and rec["gpus"][0]["memory_mib"] == 97887 and rec["memory"]["usable_mib"] > 0 and rec["cpus"]["usable"] >= 1
+      and "cnn" in rec["checks"], r.stdout + r.stderr)
+r = fk("install", "gpu", "--check", "--only", "cnn", smi=SMI12)
+check("a second --check lists what changed (the driver's CUDA 13.0 -> 12.4)", "driver_cuda: 13.0 -> 12.4" in r.stdout, r.stdout)
 
 # the install path, with subprocess.run recorded instead of run
 calls = []

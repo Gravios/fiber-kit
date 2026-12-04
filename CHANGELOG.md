@@ -4,6 +4,23 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.91.0] — fk install gpu records the machine: GPU, RAM limit, cores
+
+- **New: the machine record.** After installing and checking, `fk install gpu` records the machine in `<XDG config>/fiber-kit/machine-<host>.yaml` (one file per host, so a shared home keeps both machines; `$FK_MACHINE_FILE` overrides). It holds:
+  - the GPU(s) from `nvidia-smi --query-gpu`: name, memory, compute capability, driver;
+  - the driver's CUDA version and the builds chosen;
+  - the versions of the GPU packages (and pandas, numpy) and each library's check;
+  - system RAM: installed, plus a cgroup memory limit below it (`usable_mib` is the smaller);
+  - cores: logical, physical (per socket), this process's affinity (`usable`), and a cgroup CPU quota.
+- **New `fk install gpu --check`.** It installs nothing: it checks the libraries, records the machine again, and lists what changed since the last record (a new driver, a package another install moved).
+- **For dispatch.** `fiber_kit.gpu_install.read_record()` returns the record. Nothing reads it yet; the next step is the `--jobs` / worker defaults (cores, RAM per worker).
+- **Checked.** test_gpu_install (25 checks):
+  - the GPU query; RAM with and without a cgroup limit (`max` and a huge value are no limit);
+  - physical cores from a 2-socket cpuinfo; a CPU quota (fake `/proc` and `/sys`);
+  - the record written and read back; `changes()` lists a new driver but not the date;
+  - the per-host default path;
+  - `fk install gpu --check` with a fake nvidia-smi records the card and installs nothing, and a second run lists the driver change.
+
 ## [0.90.2] — fiber-cnn: no GPU memory reserved up front; the card named
 
 - **No preallocation.** JAX reserves 75% of the GPU's memory at its first use: 12 GB of an RTX 5070 Ti, 72 GB of an RTX PRO 6000. fiber-cnn needs a few hundred MB, so a CuPy stage of another run on the same card was left short. fiber-cnn now sets `XLA_PYTHON_CLIENT_PREALLOCATE=false` before JAX is imported, unless the caller set it.

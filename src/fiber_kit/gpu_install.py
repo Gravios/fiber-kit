@@ -12,11 +12,22 @@ the matching builds of the three GPU libraries fiber-kit uses:
 A driver newer than CUDA 13 takes the CUDA 13 builds (a driver runs every older CUDA).  With no driver, or
 one older than CUDA 12, only the CPU JAX for fiber-cnn is installed.  Builds for the other CUDA version are
 uninstalled first: two CuPy builds in one environment break each other, and a second JAX CUDA plugin makes
-JAX pick one at random.  The installed major versions of pandas, numpy and packaging are held (`pandas<3`
+JAX pick one at random.
+
+Afterwards the machine is RECORDED (for dispatch: how many cores and how much memory a run may use) in
+<XDG config>/fiber-kit/machine-<host>.yaml ($FK_MACHINE_FILE overrides): the GPU(s) (name, memory,
+compute capability, driver), the driver's CUDA version and the builds chosen, the GPU packages' versions
+and the checks; system RAM (installed, and a cgroup memory limit below it) and cores (logical, physical,
+this process's affinity, a cgroup CPU quota).  `fk install gpu --check` installs nothing: it checks,
+records, and lists what changed since the last record (a new driver, a package another install moved).
+read_record() gives the record to code.  The installed major versions of pandas, numpy and packaging are held (`pandas<3`
 on the pip line when pandas 2 is installed): cuML 26.8 and newer pull a cuDF that wants pandas 3, which
 pip would otherwise install under every package that needs pandas 2; held, pip takes cuML 26.6.  Then each library is imported in a fresh interpreter to check it sees the GPU.
 """
+import datetime as _dt
 import importlib.metadata as md
+import os
+import platform
 import re
 import shlex
 import shutil
@@ -54,6 +65,158 @@ CHECK = {   # run in a fresh interpreter; prints one line, exits 0 when the libr
     "consensus": "import cuml, cupy; n = cupy.cuda.runtime.getDeviceCount(); "
                  "print(f'cuml {cuml.__version__}: {n} device(s)'); raise SystemExit(0 if n > 0 else 1)",
 }
+
+
+# ─────────────────────────── the machine record ───────────────────────────
+
+def record_path(host=None):
+    """$FK_MACHINE_FILE, else <XDG config>/fiber-kit/machine-<host>.yaml: one file per host, so a home
+    directory shared by two machines keeps both."""
+    if os.environ.get("FK_MACHINE_FILE"):
+        return os.environ["FK_MACHINE_FILE"]
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    host = host or platform.node().split(".")[0] or "localhost"
+    return os.path.join(base, "fiber-kit", f"machine-{host}.yaml")
+
+
+def query_gpus(smi="nvidia-smi"):
+    """[{index, name, memory_mib, compute_cap, driver}] from nvidia-smi, [] when there is none."""
+    exe = shutil.which(smi)
+    if not exe:
+        return []
+    try:
+        r = subprocess.run([exe, "--query-gpu=index,name,memory.total,compute_cap,driver_version",
+                            "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return parse_gpu_csv(r.stdout) if r.returncode == 0 else []
+
+
+def parse_gpu_csv(text):
+    out = []
+    for line in (text or "").splitlines():
+        f = [x.strip() for x in line.split(",")]
+        if len(f) < 5 or not f[0].isdigit():
+            continue
+        mem = int(float(f[2])) if re.match(r"^[\d.]+$", f[2]) else None
+        out.append(dict(index=int(f[0]), name=f[1], memory_mib=mem, compute_cap=f[3], driver=f[4]))
+    return out
+
+
+def _read(path):
+    try:
+        with open(path) as fh:
+            return fh.read().strip()
+    except OSError:
+        return None
+
+
+def system_memory(root="/"):
+    """{total_mib, limit_mib (a cgroup memory limit below the total, else None), usable_mib}."""
+    mt = _read(os.path.join(root, "proc/meminfo"))
+    total = None
+    if mt:
+        m = re.search(r"^MemTotal:\s+(\d+)\s+kB", mt, re.M)
+        total = int(m.group(1)) // 1024 if m else None
+    lim = None
+    for f in ("sys/fs/cgroup/memory.max", "sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        v = _read(os.path.join(root, f))
+        if v and v.isdigit():
+            lim = int(v) // (1024 * 1024)
+            break
+    if lim is not None and total is not None and lim >= total:
+        lim = None                                   # 'no limit' written as a huge number
+    usable = min(x for x in (total, lim) if x is not None) if (total or lim) else None
+    return dict(total_mib=total, limit_mib=lim, usable_mib=usable)
+
+
+def system_cpus(root="/"):
+    """{logical, physical, usable (this process's affinity), quota (cgroup CPU quota in cores, else None)}."""
+    logical = os.cpu_count()
+    try:
+        usable = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        usable = logical
+    phys = None
+    ci = _read(os.path.join(root, "proc/cpuinfo"))
+    if ci:
+        cores = set()
+        pid = cid = None
+        for line in ci.splitlines() + [""]:
+            if line.startswith("physical id"):
+                pid = line.split(":")[1].strip()
+            elif line.startswith("core id"):
+                cid = line.split(":")[1].strip()
+            elif not line.strip():
+                if cid is not None:
+                    cores.add((pid, cid))
+                pid = cid = None
+        phys = len(cores) or None
+    quota = None
+    v = _read(os.path.join(root, "sys/fs/cgroup/cpu.max"))
+    if v:
+        q = v.split()
+        if len(q) == 2 and q[0].isdigit() and q[1].isdigit() and int(q[1]) > 0:
+            quota = round(int(q[0]) / int(q[1]), 2)
+    return dict(logical=logical, physical=phys, usable=usable, quota=quota)
+
+
+def gather(cuda, t, parts, checks, smi="nvidia-smi"):
+    """The record: what this machine is and what was installed / checked on it."""
+    have = installed()
+    pkgs = {n: have[n] for n in sorted(have) if re.match(
+        r"^(cupy(-cuda\d+x)?|jax|jaxlib|jax-cuda\d+-(plugin|pjrt)|optax|cuml-cu\d+|cudf-cu\d+|pandas|numpy)$", n)}
+    return dict(
+        host=platform.node(), recorded=_dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+        python=sys.executable, python_version=platform.python_version(),
+        driver_cuda=f"{cuda[0]}.{cuda[1]}" if cuda else None, builds={13: "cuda13", 12: "cuda12", 0: "cpu"}[t],
+        gpus=query_gpus(smi), memory=system_memory(), cpus=system_cpus(), packages=pkgs,
+        checks={p: dict(ok=ok, line=line) for p, (ok, line) in checks.items()}, parts=list(parts))
+
+
+def write_record(rec, path=None):
+    import yaml
+    path = path or record_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.tmp{os.getpid()}"
+    with open(tmp, "w") as fh:
+        fh.write("# fiber-kit machine record, written by `fk install gpu` (read with fiber_kit.gpu_install.read_record)\n")
+        yaml.safe_dump(rec, fh, sort_keys=False)
+    os.replace(tmp, path)
+    return path
+
+
+def read_record(path=None):
+    """The record of this host, or None.  For dispatch: rec['cpus']['usable'], rec['memory']['usable_mib'],
+    rec['gpus'][0]['memory_mib'], rec['checks']['cnn']['ok'] ..."""
+    import yaml
+    path = path or record_path()
+    try:
+        with open(path) as fh:
+            return yaml.safe_load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def changes(old, new):
+    """['what: before -> now'] for what a re-check finds different (the date and the check lines aside)."""
+    out = []
+
+    def walk(a, b, key):
+        if isinstance(a, dict) and isinstance(b, dict):
+            for k in sorted(set(a) | set(b), key=str):
+                if key == "" and k in ("recorded",):
+                    continue
+                if key.startswith("checks") and k == "line":
+                    continue
+                walk(a.get(k), b.get(k), f"{key}.{k}" if key else str(k))
+        elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+            for i, (x, y) in enumerate(zip(a, b)):
+                walk(x, y, f"{key}[{i}]")
+        elif a != b:
+            out.append(f"{key}: {a} -> {b}")
+    walk(old or {}, new, "")
+    return out
 
 
 def parse_smi(text):
@@ -115,13 +278,45 @@ def plan(t, parts, have):
     return req, sorted(set(rm)), skipped
 
 
-def main(cuda="auto", only="", dry_run=False, log=print, smi="nvidia-smi", hold=True):
+def run_checks(parts, t, skipped, log):
+    """{part: (ok, line)}, each library imported in a fresh interpreter."""
+    out = {}
+    for p in parts:
+        if p in skipped:
+            continue
+        key = "cnn-cpu" if (p == "cnn" and t == 0) else p
+        r = subprocess.run([sys.executable, "-c", CHECK[key]], capture_output=True, text=True)
+        line = r.stdout.strip() or (r.stderr.strip().splitlines() or ["(no output)"])[-1]
+        log(f"  check {p}: {'ok' if r.returncode == 0 else 'NO GPU'} -- {line}")
+        out[p] = (r.returncode == 0, line)
+    return out
+
+
+def finish(drv, t, parts, checks, log, smi, record=True):
+    rec = gather(drv, t, parts, checks, smi)
+    m, c = rec["memory"], rec["cpus"]
+    gp = "; ".join(f"{g['name']} {g['memory_mib']} MiB (cc {g['compute_cap']}, driver {g['driver']})" for g in rec["gpus"]) or "no GPU"
+    log(f"  machine: {gp} | RAM {m['usable_mib']} MiB usable"
+        + (f" (cgroup limit; {m['total_mib']} MiB installed)" if m["limit_mib"] else "")
+        + f" | {c['usable']} of {c['logical']} logical cores usable, {c['physical']} physical"
+        + (f", cgroup quota {c['quota']}" if c["quota"] else ""))
+    if record:
+        old = read_record()
+        path = write_record(rec)
+        diff = changes(old, rec) if old else []
+        log(f"fk install gpu: recorded {path}" + (f"; changed since {old.get('recorded')}:" if diff else ""))
+        for d in diff:
+            log("    " + d)
+    return rec
+
+
+def main(cuda="auto", only="", dry_run=False, log=print, smi="nvidia-smi", hold=True, check_only=False):
     parts = [p.strip() for p in only.split(",") if p.strip()] if only else list(PARTS)
     bad = [p for p in parts if p not in PARTS]
     if bad:
         raise SystemExit(f"fk install gpu: unknown part(s) {', '.join(bad)} (choose from {', '.join(PARTS)})")
+    drv = driver_cuda(smi)
     if cuda == "auto":
-        drv = driver_cuda(smi)
         t = target(drv)
         seen = f"the driver supports CUDA {drv[0]}.{drv[1]}" if drv else "no NVIDIA driver (nvidia-smi not found or failing)"
     elif cuda == "cpu":
@@ -136,6 +331,10 @@ def main(cuda="auto", only="", dry_run=False, log=print, smi="nvidia-smi", hold=
     log(f"fk install gpu: {seen} -> {what}")
     for p in skipped:
         log(f"  {p}: skipped (no CPU build of it is needed: fiber-kit runs it on the CPU without one)")
+    if check_only:                                           # no install: check, record, compare
+        checks = run_checks(parts, t, skipped, log)
+        finish(drv, t, parts, checks, log, smi)
+        return 0 if all(ok for ok, _ in checks.values()) else 1
     py = sys.executable
     cmds = []
     if rm:
@@ -156,13 +355,6 @@ def main(cuda="auto", only="", dry_run=False, log=print, smi="nvidia-smi", hold=
         if r.returncode != 0:
             log(f"fk install gpu: `python {shlex.join(c[1:])}` failed (exit {r.returncode}); stopped")
             return r.returncode
-    ok = True
-    for p in parts:
-        if p in skipped:
-            continue
-        key = "cnn-cpu" if (p == "cnn" and t == 0) else p
-        r = subprocess.run([py, "-c", CHECK[key]], capture_output=True, text=True)
-        line = r.stdout.strip() or (r.stderr.strip().splitlines() or ["(no output)"])[-1]
-        log(f"  check {p}: {'ok' if r.returncode == 0 else 'NO GPU'} -- {line}")
-        ok &= r.returncode == 0
-    return 0 if ok else 1
+    checks = run_checks(parts, t, skipped, log)
+    finish(drv, t, parts, checks, log, smi)
+    return 0 if all(ok for ok, _ in checks.values()) else 1
