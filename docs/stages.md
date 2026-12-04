@@ -2039,6 +2039,26 @@ moved onto it, or left.  `<base>.cnn.<method>.<g>.<out>_h.children.tsv` names ev
 parent, kind, unit, spikes).  Numbering as fiber-unmix-children: self child p + 10000, other
 children 20000 and up.
 
+**Curated input** (0.93.0).  After a pass in Klusters, run again on the curated stage with the good
+units as the only classes and the messy units' spikes explained like the noise:
+
+| flag | the units that |
+|---|---|
+| `--train-dot green` (or `yellow`, `orange`) | train: Klusters' quality dot this colour or better, measured as Klusters does (residual variance about the median over the background, on up to `--dot-n` spikes spread over the session, of the method's `.spk`; thresholds `--dot-levels`) |
+| `--train-quality good` | train: the Quality field set in Klusters (saved in the stage's `.cli`) |
+| `--explain-quality messy` | are explained: their Quality field |
+| `--train-ids` / `--explain-ids` | train / are explained: cluster ids and ranges (`2,5,10-14`) |
+| `--explain-rest` | are explained: every unit that does not train |
+
+A mark is the curator's word over the dot's: a green unit marked messy is explained, a yellow one
+marked good trains (as a unit whose waveform adapts in bursts, read high by the dot, should).  Units
+that neither train nor are explained keep their spikes and are no class.  With only `--explain-*`
+given every other unit trains.  The doubtful clusters are explained as before (`--doubtful off` to
+curate them too).  The good units also set the residual bound.  In the hierarchy the messy units'
+spikes the net names go under the collision cluster as a child per kind and unit, the rest stay in
+their messy cluster; `<base>.cnn.<method>.<g>.<out>.curation.tsv` gives each unit's role, dot,
+colour and mark.
+
 Reference (0312 group 8, analysis/cnn-collision; claude/cnn-collision-test-2026-12-04): on spikes
 added to minutes 186-196 the net alone found both spikes of a pair in 80 % against fiber-unmix's
 54 %, at fewer wrong extras.  Checked on the synthetic group of test/test_cnn.py; one block of a
@@ -2071,6 +2091,16 @@ Positional: `base`, `elec`
 | `--collision-as` | `unit` | collisions: into the unit on the detection (default) or one new cluster — choices: `unit`, `cluster` |
 | `--children` | `1` | 1 (default) = also write the stage as a hierarchy under <out-tag>_h: every explained detection under one new collision cluster, a child per kind and unit (and one for the shadows), to move onto their units in Klusters; 0 = the flat .clu only — choices: `0`, `1` |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_cnn) |
+| `--train-quality` | `""` | comma list of Quality values whose units train the net, e.g. good (default: every kept unit trains) |
+| `--explain-quality` | `""` | comma list of Quality values whose units' spikes are explained, e.g. messy,mua |
+| `--train-ids` | `""` | comma list / ranges of clusters that train (with or instead of --train-quality) |
+| `--explain-ids` | `""` | comma list / ranges of clusters to explain |
+| `--explain-rest` | flag (off) | explain every unit that does not train |
+| `--train-dot` | `""` | units whose Klusters quality dot is this colour or better train (green: residual variance under 0.12); marks and ids add to it, an explain mark takes a unit out — choices: ``, `green`, `yellow`, `orange` |
+| `--dot-levels` | `0.12,0.27,0.52` | the dot's yellow, orange and red thresholds (Klusters' defaults, for stderiv_C5) |
+| `--dot-n` | `1000` | spikes per unit the dot is measured on, spread over the session (default 1000) |
+| `--spk` | `""` | the .spk the dot is measured on (default: the method's, the one Klusters shows) |
+| `--cli` | `""` | the cluster-information file (default: the input stage's .cli) |
 ### `fiber-unmix-children`
 
 A `fiber-unmix` stage as a hierarchical session (`.clu` + `.clc` + `.clp`): every one-unit spike sits

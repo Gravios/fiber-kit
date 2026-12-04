@@ -46,6 +46,13 @@ spikes named for unit k; the collisions whose first unit is k) and one child for
 look at and move onto their units in Klusters; <base>.cnn.<method>.<g>.<out>_h.children.tsv names
 each child.
 
+Curated input: after a pass in Klusters, mark units with the Quality field (saved in the stage's
+.cli) and run again on that stage with --train-quality good --explain-quality messy (or --train-ids /
+--explain-ids, or --explain-rest).  Only the good units are classes and set the residual bound; the
+messy units' spikes are explained like the noise -- in the hierarchy, those named go under the new
+collision cluster as a child per kind and unit, the rest stay in their messy cluster.  Units marked
+neither keep their spikes and are no class.  With only --explain-* given, every other unit trains.
+
 Needs JAX and optax: pip install "fiber-kit[cnn]" (CPU), "fiber-kit[cnn-gpu]" (NVIDIA GPU, CUDA 13
 driver) or "fiber-kit[cnn-gpu-cuda12]" (CUDA 12 driver).
 
@@ -362,11 +369,12 @@ def explain_block(p, D, read_raw, res, rows_todo, rows_calib, *, thr=0.7, resid_
 
 def cnn(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids=(0, 1), n_samples=None, block_min=30.0,
         blocks=None, min_n=30, equiv_cos=0.97, steps=3000, batch=64, width=64, thr=0.7, resid_q=0.95,
-        on_dt=3.0, calib_n=400, seed=0, log=None):
+        on_dt=3.0, calib_n=400, seed=0, log=None, train_ids=None):
     """Explain the rows `todo` (res in any order: rows out of time order, as a realign leaves a few, are
     sorted for the work and the answer given back in the caller's order).  Returns per-row arrays kind, block, k1..k3, dt1..dt3, p1..p3, n_net (units
     the net named before the residual check), resid, resid_max (NONE / -1 / nan where not explained) and
-    `blocks`, one dict per block."""
+    `blocks`, one dict per block.  train_ids: when given, only these clusters are classes and calibrate the
+    residual bound (the curated units); otherwise every kept cluster is."""
     res = np.asarray(res, np.int64)
     clu = np.asarray(clu, np.int64)
     todo = np.asarray(todo, bool)
@@ -375,12 +383,13 @@ def cnn(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids=(0, 1), n_sample
         return _cnn_sorted(read_raw, res, clu, nsamp, peak, sr, todo=todo, noise_ids=noise_ids, n_samples=n_samples,
                            block_min=block_min, blocks=blocks, min_n=min_n, equiv_cos=equiv_cos, steps=steps,
                            batch=batch, width=width, thr=thr, resid_q=resid_q, on_dt=on_dt, calib_n=calib_n,
-                           seed=seed, log=log)
+                           seed=seed, log=log, train_ids=train_ids)
     # a realign leaves a few rows out of time order: the work is done in time order, the answer is
     # given back in the caller's row order
     u = _cnn_sorted(read_raw, res[o], clu[o], nsamp, peak, sr, todo=todo[o], noise_ids=noise_ids, n_samples=n_samples,
                     block_min=block_min, blocks=blocks, min_n=min_n, equiv_cos=equiv_cos, steps=steps, batch=batch,
-                    width=width, thr=thr, resid_q=resid_q, on_dt=on_dt, calib_n=calib_n, seed=seed, log=log)
+                    width=width, thr=thr, resid_q=resid_q, on_dt=on_dt, calib_n=calib_n, seed=seed, log=log,
+                    train_ids=train_ids)
     out = {}
     for key, v in u.items():
         if isinstance(v, np.ndarray) and v.shape[:1] == (len(res),):
@@ -393,10 +402,12 @@ def cnn(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids=(0, 1), n_sample
 
 
 def _cnn_sorted(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids, n_samples, block_min, blocks, min_n,
-                equiv_cos, steps, batch, width, thr, resid_q, on_dt, calib_n, seed, log):
+                equiv_cos, steps, batch, width, thr, resid_q, on_dt, calib_n, seed, log, train_ids=None):
     log = log or (lambda s: None)
     n = len(res)
     kept = fu.kept_mask(clu, noise_ids)
+    if train_ids is not None:
+        kept &= np.isin(clu, list(train_ids))
     n_samples = int(n_samples if n_samples is not None else res.max() + 4 * nsamp)
     L = max(1, int(round(block_min * 60 * sr)))
     nb = max(1, int(np.ceil(n_samples / L)))
@@ -545,6 +556,125 @@ def device_line(jax):
     return f"{d.platform.upper()} {d.id}: {kind}" + (f" (1 of {n})" if n > 1 else "")
 
 
+DOT_COLOURS = ("green", "yellow", "orange", "red")
+DOT_LEVELS = (0.12, 0.27, 0.52)          # Klusters' defaults (Preferences > Waveform view > Cluster quality dot)
+DOT_MIN_SPIKES = 30
+
+
+def residual_variance(w):
+    """Klusters' quality dot (klusters/src/compute/waveformquality.h): the variance of the spikes about
+    their per-point median, less the background (mean square of the first and last tenth of the window,
+    per channel), summed over the rest of the window and all channels, over the median's energy there.
+    w: (n, nsamp, nchan).  NaN under 30 spikes, or a window under 5 samples, or a flat median."""
+    w = np.asarray(w, np.float64)
+    n, ns, nc = w.shape
+    edge = max(2, ns // 10)
+    if n < DOT_MIN_SPIKES or ns < 5 or ns - 2 * edge < 1:
+        return float("nan")
+    e = np.r_[0:edge, ns - edge:ns]
+    noise = (w[:, e, :] ** 2).mean(axis=(0, 1))
+    mid = w[:, edge:ns - edge, :]
+    med = np.median(mid, axis=0)
+    excess = (((mid - med) ** 2).mean(0) - noise).sum()
+    energy = (med ** 2).sum()
+    return float(excess / energy) if energy > 0 else float("nan")
+
+
+def dot_colour(value, levels=DOT_LEVELS):
+    """The dot's colour for a value; '' for NaN (Klusters' empty circle)."""
+    if not np.isfinite(value):
+        return ""
+    return DOT_COLOURS[int(np.searchsorted(np.asarray(levels, float), value, side="right"))]
+
+
+def cluster_dots(spk, clu, ids, n=1000, levels=DOT_LEVELS):
+    """{cluster: (value, colour, spikes)} over up to n spikes per cluster spread evenly over the session
+    (as Klusters' sample mode spreads them) of the .spk Klusters shows."""
+    out = {}
+    clu = np.asarray(clu)
+    for c in ids:
+        rows = np.flatnonzero(clu == c)
+        if len(rows) > n:
+            rows = rows[np.linspace(0, len(rows) - 1, n).round().astype(np.int64)]
+        v = residual_variance(spk[rows]) if len(rows) else float("nan")
+        out[int(c)] = (v, dot_colour(v, levels), int((clu == c).sum()))
+    return out
+
+
+def read_cli(path, group=None):
+    """{cluster: quality} from a Klusters cluster-information file (.cli.<method>.<group>[.<stage>]);
+    quality lower-cased and stripped, '' when the unit has none."""
+    out = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip() or line.startswith("#"):
+                continue
+            r = line.rstrip("\n").split("\t")
+            try:
+                g, c = int(r[0]), int(r[1])
+            except (ValueError, IndexError):
+                continue
+            if group is not None and g != int(group):
+                continue
+            out[c] = (r[5] if len(r) > 5 else "").strip().lower()
+    return out
+
+
+def _ids(text):
+    """'2,5,10-14' -> (2, 5, 10, 11, 12, 13, 14)."""
+    out = []
+    for w in str(text or "").replace(",", " ").split():
+        lo, sep, hi = w.partition("-")
+        out += list(range(int(lo), int(hi) + 1)) if sep else [int(lo)]
+    return tuple(out)
+
+
+def _words(s):
+    return {w.strip().lower() for w in str(s or "").split(",") if w.strip()}
+
+
+def curation(clu, noise_ids, *, quality=None, train_quality="", explain_quality="", train_ids="",
+             explain_ids="", explain_rest=False, dot_train=None):
+    """Which clusters train the net and which are explained, from the curator's marks.  Returns
+    (train, explain, untouched): sorted tuples of cluster ids, or (None, (), ()) when nothing was asked
+    (every kept cluster trains, only the noise is explained).  `quality` is read_cli()'s dict; the
+    *_quality arguments are comma lists of its values ('good', 'messy', ...), the *_ids comma lists of
+    cluster ids and ranges ('2,5,10-14'); dot_train the clusters whose Klusters quality dot passed (they
+    train unless marked to be explained -- a mark is the curator's word over the dot's);
+    explain_rest explains every cluster that does not train.  A cluster may not both train
+    and be explained.  Untouched clusters keep their spikes but are no class: a messy cluster's spike
+    that holds one of them is left unexplained (or named by the residual-checked units it does hold)."""
+    tq, eq = _words(train_quality), _words(explain_quality)
+    ti, ei = _ids(train_ids), _ids(explain_ids)
+    dt = set(int(c) for c in dot_train) if dot_train is not None else None
+    if not (tq or eq or ti or ei or explain_rest or dt is not None):
+        return None, (), ()
+    if (tq or eq) and quality is None:
+        raise ValueError("--train-quality / --explain-quality need the stage's .cli (save the clustering in Klusters "
+                         "with Quality set on its units)")
+    clu = np.asarray(clu, np.int64)
+    present = [int(c) for c in np.unique(clu[fu.kept_mask(clu, noise_ids)])]
+    q = quality or {}
+    train = {c for c in present if c in ti or (tq and q.get(c, "") in tq)}
+    explain = {c for c in present if c in ei or (eq and q.get(c, "") in eq)}
+    if dt is not None:                                   # the dot's picks, less the ones marked to explain
+        train |= (dt & set(present)) - explain
+    elif not (tq or ti):                                 # only the messy ones named: the rest trains
+        train = set(present) - explain
+    if explain_rest:
+        explain |= set(present) - train
+    both = train & explain
+    if both:
+        raise ValueError(f"clusters both train and are explained: {sorted(both)[:10]}")
+    missing = (set(ti) | set(ei)) - set(present)
+    if missing:
+        raise ValueError(f"clusters named but not in the stage (or noise / reserved): {sorted(missing)[:10]}")
+    if not train:
+        raise ValueError("no cluster left to train the net")
+    untouched = set(present) - train - explain
+    return tuple(sorted(train)), tuple(sorted(explain)), tuple(sorted(untouched))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description="Explain the spikes outside the kept units with a CNN trained per block on sums of the "
@@ -581,6 +711,26 @@ def main(argv=None):
                          "detection under one new collision cluster, a child per kind and unit (and one for the "
                          "shadows), to move onto their units in Klusters; 0 = the flat .clu only")
     ap.add_argument("--out-tag", default=None, help="output stage tag (default <clu-stage>_cnn)")
+    g = ap.add_argument_group("curated input", "train on the units you marked good, explain the ones you marked "
+                              "messy; marks are the Quality field Klusters saves in the stage's .cli")
+    g.add_argument("--train-quality", default="", help="comma list of Quality values whose units train the net, "
+                   "e.g. good (default: every kept unit trains)")
+    g.add_argument("--explain-quality", default="", help="comma list of Quality values whose units' spikes are "
+                   "explained, e.g. messy,mua")
+    g.add_argument("--train-ids", default="", help="comma list / ranges of clusters that train (with or instead of "
+                   "--train-quality)")
+    g.add_argument("--explain-ids", default="", help="comma list / ranges of clusters to explain")
+    g.add_argument("--explain-rest", action="store_true", help="explain every unit that does not train")
+    g.add_argument("--train-dot", default="", choices=("", "green", "yellow", "orange"),
+                   help="units whose Klusters quality dot is this colour or better train (green: residual "
+                        "variance under 0.12); marks and ids add to it, an explain mark takes a unit out")
+    g.add_argument("--dot-levels", default="0.12,0.27,0.52",
+                   help="the dot's yellow, orange and red thresholds (Klusters' defaults, for stderiv_C5)")
+    g.add_argument("--dot-n", type=int, default=1000, help="spikes per unit the dot is measured on, spread over "
+                   "the session (default 1000)")
+    g.add_argument("--spk", default="", help="the .spk the dot is measured on (default: the method's, the one "
+                   "Klusters shows)")
+    g.add_argument("--cli", default="", help="the cluster-information file (default: the input stage's .cli)")
     try:
         from . import stages as _stages
     except ImportError:
@@ -613,8 +763,44 @@ def main(argv=None):
         log(f"[cnn] {len(dids)} doubtful clusters of '{a.clu_stage}' "
             f"({int(np.isin(clu, dids).sum()):,} spikes) are explained, not used as classes")
         noise_ids = tuple(noise_ids) + dids
+    cli_path = a.cli or nio.session_path(base, "cli", a.elec, variant=a.clu_method, tag=a.clu_stage)
+    quality = read_cli(cli_path, a.elec) if os.path.exists(cli_path) else None
+    dots, dot_train = {}, None
+    if a.train_dot:
+        levels = tuple(float(x) for x in a.dot_levels.split(","))
+        if len(levels) != 3 or list(levels) != sorted(levels):
+            raise SystemExit(f"fiber-cnn: --dot-levels wants three rising thresholds, not {a.dot_levels}")
+        spk_path = a.spk or nio.method_spk_path(base, a.elec, a.clu_method)[0]
+        if not spk_path or not os.path.exists(spk_path):
+            raise SystemExit(f"fiber-cnn: --train-dot needs the .spk Klusters shows for '{a.clu_method}' (--spk)")
+        spk = nio.open_spk_file(spk_path, NS, len(cfg["channels"]))
+        nio.check_spk_count(n, spk, spk_path, NS, len(cfg["channels"]))
+        units = np.unique(clu[fu.kept_mask(clu, noise_ids)])
+        dots = cluster_dots(spk, clu, units, n=a.dot_n, levels=levels)
+        ok_c = DOT_COLOURS[:DOT_COLOURS.index(a.train_dot) + 1]
+        dot_train = {c for c, (_, col, _) in dots.items() if col in ok_c}
+        cnt = {col: sum(1 for v in dots.values() if v[1] == col) for col in DOT_COLOURS + ("",)}
+        log(f"[cnn] quality dot ({os.path.basename(spk_path)}, <= {a.dot_n} spikes a unit): "
+            + "  ".join(f"{col or 'no value'} {k}" for col, k in cnt.items() if k)
+            + f" -> {len(dot_train)} train")
+    try:
+        train_ids, explain_ids, untouched = curation(
+            clu, noise_ids, quality=quality, train_quality=a.train_quality, explain_quality=a.explain_quality,
+            train_ids=a.train_ids, explain_ids=a.explain_ids, explain_rest=a.explain_rest, dot_train=dot_train)
+    except ValueError as e:
+        raise SystemExit(f"fiber-cnn: {e} ({os.path.basename(cli_path)})")
+    curated = None
+    if train_ids is not None:
+        nsp = lambda ids: int(np.isin(clu, list(ids)).sum())
+        log(f"[cnn] curated: {len(train_ids)} units train ({nsp(train_ids):,} spikes), {len(explain_ids)} are "
+            f"explained ({nsp(explain_ids):,}), {len(untouched)} left as they are ({nsp(untouched):,}, no class)")
+        role = {**{c: "train" for c in train_ids}, **{c: "explain" for c in explain_ids},
+                **{c: "untouched" for c in untouched}}
+        curated = [(c, role[c], int((clu == c).sum()), dots.get(c, (float("nan"), ""))[0],
+                    dots.get(c, (0, ""))[1], (quality or {}).get(c, "")) for c in sorted(role)]
+        noise_ids = tuple(noise_ids) + explain_ids
     todo = np.isin(clu, list(noise_ids))
-    kept = fu.kept_mask(clu, noise_ids)
+    kept = fu.kept_mask(clu, noise_ids) if train_ids is None else np.isin(clu, list(train_ids))
     tag = a.out_tag or (f"{a.clu_stage}_cnn" if a.clu_stage else "cnn")
     jax, _, _ = _jax()
     log(f"[cnn] {os.path.basename(base)} group {a.elec}: {n:,} spikes, stage '{a.clu_stage}' | "
@@ -623,7 +809,7 @@ def main(argv=None):
     u = cnn(read_raw, res, clu, NS, peak, sr, todo=todo, noise_ids=noise_ids, n_samples=mm.shape[0],
             block_min=a.block_min, blocks=fu._block_set(a.blocks), min_n=a.min_n, equiv_cos=a.equiv_cos,
             steps=a.steps, batch=a.batch, width=a.width, thr=a.thr, resid_q=a.resid_q, on_dt=a.on_dt,
-            calib_n=a.calib_n, seed=a.seed, log=log)
+            calib_n=a.calib_n, seed=a.seed, log=log, train_ids=train_ids)
     done = u["kind"] != NONE
     nd = max(1, int(done.sum()))
     log("[cnn] " + "  ".join(f"{KIND_NAMES[k]} {int((u['kind'] == k).sum()):,} ({(u['kind'] == k).sum() / nd:.1%})"
@@ -640,6 +826,16 @@ def main(argv=None):
     log(f"[cnn] wrote {os.path.basename(path)}: {int((new != clu).sum()):,} spikes left the noise | {where}, "
         f"{cw}, shadows -> {ids['shadow']}; unexplained keep their label")
     log(f"[cnn] wrote {os.path.basename(man)}")
+    if curated is not None:
+        cpath = nio.session_path(base, "cnn", a.elec, variant=a.clu_method, tag=tag) + ".curation.tsv"
+        with nio.atomic_write(cpath, "w") as f:
+            f.write("cluster\trole\tspikes\tdot\tcolour\tquality\n")
+            for c, r, k, v, col, q in curated:
+                f.write(f"{c}\t{r}\t{k}\t{'' if not np.isfinite(v) else f'{v:.4f}'}\t{col}\t{q}\n")
+        big = sorted((r for r in curated if r[1] != "train" and r[4] and r[4] != "green"), key=lambda r: -r[2])[:8]
+        log(f"[cnn] wrote {os.path.basename(cpath)} (each unit's role, dot and mark)"
+            + ("; largest units not training: " + ", ".join(f"{c} ({k:,}, {col} {v:.2f})" for c, _, k, v, col, _ in big)
+               if big else ""))
     if a.children:
         htag = f"{tag}_h"
         parent, child, clp, table, P = build_children(clu, u)

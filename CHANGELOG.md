@@ -4,6 +4,34 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.93.0] — fiber-cnn on a curated stage: the good units train, the messy units are explained
+
+- **Train on the units you trust.** After a pass in Klusters, run fiber-cnn again on the curated stage. Only the good units are classes and set the residual bound; the messy units' spikes are explained like the noise. The units that train or are explained:
+
+  | flag | units |
+  |---|---|
+  | `--train-dot green` (`yellow`, `orange`) | train: Klusters' quality dot this colour or better |
+  | `--train-quality good` | train: the Quality field set in Klusters (the stage's `.cli`) |
+  | `--explain-quality messy` | explained: their Quality field |
+  | `--train-ids` / `--explain-ids` | train / explained: ids and ranges, `2,5,10-14` |
+  | `--explain-rest` | explained: every unit that does not train |
+
+  - A mark wins over the dot: a green unit marked messy is explained, a yellow one marked good trains (a unit whose waveform adapts in bursts reads high on the dot).
+  - Units that neither train nor are explained keep their spikes and are no class. With only `--explain-*`, every other unit trains. Doubtful clusters are explained as before.
+  - It refuses a unit that both trains and is explained, an id not in the stage, a Quality filter with no `.cli`, and nothing left to train.
+- **The dot, as Klusters computes it** (`residual_variance`, a port of klusters' waveformquality.h): the spikes' variance about their per-point median, less the background, over the median's energy. It is measured on up to `--dot-n` (1000) spikes per unit spread over the session, of the method's `.spk` (`--spk`). Thresholds are `--dot-levels` (Klusters' defaults 0.12, 0.27, 0.52). On 0316 group 7 it gives the C++ value to 1e-10 for odd and even spike counts.
+- **Output.** In the hierarchy, the messy units' spikes the net names go under the collision cluster, a child per kind and unit; the rest stay in their messy cluster. New `<base>.cnn.<method>.<g>.<out>.curation.tsv`: each unit's role, spikes, dot, colour and mark. The log lists the largest units that do not train.
+- **On 0316 group 7 (fc_xcm):** 28 of the 59 units fiber-clean kept are green, holding 113,436 of their 118,764 spikes. 13 doubtful clusters are green too (8,691 spikes; cut pieces such as 72's).
+- **Checked:** new test_cnn_curated (24 checks):
+  - the dot (clean, two cells, under 30 spikes, the formula, the colours);
+  - read_cli;
+  - curation's choices and refusals;
+  - `--train-dot` through the command (the table against cluster_dots);
+  - a run on marks: two classes, the messy unit's spikes 94 % named as the unit they were cut from, the good and unmarked units keep every spike, the hierarchy.
+  - NEGATIVE CONTROL: the unmarked unit is no class; its noise spikes are named 0 % of the time.
+
+  test_cnn unchanged; gen_stages_doc.
+
 ## [0.92.1] — the shipped yamls caught up: fiber-cnn step, FK_AUTO_TUNE, the manifold profile's home
 
 - **fiber-cnn in the shipped plans.** A commented step `cnn` (`fiber-cnn`, `fc_xcm` → `fc_cnn`, `one-as: units`) beside `unmix`, as a branch on the same rows. It is commented because it needs fiber-kit[cnn]. It appears in:
