@@ -208,6 +208,7 @@ pipeline:
   - {stage: fiber-clean,           name: clean,   in: fc_polish,   out: fc_clean,  params: {junk: residue}}      # core cut + quality value; the polish residue cluster goes to the noise whole
   - {stage: fiber-xcorr-merge,     name: merge,   in: fc_clean,    out: fc_xcm}                                  # after the clean: xcorr-merge cannot leave a cluster out, so the residue would be a candidate on fc_polish
   - {stage: fiber-unmix,           name: unmix,   in: fc_xcm,      out: fc_unmix,  params: {children: 1}}       # explains clusters 0 and 1 on the .fil against the kept units; also writes fc_unmix_h (.clu/.clc/.clp) for Klusters
+  # - {stage: fiber-cnn,           name: cnn,     in: fc_xcm,      out: fc_cnn,    params: {one-as: units}}      # OPTIONAL (0.89.0), a branch beside unmix: the same rows explained by a per-block CNN checked by the residual; also fc_cnn_h (every explained spike under one collision cluster, a child per kind and unit).  Needs fiber-kit[cnn] / `fk install gpu`
   - {stage: fiber-polish-pca,      name: polish-pca,  in: fc_session,    out: fc_ppca, params: {realign-topch: 2, pca-finder: tsne, jobs: 0, island-margin: 0.7}}   # BRANCH (0.79.1; t-SNE on the local space since 0.81.1): compare fc_ppca_unmix_h with fc_unmix_h
   - {stage: fiber-clean,           name: clean-pca,   in: fc_ppca,       out: fc_ppca_clean, params: {junk: residue}}   # the branch's clean
   - {stage: fiber-xcorr-merge,     name: merge-pca,   in: fc_ppca_clean, out: fc_ppca_xcm}   # the branch's merge

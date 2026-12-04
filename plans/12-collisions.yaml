@@ -16,6 +16,8 @@
 #                    against the clean units; what nothing explains stays where it was (flagged collisions:
 #                    a cluster of their own); children 1 also writes fc_unmix_h (.clu/.clc/.clp) for Klusters,
 #                    each cut cluster a child under the unit it was cut from
+#    cnn             (commented, 0.89.0) fiber-cnn -> fc_cnn: a branch beside unmix on the same rows, a per-block
+#                    CNN checked by the residual of the units it names; fc_cnn_h for Klusters.  Needs fiber-kit[cnn]
 #  Before 0.78.0 the clean sent all of that to the noise; on 0312 g8 fiber-unmix then left 170,063 spikes in
 #  clusters 0/1, nearly all of them real units' spikes (claude/doubtful-clusters-2026-11-30).
 #
@@ -50,6 +52,7 @@ pipeline:
   - {stage: fiber-clean,           name: clean,   in: fc_polish,   out: fc_clean,  params: {junk: residue}}
   - {stage: fiber-xcorr-merge,     name: merge,   in: fc_clean,    out: fc_xcm}
   - {stage: fiber-unmix,           name: unmix,   in: fc_xcm,      out: fc_unmix,  params: {children: 1}}
+  # - {stage: fiber-cnn,           name: cnn,     in: fc_xcm,      out: fc_cnn,    params: {one-as: units}}      # OPTIONAL (0.89.0), a branch beside unmix: the same rows explained by a per-block CNN checked by the residual; also fc_cnn_h (every explained spike under one collision cluster, a child per kind and unit).  Needs fiber-kit[cnn] / `fk install gpu`
   # BRANCH (0.79.1): the same chain from fc_session with fiber-polish-pca (local-PCA + rkk islands) in
   # fiber-polish's place.  Last, so `fiber-pipeline <elec> --from polish-pca` runs the branch alone.
   - {stage: fiber-polish-pca,      name: polish-pca,  in: fc_session,    out: fc_ppca, params: {realign-topch: 2, pca-finder: tsne, jobs: 0, island-margin: 0.7}}

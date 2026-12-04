@@ -10,8 +10,9 @@
 #  The seed .clu Klusters writes has no stage tag ('' = the base), hence `in: ""`; the final .clu/.clc/.clp
 #  carry the tag `manifold` (what --final-clu delivers).  Nothing here may name a session.
 #
-#  WHERE IT LIVES.  `fk install klusters-plugin` copies this file next to the fiber-kit-manifold.yaml
-#  descriptor in Klusters' plugin directory and points the descriptor's `config` parameter at that copy.
+#  WHERE IT LIVES.  `fk install klusters-plugin` copies this file into plugins/fiber-kit-configs/, next to
+#  Klusters' descriptor folder (not in it: Klusters reads every *.yaml there as a descriptor), and points the
+#  fiber-kit-manifold.yaml descriptor's `config` parameter at that copy.
 #  The descriptor's own parameters (window, step, SNR, children, time bins, off-channel fraction) arrive as
 #  `fk run --FK_MANIFOLD_... value` and WIN over this file; edit this file for the others.
 #  PRECEDENCE (highest first):  plugin parameter / CLI flag  >  exported FK_* env var  >  THIS FILE  >  built-in default
@@ -20,6 +21,8 @@ pipeline:
   - {stage: fiber-manifold, name: manifold, in: "", out: manifold}
 
 # ---- fiber-manifold knobs (fiber-kit-exp.yaml section [G] has the full comments) ----
+FK_AUTO_TUNE:            off      # off | on | report: on = worker / thread counts (here FK_MANIFOLD_JOBS) from this machine's
+                                  #   cores and memory (fiber-kit-exp.yaml has the full comment; src/fiber_kit/auto_tune.py)
 FK_MANIFOLD_WINDOW_MIN:  20       # (min) sliding window length; each window fits its own template
 FK_MANIFOLD_STEP_MIN:    5        # (min) window step; each spike takes the nearest window's fit
 FK_MANIFOLD_MIN_N:       10       # the selection is examined whatever its size (a session run uses 2000)

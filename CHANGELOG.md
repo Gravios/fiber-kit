@@ -4,6 +4,18 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.92.1] — the shipped yamls caught up: fiber-cnn step, FK_AUTO_TUNE, the manifold profile's home
+
+- **fiber-cnn in the shipped plans.** A commented step `cnn` (`fiber-cnn`, `fc_xcm` → `fc_cnn`, `one-as: units`) beside `unmix`, as a branch on the same rows. It is commented because it needs fiber-kit[cnn]. It appears in:
+  - plans/12-collisions.yaml (and its header);
+  - fiber-kit-exp.yaml, so fiber-kit-best.yaml and fiber-kit-klusters.yaml, which copy its plan;
+  - fiber-kit.yaml, beside its commented unmix.
+
+  The plans parse as before: `fk list --plan` gives the same steps.
+- **`FK_AUTO_TUNE` in fiber-kit-klusters-manifold.yaml**, the one shipped profile without it (here it would set FK_MANIFOLD_JOBS).
+- **The manifold profile's header** said `fk install klusters-plugin` copies it next to the descriptor; since 0.88.4 it goes in `plugins/fiber-kit-configs/`.
+- **Checked:** gen_best_profile and gen_config_doc checks, test_profiles, test_klusters_contract, `fk list --plan` on the four plans.
+
 ## [0.92.0] — FK_AUTO_TUNE: the performance knobs from the machine
 
 - **New knob `FK_AUTO_TUNE: off | on | report`** (default off, so an unedited config is used as written). With `on`, the worker and thread knobs are set from this machine's cores and memory, over fiber-kit.yaml's values:
