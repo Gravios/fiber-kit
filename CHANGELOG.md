@@ -4,6 +4,22 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.93.1] — fk install gpu moves a PyTorch of the other CUDA major with the GPU builds
+
+- **The problem (2026-12-04, the RTX 5070 Ti machine).** torch 2.10.0+cu128 pins `cuda-bindings==12.9.4`; the CUDA 13 cuML/cuDF need `cuda-bindings` 13.x. `fk install gpu` moved it to 13.2, breaking torch's pin. Reinstalling torch then moved it back to 12.9.4, breaking `cuda-python`. pip leaves one side broken whichever goes second.
+- **Now.** An installed torch (and torchvision, torchaudio) built for the other CUDA major is reinstalled at the same version as this CUDA's build. The index is PyTorch's: `cu130` for CUDA 13; `cu128` for CUDA 12, or `cu126` under a driver older than 12.8. It goes in the SAME `pip install` as the GPU builds (`--extra-index-url`), so the resolver picks one `cuda-bindings` for both. This is what fixed that machine by hand: `pip check` clean and all three checks passing.
+  - The CUDA a torch is built for comes from its local tag (`+cu128`, `+cu130`, `+cpu`, `+rocm…`). A PyPI torch has no tag, so it comes from its requirements (`nvidia-*-cu12`, `cuda-toolkit==13`).
+  - A CPU or ROCm torch, one already built for this CUDA, and any torch under `--cuda cpu` are left alone.
+  - `--no-torch` leaves every torch alone. `--check` names a torch of the other CUDA major and installs nothing.
+- **Checked:** test_gpu_install (34 checks; 9 new):
+  - the tag, the requirements, and neither;
+  - the index tag for 13, 12 and a 12.4 driver;
+  - torch and torchvision in the same pip line as cuML, with the cu130 index;
+  - `--check` names the torch;
+  - NEGATIVE CONTROLS: `--no-torch`, a torch already built for CUDA 13, a CPU torch and no torch move nothing.
+
+  test_profiles; gen_config_doc.
+
 ## [0.93.0] — fiber-cnn on a curated stage: the good units train, the messy units are explained
 
 - **Train on the units you trust.** After a pass in Klusters, run fiber-cnn again on the curated stage. Only the good units are classes and set the residual bound; the messy units' spikes are explained like the noise. The units that train or are explained:

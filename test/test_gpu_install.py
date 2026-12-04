@@ -8,7 +8,10 @@ the install path runs uninstall, then install, then one check per part, and stop
 an unknown part and an unknown CUDA version are refused.  The machine record: nvidia-smi's GPU query, RAM
 with and without a cgroup limit, physical cores and a CPU quota (fake /proc and /sys), the record written
 and read back, what a re-check lists as changed, the per-host default path; `--check` records without
-installing.
+installing.  PyTorch: the CUDA a torch is built for, from its local tag or its requirements; one of
+the other CUDA major (and torchvision with it) is moved to this CUDA's build in the same pip command as
+the GPU builds, from PyTorch's index; NEGATIVE CONTROLS: a torch of this CUDA, a CPU torch and --no-torch
+move nothing; --check names the mismatch and installs nothing.
 """
 import os
 import subprocess
@@ -154,6 +157,23 @@ check("fk install gpu --check: checks, records the machine (GPU from nvidia-smi,
 r = fk("install", "gpu", "--check", "--only", "cnn", smi=SMI12)
 check("a second --check lists what changed (the driver's CUDA 13.0 -> 12.4)", "driver_cuda: 13.0 -> 12.4" in r.stdout, r.stdout)
 
+# PyTorch: which CUDA a build is for, and what moves
+check("torch_cuda: local tags (+cu128 12, +cu130 13, +cpu, +rocm)",
+      [gi.torch_cuda(v) for v in ("2.10.0+cu128", "2.10.0+cu130", "2.10.0+cpu", "2.9.0+rocm6.4")] == [12, 13, "cpu", "rocm"])
+check("torch_cuda: a PyPI torch (no tag) from its requirements; neither -> None",
+      gi.torch_cuda("2.10.0", ["nvidia-cublas-cu12==12.8.4.1; platform_system == 'Linux'"]) == 12
+      and gi.torch_cuda("2.11.0", ["cuda-toolkit[cublas,cudart]==13.0.2; platform_system == 'Linux'"]) == 13
+      and gi.torch_cuda("2.10.0", ["filelock", "sympy>=1.13.3"]) is None)
+check("torch_tag: cu130 for 13; cu128 for 12 (cu126 under a 12.4 driver); none for the CPU",
+      (gi.torch_tag(13), gi.torch_tag(12), gi.torch_tag(12, (12, 4)), gi.torch_tag(12, (12, 9)), gi.torch_tag(0))
+      == ("cu130", "cu128", "cu126", "cu128", None))
+rq, idx, _ = gi.torch_plan(12, {"torch": "2.10.0+cu130"}, {"torch": []}, cuda=(12, 4))
+check("torch_plan: a CUDA 13 torch under a CUDA 12.4 driver -> +cu126 from the cu126 index",
+      rq == ["torch==2.10.0+cu126"] and idx.endswith("/cu126"))
+check("NEGATIVE CONTROL torch_plan: a CPU torch, or no torch, moves nothing",
+      gi.torch_plan(13, {"torch": "2.10.0+cpu"}, {"torch": []})[:2] == ([], None)
+      and gi.torch_plan(13, {}, {})[:2] == ([], None))
+
 # the install path, with subprocess.run recorded instead of run
 calls = []
 
@@ -179,6 +199,38 @@ try:
     calls.clear()
     rc = gi.main(cuda="13", only="cupy", log=log.append, hold=False)
     check("--no-hold: no hold on the pip line", rc == 0 and not any("pandas<" in x for x in calls[-2]))
+    calls.clear()
+    # PyTorch of the other CUDA major moves with the GPU builds, in the same pip command
+    req12 = {"torch": ["nvidia-cublas-cu12==12.8.4.1; platform_system == 'Linux'", "cuda-bindings==12.9.4"],
+             "torchvision": ["torch==2.10.0"]}
+    gi.installed = lambda: {"torch": "2.10.0+cu128", "torchvision": "0.25.0+cu128", "pandas": "2.2.3"}
+    calls.clear(); log = []
+    rc = gi.main(cuda="13", only="consensus", log=log.append, requires=req12)
+    ins = [c for c in calls if "install" in c and "-c" not in c][0]
+    check("torch 2.10.0+cu128 under the CUDA 13 builds: torch and torchvision move to +cu130 in the SAME pip "
+          "install as cuML, from PyTorch's cu130 index",
+          rc == 0 and "cuml-cu13>=25.10" in ins and "torch==2.10.0+cu130" in ins and "torchvision==0.25.0+cu130" in ins
+          and ins[ins.index("--extra-index-url") + 1] == "https://download.pytorch.org/whl/cu130"
+          and any("is the CUDA 12 build" in x for x in log), f"{ins} {log}")
+    calls.clear(); log = []
+    rc = gi.main(cuda="13", only="consensus", log=log.append, requires=req12, torch=False)
+    ins = [c for c in calls if "install" in c and "-c" not in c][0]
+    check("NEGATIVE CONTROL: --no-torch leaves torch out of the pip line and says so",
+          rc == 0 and not any(x.startswith("torch") for x in ins) and "--extra-index-url" not in ins
+          and any("left alone (--no-torch)" in x for x in log), f"{ins} {log}")
+    gi.installed = lambda: {"torch": "2.10.0+cu130", "pandas": "2.2.3"}
+    calls.clear()
+    gi.main(cuda="13", only="consensus", log=log.append, requires={"torch": []})
+    ins = [c for c in calls if "install" in c and "-c" not in c][0]
+    check("NEGATIVE CONTROL: a torch already built for CUDA 13 is not touched",
+          not any(x.startswith("torch") for x in ins) and "--extra-index-url" not in ins)
+    gi.installed = lambda: {"torch": "2.10.0+cu128", "pandas": "2.2.3"}
+    calls.clear(); log = []
+    rc = gi.main(cuda="13", only="consensus", log=log.append, requires=req12, check_only=True)
+    check("--check names the CUDA 12 torch and installs nothing",
+          not any("install" in c and "-c" not in c for c in calls)
+          and any("would move it to its cu130 build" in x for x in log), f"{calls} {log}")
+    gi.installed = lambda: {"cupy-cuda12x": "13.6", "pandas": "2.2.3"}
     calls.clear()
     fail_on = "install --upgrade"
     rc = gi.main(cuda="13", only="cupy", log=log.append)

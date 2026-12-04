@@ -23,6 +23,13 @@ records, and lists what changed since the last record (a new driver, a package a
 read_record() gives the record to code.  The installed major versions of pandas, numpy and packaging are held (`pandas<3`
 on the pip line when pandas 2 is installed): cuML 26.8 and newer pull a cuDF that wants pandas 3, which
 pip would otherwise install under every package that needs pandas 2; held, pip takes cuML 26.6.  Then each library is imported in a fresh interpreter to check it sees the GPU.
+
+PyTorch is not fiber-kit's, but it shares the environment: a torch built for the other CUDA major pins
+cuda-bindings to it (torch 2.10.0+cu128: cuda-bindings==12.9.4), and the CUDA 13 cuML/cuDF need 13.x, so
+pip leaves one side broken.  An installed torch (and torchvision, torchaudio) of the other CUDA major is
+reinstalled at the same version from PyTorch's index for this CUDA (cu130; cu128 or cu126 for CUDA 12) in
+the SAME pip command, so the resolver picks one cuda-bindings for both.  A CPU torch is left alone;
+--no-torch leaves every torch alone.  `--check` says when torch is the other build.
 """
 import datetime as _dt
 import importlib.metadata as md
@@ -56,6 +63,9 @@ CLASH = {
 # would upgrade pandas under every other package in the environment that pins pandas < 3 (2026-12-04, an
 # Anaconda base env with streamlit and mufasa); held, pip picks the newest cuML that fits (26.6 for pandas 2)
 HOLD = ("pandas", "numpy", "packaging")
+# PyTorch's packages, moved with the CUDA builds when built for the other CUDA major
+TORCH = ("torch", "torchvision", "torchaudio")
+TORCH_INDEX = "https://download.pytorch.org/whl/{tag}"
 CHECK = {   # run in a fresh interpreter; prints one line, exits 0 when the library sees a GPU (or, for 0, imports)
     "cupy": "import cupy; n = cupy.cuda.runtime.getDeviceCount(); print(f'cupy {cupy.__version__}: {n} device(s)'); "
             "raise SystemExit(0 if n > 0 else 1)",
@@ -266,6 +276,62 @@ def holds(have, names=HOLD):
     return out
 
 
+def torch_cuda(version, requires=()):
+    """The CUDA major a PyTorch distribution is built for: from the version's local tag (+cu130 -> 13,
+    +cu128 -> 12, +cpu -> 'cpu'), else from its requirements (nvidia-*-cu12 -> 12, nvidia-*-cu13 or
+    cuda-toolkit 13 -> 13; a PyPI torch has no tag); None when neither says."""
+    m = re.search(r"\+(cu(\d+)|cpu|rocm[\d.]*)$", version or "")
+    if m:
+        if m.group(1) == "cpu":
+            return "cpu"
+        if m.group(1).startswith("rocm"):
+            return "rocm"
+        return int(m.group(2)[:2])
+    for r in requires or ():
+        r = r.lower()
+        mm = re.match(r"nvidia-[a-z0-9-]+-cu(\d+)\b", r)
+        if mm:
+            return int(mm.group(1)[:2])
+        mm = re.match(r"cuda-toolkit\b.*?==\s*(\d+)", r)
+        if mm:
+            return int(mm.group(1))
+    return None
+
+
+def torch_tag(t, cuda=None):
+    """PyTorch's index tag for build target t: cu130 for 13; for 12, cu128 when the driver has 12.8 or
+    newer (or is not known), else cu126."""
+    if t == 13:
+        return "cu130"
+    if t == 12:
+        return "cu126" if (isinstance(cuda, tuple) and cuda < (12, 8)) else "cu128"
+    return None
+
+
+def torch_plan(t, have, requires=None, cuda=None):
+    """(requirements, extra index URL, [(name, installed version, its CUDA)]) to move an installed torch
+    of the other CUDA major to t's build; ([], None, ...) when nothing moves.  requires: {name: [Requires-Dist]}
+    (read from the environment when None)."""
+    found = []
+    for n in TORCH:
+        v = have.get(n)
+        if not v:
+            continue
+        if requires is not None:
+            rq = requires.get(n) or []
+        else:
+            try:
+                rq = md.requires(n) or []
+            except md.PackageNotFoundError:
+                rq = []
+        found.append((n, v, torch_cuda(v, rq)))
+    tag = torch_tag(t, cuda)
+    if not tag or not any(isinstance(c, int) and c != t for _, _, c in found):
+        return [], None, found
+    req = [f"{n}=={v.split('+')[0]}+{tag}" for n, v, c in found if isinstance(c, int)]
+    return req, TORCH_INDEX.format(tag=tag), found
+
+
 def plan(t, parts, have):
     """(requirements to install, distributions to remove, parts skipped) for build target t."""
     req, rm, skipped = [], [], []
@@ -310,7 +376,8 @@ def finish(drv, t, parts, checks, log, smi, record=True):
     return rec
 
 
-def main(cuda="auto", only="", dry_run=False, log=print, smi="nvidia-smi", hold=True, check_only=False):
+def main(cuda="auto", only="", dry_run=False, log=print, smi="nvidia-smi", hold=True, check_only=False,
+         torch=True, requires=None):
     parts = [p.strip() for p in only.split(",") if p.strip()] if only else list(PARTS)
     bad = [p for p in parts if p not in PARTS]
     if bad:
@@ -331,6 +398,19 @@ def main(cuda="auto", only="", dry_run=False, log=print, smi="nvidia-smi", hold=
     log(f"fk install gpu: {seen} -> {what}")
     for p in skipped:
         log(f"  {p}: skipped (no CPU build of it is needed: fiber-kit runs it on the CPU without one)")
+    treq, tidx, tfound = torch_plan(t, have, requires, drv if cuda == "auto" else None) if t else ([], None, [])
+    tag = tidx.rsplit("/", 1)[1] if tidx else ""
+    for n, v, c in tfound:
+        if isinstance(c, int) and c != t:
+            if not torch:
+                what = "left alone (--no-torch)"
+            elif check_only:
+                what = f"`fk install gpu` would move it to its {tag} build"
+            else:
+                what = f"moved to its {tag} build in the same pip command"
+            log(f"  {n} {v} is the CUDA {c} build (it pins cuda-bindings {c}.x): {what}")
+    if not torch:
+        treq, tidx = [], None
     if check_only:                                           # no install: check, record, compare
         checks = run_checks(parts, t, skipped, log)
         finish(drv, t, parts, checks, log, smi)
@@ -343,7 +423,8 @@ def main(cuda="auto", only="", dry_run=False, log=print, smi="nvidia-smi", hold=
     if hd:
         log("  holding the installed major versions (--no-hold to let pip move them): " + ", ".join(hd))
     if req:
-        cmds.append([py, "-m", "pip", "install", "--upgrade", *req, *hd])
+        cmds.append([py, "-m", "pip", "install", "--upgrade", *req, *treq, *hd]
+                    + (["--extra-index-url", tidx] if tidx else []))
     for c in cmds:
         log("  python " + shlex.join(c[1:]))
     if dry_run or not cmds:

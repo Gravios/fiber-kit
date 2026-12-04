@@ -396,7 +396,7 @@ _fk_complete() {
                     (( cword == 2 )) && opts="bash zsh" ;;
                 install)
                     if (( cword == 2 )); then opts="klusters-plugin gpu"
-                    elif [[ "${words[2]}" == "gpu" ]]; then opts="--cuda --only --dry-run --check --no-hold"
+                    elif [[ "${words[2]}" == "gpu" ]]; then opts="--cuda --only --dry-run --check --no-hold --no-torch"
                     else opts="--dir --force"; files=any; fi ;;
                 subsession)
                     if (( cword == 2 )); then opts="export clean"
@@ -470,7 +470,8 @@ def _cmd_install(a):
             from . import gpu_install as _gpu
         except ImportError:                               # pragma: no cover
             import gpu_install as _gpu
-        return _gpu.main(cuda=a.cuda, only=a.only, dry_run=a.dry_run, hold=not a.no_hold, check_only=a.check)
+        return _gpu.main(cuda=a.cuda, only=a.only, dry_run=a.dry_run, hold=not a.no_hold, check_only=a.check,
+                         torch=not a.no_torch)
     if a.what != "klusters-plugin":
         raise PlanError(f"`fk install` knows `klusters-plugin` and `gpu`, not {a.what!r}")
     try:
@@ -619,6 +620,9 @@ def main(argv=None):
                           "list what changed since the last record")
     ins.add_argument("--no-hold", action="store_true",
                      help="gpu: let pip change the major version of pandas / numpy / packaging (held by default)")
+    ins.add_argument("--no-torch", action="store_true",
+                     help="gpu: leave an installed PyTorch of the other CUDA major as it is (moved to this CUDA's "
+                          "build by default)")
     ins.add_argument("--dir", help="destination (default: Klusters' per-user plugin directory, or $KLUSTERS_PLUGIN_PATH)")
     ins.add_argument("-f", "--force", action="store_true", help="overwrite a differing descriptor")
     ss = sub.add_parser("subsession", help="export the spikes of chosen clusters as a sub-session a plan can run on "
