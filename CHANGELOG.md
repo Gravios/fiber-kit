@@ -4,6 +4,12 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.99.0] — curation_log.pairs(): every pair record is labelled (`role`, `kept`, `together`)
+
+- **Why:** Klusters (ns-0243) now writes the aligned-waveform pair records for splits, strips, reclusters and spike moves as well as merges and pairs left apart, each with a `role`. A model that learns "is this one unit?" needs one label across all of them.
+- **What:** each record gets `role` (filled in for older logs: `GROUP` / `HIERARCHY_EDIT` → `merged`, `CONSIDERED` → `considered`), `kept` (the action was not undone) and `together` (new `together(role, kept)`): True for a kept merge or an undone split / recluster, False for a pair left apart, an undone merge or a kept split / recluster, None for a spike move or a piece against a reference.
+- **Checked:** test_curation_log (8 checks; new: roles filled in, `together` for each kind, a spike move None).
+
 ## [0.98.1] — curation_log.pairs(): one record per pair and action (the final one)
 
 - **The problem:** Klusters' logger writes an entry that leaves its buffer early twice, once provisionally (`final: false`) and again when its status settles (`final: true`). Both copies point at the same `.mat` block. `pairs()` returned both, so 84 of the 0316 group 8 session's 391 pair records were doubles.

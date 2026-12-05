@@ -9,6 +9,8 @@ Checked:
   pairs() reads a log and its sidecar: each pair record's matrices at its offset, by name; 'merged' for a
     GROUP that stayed good;
   a pair logged provisionally and again when final is one record, the final one;
+  'role' filled in for an older log (GROUP -> merged, CONSIDERED -> considered), and 'together': a kept
+    merge True, a pair left apart False, a kept split False, an undone split True, a spike move None;
   NEGATIVE CONTROLS: an undone merge is not 'merged'; a record without mat_offset has no matrices; too
     few spikes -> merge_shape not ok.
 """
@@ -78,4 +80,21 @@ with tempfile.TemporaryDirectory() as td:
     check("'merged' for the GROUP that stayed good; NEGATIVE CONTROLS: the undone one is not, and a record "
           "without mat_offset has no matrices", P[0]["merged"] and not P[1]["merged"] and not P[2]["merged"]
           and "matrices" not in P[2])
+    with open(log, "a") as f:
+        for x in [dict(action="SPLIT", action_idx=3, status="good", phase="before"),
+                  dict(event="ACTION_DETAIL", detail="pair", action="SPLIT", action_idx=3, status="good",
+                       cluster_a=9, cluster_b=8, role="split_off_vs_source", edit="residual_outlier_strip"),
+                  dict(event="ACTION_DETAIL", detail="pair", action="WATERSHED", action_idx=4, status="bad",
+                       cluster_a=10, cluster_b=11, role="split_parts", edit="watershed"),
+                  dict(event="ACTION_DETAIL", detail="pair", action="MOVE_SPIKES", action_idx=5, status="good",
+                       cluster_a=12, cluster_b=13, role="move_from_vs_to")]:
+            f.write(json.dumps(x) + "\n")
+    Q = {x["action_idx"]: x for x in cl.pairs(log, matrices=False)}
+    check("'role' filled in for records without one: GROUP -> merged, CONSIDERED -> considered",
+          Q[0]["role"] == "merged" and Q[2]["role"] == "considered" and Q[3]["role"] == "split_off_vs_source")
+    check("'together': kept merge True, undone merge False, left apart False, kept strip False, undone "
+          "watershed True; NEGATIVE CONTROL: a spike move says nothing (None)",
+          Q[0]["together"] is True and Q[1]["together"] is False and Q[2]["together"] is False
+          and Q[3]["together"] is False and Q[4]["together"] is True and Q[5]["together"] is None
+          and not Q[3]["merged"])
 print(f"\ntest_curation_log: {ok} checks, 0 failed")

@@ -7,8 +7,14 @@
                           once provisionally (final: false) and again when it settles (final: true); the
                           final one is kept --
                           each with 'matrices': {name: (nSamples, nChannels) float32 array} when the
-                          record points into the sidecar (Klusters with ns-0242), and 'merged': True for a
-                          GROUP / HIERARCHY_EDIT whose action stayed good
+                          record points into the sidecar (Klusters with ns-0242), 'merged': True for a
+                          GROUP / HIERARCHY_EDIT whose action stayed good, 'role' (filled in for logs
+                          older than ns-0243: GROUP / HIERARCHY_EDIT -> merged, CONSIDERED -> considered),
+                          'kept' (the action was not undone) and 'together' (see `together`)
+    together(role, kept)  the label a "same unit?" model learns from one pair record: True for a merge
+                          kept, or a split / recluster undone (its pieces belonged together); False for a
+                          pair left apart, a merge undone, or a split / recluster kept; None where the
+                          record does not say (a spike move, a piece against a reference)
     merge_shape(A, tA, B, tB, all_t)
                           the same computation as Klusters' compute/mergeshape.h, in numpy: align both
                           clusters' spikes to their pooled median, then the 17 matrices and the scalars
@@ -39,6 +45,20 @@ def events(path):
     return out
 
 
+_SPLITS = ("split_off_vs_source", "split_parts", "recluster_pieces")
+
+
+def together(role, kept):
+    """Whether the curator's decision says the pair is one unit (see the module doc)."""
+    if role == "merged":
+        return bool(kept)
+    if role == "considered":
+        return False
+    if role in _SPLITS:
+        return not kept
+    return None
+
+
 def pairs(path, matrices=True):
     """The pair records of one curation log, with their matrices read from the sidecar."""
     ev = events(path)
@@ -57,7 +77,12 @@ def pairs(path, matrices=True):
                 continue
             out[seen[key]] = None
         r = dict(e)
-        r["merged"] = e.get("action") in ("GROUP", "HIERARCHY_EDIT") and e.get("status", status.get(e.get("action_idx"))) == "good"
+        kept = e.get("status", status.get(e.get("action_idx"))) == "good"
+        role = e.get("role") or {"GROUP": "merged", "HIERARCHY_EDIT": "merged",
+                                 "CONSIDERED": "considered"}.get(e.get("action"))
+        r["role"], r["kept"] = role, kept
+        r["merged"] = role == "merged" and kept
+        r["together"] = together(role, kept)
         if matrices and "mat_offset" in e:
             mf = os.path.join(os.path.dirname(os.path.abspath(path)), e.get("mat_file") or os.path.basename(path) + ".mat")
             if mf not in mm:
