@@ -2039,6 +2039,21 @@ moved onto it, or left.  `<base>.cnn.<method>.<g>.<out>_h.children.tsv` names ev
 parent, kind, unit, spikes).  Numbering as fiber-unmix-children: self child p + 10000, other
 children 20000 and up.
 
+**Tidying the units** (0.96.0).  `--tidy core|resid|both` runs Klusters' two clean-ups on every training
+unit before the net is trained, on the `.spk` Klusters shows: Split Off Spurious Spikes (the core cut,
+`fiber_corecut.analyse`, the whole unit) and Strip Residual Outliers (`fiber_corecut.residual_outliers`,
+per `--block-min` chunk, both tails at `--tidy-k`).  Both agree with Klusters' own code spike for spike.
+What they take out is no class example and does not calibrate the residual bound; it is explained like
+the noise.  Named as its own unit, it stays where it was.  Named as another unit, or as a collision or a
+shadow, it goes where any explained spike goes.  Unexplained, it stays in its unit as a `spurious` /
+`outlier` child.  The cuts propose, the net decides -- the core cut errs on the side of splitting.
+`.cnn.<method>.<g>.<out>.tidy.tsv` gives per unit what was taken out and what became of it.
+
+**The loop.**  Curate in Klusters (it realigns on every merge) ->
+`fiber-realign <session> <g> --clu <curated .clu> --align-algo klusters --reextract --refeaturize --variants all`
+(re-centres every unit, including the spikes the last round put into it, and rewrites the shared `.res`,
+`.spk`, `.fet`) -> `fiber-cnn --in <curated stage> --auto-quality --tidy both --accept-p 0.9` -> Klusters.
+
 **Accepting confident answers** (0.95.0).  `--accept-p 0.9` puts one-unit spikes and collisions the
 net named with p1 >= 0.9, on a unit of at least `--accept-min-n` (500) spikes, straight under that unit
 in the hierarchy -- a child of it, `one accepted` / `collision accepted` in the children table -- instead
@@ -2109,6 +2124,8 @@ Positional: `base`, `elec`
 | `--collision-as` | `unit` | collisions: into the unit on the detection (default) or one new cluster — choices: `unit`, `cluster` |
 | `--accept-p` | `0.0` | hierarchy: put one-unit and collision spikes the net named with p1 >= this straight under their unit, as a child of it, instead of under the collision cluster (0: off; 0.9 kept 90-96%% of what the curator accepted on 0316 group 7) |
 | `--accept-min-n` | `500` | --accept-p only for units of at least this many spikes (default 500) |
+| `--tidy` | `none` | clean the training units first with Klusters' Split Off Spurious Spikes (core) and/or Strip Residual Outliers (resid), on the .spk Klusters shows: what they take out is no class example and is explained like the noise -- named as its own unit, it stays where it was; unexplained, a 'spurious' / 'outlier' child of its unit in the hierarchy (default none) — choices: `none`, `core`, `resid`, `both` |
+| `--tidy-k` | `3.0` | --tidy resid: both tails at median + k * 1.4826 MAD (Klusters' default 3) |
 | `--children` | `1` | 1 (default) = also write the stage as a hierarchy under <out-tag>_h: every explained detection under one new collision cluster, a child per kind and unit (and one for the shadows), to move onto their units in Klusters; 0 = the flat .clu only — choices: `0`, `1` |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_cnn) |
 | `--train-quality` | `""` | comma list of Quality values whose units train the net, e.g. good (default: every kept unit trains) |

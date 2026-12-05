@@ -4,6 +4,31 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.96.0] — fiber-cnn --tidy: Klusters' Split Off Spurious Spikes and Strip Residual Outliers in the loop
+
+- **`--tidy core|resid|both`** (default none) and **`--tidy-k`** (3). Before the net is trained, every training unit is cleaned on the `.spk` Klusters shows:
+  - *core:* Split Off Spurious Spikes, `fiber_corecut.analyse`, on the whole unit.
+  - *resid:* Strip Residual Outliers, the new `fiber_corecut.residual_outliers`, per `--block-min` chunk with Klusters' neighbour pooling, both tails at `--tidy-k`.
+- **What they take out** is no class example and does not calibrate the residual bound. It is explained like the noise:
+  - named as its own unit, it stays where it was;
+  - named as another unit, or as a collision or a shadow, it goes where any explained spike goes;
+  - unexplained, it stays in its unit as a `spurious` (core) or `outlier` (residual) child.
+
+  The cuts propose, the net decides. The core cut errs on the side of splitting: on 0316 group 7's fc_xcm it took half of units 4, 25, 55 and 56.
+- **New `<out>.tidy.tsv`:** per unit, what was taken out and what became of it.
+- **`fiber_corecut.residual_outliers`** is a port of KlustersDoc::detectResidualOutliers, the self-template form. It agrees spike for spike with a harness built from klustersdoc_strip.cpp's own functions on ten 0316 group 7 units (unit 72: 6,555 of 61,938) and on the test's seeded mixture. `fiber_corecut.analyse` agrees with corecut.h spike for spike on six group 7 units.
+- **The loop, in docs/stages.md:** Klusters (it realigns on every merge), then `fiber-realign --align-algo klusters --reextract --refeaturize --variants all` on the curated `.clu` (it re-centres the spikes the last round put into the units), then `fiber-cnn --auto-quality --tidy both --accept-p 0.9`, then Klusters.
+- **Checked:** new test_cnn_tidy (11 checks):
+  - residual_outliers equals the C++ on the seeded mixture;
+  - every intruder is flagged;
+  - chunk pooling;
+  - tidy_units' codes;
+  - build_children's spurious / outlier children;
+  - the command with `--tidy both`: the `.tidy.tsv` adds up, spikes named as their own unit stay, the hierarchy nests.
+  - NEGATIVE CONTROLS: under min_spikes and with both tails off nothing is flagged.
+
+  test_cnn (23), test_cnn_curated (39), test_clean (37); gen_stages_doc. Not yet run on a real session.
+
 ## [0.95.0] — fiber-cnn --accept-p: confident answers go straight onto their unit
 
 - **`--accept-p P`** (0 is off, the default) and **`--accept-min-n N`** (500). In the hierarchy, one-unit spikes and collisions the net named with p1 >= P, on a unit of at least N spikes, become a child of that unit, not of the collision cluster. In the children table their kinds are `one accepted` and `collision accepted`, and the parent column is the unit. Everything else is as before; the flat stage is unchanged.

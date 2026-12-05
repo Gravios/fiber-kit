@@ -32,6 +32,11 @@
 #  to be more than half the cluster.  The order is quadratic in the spikes: above
 #  max_ordered an evenly spaced subset is ordered and cut, and the others are
 #  kept when they lie within the cut's own step of the kept subset's mean.
+#
+#  Also residual_outliers(): Klusters' Split -> Strip Residual Outliers
+#  (KlustersDoc::detectResidualOutliers, klustersdoc_strip.cpp), self-template form, per
+#  time chunk -- each spike's gain-free residual to the cluster's own median, split into an
+#  on-channel and an off-channel term, each cut at its own robust tail.
 # ══════════════════════════════════════════════════════════════════════════════
 import math
 
@@ -243,3 +248,114 @@ def residual_variance(waves, min_spikes=30):
     v = ((W - med) ** 2).mean(0)[edge:ns - edge]
     energy = float((med[edge:ns - edge] ** 2).sum())
     return float((v - noise).sum() / energy) if energy > 0.0 else float("nan")
+
+
+# ── Strip Residual Outliers (klustersdoc_strip.cpp) ─────────────────────────────────────────────────
+RESIDUAL_DEFAULTS = dict(k_on=3.0, k_off=3.0, min_gain=0.25, window=None, min_spikes=40)
+
+
+def _robust_tail(v, k):
+    """residRobustTail: median + k * 1.4826 * MAD (upper middles, as nth_element); inf for a
+    zero MAD or no values."""
+    v = np.asarray(v, np.float64)
+    if not v.size:
+        return np.inf
+    mid = v.size // 2
+    med = np.partition(v, mid)[mid]
+    mad = np.partition(np.abs(v - med), mid)[mid]
+    return med + k * 1.4826 * mad if mad > 0 else np.inf
+
+
+def _resid_template(w, window):
+    """residBuildTemplate on (m, nCh, nSamp): (T, h, u, Eon), or None (under 8 spikes, flat)."""
+    m, nch, ns = w.shape
+    s = w[::max(1, m // 1024)]
+    if len(s) < 8:
+        return None
+    T = _upper_median(s, 0).astype(np.float32)
+    h = np.ones(ns)
+    if window and window > 0:
+        tp = int(np.argmax((T.astype(np.float64) ** 2).sum(0)))
+        half = max(1, window // 2)
+        d = np.arange(ns) - tp
+        amp = 0.54 - 0.46 * np.cos(2 * np.pi * (d + half) / (2.0 * half))
+        h = np.where(np.abs(d) <= half, amp * amp, 0.0)        # the amplitude taper, squared
+    Ec = (h[None] * T.astype(np.float64) ** 2).sum(1)
+    if not Ec.max() > 0:
+        return None
+    u = Ec / Ec.max()
+    Eon = float((u * Ec).sum())
+    return (T, h, u, Eon) if Eon > 0 else None
+
+
+def _resid_score(w, tpl, min_gain):
+    """residScoreRows: (on, off, state) -- state 1 scored, 2 no template-shaped signal (gain < min_gain)."""
+    T, h, u, Eon = tpl
+    x = w.astype(np.float64)
+    Td = T.astype(np.float64)
+    a = (u[None] * (h[None, None] * x * Td[None]).sum(2)).sum(1) / Eon
+    state = np.where(a >= min_gain, 1, 2)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        q = (h[None, None] * (x - a[:, None, None] * Td[None]) ** 2).sum(2)
+        nrm = a * a * Eon
+        on = (u[None] * q).sum(1) / nrm
+        off = ((1.0 - u)[None] * q).sum(1) / nrm
+    on[state != 1] = 0.0
+    off[state != 1] = 0.0
+    return on, off, state
+
+
+def residual_outliers(wav, chunk=None, **params):
+    """Klusters' Strip Residual Outliers on ONE cluster, the self-template form.  wav (n, nSamp, nCh),
+    the .spk layout.  Per spike x, with T the per-point median (<= 1024 evenly strided spikes), h a
+    squared Hamming taper of `window` samples (default nSamp // 2) on T's peak, E_c = sum_t h T^2,
+    u_c = E_c / max E_c, Eon = sum u_c E_c:
+        a = sum_c u_c sum_t h x T / Eon,  q_c = sum_t h (x - a T)^2,
+        on = sum_c u_c q_c / (a^2 Eon),   off = sum_c (1 - u_c) q_c / (a^2 Eon).
+    A spike is flagged when on or off is past its own robust tail (median + k * 1.4826 MAD over the
+    scored spikes; k_on / k_off, 0 = that term off) or its gain a is below min_gain.  chunk: per-spike
+    time-chunk index (None: one); a chunk short of min_spikes borrows its neighbours, one each way at a
+    time, for the template and the tails, and only its own spikes are flagged from them.  Clusters under
+    min_spikes are left alone.  Returns (flag (n,) bool, counts dict on / off / both / no_gain)."""
+    p = dict(RESIDUAL_DEFAULTS)
+    p.update(params)
+    W = np.asarray(wav, np.float32).transpose(0, 2, 1)         # -> (n, nCh, nSamp), Klusters' read
+    n = W.shape[0]
+    window = p["window"] if p["window"] is not None else max(1, W.shape[2] // 2)
+    flag = np.zeros(n, bool)
+    cnt = dict(on=0, off=0, both=0, no_gain=0)
+    if n < p["min_spikes"] or (p["k_on"] <= 0 and p["k_off"] <= 0):
+        return flag, cnt
+    ch = np.zeros(n, np.int64) if chunk is None else np.asarray(chunk, np.int64)
+    last = int(ch.max())
+    by = [np.flatnonzero(ch == k) for k in range(last + 1)]
+    for k in range(last + 1):
+        mine = by[k]
+        if not mine.size:
+            continue
+        lo = hi = k
+        c = mine.size
+        while c < p["min_spikes"] and (lo > 0 or hi < last):
+            if lo > 0:
+                lo -= 1
+                c += by[lo].size
+            if hi < last:
+                hi += 1
+                c += by[hi].size
+        rows = np.concatenate(by[lo:hi + 1])
+        tpl = _resid_template(W[rows], window)
+        if tpl is None:
+            continue
+        on, off, st = _resid_score(W[rows], tpl, p["min_gain"])
+        if st.size < p["min_spikes"]:
+            continue
+        t_on = _robust_tail(on[st == 1], p["k_on"]) if p["k_on"] > 0 else np.inf
+        t_off = _robust_tail(off[st == 1], p["k_off"]) if p["k_off"] > 0 else np.inf
+        own = np.isin(rows, mine)
+        fo, ff, ng = (st == 1) & (on > t_on), (st == 1) & (off > t_off), st == 2
+        flag[rows[(fo | ff | ng) & own]] = True
+        cnt["on"] += int((fo & ~ff & own).sum())
+        cnt["off"] += int((ff & ~fo & own).sum())
+        cnt["both"] += int((fo & ff & own).sum())
+        cnt["no_gain"] += int((ng & own).sum())
+    return flag, cnt

@@ -43,6 +43,11 @@ The .clu: one-unit spikes go to one new cluster (--one-as cluster, default), one
 unit (units), or into the unit (assign); collisions into the unit on the detection (--collision-as
 unit, default) or one new cluster; shadows to one new cluster; unexplained keep their label.  Kept
 spikes are never moved.  The manifest <base>.cnn.<method>.<g>.<out>.tsv holds every explained row.
+With --tidy core|resid|both the training units are cleaned first with Klusters' Split Off Spurious
+Spikes and Strip Residual Outliers (fiber_corecut, on the .spk Klusters shows): what they take out is no
+class example and is explained like the noise -- named as its own unit by the net it stays where it was,
+named otherwise it goes where any explained spike goes, unexplained it stays in its unit as a 'spurious'
+/ 'outlier' child.  The cuts propose, the net decides.
 With --accept-p P the hierarchy puts the confident answers straight onto their unit: one-unit
 spikes and collisions named with p1 >= P whose unit holds --accept-min-n spikes become a child of
 that unit ('one accepted' / 'collision accepted'), not of the collision cluster.
@@ -79,6 +84,7 @@ import time
 import numpy as np
 
 try:
+    from . import fiber_corecut as fcc
     from . import fiber_deconv as fd
     from . import fiber_doubtful as fdb
     from . import fiber_unmix as fu
@@ -86,6 +92,7 @@ try:
     from . import neuro_io as nio
     from . import session_yaml as sy
 except ImportError:
+    import fiber_corecut as fcc
     import fiber_deconv as fd
     import fiber_doubtful as fdb
     import fiber_unmix as fu
@@ -380,29 +387,31 @@ def explain_block(p, D, read_raw, res, rows_todo, rows_calib, *, thr=0.7, resid_
 
 def cnn(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids=(0, 1), n_samples=None, block_min=30.0,
         blocks=None, min_n=30, equiv_cos=0.97, steps=3000, batch=64, width=64, thr=0.7, resid_q=0.95,
-        on_dt=3.0, calib_n=400, seed=0, log=None, train_ids=None, block_step=None):
+        on_dt=3.0, calib_n=400, seed=0, log=None, train_ids=None, block_step=None, exclude=None):
     """Explain the rows `todo` (res in any order: rows out of time order, as a realign leaves a few, are
     sorted for the work and the answer given back in the caller's order).  Returns per-row arrays kind, block, k1..k3, dt1..dt3, p1..p3, n_net (units
     the net named before the residual check), resid, resid_max (NONE / -1 / nan where not explained) and
     `blocks`, one dict per block.  train_ids: when given, only these clusters are classes and calibrate the
     residual bound (the curated units); otherwise every kept cluster is.  block_step (minutes, <= block_min):
     one net per step of block_step minutes, trained on the block_min minutes centred on it; None: the
-    plain tiling (block_step = block_min)."""
+    plain tiling (block_step = block_min).  exclude: rows that are no class example and do not calibrate,
+    though their cluster trains (the spikes --tidy took out of the units)."""
     res = np.asarray(res, np.int64)
     clu = np.asarray(clu, np.int64)
     todo = np.asarray(todo, bool)
+    exclude = np.zeros(len(res), bool) if exclude is None else np.asarray(exclude, bool)
     o = np.argsort(res, kind="stable")
     if np.array_equal(o, np.arange(len(res))):
         return _cnn_sorted(read_raw, res, clu, nsamp, peak, sr, todo=todo, noise_ids=noise_ids, n_samples=n_samples,
                            block_min=block_min, blocks=blocks, min_n=min_n, equiv_cos=equiv_cos, steps=steps,
                            batch=batch, width=width, thr=thr, resid_q=resid_q, on_dt=on_dt, calib_n=calib_n,
-                           seed=seed, log=log, train_ids=train_ids, block_step=block_step)
+                           seed=seed, log=log, train_ids=train_ids, block_step=block_step, exclude=exclude)
     # a realign leaves a few rows out of time order: the work is done in time order, the answer is
     # given back in the caller's row order
     u = _cnn_sorted(read_raw, res[o], clu[o], nsamp, peak, sr, todo=todo[o], noise_ids=noise_ids, n_samples=n_samples,
                     block_min=block_min, blocks=blocks, min_n=min_n, equiv_cos=equiv_cos, steps=steps, batch=batch,
                     width=width, thr=thr, resid_q=resid_q, on_dt=on_dt, calib_n=calib_n, seed=seed, log=log,
-                    train_ids=train_ids, block_step=block_step)
+                    train_ids=train_ids, block_step=block_step, exclude=exclude[o])
     out = {}
     for key, v in u.items():
         if isinstance(v, np.ndarray) and v.shape[:1] == (len(res),):
@@ -437,12 +446,14 @@ def block_windows(n_samples, L, S=None):
 
 def _cnn_sorted(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids, n_samples, block_min, blocks, min_n,
                 equiv_cos, steps, batch, width, thr, resid_q, on_dt, calib_n, seed, log, train_ids=None,
-                block_step=None):
+                block_step=None, exclude=None):
     log = log or (lambda s: None)
     n = len(res)
     kept = fu.kept_mask(clu, noise_ids)
     if train_ids is not None:
         kept &= np.isin(clu, list(train_ids))
+    if exclude is not None:
+        kept &= ~np.asarray(exclude, bool)
     n_samples = int(n_samples if n_samples is not None else res.max() + 4 * nsamp)
     L = max(1, int(round(block_min * 60 * sr)))
     S = L if not block_step else max(1, int(round(min(block_step, block_min) * 60 * sr)))
@@ -525,6 +536,29 @@ def relabel(clu, u, one_as="cluster", collision_as="unit"):
     return new, ids
 
 
+def tidy_units(spk, clu, units, res, chunk_len, sr, *, how="both", k=3.0, log=None):
+    """Klusters' two clean-ups on every unit in `units`: Split Off Spurious Spikes (fiber_corecut.analyse,
+    the whole unit) and Strip Residual Outliers (fiber_corecut.residual_outliers, per chunk_len samples of
+    res, both tails at k).  spk: the .spk Klusters shows (n, nSamp, nCh).  Returns per row 0, 1 (past the
+    core cut), 2 (a residual outlier only); and per unit (core, resid) counts."""
+    log = log or (lambda s: None)
+    out = np.zeros(len(clu), np.int8)
+    per = {}
+    for c in units:
+        rows = np.flatnonzero(clu == c)
+        W = np.asarray(spk[rows], np.float32)
+        core = np.zeros(len(rows), bool)
+        rr = np.zeros(len(rows), bool)
+        if how in ("core", "both"):
+            core = ~np.asarray(fcc.analyse(W, sr)["keep"], bool)
+        if how in ("resid", "both"):
+            rr, _ = fcc.residual_outliers(W, chunk=res[rows] // max(1, chunk_len), k_on=k, k_off=k)
+        out[rows[rr]] = 2
+        out[rows[core]] = 1
+        per[int(c)] = (int(core.sum()), int((rr & ~core).sum()))
+    return out, per
+
+
 def accepted(clu, u, p_min, min_n=500):
     """Rows whose answer goes straight onto their unit: one-unit spikes and collisions the net named
     with p1 >= p_min, whose unit (k1) holds at least min_n spikes of the stage.  On 0316 group 7 the
@@ -540,7 +574,10 @@ def accepted(clu, u, p_min, min_n=500):
     return np.isin(u["kind"], (ONE, COLLISION)) & (p1 >= p_min) & np.isin(u["k1"], big)
 
 
-def build_children(clu, u, child_in=None, accept=None):
+TIDY_KINDS = {1: "spurious", 2: "outlier"}
+
+
+def build_children(clu, u, child_in=None, accept=None, tidy=None):
     """The stage as a hierarchy: every explained detection (one, collision, shadow) under ONE new parent,
     the collision cluster, as a child per kind and unit -- the one-unit spikes named for unit k, the
     collisions whose first unit (the one on the detection) is k -- and one child for the shadows.  Kept
@@ -550,7 +587,9 @@ def build_children(clu, u, child_in=None, accept=None):
     child_in: the input stage's own child layer (.clc), when it has one -- a curated hierarchy.  Kept and
     unexplained spikes then keep their child, and the new children are numbered above its ids.
     accept: rows (from accepted()) that go under their unit (k1) instead, as a child per kind and unit of
-    that parent -- kinds 'one accepted' / 'collision accepted' in the table."""
+    that parent -- kinds 'one accepted' / 'collision accepted' in the table.  tidy: per row 0, or 1 / 2 for a
+    spike --tidy took out of its unit (core cut / residual outlier) that nothing explained: it stays under its
+    unit as a child per unit and kind ('spurious' / 'outlier'), beside the unit's own children."""
     clu = np.asarray(clu, np.int64)
     acc = np.zeros(len(clu), bool) if accept is None else np.asarray(accept, bool)
     if child_in is not None:
@@ -589,6 +628,15 @@ def build_children(clu, u, child_in=None, accept=None):
             child[rows] = nxt
             table.append((nxt, KIND_NAMES[kind], int(k), int(rows.sum())))
             nxt += 1
+    if tidy is not None:
+        td = np.asarray(tidy, np.int8) * ~expl
+        for code, name in TIDY_KINDS.items():
+            m = td == code
+            for k in np.unique(parent[m]):
+                rows = m & (parent == k)
+                child[rows] = nxt
+                table.append((nxt, name, int(k), int(rows.sum())))
+                nxt += 1
     m = u["kind"] == SHADOW
     if m.any():
         child[m] = nxt
@@ -795,6 +843,13 @@ def main(argv=None):
                          "90-96%% of what the curator accepted on 0316 group 7)")
     ap.add_argument("--accept-min-n", type=int, default=500,
                     help="--accept-p only for units of at least this many spikes (default 500)")
+    ap.add_argument("--tidy", default="none", choices=("none", "core", "resid", "both"),
+                    help="clean the training units first with Klusters' Split Off Spurious Spikes (core) and/or "
+                         "Strip Residual Outliers (resid), on the .spk Klusters shows: what they take out is no class "
+                         "example and is explained like the noise -- named as its own unit, it stays where it was; "
+                         "unexplained, a 'spurious' / 'outlier' child of its unit in the hierarchy (default none)")
+    ap.add_argument("--tidy-k", type=float, default=3.0,
+                    help="--tidy resid: both tails at median + k * 1.4826 MAD (Klusters' default 3)")
     ap.add_argument("--children", type=int, default=1, choices=(0, 1),
                     help="1 (default) = also write the stage as a hierarchy under <out-tag>_h: every explained "
                          "detection under one new collision cluster, a child per kind and unit (and one for the "
@@ -912,6 +967,22 @@ def main(argv=None):
         noise_ids = tuple(noise_ids) + explain_ids
     todo = np.isin(clu, list(noise_ids))
     kept = fu.kept_mask(clu, noise_ids) if train_ids is None else np.isin(clu, list(train_ids))
+    tidy = np.zeros(n, np.int8)
+    tidy_per = {}
+    if a.tidy != "none":
+        tspk = a.spk or nio.method_spk_path(base, a.elec, a.clu_method)[0]
+        if not tspk or not os.path.exists(tspk):
+            raise SystemExit(f"fiber-cnn: --tidy needs the .spk Klusters shows for '{a.clu_method}' (--spk)")
+        tsp = nio.open_spk_file(tspk, NS, len(cfg["channels"]))
+        nio.check_spk_count(n, tsp, tspk, NS, len(cfg["channels"]))
+        L = max(1, int(round(a.block_min * 60 * sr)))
+        tidy, tidy_per = tidy_units(tsp, clu, np.unique(clu[kept]), res, L, sr, how=a.tidy, k=a.tidy_k, log=log)
+        t = tidy > 0
+        top = sorted(tidy_per.items(), key=lambda kv: -sum(kv[1]))[:6]
+        log(f"[cnn] tidy ({a.tidy}, {os.path.basename(tspk)}): {int((tidy == 1).sum()):,} past the core cut, "
+            f"{int((tidy == 2).sum()):,} residual outliers, of {int(kept.sum()):,} spikes in {len(tidy_per)} units "
+            f"-> no class examples, explained | most from " + ", ".join(f"{c} ({cc + rr:,})" for c, (cc, rr) in top))
+        todo |= t
     tag = a.out_tag or (f"{a.clu_stage}_cnn" if a.clu_stage else "cnn")
     jax, _, _ = _jax()
     log(f"[cnn] {os.path.basename(base)} group {a.elec}: {n:,} spikes, stage '{a.clu_stage}' | "
@@ -920,7 +991,19 @@ def main(argv=None):
     u = cnn(read_raw, res, clu, NS, peak, sr, todo=todo, noise_ids=noise_ids, n_samples=mm.shape[0],
             block_min=a.block_min, block_step=a.block_step or None, blocks=fu._block_set(a.blocks), min_n=a.min_n, equiv_cos=a.equiv_cos,
             steps=a.steps, batch=a.batch, width=a.width, thr=a.thr, resid_q=a.resid_q, on_dt=a.on_dt,
-            calib_n=a.calib_n, seed=a.seed, log=log, train_ids=train_ids)
+            calib_n=a.calib_n, seed=a.seed, log=log, train_ids=train_ids, exclude=tidy > 0)
+    tidy_out = None
+    if a.tidy != "none":
+        t = tidy > 0
+        vouch = t & (u["kind"] == ONE) & (u["k1"] == clu)
+        tidy_out = {c: dict(vouched=int((vouch & (clu == c)).sum()),
+                            **{KIND_NAMES[k]: int((t & ~vouch & (clu == c) & (u["kind"] == k)).sum())
+                               for k in (ONE, COLLISION, SHADOW, UNEXPLAINED)}) for c in tidy_per}
+        u["kind"][vouch] = NONE                         # named as its own unit: it stays where it was
+        log(f"[cnn] tidy: of {int(t.sum()):,} spikes taken out, {int(vouch.sum()):,} named as their own unit "
+            f"(stay), {int((t & (u['kind'] == ONE)).sum()):,} as another unit, "
+            f"{int((t & (u['kind'] == COLLISION)).sum()):,} collisions, {int((t & (u['kind'] == SHADOW)).sum()):,} "
+            f"shadows, {int((t & (u['kind'] == UNEXPLAINED)).sum()):,} unexplained (stay in their unit)")
     done = u["kind"] != NONE
     nd = max(1, int(done.sum()))
     log("[cnn] " + "  ".join(f"{KIND_NAMES[k]} {int((u['kind'] == k).sum()):,} ({(u['kind'] == k).sum() / nd:.1%})"
@@ -937,6 +1020,15 @@ def main(argv=None):
     log(f"[cnn] wrote {os.path.basename(path)}: {int((new != clu).sum()):,} spikes left the noise | {where}, "
         f"{cw}, shadows -> {ids['shadow']}; unexplained keep their label")
     log(f"[cnn] wrote {os.path.basename(man)}")
+    if tidy_out is not None:
+        tpath = nio.session_path(base, "cnn", a.elec, variant=a.clu_method, tag=tag) + ".tidy.tsv"
+        with nio.atomic_write(tpath, "w") as f:
+            f.write("cluster\tspikes\tcore_cut\tresidual\tvouched\tone\tcollision\tshadow\tunexplained\n")
+            for c, (cc, rr) in sorted(tidy_per.items()):
+                o = tidy_out[c]
+                f.write(f"{c}\t{int((clu == c).sum())}\t{cc}\t{rr}\t{o['vouched']}\t{o['one']}\t{o['collision']}\t"
+                        f"{o['shadow']}\t{o['unexplained']}\n")
+        log(f"[cnn] wrote {os.path.basename(tpath)} (per unit: what --tidy took out and what became of it)")
     if curated is not None:
         cpath = nio.session_path(base, "cnn", a.elec, variant=a.clu_method, tag=tag) + ".curation.tsv"
         with nio.atomic_write(cpath, "w") as f:
@@ -964,7 +1056,8 @@ def main(argv=None):
         if a.accept_p > 0:
             log(f"[cnn] accepted onto their unit (p1 >= {a.accept_p}, unit >= {a.accept_min_n} spikes): "
                 f"{int(acc.sum()):,} of {int(np.isin(u['kind'], (ONE, COLLISION)).sum()):,} one-unit and collision spikes")
-        parent, child, clp, table, P = build_children(clu, u, child_in, acc)
+        tid = np.where((tidy > 0) & (u["kind"] == UNEXPLAINED), tidy, 0) if a.tidy != "none" else None
+        parent, child, clp, table, P = build_children(clu, u, child_in, acc, tid)
         if not fuc.check_nesting(parent, child):                     # cannot happen; refuse rather than write
             raise SystemExit("fiber-cnn: a child spans two parents -- nothing written under " + htag)
         paths = [nio.write_clu_file(nio.session_path(base, t, a.elec, variant=a.clu_method, tag=htag), ids)
@@ -975,7 +1068,8 @@ def main(argv=None):
         with nio.atomic_write(tpath, "w") as f:
             f.write("child\tparent\tkind\tunit\tspikes\n")
             for ch, kind, k, nsp in table:
-                f.write(f"{ch}\t{k if kind.endswith('accepted') else P}\t{kind}\t{'' if k < 0 else k}\t{nsp}\n")
+                f.write(f"{ch}\t{k if kind.endswith('accepted') or kind in TIDY_KINDS.values() else P}\t{kind}\t"
+                        f"{'' if k < 0 else k}\t{nsp}\n")
         nk = {kn: sum(1 for t in table if t[1] == kn) for kn in ("one", "collision", "shadow")}
         nacc = sum(t[3] for t in table if t[1].endswith("accepted"))
         if nacc:
