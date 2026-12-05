@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.101.0] — fiber-cnn: spikes the curator already deleted are not proposed again
+
+- **The problem:** each round fiber-cnn explains the noise again, deleted spikes included. On 0316 group 8 it named the same group each round -- 30 of the 32 spikes it gave unit 68 in round 3 were the spikes it gave the same 45-spike unit in round 2 -- and the curator deleted them to the artefact cluster both times.
+- **What:** `--skip-rejected auto` (default) reads the manifest of the run the input stage curates (`<stage>.tsv`, or the stage less `_h`): the spikes it named (one-unit, collision, shadow) that are in a noise cluster now are not explained and keep their label. The list is written to `<out>.rejected.tsv` and carried to the next round; a spike leaves it once it is out of the noise. A manifest whose rows no longer sit at their spike (more than 5 % over 64 samples away: re-detected) is not used, with a note. `--skip-rejected off` restores the old behaviour; `--rejected-from` adds a manifest or list.
+- **On the data:** round 3 of 0316 group 8 would have skipped 73 of 447 named spikes. Of those, the curator sent 30 to the artefact cluster again, put 21 in the review parent and 15 in the shadow parent, and left 4 on small parents.
+- **Checked:** new test_cnn_rejected (9 checks: the prior run found from `<stage>` / `<stage less _h>`; named-then-deleted rows turned down, moved-to-a-unit and earlier-unexplained ones not, the carried list; NEGATIVE CONTROLS: a row past the `.res`, re-detected rows, a missing file, noise never named). test_cnn_curated (41, 2 new: after the curator deletes half the spikes named for A, the next run lists exactly them in `.rejected.tsv` and the count to explain drops by exactly them; NEGATIVE CONTROL: `--skip-rejected off` explains them again). test_cnn (23), test_cnn_tidy (11) pass. docs/stages.md regenerated.
+
 ## [0.100.0] — curation_log: every feature space's matrices, and the log's copy of the probe
 
 - **Why:** Klusters (ns-0244) writes each pair's 17 matrices once per feature space's `.spk` (`mat_spaces`), and copies the probe geometry and the recording's gain into the log, so a log stands alone.

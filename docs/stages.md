@@ -2054,6 +2054,19 @@ shadow, it goes where any explained spike goes.  Unexplained, it stays in its un
 (re-centres every unit, including the spikes the last round put into it, and rewrites the shared `.res`,
 `.spk`, `.fet`) -> `fiber-cnn --in <curated stage> --auto-quality --tidy both --accept-p 0.9` -> Klusters.
 
+**Spikes already turned down** (0.101.0).  Each round fiber-cnn explains the noise again, so it named
+the same group the curator kept deleting -- on 0316 group 8, 30 of the 32 spikes it gave unit 68 in round
+3 were spikes it had given the same small unit in round 2, deleted to the artefact cluster both times.
+By default (`--skip-rejected auto`) a run on a curated stage reads the manifest of the run that stage
+curates (`<stage>.tsv`, or `<stage less _h>.tsv`): what that run named as one-unit, collision or shadow
+and the curator has since put in a noise cluster is not explained again and stays where it is.  The list
+is written to `<out>.rejected.tsv` and read by the next round, so a rejection lasts while the spike stays
+in the noise; a spike the curator moves onto a unit leaves it.  A manifest whose rows no longer sit at
+the spike they named (re-detected) is not used, with a note.  `--skip-rejected off` explains them again;
+`--rejected-from` adds a manifest or list by hand.  On round 3 of 0316 group 8 it would have skipped 73
+of 447 named spikes: 30 went to the artefact cluster again, 21 into the review parent, 15 into the
+shadow parent, 4 onto small parents.
+
 **Accepting confident answers** (0.95.0).  `--accept-p 0.9` puts one-unit spikes and collisions the
 net named with p1 >= 0.9, on a unit of at least `--accept-min-n` (500) spikes, straight under that unit
 in the hierarchy -- a child of it, `one accepted` / `collision accepted` in the children table -- instead
@@ -2126,6 +2139,8 @@ Positional: `base`, `elec`
 | `--accept-min-n` | `500` | --accept-p only for units of at least this many spikes (default 500) |
 | `--tidy` | `none` | clean the training units first with Klusters' Split Off Spurious Spikes (core) and/or Strip Residual Outliers (resid), on the .spk Klusters shows: what they take out is no class example and is explained like the noise -- named as its own unit, it stays where it was; unexplained, a 'spurious' / 'outlier' child of its unit in the hierarchy (default none) — choices: `none`, `core`, `resid`, `both` |
 | `--tidy-k` | `3.0` | --tidy resid: both tails at median + k * 1.4826 MAD (Klusters' default 3) |
+| `--skip-rejected` | `auto` | auto (default): spikes an earlier fiber-cnn run named (one-unit, collision, shadow) and the curator then put in a noise cluster are not explained again -- read from the run whose output the input stage curates (its .tsv manifest, and its .rejected.tsv, carried from round to round); the list is written as <out>.rejected.tsv. off: explain them again — choices: `auto`, `off` |
+| `--rejected-from` | `[]` | also skip what this earlier manifest (.tsv) or .rejected.tsv names, if in a noise cluster now (repeatable) |
 | `--children` | `1` | 1 (default) = also write the stage as a hierarchy under <out-tag>_h: every explained detection under one new collision cluster, a child per kind and unit (and one for the shadows), to move onto their units in Klusters; 0 = the flat .clu only — choices: `0`, `1` |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_cnn) |
 | `--train-quality` | `""` | comma list of Quality values whose units train the net, e.g. good (default: every kept unit trains) |

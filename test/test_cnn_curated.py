@@ -16,6 +16,9 @@ spikes are explained and >= 80 % named as A; units marked good and C keep every 
 hierarchy the named M spikes are under the collision cluster, the rest stay in M.
 NEGATIVE CONTROL: C, marked neither, is no class -- its spikes in the noise are named as a unit
 <= 15 % of the time, and the manifest never names C.
+--skip-rejected: after the curator deletes half the spikes the net named for A, a run on that stage
+does not explain them again (listed in its .rejected.tsv; the count to explain drops by exactly them).
+NEGATIVE CONTROL: --skip-rejected off explains them again.
 Skipped when JAX / optax are not installed (pip install 'fiber-kit[cnn]').
 """
 import csv
@@ -303,6 +306,31 @@ def main():
         check("hierarchy: the named M spikes under the collision cluster, the rest stay in M",
               np.array_equal(hp["clu"], parent) and (parent[is_m & expl] == P).all()
               and (parent[is_m & ~expl] == M).all() and any(k == A and kd == "one" for _, kd, k, _ in table))
+
+        # the curator deletes half of what the net named for A; the next round does not explain those again
+        named = np.flatnonzero((kind == fc.ONE) & (k1 == A))
+        gone = named[::2]
+        cur2 = new.copy()
+        cur2[gone] = 0
+        nio.write_clu(base, 1, cur2, variant="stderiv", tag="cur_cnn_h")
+        cmd3 = [x if x != "cur" else "cur_cnn_h" for x in cmd] + ["--blocks", "50"]
+        import re
+        todo_of = lambda out: int(re.search(r"([\d,]+) to explain \|", out).group(1).replace(",", ""))  # noqa: E731
+        r = subprocess.run(cmd3 + ["--out-tag", "r2"], capture_output=True, text=True, env=env, timeout=600)
+        r_off = subprocess.run(cmd3 + ["--out-tag", "r2off", "--skip-rejected", "off"], capture_output=True,
+                               text=True, env=env, timeout=600)
+        out, out_off = r.stdout + r.stderr, r_off.stdout + r_off.stderr
+        if r.returncode != 0:
+            print(out[-3000:])
+        with open(f"{base}.cnn.stderiv.1.r2.rejected.tsv") as fh:
+            rj = sorted(int(x["row"]) for x in csv.DictReader(fh, delimiter="\t"))
+        check("--skip-rejected (default): the stage cur_cnn_h is read against the run cur_cnn; the spikes it named "
+              f"and the curator deleted ({gone.size}) are turned down, listed in r2.rejected.tsv, and not explained "
+              "-- the count to explain drops by exactly them",
+              r.returncode == 0 and f"{gone.size:,} of its" in out and rj == sorted(gone.tolist())
+              and todo_of(out_off) - todo_of(out) == gone.size)
+        check("NEGATIVE CONTROL: --skip-rejected off explains them again and names no turned-down spike",
+              r_off.returncode == 0 and "turned down, not explained" not in out_off)
     print(f"\ntest_cnn_curated: {ok} checks, 0 failed")
 
 

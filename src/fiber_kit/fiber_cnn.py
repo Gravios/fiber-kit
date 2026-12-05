@@ -59,6 +59,12 @@ spikes named for unit k; the collisions whose first unit is k) and one child for
 look at and move onto their units in Klusters; <base>.cnn.<method>.<g>.<out>_h.children.tsv names
 each child.
 
+Spikes already turned down: by default (--skip-rejected auto) a run on a curated stage reads the
+manifest of the run whose output that stage is (<stage>, or <stage> less a trailing _h): the spikes it
+named that the curator has since put in a noise cluster are not explained again, and they stay where
+they are.  The list is carried from round to round in <base>.cnn.<method>.<g>.<out>.rejected.tsv, and a
+spike leaves it once it is out of the noise.  --rejected-from adds a manifest or list by hand.
+
 Curated input: after a pass in Klusters, mark units with the Quality field (saved in the stage's
 .cli) and run again on that stage with --train-quality good --explain-quality messy (or --train-ids /
 --explain-ids, or --explain-rest).  Only the good units are classes and set the residual bound; the
@@ -77,6 +83,7 @@ the net found both spikes in 80 % (fiber-unmix 54 %) at fewer wrong extras (24 %
 spikes 85-90 % vs 87 %.
 """
 import argparse
+import csv
 import os
 import sys
 import time
@@ -671,6 +678,61 @@ def write_manifest(path, res, u):
     return path
 
 
+REJECT_KINDS = ("one", "collision", "shadow")
+
+
+def prior_manifests(base, elec, method, stage):
+    """The manifests (and rejected lists) of the run whose output the stage curates: written under the stage's
+    own tag or, for a stage Klusters saved as the hierarchy (<tag>_h), under <tag>.  [(manifest, rejected)]"""
+    out = []
+    for t in dict.fromkeys(x for x in (stage, stage[:-2] if stage and stage.endswith("_h") else "") if x):
+        stem = nio.session_path(base, "cnn", elec, variant=method, tag=t)
+        if os.path.exists(stem + ".tsv") or os.path.exists(stem + ".rejected.tsv"):
+            out.append((stem + ".tsv", stem + ".rejected.tsv"))
+    return out
+
+
+def _read_rows(path, kinds=None):
+    """(row, res) of a manifest's explained spikes (kinds) or of a .rejected.tsv; None when unreadable."""
+    try:
+        with open(path, newline="") as f:
+            rd = csv.DictReader(f, delimiter="\t")
+            return [(int(x["row"]), int(x["res"])) for x in rd if kinds is None or x.get("kind") in kinds]
+    except (OSError, KeyError, ValueError):
+        return None
+
+
+def rejected_rows(res, clu, noise_ids, sources, tol=64):
+    """Spikes a curator has already turned down: an earlier run named them (one / collision / shadow, from its
+    manifest) or an earlier run's rejected list holds them, and they are in a noise cluster now.  A source whose
+    rows do not fit this .res (a row past its end, or more than 5 % of the rows more than `tol` samples from the
+    spike they named -- the spikes were re-detected) is not used.
+    Returns (mask, report): report[path] = rows read, rows rejected, or the reason the file was not used."""
+    n = res.size
+    rej = np.zeros(n, bool)
+    report = {}
+    noise = np.isin(clu, list(noise_ids))
+    for path, kinds in sources:
+        got = _read_rows(path, kinds)
+        if not got:
+            if got is not None:
+                report[path] = (0, 0, "")
+            continue
+        rows = np.array([r for r, _ in got], np.int64)
+        when = np.array([t for _, t in got], np.int64)
+        if rows.min() < 0 or rows.max() >= n:
+            report[path] = (len(rows), 0, f"a row past this .res ({n:,} spikes)")
+            continue
+        off = np.abs(res[rows] - when) > tol
+        if off.mean() > 0.05:
+            report[path] = (len(rows), 0, f"{off.mean():.0%} of its rows are not at the spike they named")
+            continue
+        hit = rows[noise[rows] & ~off]
+        rej[hit] = True
+        report[path] = (len(rows), int(hit.size), "")
+    return rej, report
+
+
 def device_line(jax):
     """'GPU 0: NVIDIA RTX PRO 6000 Blackwell ...' or 'CPU', for the startup line."""
     d = jax.devices()[0]
@@ -850,6 +912,14 @@ def main(argv=None):
                          "unexplained, a 'spurious' / 'outlier' child of its unit in the hierarchy (default none)")
     ap.add_argument("--tidy-k", type=float, default=3.0,
                     help="--tidy resid: both tails at median + k * 1.4826 MAD (Klusters' default 3)")
+    ap.add_argument("--skip-rejected", default="auto", choices=("auto", "off"),
+                    help="auto (default): spikes an earlier fiber-cnn run named (one-unit, collision, shadow) and "
+                         "the curator then put in a noise cluster are not explained again -- read from the run whose "
+                         "output the input stage curates (its .tsv manifest, and its .rejected.tsv, carried from "
+                         "round to round); the list is written as <out>.rejected.tsv.  off: explain them again")
+    ap.add_argument("--rejected-from", action="append", default=[],
+                    help="also skip what this earlier manifest (.tsv) or .rejected.tsv names, if in a noise cluster "
+                         "now (repeatable)")
     ap.add_argument("--children", type=int, default=1, choices=(0, 1),
                     help="1 (default) = also write the stage as a hierarchy under <out-tag>_h: every explained "
                          "detection under one new collision cluster, a child per kind and unit (and one for the "
@@ -904,6 +974,7 @@ def main(argv=None):
     mm = nio.open_signal(sig, int(cfg["ntotal"]))
     read_raw = fd.memmap_reader(mm, cfg["channels"])
     noise_ids = fu._id_list(a.noise_ids)
+    bin_ids = tuple(noise_ids)                              # the noise clusters a curator deletes into
     dbt = fdb.read(base, a.elec, a.clu_method, a.clu_stage) if a.doubtful == "auto" else None
     if dbt:
         dbt, stale = fdb.fresh(dbt, clu)
@@ -966,6 +1037,21 @@ def main(argv=None):
                     dots.get(c, (0, ""))[1], (quality or {}).get(c, "")) for c in sorted(role)]
         noise_ids = tuple(noise_ids) + explain_ids
     todo = np.isin(clu, list(noise_ids))
+    rejected = np.zeros(n, bool)
+    if a.skip_rejected != "off" or a.rejected_from:
+        srcs = []
+        if a.skip_rejected != "off":
+            for man_p, rej_p in prior_manifests(base, a.elec, a.clu_method, a.clu_stage):
+                srcs += [(man_p, REJECT_KINDS), (rej_p, None)]
+        for p_ in a.rejected_from:
+            srcs.append((p_, None if p_.endswith(".rejected.tsv") else REJECT_KINDS))
+        rejected, rrep = rejected_rows(res, clu, bin_ids, srcs)
+        for p_, (nr, nh, why) in rrep.items():
+            log(f"[cnn] {os.path.basename(p_)}: " + (f"not used -- {why}" if why else
+                f"{nh:,} of its {nr:,} spikes are in {'/'.join(map(str, bin_ids))} now: turned down, not explained"))
+        if not rrep and a.skip_rejected != "off":
+            log(f"[cnn] no earlier fiber-cnn manifest for stage '{a.clu_stage}': nothing turned down to skip")
+        todo &= ~rejected
     kept = fu.kept_mask(clu, noise_ids) if train_ids is None else np.isin(clu, list(train_ids))
     tidy = np.zeros(n, np.int8)
     tidy_per = {}
@@ -1020,6 +1106,14 @@ def main(argv=None):
     log(f"[cnn] wrote {os.path.basename(path)}: {int((new != clu).sum()):,} spikes left the noise | {where}, "
         f"{cw}, shadows -> {ids['shadow']}; unexplained keep their label")
     log(f"[cnn] wrote {os.path.basename(man)}")
+    if rejected.any() or a.skip_rejected != "off":
+        rpath = nio.session_path(base, "cnn", a.elec, variant=a.clu_method, tag=tag) + ".rejected.tsv"
+        with nio.atomic_write(rpath, "w") as f:
+            f.write("row\tres\n")
+            for r_ in np.flatnonzero(rejected):
+                f.write(f"{int(r_)}\t{int(res[r_])}\n")
+        log(f"[cnn] wrote {os.path.basename(rpath)} ({int(rejected.sum()):,} spikes turned down so far: the next "
+            f"round skips them while they stay in the noise)")
     if tidy_out is not None:
         tpath = nio.session_path(base, "cnn", a.elec, variant=a.clu_method, tag=tag) + ".tidy.tsv"
         with nio.atomic_write(tpath, "w") as f:
