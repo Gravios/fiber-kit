@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Klusters' curation log (session.cur.<method>.<g>[.<stage>]) and its matrix sidecar (<log>.mat).
+
+    events(path)          every JSON line, as dicts
+    pairs(path)           the `pair` ACTION_DETAIL records (merges, CONSIDERED pairs, children leaving),
+                          each with 'matrices': {name: (nSamples, nChannels) float32 array} when the
+                          record points into the sidecar (Klusters with ns-0242), and 'merged': True for a
+                          GROUP / HIERARCHY_EDIT whose action stayed good
+    merge_shape(A, tA, B, tB, all_t)
+                          the same computation as Klusters' compute/mergeshape.h, in numpy: align both
+                          clusters' spikes to their pooled median, then the 17 matrices and the scalars
+
+Matrices are sample-major (nSamples x nChannels) as Klusters writes them; names in `MAT_NAMES` order.
+"""
+import json
+import os
+
+import numpy as np
+
+MAT_NAMES = ("median_a", "median_b", "median_ab",
+             "resid_mean_a", "resid_var_a", "resid_mean_b", "resid_var_b", "resid_mean_ab", "resid_var_ab",
+             "median_a_early", "median_a_late", "median_b_early", "median_b_late",
+             "median_a_short_isi", "median_a_long_isi", "median_b_short_isi", "median_b_long_isi")
+
+
+def events(path):
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                try:
+                    out.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+    return out
+
+
+def pairs(path, matrices=True):
+    """The pair records of one curation log, with their matrices read from the sidecar."""
+    ev = events(path)
+    status = {}
+    for e in ev:
+        if "action" in e and "event" not in e:
+            status[e.get("action_idx")] = e.get("status")
+    out, mm = [], {}
+    for e in ev:
+        if e.get("event") != "ACTION_DETAIL" or e.get("detail") != "pair":
+            continue
+        r = dict(e)
+        r["merged"] = e.get("action") in ("GROUP", "HIERARCHY_EDIT") and e.get("status", status.get(e.get("action_idx"))) == "good"
+        if matrices and "mat_offset" in e:
+            mf = os.path.join(os.path.dirname(os.path.abspath(path)), e.get("mat_file") or os.path.basename(path) + ".mat")
+            if mf not in mm:
+                mm[mf] = np.memmap(mf, np.float32, "r") if os.path.exists(mf) else None
+            k, ns, nc = e["mat_shape"]
+            if mm[mf] is not None:
+                a = int(e["mat_offset"]) // 4
+                blk = np.asarray(mm[mf][a:a + k * ns * nc]).reshape(k, ns, nc)
+                r["matrices"] = dict(zip(e.get("mat_names") or MAT_NAMES, blk))
+        out.append(r)
+    return out
+
+
+def _median(X):
+    """Per-point upper middle (nth_element at size / 2), as mergeshape.h."""
+    return np.partition(X, X.shape[0] // 2, axis=0)[X.shape[0] // 2]
+
+
+def merge_shape(A, tA, B, tB, all_t, max_shift=4, burst_s=0.020, min_sub=5):
+    """compute/mergeshape.h in numpy.  A, B: (n, nSamples, nChannels) waveforms (the .spk layout); tA, tB
+    their times (s); all_t every spike time of A u B.  Returns a dict: ok, matrices {name: (nS, nC)},
+    aligned_cos, spread_a, spread_b, shift_mean_a / _sd_a / _mean_b / _sd_b, used_a, used_b."""
+    A = np.asarray(A, np.float32)
+    B = np.asarray(B, np.float32)
+    nA, nB = len(A), len(B)
+    R = dict(ok=False)
+    if nA < min_sub or nB < min_sub or A.shape[1] < 2 * max_shift + 2:
+        return R
+    X = np.concatenate([A, B]).copy()
+    nS, nC = X.shape[1], X.shape[2]
+    M = _median(X)
+    win = slice(max_shift, nS - max_shift)
+    best = np.full(len(X), -np.inf)
+    sh = np.zeros(len(X), np.int64)
+    for s in range(-max_shift, max_shift + 1):
+        v = (X[:, max_shift + s:nS - max_shift + s].astype(np.float64) * M[win]).sum((1, 2))
+        b = v > best                                   # strict: ties keep the first (smallest) shift
+        best[b] = v[b]
+        sh[b] = s
+    idx = np.clip(np.arange(nS)[None, :] + sh[:, None], 0, nS - 1)
+    X = X[np.arange(len(X))[:, None], idx]
+    ia, ib = np.arange(nA), np.arange(nA, nA + nB)
+    nan = np.full((nS, nC), np.nan, np.float32)
+    med = lambda r: _median(X[r]) if len(r) >= min_sub else nan
+
+    def rs(r, m):
+        if not len(r) or np.isnan(m).any():
+            return nan, nan
+        d = X[r].astype(np.float64) - m
+        mu = d.mean(0)
+        return mu.astype(np.float32), np.maximum(0.0, (d * d).mean(0) - mu * mu).astype(np.float32)
+
+    mats = {}
+    mats["median_a"], mats["median_b"], mats["median_ab"] = med(ia), med(ib), med(np.r_[ia, ib])
+    for k, r in (("a", ia), ("b", ib), ("ab", np.r_[ia, ib])):
+        mats[f"resid_mean_{k}"], mats[f"resid_var_{k}"] = rs(r, mats[f"median_{k}"])
+    allt = np.sort(np.asarray(all_t, float))
+    for k, r, t in (("a", ia, np.asarray(tA, float)), ("b", ib, np.asarray(tB, float))):
+        o = r[np.argsort(t, kind="stable")]
+        third = len(o) // 3
+        mats[f"median_{k}_early"], mats[f"median_{k}_late"] = med(o[:third]), med(o[len(o) - third:])
+        pos = np.searchsorted(allt, t, side="left")
+        gap = np.where(pos > 0, t - allt[np.maximum(pos - 1, 0)], np.inf)
+        mats[f"median_{k}_short_isi"], mats[f"median_{k}_long_isi"] = med(r[gap < burst_s]), med(r[gap >= burst_s])
+    m32a, m32b = mats["median_a"], mats["median_b"]
+    ma, mb, mab = (mats[n].astype(np.float64) for n in ("median_a", "median_b", "median_ab"))
+    # float products summed in double, as the header's loop does
+    f64 = lambda x: np.asarray(x, np.float32).astype(np.float64).sum()
+    den = np.sqrt(f64(m32a * m32a) * f64(m32b * m32b))
+
+    def spread(m, mu, var):
+        mu = mu.astype(np.float64); var = var.astype(np.float64)
+        own = (var + mu * mu).sum()
+        return float((var + (mu + m - mab) ** 2).sum() / own) if own > 0 else float("nan")
+
+    R.update(ok=True, matrices=mats, aligned_cos=float(f64(m32a * m32b) / den) if den > 0 else float("nan"),
+             spread_a=spread(ma, mats["resid_mean_a"], mats["resid_var_a"]),
+             spread_b=spread(mb, mats["resid_mean_b"], mats["resid_var_b"]),
+             shift_mean_a=float(sh[:nA].mean()), shift_sd_a=float(sh[:nA].std()),
+             shift_mean_b=float(sh[nA:].mean()), shift_sd_b=float(sh[nA:].std()), used_a=nA, used_b=nB)
+    return R

@@ -4,6 +4,20 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.97.0] — curation_log: reading Klusters' curation log and its aligned merge matrices
+
+- **New `fiber_kit.curation_log`:**
+  - `events(path)` reads the JSON lines of a `session.cur.<method>.<g>[.<stage>]` log.
+  - `pairs(path)` returns its `pair` records (merges, CONSIDERED pairs, children leaving), each with `matrices`, `{name: (nSamples, nChannels)}`, read from the `<log>.mat` sidecar at its `mat_offset`. Klusters writes that sidecar since neurosuite-3 ns-0242. `merged` marks a GROUP / HIERARCHY_EDIT that stayed good.
+  - `merge_shape(A, tA, B, tB, all_t)` is Klusters' `compute/mergeshape.h` in numpy. It aligns both clusters' spikes to their pooled median (integer shift ±4) and returns the 17 matrices, `aligned_cos`, `spread_a` / `spread_b` and the shifts. The matrices are the medians, the residual mean and variance, and the early / late and short / long preceding-interval medians.
+- **What it is for:** a merge check calibrated on the curator's own decisions, from the logs alone. It can also compute the same matrices for pairs that were never logged.
+- **Checked:** new test_curation_log (5 checks):
+  - merge_shape equals the C++ to the bit on a seeded pair (aligned_cos, both spreads, the shifts, every matrix, the empty median);
+  - pairs() reads the sidecar at each offset by name.
+  - NEGATIVE CONTROLS: an undone merge is not `merged`; a record without matrices has none; too few spikes gives no result.
+
+  On 0316 group 7 (72 vs 343, 68 vs 67, 4 vs 595, 56 vs 11, 55 vs 25) the numpy and the C++ agreed to the last bit.
+
 ## [0.96.0] — fiber-cnn --tidy: Klusters' Split Off Spurious Spikes and Strip Residual Outliers in the loop
 
 - **`--tidy core|resid|both`** (default none) and **`--tidy-k`** (3). Before the net is trained, every training unit is cleaned on the `.spk` Klusters shows:
