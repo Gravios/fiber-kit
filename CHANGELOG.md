@@ -4,6 +4,12 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.100.0] — curation_log: every feature space's matrices, and the log's copy of the probe
+
+- **Why:** Klusters (ns-0244) writes each pair's 17 matrices once per feature space's `.spk` (`mat_spaces`), and copies the probe geometry and the recording's gain into the log, so a log stands alone.
+- **What:** `pairs()` adds `spaces` ({space: {name: matrix}}, `shown` = `matrices`) and `space_info`; new `probe(path)` returns the copied geometry (per channel: probe, shank, site, x / y in µm, NaN where unknown; every site of each probe; the `.probe` files) with `recording` (`n_samples`, `peak_index`, `sample_rate`, `uv_per_unit`, ...).
+- **Checked:** test_curation_log (10 checks; new: each space's block at `mat_offset + rel_offset`, a block past the end left out; `probe()` and a log without one).
+
 ## [0.99.0] — curation_log.pairs(): every pair record is labelled (`role`, `kept`, `together`)
 
 - **Why:** Klusters (ns-0243) now writes the aligned-waveform pair records for splits, strips, reclusters and spike moves as well as merges and pairs left apart, each with a `role`. A model that learns "is this one unit?" needs one label across all of them.

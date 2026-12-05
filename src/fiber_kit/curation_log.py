@@ -11,6 +11,12 @@
                           GROUP / HIERARCHY_EDIT whose action stayed good, 'role' (filled in for logs
                           older than ns-0243: GROUP / HIERARCHY_EDIT -> merged, CONSIDERED -> considered),
                           'kept' (the action was not undone) and 'together' (see `together`)
+                          With Klusters ns-0244 also 'spaces': {space: {name: matrix}} -- the same
+                          17 matrices from each feature space's .spk ('shown' is the space on screen,
+                          = 'matrices') -- and 'space_info': {space: its mat_spaces entry}
+    probe(path)           the log's copy of the probe (SESSION_CONTEXT detail "probe", ns-0244): each
+                          channel's probe, shank, site and x / y in um, every site of each probe, the
+                          .probe files themselves, and the recording's sampling and gain
     together(role, kept)  the label a "same unit?" model learns from one pair record: True for a merge
                           kept, or a split / recluster undone (its pieces belonged together); False for a
                           pair left apart, a merge undone, or a split / recluster kept; None where the
@@ -91,10 +97,43 @@ def pairs(path, matrices=True):
             if mm[mf] is not None:
                 a = int(e["mat_offset"]) // 4
                 blk = np.asarray(mm[mf][a:a + k * ns * nc]).reshape(k, ns, nc)
-                r["matrices"] = dict(zip(e.get("mat_names") or MAT_NAMES, blk))
+                names = e.get("mat_names") or MAT_NAMES
+                r["matrices"] = dict(zip(names, blk))
+                if e.get("mat_spaces"):
+                    r["spaces"], r["space_info"] = {}, {}
+                    for sp in e["mat_spaces"]:
+                        k2, ns2, nc2 = sp["shape"]
+                        a2 = (int(e["mat_offset"]) + int(sp["rel_offset"])) // 4
+                        b2 = np.asarray(mm[mf][a2:a2 + k2 * ns2 * nc2])
+                        if b2.size == k2 * ns2 * nc2:
+                            r["spaces"][sp["space"]] = dict(zip(names, b2.reshape(k2, ns2, nc2)))
+                            r["space_info"][sp["space"]] = sp
         seen[key] = len(out)
         out.append(r)
     return [r for r in out if r is not None]
+
+
+def probe(path):
+    """The probe record of a curation log (the last one written), or None for a log without one.
+
+    Returns the record's 'probe' map (per channel, in the group's .spk channel order: 'channels',
+    'probe_id', 'shank', 'site', 'x_um', 'y_um' with NaN where unknown; 'probes': each probe's
+    'site_channel' / 'site_shank' / 'site_x_um' / 'site_y_um' over all its sites and 'content', the
+    .probe file) with 'recording' (n_samples, peak_index, sample_rate, uv_per_unit, ...) added.
+    The matrices' columns are 'mat_channels' of each pair record, in this order.
+    """
+    rec = None
+    for e in events(path):
+        if e.get("event") == "SESSION_CONTEXT" and e.get("detail") == "probe":
+            rec = e
+    if rec is None:
+        return None
+    out = dict(rec.get("probe") or {})
+    for k in ("x_um", "y_um"):
+        out[k] = [np.nan if v is None else v for v in out.get(k, [])]
+    out["recording"] = rec.get("recording") or {}
+    out["parameter_file"] = rec.get("parameter_file")
+    return out
 
 
 def _median(X):

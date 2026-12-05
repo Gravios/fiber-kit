@@ -11,6 +11,8 @@ Checked:
   a pair logged provisionally and again when final is one record, the final one;
   'role' filled in for an older log (GROUP -> merged, CONSIDERED -> considered), and 'together': a kept
     merge True, a pair left apart False, a kept split False, an undone split True, a spike move None;
+  'spaces': the matrices of each feature space read at mat_offset + rel_offset; probe() returns the
+    log's copy of the probe and the recording;
   NEGATIVE CONTROLS: an undone merge is not 'merged'; a record without mat_offset has no matrices; too
     few spikes -> merge_shape not ok.
 """
@@ -97,4 +99,31 @@ with tempfile.TemporaryDirectory() as td:
           Q[0]["together"] is True and Q[1]["together"] is False and Q[2]["together"] is False
           and Q[3]["together"] is False and Q[4]["together"] is True and Q[5]["together"] is None
           and not Q[3]["merged"])
+    # ns-0244: the matrices of every feature space after the shown one, and the probe copy
+    log2 = os.path.join(td, "rat.cur.stderiv.7.y")
+    other = (M * 2).astype(np.float32)
+    with open(log2 + ".mat", "wb") as f:
+        f.write(blk + other.tobytes())
+    sp = [dict(space="shown", rel_offset=0, shape=[17, 42, 8]),
+          dict(space="standard", spk_method="standard", rel_offset=len(blk), shape=[17, 42, 8]),
+          dict(space="gone", rel_offset=2 * len(blk), shape=[17, 42, 8])]
+    with open(log2, "w") as f:
+        f.write(json.dumps(dict(event="SESSION_CONTEXT", detail="probe", parameter_file="/x/rat.yaml",
+                                probe=dict(channels=[3, 0], shank=[1, 0], x_um=[200.0, None], y_um=[40.0, None],
+                                           probes=[dict(probe_id=0, content=dict(model="Two2"))]),
+                                recording=dict(n_samples=42, uv_per_unit=0.195))) + "\n")
+        f.write(json.dumps(dict(base, mat_file="rat.cur.stderiv.7.y.mat", action="GROUP", action_idx=0,
+                                status="good", cluster_a=2, cluster_b=3, mat_offset=0, mat_spaces=sp)) + "\n")
+    R2 = cl.pairs(log2)[0]
+    check("'spaces': each feature space's matrices at mat_offset + rel_offset; 'shown' = 'matrices'; "
+          "NEGATIVE CONTROL: a block past the end of the sidecar is left out",
+          set(R2["spaces"]) == {"shown", "standard"}
+          and np.array_equal(R2["spaces"]["standard"]["median_ab"], other[2])
+          and np.array_equal(R2["spaces"]["shown"]["median_ab"], R2["matrices"]["median_ab"]))
+    pr = cl.probe(log2)
+    check("probe(): the copied geometry (null -> NaN) and the recording; NEGATIVE CONTROL: a log "
+          "without one gives None",
+          pr["channels"] == [3, 0] and pr["x_um"][0] == 200.0 and np.isnan(pr["x_um"][1])
+          and pr["probes"][0]["content"]["model"] == "Two2" and pr["recording"]["uv_per_unit"] == 0.195
+          and cl.probe(log) is None)
 print(f"\ntest_curation_log: {ok} checks, 0 failed")
