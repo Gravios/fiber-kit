@@ -99,6 +99,27 @@ def main():
             raised = str(e)
         check(f"curation refuses: {why}", why in raised)
 
+    # ---- overlapping blocks: the geometry ---------------------------------------------------------------
+    plain = fc.block_windows(100, 30)
+    check("block_windows without a step: the plain tiling, window = core",
+          plain == [(0, 30, 0, 30), (30, 60, 30, 60), (60, 90, 60, 90), (90, 100, 90, 100)])
+    ov = fc.block_windows(1000, 300, 100)
+    cores = [(c0, c1) for c0, c1, _, _ in ov]
+    check("block_windows with a step: the cores tile the recording in steps, each inside its window",
+          cores == [(i * 100, (i + 1) * 100) for i in range(10)] and all(lo <= c0 and c1 <= hi for c0, c1, lo, hi in ov))
+    check("block_windows: every window is the full length, centred on its core away from the ends, "
+          "shifted inward at them",
+          all(hi - lo == 300 for _, _, lo, hi in ov) and ov[4][2:] == (300, 600) and ov[0][2:] == (0, 300)
+          and ov[-1][2:] == (700, 1000))
+    t = np.arange(0, 1000, 7)
+    centre = np.array([(lo + hi) / 2 for _, _, lo, hi in ov])
+    own = np.array([next(i for i, (c0, c1, _, _) in enumerate(ov) if c0 <= x < c1) for x in t])
+    mid = (t >= 150) & (t < 850)
+    check("away from the ends a detection's net is the one centred nearest it (within half a step)",
+          (np.abs(centre[own] - t)[mid] <= 50).all())
+    check("NEGATIVE CONTROL: without overlap a detection can sit half a block from its net's centre",
+          max(abs((lo + hi) / 2 - x) for x in t for c0, c1, lo, hi in fc.block_windows(1000, 300) if c0 <= x < c1) >= 140)
+
     # ---- a curated input: stale doubtful entries, and its own child layer ------------------------------
     from fiber_kit import fiber_doubtful as fdb
     from fiber_kit import fiber_unmix_children as fuc
@@ -170,11 +191,12 @@ def main():
 
         # the dot, from the command, with no net (no block runs)
         r = subprocess.run(cmd + ["--train-dot", "green", "--explain-quality", "messy", "--spk", f"{base}.spk.1",
-                                  "--blocks", "50", "--out-tag", "dot"],
+                                  "--blocks", "50", "--out-tag", "dot", "--block-step", "1"],
                            capture_output=True, text=True, env=env, timeout=600)
         if r.returncode != 0:
             print((r.stdout + r.stderr)[-3000:])
-        check("fiber-cnn --train-dot exits 0", r.returncode == 0)
+        check("fiber-cnn --train-dot exits 0; --block-step 1 with --block-min 3 is logged as overlapping blocks",
+              r.returncode == 0 and "overlapping blocks" in r.stdout + r.stderr and "each net trained on the 3 min" in r.stdout + r.stderr)
         with open(f"{base}.cnn.stderiv.1.dot.curation.tsv") as fh:
             rows = {int(x["cluster"]): x for x in csv.DictReader(fh, delimiter="\t")}
         dots = fc.cluster_dots(spk.reshape(-1, NSAMP, C), clu, (A, B, CC, M))

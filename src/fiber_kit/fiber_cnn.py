@@ -9,7 +9,10 @@ The question is the one fiber-unmix answers: which kept units, at which lags, ma
 a detection in the noise cluster (0, 1 and the doubtful clusters by default)?  The answer here
 comes from a network that learnt it from examples instead of a greedy pursuit.
 
-Per block of --block-min minutes of the .fil:
+Per block of --block-min minutes of the .fil (with --block-step S < --block-min the blocks overlap:
+the detections are split into steps of S minutes, and each step's net is trained on the --block-min
+minutes centred on it -- a detection is judged by the net centred nearest it, so drift leaves no
+step at the edges of a block; the default, S = --block-min, is the plain tiling):
   units      every kept cluster with --min-n spikes in the block; clusters whose templates are at
              least --equiv-cos alike are one class (named as the largest of them)
   examples   a real detection-free noise window of the block (128 samples), plus 0-3 clean spikes
@@ -374,12 +377,14 @@ def explain_block(p, D, read_raw, res, rows_todo, rows_calib, *, thr=0.7, resid_
 
 def cnn(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids=(0, 1), n_samples=None, block_min=30.0,
         blocks=None, min_n=30, equiv_cos=0.97, steps=3000, batch=64, width=64, thr=0.7, resid_q=0.95,
-        on_dt=3.0, calib_n=400, seed=0, log=None, train_ids=None):
+        on_dt=3.0, calib_n=400, seed=0, log=None, train_ids=None, block_step=None):
     """Explain the rows `todo` (res in any order: rows out of time order, as a realign leaves a few, are
     sorted for the work and the answer given back in the caller's order).  Returns per-row arrays kind, block, k1..k3, dt1..dt3, p1..p3, n_net (units
     the net named before the residual check), resid, resid_max (NONE / -1 / nan where not explained) and
     `blocks`, one dict per block.  train_ids: when given, only these clusters are classes and calibrate the
-    residual bound (the curated units); otherwise every kept cluster is."""
+    residual bound (the curated units); otherwise every kept cluster is.  block_step (minutes, <= block_min):
+    one net per step of block_step minutes, trained on the block_min minutes centred on it; None: the
+    plain tiling (block_step = block_min)."""
     res = np.asarray(res, np.int64)
     clu = np.asarray(clu, np.int64)
     todo = np.asarray(todo, bool)
@@ -388,13 +393,13 @@ def cnn(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids=(0, 1), n_sample
         return _cnn_sorted(read_raw, res, clu, nsamp, peak, sr, todo=todo, noise_ids=noise_ids, n_samples=n_samples,
                            block_min=block_min, blocks=blocks, min_n=min_n, equiv_cos=equiv_cos, steps=steps,
                            batch=batch, width=width, thr=thr, resid_q=resid_q, on_dt=on_dt, calib_n=calib_n,
-                           seed=seed, log=log, train_ids=train_ids)
+                           seed=seed, log=log, train_ids=train_ids, block_step=block_step)
     # a realign leaves a few rows out of time order: the work is done in time order, the answer is
     # given back in the caller's row order
     u = _cnn_sorted(read_raw, res[o], clu[o], nsamp, peak, sr, todo=todo[o], noise_ids=noise_ids, n_samples=n_samples,
                     block_min=block_min, blocks=blocks, min_n=min_n, equiv_cos=equiv_cos, steps=steps, batch=batch,
                     width=width, thr=thr, resid_q=resid_q, on_dt=on_dt, calib_n=calib_n, seed=seed, log=log,
-                    train_ids=train_ids)
+                    train_ids=train_ids, block_step=block_step)
     out = {}
     for key, v in u.items():
         if isinstance(v, np.ndarray) and v.shape[:1] == (len(res),):
@@ -406,8 +411,30 @@ def cnn(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids=(0, 1), n_sample
     return out
 
 
+def block_windows(n_samples, L, S=None):
+    """[(core_lo, core_hi, lo, hi)] per block, in samples: the cores tile [0, n_samples) in steps of S;
+    a block's net is trained on [lo, hi), the L samples centred on its core -- shifted inward at the
+    recording's ends so it stays L long where the recording is.  S = L (default): no overlap, the
+    window is the core."""
+    S = L if not S or S >= L else int(S)
+    m = (L - S) // 2
+    out = []
+    for b in range(max(1, int(np.ceil(n_samples / S)))):
+        c0, c1 = b * S, min((b + 1) * S, max(n_samples, S))
+        lo, hi = c0 - m, c1 + m
+        if S < L:
+            if lo < 0:
+                lo, hi = 0, hi - lo
+            if hi > n_samples:
+                lo, hi = max(0, lo - (hi - n_samples)), n_samples
+            hi = max(hi, c1)
+        out.append((c0, c1, max(0, lo), hi))
+    return out
+
+
 def _cnn_sorted(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids, n_samples, block_min, blocks, min_n,
-                equiv_cos, steps, batch, width, thr, resid_q, on_dt, calib_n, seed, log, train_ids=None):
+                equiv_cos, steps, batch, width, thr, resid_q, on_dt, calib_n, seed, log, train_ids=None,
+                block_step=None):
     log = log or (lambda s: None)
     n = len(res)
     kept = fu.kept_mask(clu, noise_ids)
@@ -415,7 +442,12 @@ def _cnn_sorted(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids, n_sampl
         kept &= np.isin(clu, list(train_ids))
     n_samples = int(n_samples if n_samples is not None else res.max() + 4 * nsamp)
     L = max(1, int(round(block_min * 60 * sr)))
-    nb = max(1, int(np.ceil(n_samples / L)))
+    S = L if not block_step else max(1, int(round(min(block_step, block_min) * 60 * sr)))
+    wins = block_windows(n_samples, L, S)
+    nb = len(wins)
+    if S < L:
+        log(f"[cnn] overlapping blocks: {nb} steps of {S / sr / 60:.3g} min, each net trained on the "
+            f"{L / sr / 60:.3g} min centred on its step")
     out = dict(kind=np.zeros(n, np.int8), block=np.full(n, -1, np.int32), n_net=np.full(n, -1, np.int16),
                resid=np.full(n, np.nan),
                resid_max=np.full(n, np.nan))
@@ -428,8 +460,10 @@ def _cnn_sorted(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids, n_sampl
     for b in range(nb):
         if blocks is not None and b not in blocks:
             continue
-        rows = np.where((res >= b * L) & (res < (b + 1) * L))[0]
-        rt = rows[todo[rows]]
+        c0, c1, lo, hi = wins[b]
+        core = np.where((res >= c0) & (res < c1))[0]
+        rt = core[todo[core]]
+        rows = np.where((res >= lo) & (res < hi))[0]
         if not len(rt):
             continue
         D = block_data(read_raw, res, clu, rows, kept, nsamp, peak, min_n=min_n, equiv_cos=equiv_cos,
@@ -704,6 +738,10 @@ def main(argv=None):
     ap.add_argument("--doubtful", choices=("auto", "off"), default="auto",
                     help="auto (default): the input stage's doubtful clusters are explained too and give no class")
     ap.add_argument("--block-min", type=float, default=30.0, help="minutes per block: one net per block (default 30)")
+    ap.add_argument("--block-step", type=float, default=0.0,
+                    help="minutes between overlapping blocks: one net per step, trained on the --block-min minutes "
+                         "centred on it, so a detection is judged by the net centred nearest it (0: no overlap, "
+                         "step = --block-min); --blocks then counts steps")
     ap.add_argument("--blocks", default="", help="run only these 0-based blocks, e.g. 0-2,7 (default all)")
     ap.add_argument("--min-n", type=int, default=30, help="spikes a kept unit needs in a block to be a class")
     ap.add_argument("--equiv-cos", type=float, default=0.97,
@@ -844,7 +882,7 @@ def main(argv=None):
         f"{int(kept.sum()):,} in {len(np.unique(clu[kept]))} kept units, {int(todo.sum()):,} to explain | "
         f"{os.path.basename(sig)}, {NS} samples, peak {peak} | JAX on {device_line(jax)}")
     u = cnn(read_raw, res, clu, NS, peak, sr, todo=todo, noise_ids=noise_ids, n_samples=mm.shape[0],
-            block_min=a.block_min, blocks=fu._block_set(a.blocks), min_n=a.min_n, equiv_cos=a.equiv_cos,
+            block_min=a.block_min, block_step=a.block_step or None, blocks=fu._block_set(a.blocks), min_n=a.min_n, equiv_cos=a.equiv_cos,
             steps=a.steps, batch=a.batch, width=a.width, thr=a.thr, resid_q=a.resid_q, on_dt=a.on_dt,
             calib_n=a.calib_n, seed=a.seed, log=log, train_ids=train_ids)
     done = u["kind"] != NONE

@@ -2039,6 +2039,14 @@ moved onto it, or left.  `<base>.cnn.<method>.<g>.<out>_h.children.tsv` names ev
 parent, kind, unit, spikes).  Numbering as fiber-unmix-children: self child p + 10000, other
 children 20000 and up.
 
+**Overlapping blocks** (0.94.0).  Each block's net is trained on that block's spikes and noise, so a
+spike near a block's edge is judged by a net centred up to half a block away.  `--block-step S`
+(minutes, below `--block-min`) splits the detections into steps of S minutes and trains each step's
+net on the `--block-min` minutes centred on it (shifted inward at the recording's ends): every
+detection is judged by the net centred nearest it.  The cost is one net per step -- `--block-min 30
+--block-step 10` trains three times as many nets as the plain tiling.  `--blocks` counts steps, and
+the manifest's `block` is the step.
+
 **Curated input** (0.93.0).  After a pass in Klusters, run again on the curated stage with the good
 units as the only classes and the messy units' spikes explained like the noise:
 
@@ -2078,6 +2086,7 @@ Positional: `base`, `elec`
 | `--noise-ids` | `0,1` | clusters whose spikes are explained (default 0,1) |
 | `--doubtful` | `auto` | auto (default): the input stage's doubtful clusters are explained too and give no class — choices: `auto`, `off` |
 | `--block-min` | `30.0` | minutes per block: one net per block (default 30) |
+| `--block-step` | `0.0` | minutes between overlapping blocks: one net per step, trained on the --block-min minutes centred on it, so a detection is judged by the net centred nearest it (0: no overlap, step = --block-min); --blocks then counts steps |
 | `--blocks` | `""` | run only these 0-based blocks, e.g. 0-2,7 (default all) |
 | `--min-n` | `30` | spikes a kept unit needs in a block to be a class |
 | `--equiv-cos` | `0.97` | units whose templates are at least this alike are one class, named as the largest |

@@ -4,6 +4,26 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.94.0] — fiber-cnn: overlapping blocks, each detection judged by the net centred nearest it
+
+- **The problem.** fiber-cnn is drift-aware only piecewise. One net per `--block-min` block (30 min) is trained on that block's own spikes, noise and residual bound, and spike times are not a feature. A spike near a block's edge is judged by a net centred up to 15 minutes away, and the judgement jumps at every edge.
+- **`--block-step S`** (minutes, below `--block-min`; 0 is the plain tiling, the default):
+  - The detections are split into steps of S minutes, and each step's net is trained on the `--block-min` minutes centred on that step. At the recording's ends the window shifts inward so it stays `--block-min` long.
+  - Every detection is explained by the net centred nearest it: within half a step, away from the ends.
+  - Noise, templates, classes and the residual bound all come from the step's window.
+  - The cost is one net per step: `--block-min 30 --block-step 10` trains three times as many.
+  - `--blocks` counts steps, and the manifest's `block` is the step.
+- **New `block_windows()`:** the geometry, used by `cnn()` and `block_step=`.
+- **Checked:** test_cnn_curated (35 checks; 6 new):
+  - the plain tiling unchanged;
+  - the cores tile the recording;
+  - full-length windows, centred, shifted at the ends;
+  - each detection within half a step of its net's centre;
+  - the command logs the overlap.
+  - NEGATIVE CONTROL: without overlap a detection sits up to half a block from its net's centre.
+
+  test_cnn (23; the default is unchanged); gen_stages_doc. Not yet run on a real session.
+
 ## [0.93.5] — the cuML t-SNE takes max_iter (cuML 26.6 removed n_iter)
 
 - **The failure:** `fk run 8` (0316 group 8) stopped in fiber-polish's island pass with `TSNE.__init__() got an unexpected keyword argument 'n_iter'`. cuML renamed TSNE's `n_iter` to `max_iter` (deprecated in 25.x) and 26.6, which `fk install gpu` installs for CUDA 13, removed it.
