@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.93.5] — the cuML t-SNE takes max_iter (cuML 26.6 removed n_iter)
+
+- **The failure:** `fk run 8` (0316 group 8) stopped in fiber-polish's island pass with `TSNE.__init__() got an unexpected keyword argument 'n_iter'`. cuML renamed TSNE's `n_iter` to `max_iter` (deprecated in 25.x) and 26.6, which `fk install gpu` installs for CUDA 13, removed it.
+- **The fix:** `fiber_consensus._tsne_fit_cuml` passes `max_iter`, falling back to `n_iter` only for a cuML that rejects `max_iter`. It is used by fiber-consensus and fiber-polish's islands. The openTSNE path is unchanged.
+- **Checked:** new test_tsne_cuml_kw (3 checks) with a stand-in cuML.
+  - Only `max_iter` (26.6): the old code fails exactly as in the log.
+  - Only `n_iter` (older cuML).
+  - NEGATIVE CONTROL: a TypeError about another argument is raised, not retried.
+
 ## [0.93.4] — fiber-cnn on a curated hierarchy: its children kept, a stale doubtful list ignored
 
 Seen on the second round of 0316 group 7: fiber-cnn run on the curated `fc_cnn_1_h` (`--in fc_cnn_1_h`).

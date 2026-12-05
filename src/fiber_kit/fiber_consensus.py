@@ -107,10 +107,18 @@ def _tsne_fit_cuml(X, perplexity, seed, exaggeration=None, ee_iter=250, n_iter=5
     phases together), the same perplexity cap.  Returns an (n, 2) float64 numpy array."""
     from cuml.manifold import TSNE
     kw = {} if exaggeration is None else dict(late_exaggeration=float(exaggeration))
-    t = TSNE(n_components=2, perplexity=float(min(perplexity, (len(X) - 1) / 3.0)), method="fft",
-             init="random", random_state=int(seed), early_exaggeration=12.0, exaggeration_iter=int(ee_iter),
-             n_iter=int(ee_iter) + int(n_iter), learning_rate_method="adaptive", output_type="numpy",
-             verbose=False, **kw)
+    common = dict(n_components=2, perplexity=float(min(perplexity, (len(X) - 1) / 3.0)), method="fft",
+                  init="random", random_state=int(seed), early_exaggeration=12.0, exaggeration_iter=int(ee_iter),
+                  learning_rate_method="adaptive", output_type="numpy", verbose=False, **kw)
+    total = int(ee_iter) + int(n_iter)
+    # cuML renamed n_iter to max_iter (25.x deprecated n_iter, 26.6 removed it): the new name first, the
+    # old one for a cuML that predates max_iter.
+    try:
+        t = TSNE(max_iter=total, **common)
+    except TypeError as e:
+        if "max_iter" not in str(e):
+            raise
+        t = TSNE(n_iter=total, **common)
     return np.asarray(t.fit_transform(np.ascontiguousarray(X, dtype=np.float32)), dtype=np.float64)
 
 
