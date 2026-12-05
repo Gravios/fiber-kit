@@ -8,6 +8,7 @@ Checked:
     56 vs 11, 55 vs 25) the two agreed to the last bit;
   pairs() reads a log and its sidecar: each pair record's matrices at its offset, by name; 'merged' for a
     GROUP that stayed good;
+  a pair logged provisionally and again when final is one record, the final one;
   NEGATIVE CONTROLS: an undone merge is not 'merged'; a record without mat_offset has no matrices; too
     few spikes -> merge_shape not ok.
 """
@@ -63,13 +64,17 @@ with tempfile.TemporaryDirectory() as td:
              dict(action="GROUP", action_idx=1, status="bad", phase="before"),
              dict(base, action="GROUP", action_idx=1, status="bad", cluster_a=4, cluster_b=5, mat_offset=len(blk)),
              dict(event="ACTION_DETAIL", detail="pair", action="CONSIDERED", action_idx=2, status="good",
-                  cluster_a=6, cluster_b=7)]
+                  cluster_a=6, cluster_b=7, final=False, dwell_s=1.0),
+             dict(event="ACTION_DETAIL", detail="pair", action="CONSIDERED", action_idx=2, status="good",
+                  cluster_a=6, cluster_b=7, final=True, dwell_s=2.0)]
     with open(log, "w") as f:
         f.write("\n".join(json.dumps(x) for x in lines) + "\n")
     P = cl.pairs(log)
     check("pairs(): three pair records; each with a mat_offset gets its matrices by name from the sidecar",
           len(P) == 3 and np.array_equal(P[0]["matrices"]["resid_var_ab"], M[8])
           and np.array_equal(P[1]["matrices"]["median_a"], M[::-1][0]))
+    check("an entry written provisionally (final: false) and again when it settles is one pair: the final one",
+          sum(1 for x in P if x["action_idx"] == 2) == 1 and P[2]["dwell_s"] == 2.0)
     check("'merged' for the GROUP that stayed good; NEGATIVE CONTROLS: the undone one is not, and a record "
           "without mat_offset has no matrices", P[0]["merged"] and not P[1]["merged"] and not P[2]["merged"]
           and "matrices" not in P[2])

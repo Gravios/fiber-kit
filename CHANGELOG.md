@@ -4,6 +4,12 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.98.1] — curation_log.pairs(): one record per pair and action (the final one)
+
+- **The problem:** Klusters' logger writes an entry that leaves its buffer early twice, once provisionally (`final: false`) and again when its status settles (`final: true`). Both copies point at the same `.mat` block. `pairs()` returned both, so 84 of the 0316 group 8 session's 391 pair records were doubles.
+- **The fix:** one record per (session, action, cluster pair, layer, role), and the final one when there are two.
+- **Checked:** test_curation_log (6 checks; new: a provisional and a final copy are one record, the final). The 0316 group 8 log now reads as 331 pair records, each `.mat` block once.
+
 ## [0.98.0] — a more compact run log: a banner per step, heads on their own line, lines wrapped at 80
 
 - **The step's title** is a banner the log's width wide: white on blue on a terminal, and the `── step … ──` rule line otherwise, now 80 wide instead of the terminal's width up to 110.

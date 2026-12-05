@@ -2,7 +2,10 @@
 """Klusters' curation log (session.cur.<method>.<g>[.<stage>]) and its matrix sidecar (<log>.mat).
 
     events(path)          every JSON line, as dicts
-    pairs(path)           the `pair` ACTION_DETAIL records (merges, CONSIDERED pairs, children leaving),
+    pairs(path)           the `pair` ACTION_DETAIL records (merges, CONSIDERED pairs, children leaving), one
+                          per pair and action -- the logger writes an entry that leaves its buffer early
+                          once provisionally (final: false) and again when it settles (final: true); the
+                          final one is kept --
                           each with 'matrices': {name: (nSamples, nChannels) float32 array} when the
                           record points into the sidecar (Klusters with ns-0242), and 'merged': True for a
                           GROUP / HIERARCHY_EDIT whose action stayed good
@@ -43,10 +46,16 @@ def pairs(path, matrices=True):
     for e in ev:
         if "action" in e and "event" not in e:
             status[e.get("action_idx")] = e.get("status")
-    out, mm = [], {}
+    out, mm, seen = [], {}, {}
     for e in ev:
         if e.get("event") != "ACTION_DETAIL" or e.get("detail") != "pair":
             continue
+        key = (e.get("session_id"), e.get("action_idx"), e.get("cluster_a"), e.get("cluster_b"), e.get("layer"),
+               e.get("role"))
+        if key in seen:                                 # the provisional copy, then the final one
+            if not e.get("final", True):
+                continue
+            out[seen[key]] = None
         r = dict(e)
         r["merged"] = e.get("action") in ("GROUP", "HIERARCHY_EDIT") and e.get("status", status.get(e.get("action_idx"))) == "good"
         if matrices and "mat_offset" in e:
@@ -58,8 +67,9 @@ def pairs(path, matrices=True):
                 a = int(e["mat_offset"]) // 4
                 blk = np.asarray(mm[mf][a:a + k * ns * nc]).reshape(k, ns, nc)
                 r["matrices"] = dict(zip(e.get("mat_names") or MAT_NAMES, blk))
+        seen[key] = len(out)
         out.append(r)
-    return out
+    return [r for r in out if r is not None]
 
 
 def _median(X):
