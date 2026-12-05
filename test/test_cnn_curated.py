@@ -39,6 +39,11 @@ from test_unmix import A, B, CC, build            # noqa: E402
 M = 7            # the messy unit: a third of A's spikes
 
 
+def fuc_nest(par, chi):
+    from fiber_kit import fiber_unmix_children as fuc
+    return fuc.check_nesting(par, chi)
+
+
 def main():
     ok = 0
 
@@ -98,6 +103,32 @@ def main():
         except ValueError as e:
             raised = str(e)
         check(f"curation refuses: {why}", why in raised)
+
+    # ---- --accept-p: confident answers straight onto their unit ----------------------------------------
+    clu = np.array([5] * 600 + [6] * 40 + [1] * 6)
+    n_ = len(clu)
+    kind = np.zeros(n_, np.int8)
+    k1_ = np.full(n_, -1)
+    p1_ = np.full(n_, np.nan)
+    e = np.arange(640, 646)                              # the six noise rows, explained
+    kind[e] = [fc.ONE, fc.ONE, fc.COLLISION, fc.ONE, fc.SHADOW, fc.UNEXPLAINED]
+    k1_[e] = [5, 5, 5, 6, -1, -1]
+    p1_[e] = [0.95, 0.8, 0.92, 0.99, np.nan, np.nan]
+    ua = dict(kind=kind, k1=k1_, p1=p1_)
+    acc = fc.accepted(clu, ua, 0.9, 500)
+    check("accepted(): p1 >= 0.9 on a unit of >= 500 spikes, one-unit and collision only",
+          list(np.flatnonzero(acc)) == [640, 642])
+    check("NEGATIVE CONTROL accepted(): --accept-p 0 accepts nothing; a small unit is never accepted",
+          not fc.accepted(clu, ua, 0, 500).any() and not fc.accepted(clu, ua, 0.9, 500)[643])
+    par, chi, clp, tab, P = fc.build_children(clu, ua, None, acc)
+    kinds = {t[1]: t for t in tab}
+    check("build_children with accept: the accepted rows are a child of their unit, the rest under the "
+          "collision cluster as before",
+          (par[[640, 642]] == 5).all() and (par[[641, 643, 644]] == P).all() and par[645] == 1
+          and chi[640] != chi[642] and "one accepted" in kinds and "collision accepted" in kinds
+          and clp[chi[640] - 1] == 5 and clp[chi[641] - 1] == P and fuc_nest(par, chi))
+    check("build_children without accept: unchanged",
+          np.array_equal(fc.build_children(clu, ua)[0], np.where(np.isin(kind, (fc.ONE, fc.COLLISION, fc.SHADOW)), P, clu)))
 
     # ---- overlapping blocks: the geometry ---------------------------------------------------------------
     plain = fc.block_windows(100, 30)

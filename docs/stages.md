@@ -2039,6 +2039,13 @@ moved onto it, or left.  `<base>.cnn.<method>.<g>.<out>_h.children.tsv` names ev
 parent, kind, unit, spikes).  Numbering as fiber-unmix-children: self child p + 10000, other
 children 20000 and up.
 
+**Accepting confident answers** (0.95.0).  `--accept-p 0.9` puts one-unit spikes and collisions the
+net named with p1 >= 0.9, on a unit of at least `--accept-min-n` (500) spikes, straight under that unit
+in the hierarchy -- a child of it, `one accepted` / `collision accepted` in the children table -- instead
+of under the collision cluster.  On 0316 group 7 the curator moved 90 % (round 2) and 96 % (round 4) of
+the one-unit spikes this picks onto the unit (60 % and 86 % of all of them).  Undo in Klusters by moving
+the child back to the collision cluster.
+
 **Overlapping blocks** (0.94.0).  Each block's net is trained on that block's spikes and noise, so a
 spike near a block's edge is judged by a net centred up to half a block away.  `--block-step S`
 (minutes, below `--block-min`) splits the detections into steps of S minutes and trains each step's
@@ -2100,6 +2107,8 @@ Positional: `base`, `elec`
 | `--seed` | `0` |  |
 | `--one-as` | `cluster` | one-unit spikes: one new cluster (default), one new cluster per unit, or into the unit — choices: `cluster`, `units`, `assign` |
 | `--collision-as` | `unit` | collisions: into the unit on the detection (default) or one new cluster — choices: `unit`, `cluster` |
+| `--accept-p` | `0.0` | hierarchy: put one-unit and collision spikes the net named with p1 >= this straight under their unit, as a child of it, instead of under the collision cluster (0: off; 0.9 kept 90-96%% of what the curator accepted on 0316 group 7) |
+| `--accept-min-n` | `500` | --accept-p only for units of at least this many spikes (default 500) |
 | `--children` | `1` | 1 (default) = also write the stage as a hierarchy under <out-tag>_h: every explained detection under one new collision cluster, a child per kind and unit (and one for the shadows), to move onto their units in Klusters; 0 = the flat .clu only — choices: `0`, `1` |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_cnn) |
 | `--train-quality` | `""` | comma list of Quality values whose units train the net, e.g. good (default: every kept unit trains) |

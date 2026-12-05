@@ -4,6 +4,23 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.95.0] — fiber-cnn --accept-p: confident answers go straight onto their unit
+
+- **`--accept-p P`** (0 is off, the default) and **`--accept-min-n N`** (500). In the hierarchy, one-unit spikes and collisions the net named with p1 >= P, on a unit of at least N spikes, become a child of that unit, not of the collision cluster. In the children table their kinds are `one accepted` and `collision accepted`, and the parent column is the unit. Everything else is as before; the flat stage is unchanged.
+- **Where 0.9 / 500 comes from:** the curator's own decisions on 0316 group 7.
+
+  | round | one-unit spikes picked moved onto the unit | all one-unit spikes moved |
+  |---|---|---|
+  | 2 | 90% | 60% |
+  | 4 | 96% | 86% |
+
+  For collisions at p1 >= 0.9 it was 78% and 93%.
+- **Checked:** test_cnn_curated (39 checks; 4 new):
+  - `accepted()` picks by p1, kind and unit size;
+  - `build_children` puts the accepted under their unit, the rest as before;
+  - the children table and nesting.
+  - NEGATIVE CONTROLS: `--accept-p 0`, and a small unit, accept nothing.
+
 ## [0.94.0] — fiber-cnn: overlapping blocks, each detection judged by the net centred nearest it
 
 - **The problem.** fiber-cnn is drift-aware only piecewise. One net per `--block-min` block (30 min) is trained on that block's own spikes, noise and residual bound, and spike times are not a feature. A spike near a block's edge is judged by a net centred up to 15 minutes away, and the judgement jumps at every edge.

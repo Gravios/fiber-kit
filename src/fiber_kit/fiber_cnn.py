@@ -43,6 +43,9 @@ The .clu: one-unit spikes go to one new cluster (--one-as cluster, default), one
 unit (units), or into the unit (assign); collisions into the unit on the detection (--collision-as
 unit, default) or one new cluster; shadows to one new cluster; unexplained keep their label.  Kept
 spikes are never moved.  The manifest <base>.cnn.<method>.<g>.<out>.tsv holds every explained row.
+With --accept-p P the hierarchy puts the confident answers straight onto their unit: one-unit
+spikes and collisions named with p1 >= P whose unit holds --accept-min-n spikes become a child of
+that unit ('one accepted' / 'collision accepted'), not of the collision cluster.
 With --children 1 (default) the stage is also written as a hierarchy under <out>_h (.clu/.clc/.clp);
 an input that is itself a hierarchy (its .clc beside the .clu, e.g. a curated <out>_h) keeps its
 children for the spikes that stay:
@@ -522,7 +525,22 @@ def relabel(clu, u, one_as="cluster", collision_as="unit"):
     return new, ids
 
 
-def build_children(clu, u, child_in=None):
+def accepted(clu, u, p_min, min_n=500):
+    """Rows whose answer goes straight onto their unit: one-unit spikes and collisions the net named
+    with p1 >= p_min, whose unit (k1) holds at least min_n spikes of the stage.  On 0316 group 7 the
+    curator moved 90 % (round 2) and 96 % (round 4) of the one-unit spikes this picks at 0.9 / 500
+    onto the unit, against 60 % and 86 % of all of them.  p_min <= 0: none."""
+    n = len(u["kind"])
+    if not p_min or p_min <= 0:
+        return np.zeros(n, bool)
+    clu = np.asarray(clu, np.int64)
+    ids, cnt = np.unique(clu, return_counts=True)
+    big = ids[(cnt >= min_n) & ~fuc.is_reserved(ids) & (ids > 1)]
+    p1 = np.nan_to_num(np.asarray(u["p1"], float), nan=0.0)
+    return np.isin(u["kind"], (ONE, COLLISION)) & (p1 >= p_min) & np.isin(u["k1"], big)
+
+
+def build_children(clu, u, child_in=None, accept=None):
     """The stage as a hierarchy: every explained detection (one, collision, shadow) under ONE new parent,
     the collision cluster, as a child per kind and unit -- the one-unit spikes named for unit k, the
     collisions whose first unit (the one on the detection) is k -- and one child for the shadows.  Kept
@@ -530,8 +548,11 @@ def build_children(clu, u, child_in=None):
     with table [(child id, kind, unit or -1, spikes)].  Numbering as fiber-unmix-children (hierarchyfiles.h):
     a parent's self child is p + 10000, other children 20000 and up; parents must be below 10000.
     child_in: the input stage's own child layer (.clc), when it has one -- a curated hierarchy.  Kept and
-    unexplained spikes then keep their child, and the new children are numbered above its ids."""
+    unexplained spikes then keep their child, and the new children are numbered above its ids.
+    accept: rows (from accepted()) that go under their unit (k1) instead, as a child per kind and unit of
+    that parent -- kinds 'one accepted' / 'collision accepted' in the table."""
     clu = np.asarray(clu, np.int64)
+    acc = np.zeros(len(clu), bool) if accept is None else np.asarray(accept, bool)
     if child_in is not None:
         child_in = np.asarray(child_in, np.int64)
         if child_in.shape != clu.shape or not fuc.check_nesting(clu, child_in):
@@ -543,7 +564,9 @@ def build_children(clu, u, child_in=None):
         raise ValueError(f"cluster ids reach {top}: a new parent must be below {fuc.SELF_CHILD_BASE}; renumber the stage first")
     parent = clu.copy()
     expl = np.isin(u["kind"], (ONE, COLLISION, SHADOW))
+    acc &= np.isin(u["kind"], (ONE, COLLISION))
     parent[expl] = P
+    parent[acc] = u["k1"][acc]
     bad = np.unique(parent[(parent >= fuc.SELF_CHILD_BASE) & ~fuc.is_reserved(parent)])
     if bad.size:
         raise ValueError(f"parent ids of {fuc.SELF_CHILD_BASE} and above cannot carry a child layer "
@@ -553,7 +576,14 @@ def build_children(clu, u, child_in=None):
     if child_in is not None and child_in.size:
         nxt = max(nxt, int(child_in.max()) + 1)
     for kind in (ONE, COLLISION):
-        m = u["kind"] == kind
+        m = (u["kind"] == kind) & acc
+        for k in np.unique(u["k1"][m]):
+            rows = m & (u["k1"] == k)
+            child[rows] = nxt
+            table.append((nxt, KIND_NAMES[kind] + " accepted", int(k), int(rows.sum())))
+            nxt += 1
+    for kind in (ONE, COLLISION):
+        m = (u["kind"] == kind) & ~acc
         for k in np.unique(u["k1"][m]):
             rows = m & (u["k1"] == k)
             child[rows] = nxt
@@ -759,6 +789,12 @@ def main(argv=None):
                     help="one-unit spikes: one new cluster (default), one new cluster per unit, or into the unit")
     ap.add_argument("--collision-as", choices=("unit", "cluster"), default="unit",
                     help="collisions: into the unit on the detection (default) or one new cluster")
+    ap.add_argument("--accept-p", type=float, default=0.0,
+                    help="hierarchy: put one-unit and collision spikes the net named with p1 >= this straight under "
+                         "their unit, as a child of it, instead of under the collision cluster (0: off; 0.9 kept "
+                         "90-96%% of what the curator accepted on 0316 group 7)")
+    ap.add_argument("--accept-min-n", type=int, default=500,
+                    help="--accept-p only for units of at least this many spikes (default 500)")
     ap.add_argument("--children", type=int, default=1, choices=(0, 1),
                     help="1 (default) = also write the stage as a hierarchy under <out-tag>_h: every explained "
                          "detection under one new collision cluster, a child per kind and unit (and one for the "
@@ -924,7 +960,11 @@ def main(argv=None):
             else:
                 log(f"[cnn] the input is a hierarchy: kept and unexplained spikes keep their child of "
                     f"{os.path.basename(clc_in)}")
-        parent, child, clp, table, P = build_children(clu, u, child_in)
+        acc = accepted(clu, u, a.accept_p, a.accept_min_n)
+        if a.accept_p > 0:
+            log(f"[cnn] accepted onto their unit (p1 >= {a.accept_p}, unit >= {a.accept_min_n} spikes): "
+                f"{int(acc.sum()):,} of {int(np.isin(u['kind'], (ONE, COLLISION)).sum()):,} one-unit and collision spikes")
+        parent, child, clp, table, P = build_children(clu, u, child_in, acc)
         if not fuc.check_nesting(parent, child):                     # cannot happen; refuse rather than write
             raise SystemExit("fiber-cnn: a child spans two parents -- nothing written under " + htag)
         paths = [nio.write_clu_file(nio.session_path(base, t, a.elec, variant=a.clu_method, tag=htag), ids)
@@ -935,8 +975,12 @@ def main(argv=None):
         with nio.atomic_write(tpath, "w") as f:
             f.write("child\tparent\tkind\tunit\tspikes\n")
             for ch, kind, k, nsp in table:
-                f.write(f"{ch}\t{P}\t{kind}\t{'' if k < 0 else k}\t{nsp}\n")
+                f.write(f"{ch}\t{k if kind.endswith('accepted') else P}\t{kind}\t{'' if k < 0 else k}\t{nsp}\n")
         nk = {kn: sum(1 for t in table if t[1] == kn) for kn in ("one", "collision", "shadow")}
+        nacc = sum(t[3] for t in table if t[1].endswith("accepted"))
+        if nacc:
+            log(f"[cnn] {nacc:,} accepted spikes are children of their unit (kinds 'one accepted' / 'collision "
+                f"accepted' in the children table): move them back to {P} in Klusters to undo")
         log(f"[cnn] wrote {', '.join(os.path.basename(x) for x in paths)}: {sum(t[3] for t in table):,} explained "
             f"spikes under collision cluster {P} as {len(table)} children ({nk['one']} one-unit, "
             f"{nk['collision']} collision, {nk['shadow']} shadow; ids {fuc.FREE_CHILD_BASE}..) | "
