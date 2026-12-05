@@ -556,23 +556,35 @@ tree's nodes.
 
 ### The run log
 
-fiber-pipeline (and `fk run`) writes each plan step as a rule line, then the stage's lines, then a
-✓ with the step's time (✗ and "stopped after" when it fails), and the timing table at the end:
+fiber-pipeline (and `fk run`) writes each plan step as a banner, then the stage's lines as compact
+blocks, then a ✓ with the step's time (✗ and "stopped after" when it fails), and the timing table at
+the end:
 
-    ── step 2/11 · flag-collisions ─────────────── fiber-flag-collisions ──
-       started 2026-11-30 23:09:40
-       fiber-flag-collisions  (-> sirotaA-jg-000005-20120312.clu.standard.8.artifact)
-    ▸ flag-collisions · sirotaA-jg-000005-20120312 group 8: 815,728 spikes, ... | score > 12.0
-                        flagged 48,296 (5.9%): 44,578 by the score, ...
-                        wrote sirotaA-jg-000005-20120312.clu.standard.8.artifact: ...
-    ▸ fiber-pcatree · fiber-flag-collisions: in and out are the same stage (base); nothing recorded
-       ✓ flag-collisions took 6s
+    ── step 2/12 · flag-collisions ─────────────────────── fiber-flag-collisions ──
+        started 2026-12-05 15:40:12
+        fiber-flag-collisions  (-> units/probe_0001/.../sirotaA-jg-000005-20120316.clu.standard.8.artifact)
+    ▸ flag-collisions
+        sirotaA-jg-000005-20120316 group 8: 64,173 spikes,
+          sirotaA-jg-000005-20120316.spk.standard.8 | score > 12.0
+        flagged 3,537 (5.5%): 3,441 by the score,
+          196 with another detection within 21 samples
+          (100 both; the score alone flags 51% of those)
+    ▸ fiber-pcatree
+        fiber-flag-collisions: in and out are the same stage (base); nothing recorded
+    ✓ flag-collisions took 4s
+
+On a terminal the step's title line is a banner, white on blue, the log's width wide.  The width is
+`FK_LOG_WIDTH` (default 80) and the indent of a block's lines `FK_LOG_INDENT` (default 4): a line
+longer than the width is broken after ` · `, ` | `, `; `, ` -- `, `, ` or `: ` (outside brackets),
+its continuation 2 further in or under a `key   value` line's value.  The width is preferred, not a
+limit: a path too long for it stays on one line.
 
 Every stage's stdout and stderr go through `fiber_kit/fklog.py` (stdout to stdout, stderr to
 stderr; the stage's exit status is kept).  It writes all three styles the stages use as one:
-`[tag] text` and `fiber-x: text` lines become blocks, `▸ name · head` with the lines that follow
-indented under it; native `▸` blocks pass through; anything else is left as it is, carriage-return
-progress lines included.  The stages are not changed: run alone, they print what they always did.
+`[tag] text`, `fiber-x: text` and native `▸ name · text` lines become a head `▸ name` on its own
+line with the text under it (a head of the block already open is not repeated); the lines that
+follow, indented, stay in the block; anything else is left as it is, carriage-return progress
+lines included.  The stages are not changed: run alone, they print what they always did.
 
 Colour (names, ✓ / ✗, warnings, errors, the rules) only on a terminal: a log file or a pipe
 (`fk run 8 | tee run.log`) is plain text.  `NO_COLOR` or `FK_COLOR=0` turns colour off,
@@ -591,6 +603,8 @@ from the environment only.
 | `FK_ELEC` | runner | the group, when no leading `<elec>` argument is given (older invocations) |
 | `FK_LOG` | runner | `plain` = the run log as before 0.83.0 (no block formatting, rules or colour; see "The run log") |
 | `FK_COLOR` | runner | `1` = colour the run log even when it is not a terminal, `0` = never (`NO_COLOR` also turns it off) |
+| `FK_LOG_WIDTH` | runner | the run log's preferred width: banners, and where long lines are broken (default 80) |
+| `FK_LOG_INDENT` | runner | spaces a block's lines are indented by (default 4) |
 | `FK_PCT` | runner | `0` = do not record the tree of local PCA spaces after each step (default `1`; see above) |
 | `FK_DRYRUN` | runner | set by `--dry-run`: print each command instead of running it |
 | `FK_PYTHON` | runner | the python the runner's own helpers use (default `python3`) |

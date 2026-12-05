@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.97.0"
+FK_RUNNER_VERSION="0.98.0"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -487,19 +487,27 @@ _c() {           # $1 = fd, $2 = style (bold|dim|ok|err|rule), $3 = text: the te
                      *) printf '%s' "$3" ;; esac
     else printf '%s' "$3"; fi
 }
-_fk_width() { local w="${COLUMNS:-}"; [ -n "$w" ] || w=$(tput cols 2>/dev/null || echo 100); [ "$w" -gt 110 ] && w=110; [ "$w" -lt 60 ] && w=60; echo "$w"; }
-_rule_line() {   # $1 = left text, $2 = right text: "── left ─────── right ──" to the terminal width
+_fk_width() {     # the log's preferred width: FK_LOG_WIDTH (default 80), as fklog.py wraps the stages' lines
+    local w="${FK_LOG_WIDTH:-80}"; case "$w" in ''|*[!0-9]*) w=80 ;; esac
+    [ "$w" -lt 40 ] && w=40; echo "$w"; }
+_rule_line() {   # $1 = left text, $2 = right text: a banner the log's width wide -- coloured (white on blue)
+                 #   on a terminal, "── left ─────── right ──" otherwise
     local l="$1" r="$2" w; w=$(_fk_width)
+    if [ "${FK_LOG:-}" = plain ]; then printf '== %s%s ==\n' "$l" "${r:+  $r}"; return; fi
+    if _fk_colour 1; then
+        local fill=$(( w - ${#l} - ${#r} - 2 )); [ "$fill" -lt 1 ] && fill=1
+        printf '\033[1;97;44m %s%*s%s \033[0m\n' "$l" "$fill" '' "$r"
+        return
+    fi
     local fill=$(( w - ${#l} - ${#r} - 8 )); [ "$fill" -lt 3 ] && fill=3
+    if [ -z "$r" ]; then fill=$(( fill + 3 )); fi
     local bar; bar=$(printf '%*s' "$fill" '' | sed 's/ /─/g')
-    if [ -z "$r" ]; then fill=$(( fill + 3 )); bar=$(printf '%*s' "$fill" '' | sed 's/ /─/g'); fi
-    if [ "${FK_LOG:-}" = plain ]; then printf '== %s%s ==\n' "$l" "${r:+  $r}"
-    elif [ -z "$r" ]; then printf '%s %s %s\n' "$(_c 1 rule ──)" "$(_c 1 bold "$l")" "$(_c 1 rule "$bar")"
-    else printf '%s %s %s %s %s\n' "$(_c 1 rule ──)" "$(_c 1 bold "$l")" "$(_c 1 rule "$bar")" "$r" "$(_c 1 rule ──)"; fi
+    if [ -z "$r" ]; then printf '── %s %s\n' "$l" "$bar"
+    else printf '── %s %s %s ──\n' "$l" "$bar" "$r"; fi
 }
 _hdr() {         # a stage's own header: a rule line alone; inside a plan step (which has its own) a dim detail line
     if [ "${FK_LOG:-}" = plain ]; then printf '== %s ==\n' "$1"
-    elif [ -n "${_FK_IN_PLAN:-}" ]; then printf '   %s\n' "$(_c 1 dim "$1")"
+    elif [ -n "${_FK_IN_PLAN:-}" ]; then printf '    %s\n' "$(_c 1 dim "$1")"
     else printf '%s %s %s\n' "$(_c 1 rule ──)" "$(_c 1 bold "$1")" "$(_c 1 rule ──)"; fi
 }
 clu_variant() {   # THE feature/method token for this session -- one source of truth.
@@ -1024,20 +1032,20 @@ _dur() {            # seconds -> "3h 02m 05s" | "2m 05s" | "5s"
 _timing_begin() {   # $1 = the step's label
     [ -n "${FK_DRYRUN:-}" ] && return 0
     _TIMING_STEP="$1"; _TIMING_T0="$(date +%s)"; [ -n "$_TIMING_RUN0" ] || _TIMING_RUN0="$_TIMING_T0"
-    printf '   %s\n' "$(_c 1 dim "started $(date '+%Y-%m-%d %H:%M:%S')")"
+    printf '    %s\n' "$(_c 1 dim "started $(date '+%Y-%m-%d %H:%M:%S')")"
     trap _timing_stopped EXIT
 }
 _timing_end() {
     [ -n "${FK_DRYRUN:-}" ] && return 0
     local t=$(( $(date +%s) - _TIMING_T0 ))
-    printf '   %s %s took %s\n' "$(_c 1 ok ✓)" "$_TIMING_STEP" "$(_dur "$t")"
+    printf '%s %s took %s\n' "$(_c 1 ok ✓)" "$_TIMING_STEP" "$(_dur "$t")"
     _TIMING+="$(printf '   %-28s %12s' "$_TIMING_STEP" "$(_dur "$t")")"$'\n'
     _TIMING_STEP=""
     trap - EXIT
 }
 _timing_stopped() { # EXIT while a step was running: it failed (set -e) or was interrupted
     [ -n "$_TIMING_STEP" ] || return 0
-    printf '   %s %s stopped after %s\n' "$(_c 2 err ✗)" "$_TIMING_STEP" "$(_dur $(( $(date +%s) - _TIMING_T0 )))" >&2
+    printf '%s %s stopped after %s\n' "$(_c 2 err ✗)" "$_TIMING_STEP" "$(_dur $(( $(date +%s) - _TIMING_T0 )))" >&2
     _timing_summary >&2
 }
 _timing_summary() {

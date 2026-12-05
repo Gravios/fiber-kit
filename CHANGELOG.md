@@ -4,6 +4,21 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.98.0] — a more compact run log: a banner per step, heads on their own line, lines wrapped at 80
+
+- **The step's title** is a banner the log's width wide: white on blue on a terminal, and the `── step … ──` rule line otherwise, now 80 wide instead of the terminal's width up to 110.
+- **Blocks:** the head `▸ name` is on a line of its own, and its text and details go under it at a fixed indent (`FK_LOG_INDENT`, 4). Before, the text sat beside the head and the details were indented to the name's length. A native `▸ name · text` head of the block already open is not repeated, so fiber-session's many heads become one block. A detail line keeps the indent it had past the block's own.
+- **Long lines break** at `FK_LOG_WIDTH` (80) after ` · `, ` | `, `; `, ` -- `, `, ` or `: `, outside brackets when they can, and otherwise at a space. The continuation goes 2 further in, or under a `key   value` line's value. 80 is preferred, not a limit: a path too long for it stays whole, and a `key  path` line is not broken after its key.
+- **The runner's own lines** (`started …`, the stage's own header in a plan) sit at the block indent, and `✓ … took` / `✗ … stopped after` at the left margin.
+- **New `FK_LOG_WIDTH` and `FK_LOG_INDENT`** (environment, not knobs; docs/pipeline.md). `FK_LOG=plain` is unchanged.
+- **Checked:** test_fklog (27 checks):
+  - the compact blocks, the native head not repeated, the details' indent;
+  - wrap: separators outside brackets, the hang, a long path left whole;
+  - the banner 80 wide and coloured with `FK_COLOR=1`, the rule line 80 wide off a terminal, `FK_LOG_WIDTH=100`.
+  - NEGATIVE CONTROLS: a list, a `note:` line, a stray indented line and a short line are untouched.
+
+  test_plan_steps; gen_config_doc.
+
 ## [0.97.0] — curation_log: reading Klusters' curation log and its aligned merge matrices
 
 - **New `fiber_kit.curation_log`:**
