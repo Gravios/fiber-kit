@@ -35,8 +35,9 @@ it found:
                features, if inside the --assign-chi2 quantile and --assign-margin nats better than
                the runner-up; then, per label, a refractory gate of the whole assigned set and a
                per-spike veto inside the refractory period of the label's own spikes.
-  4. (option)  --dump-coh C sends every unlocked leaf whose spikes' median cosine to the leaf's
-               template is below C to the noise cluster; --reassign cnn then trains a small 1-D CNN
+  4. DUMP      every unlocked leaf whose spikes' median cosine to the leaf's template is below
+               --dump-coh (0.6; 0 = off) goes to the noise cluster.  (option) --reassign cnn then
+               trains a small 1-D CNN
                on the kept clusters' windows (plus noise windows and copies scaled to low energy)
                and gives a noise-cluster spike to the cluster it names at p >= --reassign-p.  The
                CNN sees the .spk windows, not the .fil; it is not fiber-cnn.  Needs fiber-kit[cnn].
@@ -48,12 +49,15 @@ cluster reached its unit -- is the table <base>.cluster_tree.<method>.<elec>.<ou
 node; a row's `atom` is its child id in the .clc.
 
 Measured on 0316 group 8 against its curated ground truth (claude/fiber-cluster-proto-2026-12-07;
-waveform level, no .fil; --fet standard, --clu-method standard): seeds 0 / 1 / 2 give ARI 0.773 / 0.777 /
-0.797, 15 / 13 / 16 of 37 units with >= 90 % in one cluster, 59-60 clusters, purity 0.79-0.81, 8.4-11.3 %
-of the curated spikes in the noise cluster, 70 s on 2 cores (fc_cnn_3_h: ARI 0.793, 18/37, 160 clusters,
-purity 0.84, 1.1 %).  --dump-coh 0.6 --reassign cnn (seed 0): ARI 0.786, 48 clusters, purity 0.83; with
---reassign-core 0.5: 0.789, purity 0.80, 2.3x the spikes reassigned.  The seed moves the ARI by ~0.02,
-more than either option.  The isolation-distance cut (70, on 24 standardized features), the band-3
+waveform level, no .fil; --fet standard, --clu-method standard), seeds 0 / 1 / 2, 70 s each on 2 cores:
+  default (--dump-coh 0.6)  ARI 0.764 / 0.777 / 0.780, 15 / 12 / 16 of 37 units with >= 90 % in one
+                            cluster, 44-48 clusters, purity 0.83-0.84, 15-16 % of the curated spikes in
+                            the noise cluster;
+  --dump-coh 0              ARI 0.773 / 0.777 / 0.797, 15 / 13 / 16, 59-60 clusters, purity 0.79-0.81,
+                            8-11 % in the noise cluster;
+  fc_cnn_3_h                ARI 0.793, 18/37, 160 clusters, purity 0.84, 1.1 %.
+--reassign cnn (seed 0): ARI 0.786, 48 clusters, purity 0.83; with --reassign-core 0.5: 0.789, purity
+0.80, 2.3x the spikes reassigned.  The seed moves the ARI by ~0.02, more than any option.  The isolation-distance cut (70, on 24 standardized features), the band-3
 cosine (0.97) and --dump-coh were chosen on that same session.
 """
 import argparse
@@ -640,9 +644,9 @@ def main(argv=None):
     ap.add_argument("--window-ms", type=float, default=DEFAULTS["window_ms"],
                     help="half-width of the cosine's Hamming window (default 0.3 ms)")
     ap.add_argument("--shift", type=int, default=DEFAULTS["shift"], help="cosine shift, samples (default 6)")
-    ap.add_argument("--dump-coh", type=float, default=0.0,
+    ap.add_argument("--dump-coh", type=float, default=0.6,
                     help="send unlocked leaves whose spikes' median cosine to the leaf template is below this to the "
-                         "noise cluster (default 0 = off; 0.6 with --reassign cnn was measured)")
+                         "noise cluster (default 0.6; 0 = off)")
     ap.add_argument("--reassign", choices=("none", "cnn"), default="none",
                     help="cnn: a window CNN trained on the clusters gives noise-cluster spikes back (needs "
                          "fiber-kit[cnn]; default none)")

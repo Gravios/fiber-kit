@@ -16,7 +16,7 @@ enough to cross the band edges, refractory spike trains -- plus noise events:
     its unit through the band overlap is not vetoed (the bug that split every band tail), while a
     train of another unit firing inside this one's refractory periods is;
   * --dump-coh sends incoherent leaves to the noise cluster and the .clp follows (a dumped child is
-    under cluster 1); --dump-coh 0 dumps nothing;
+    under cluster 1); the default is --dump-coh 0.6; --dump-coh 0 dumps nothing;
   * --reassign cnn (when jax is installed) only moves noise-cluster spikes, and only into clusters.
 """
 import os
@@ -120,7 +120,7 @@ def main():
                 print((r.stdout + r.stderr)[-3000:])
             return r
 
-        r = run(tag="fcl")
+        r = run("--dump-coh", "0", tag="fcl")
         check("fiber-cluster exits 0", r.returncode == 0)
         lab = np.asarray(nio.read_clu_file(f"{base}.clu.standard.1.fcl", n_spikes=n)[1], np.int64)
         clc = np.asarray(nio.read_clu_file(f"{base}.clc.standard.1.fcl", n_spikes=n)[1], np.int64)
@@ -154,7 +154,7 @@ def main():
         check("locked units of one cell are joined, and the join is recorded under the unit it joined",
               len(joined) >= 1 and all(x["parent"] != "-1" for x in joined))
 
-        r2 = run("--x-locked", "1.01", tag="nolock")
+        r2 = run("--dump-coh", "0", "--x-locked", "1.01", tag="nolock")
         check("NEGATIVE CONTROL run exits 0", r2.returncode == 0)
         lab2 = np.asarray(nio.read_clu_file(f"{base}.clu.standard.1.nolock", n_spikes=n)[1], np.int64)
 
@@ -189,10 +189,16 @@ def main():
         check("--dump-coh 0.95 dumps leaves, only to the noise cluster", moved.any() and bool(np.all(lab3[moved] == 1)))
         check("--dump-coh: the .clp puts the dumped children under the noise cluster",
               bool(np.all(clp3[clc3 - 1] == lab3)) and bool(np.all(clp3[np.unique(clc3[moved]) - 1] == 1)))
-        r4 = run("--dump-coh", "0", tag="nodump")
-        lab4 = np.asarray(nio.read_clu_file(f"{base}.clu.standard.1.nodump", n_spikes=n)[1], np.int64)
-        check("NEGATIVE CONTROL: --dump-coh 0 dumps nothing (the default run's labels)",
-              r4.returncode == 0 and np.array_equal(lab4, lab))
+        r4 = run(tag="default")
+        r4b = run("--dump-coh", "0.6", tag="d06")
+        lab4 = np.asarray(nio.read_clu_file(f"{base}.clu.standard.1.default", n_spikes=n)[1], np.int64)
+        lab4b = np.asarray(nio.read_clu_file(f"{base}.clu.standard.1.d06", n_spikes=n)[1], np.int64)
+        check("the default dumps at 0.6 (its labels are --dump-coh 0.6's)",
+              r4.returncode == 0 and r4b.returncode == 0 and np.array_equal(lab4, lab4b))
+        with open(f"{base}.cluster_tree.standard.1.fcl.tsv") as fh:
+            nd0 = sum("+dumped" in ln for ln in fh)
+        check("NEGATIVE CONTROL: --dump-coh 0 dumps nothing (no leaf marked dumped, only the default run's "
+              "dumped spikes differ)", nd0 == 0 and bool(np.all((lab4 == lab) | (lab4 == 1))))
 
         try:
             import jax  # noqa: F401

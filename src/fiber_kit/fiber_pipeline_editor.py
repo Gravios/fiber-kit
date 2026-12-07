@@ -164,7 +164,7 @@ CATALOG = {
         _p("x-locked", "str", "0.98,0.98,0.97", "windowed cosine to attach to a locked unit, per band"),
         _p("lock-iso", "float", 70.0, "lock: smallest isolation distance (set on 24 features)"),
         _p("last-band", "choice", "assign", "the last band: assignment only, or sorted", ["assign", "cluster"]),
-        _p("dump-coh", "float", 0.0, "unlocked leaves below this median spike cosine -> noise (0 = off)"),
+        _p("dump-coh", "float", 0.6, "unlocked leaves below this median spike cosine -> noise (0 = off)"),
         _p("reassign", "choice", "none", "CNN gives noise-cluster spikes back (fiber-kit[cnn])", ["none", "cnn"]),
         _p("reassign-core", "float", 1.0, "train the CNN on this fraction of each cluster nearest its template")]),
     "fiber-psame-merge": dict(input=True, tags=["in", "out"], params=[  # calibrated P(same) merge; not in `all`

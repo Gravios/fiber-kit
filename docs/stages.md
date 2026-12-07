@@ -939,8 +939,8 @@ distance >= `--lock-iso`), goes to an open label above (>= `--x-open`), or becom
 spikes keep their identity; spikes merged into a locked unit are not locked; in the overlap the higher band's
 label stands; after each band, locked units of one cell join.  The last band is assignment only: a Gaussian
 fit to each label's spikes in the band above, a chi-square bound and a margin over the runner-up, a refractory
-gate per label and a per-spike veto.  Options: `--dump-coh` sends incoherent unlocked leaves to the noise cluster
-and `--reassign cnn` gives noise-cluster spikes back by a window CNN (fiber-kit[cnn]; not fiber-cnn: it sees the
+gate per label and a per-spike veto.  Then `--dump-coh` (0.6; 0 = off, 0.103.1) sends incoherent unlocked leaves
+to the noise cluster, and the option `--reassign cnn` gives noise-cluster spikes back by a window CNN (fiber-kit[cnn]; not fiber-cnn: it sees the
 .spk windows), trained on every spike or on each cluster's core (`--reassign-core`).
 
 Writes the flat `.clu` at `--out-tag`, the merge history as Klusters children (`.clc/.clp`: the mixture
@@ -977,7 +977,7 @@ Positional: `base`, `elec`
 | `--refrac-ms` | `2.0` | refractory period (default 2.0 ms) |
 | `--window-ms` | `0.3` | half-width of the cosine's Hamming window (default 0.3 ms) |
 | `--shift` | `6` | cosine shift, samples (default 6) |
-| `--dump-coh` | `0.0` | send unlocked leaves whose spikes' median cosine to the leaf template is below this to the noise cluster (default 0 = off; 0.6 with --reassign cnn was measured) |
+| `--dump-coh` | `0.6` | send unlocked leaves whose spikes' median cosine to the leaf template is below this to the noise cluster (default 0.6; 0 = off) |
 | `--reassign` | `none` | cnn: a window CNN trained on the clusters gives noise-cluster spikes back (needs fiber-kit[cnn]; default none) — choices: `none`, `cnn` |
 | `--reassign-p` | `0.9` | CNN probability to reassign (default 0.9) |
 | `--reassign-core` | `1.0` | train the CNN on each cluster's core: this fraction of its spikes closest to its template (default 1 = every spike, up to 1500 at random) |
