@@ -115,7 +115,7 @@ MANIFEST_COLS = ("row", "res", "block", "kind", "k1", "dt1", "p1", "k2", "dt2", 
                  "n_net", "resid", "resid_max")
 
 
-def _jax():
+def _jax(who="fiber-cnn"):
     # JAX reserves 75 % of the GPU's memory at its first use; fiber-cnn needs a few hundred MB, and a CuPy
     # stage of another run on the same card would be left short.  Allocate on demand unless the caller
     # chose otherwise (set before jax is imported: it reads the variable then).
@@ -125,7 +125,7 @@ def _jax():
         import jax.numpy as jnp
         import optax
     except ImportError:
-        raise SystemExit("fiber-cnn needs JAX and optax: `fk install gpu --only cnn` installs the build for "
+        raise SystemExit(f"{who} needs JAX and optax: `fk install gpu --only cnn` installs the build for "
                          "this machine's driver (or pip install 'fiber-kit[cnn]' (CPU), 'fiber-kit[cnn-gpu]' "
                          "(CUDA 13), 'fiber-kit[cnn-gpu-cuda12]')") from None
     return jax, jnp, optax

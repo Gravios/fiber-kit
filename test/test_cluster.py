@@ -26,6 +26,8 @@ enough to cross the band edges, refractory spike trains -- plus noise events:
   * BandSorter's steps alone: merge_locked joins one cell's two locked halves and not another cell
     (NEGATIVE CONTROL: nothing at a cosine no pair reaches), the join hangs under its unit; a lock takes
     only spikes no higher band labelled (NEGATIVE CONTROL: no lock with fewer than --lock-n to take);
+  * the FK_CLUSTER_* knobs set the defaults from the environment and from $FK_CONFIG (NEGATIVE CONTROL:
+    a value outside the choices stops the stage with the knob's name);
   * --hierarchy 0 removes an earlier run's .clc/.clp at the tag; out-of-range options are refused before
     anything is written; the dump's cosine does not change with a per-channel offset of a window.
 """
@@ -292,6 +294,27 @@ def main():
             rb = run(*bad, tag="bad", quiet=True)
             check(f"refused: {' '.join(bad)}", rb.returncode != 0 and word in rb.stderr
                   and not os.path.exists(f"{base}.clu.standard.1.bad"))
+
+        # the FK_CLUSTER_* knobs: environment, then $FK_CONFIG, then the built-in default
+        saved = dict(env)
+        env["FK_CLUSTER_DUMP_COH"] = "0"
+        rk = run(tag="knob")
+        labk = np.asarray(nio.read_clu_file(f"{base}.clu.standard.1.knob", n_spikes=n)[1], np.int64)
+        check("FK_CLUSTER_DUMP_COH=0 in the environment runs as --dump-coh 0", rk.returncode == 0 and np.array_equal(labk, lab))
+        env["FK_CLUSTER_LAST_BAND"] = "sideways"
+        rk2 = run(tag="knob2", quiet=True)
+        check("NEGATIVE CONTROL: a knob value outside the choices stops the stage with the knob's name",
+              rk2.returncode != 0 and "FK_CLUSTER_LAST_BAND" in rk2.stderr)
+        env.clear(); env.update(saved)
+        cfg = os.path.join(td, "fk.yaml")
+        with open(cfg, "w") as fh:
+            fh.write("FK_CLUSTER_DUMP_COH: 0\nFK_CLUSTER_X_LOCKED: 0.98,0.98,0.97\n")
+        env["FK_CONFIG"] = cfg
+        rk3 = run(tag="knob3")
+        labk3 = np.asarray(nio.read_clu_file(f"{base}.clu.standard.1.knob3", n_spikes=n)[1], np.int64)
+        check("FK_CLUSTER_* in $FK_CONFIG sets the defaults",
+              rk3.returncode == 0 and np.array_equal(labk3, lab))
+        env.clear(); env.update(saved)
 
         r3 = run("--dump-coh", "0.95", tag="dump")
         check("--dump-coh exits 0", r3.returncode == 0)

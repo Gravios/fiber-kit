@@ -66,11 +66,13 @@ from collections import defaultdict
 import numpy as np
 
 try:
+    from . import config as cfgmod
     from . import fiber_ccg as fcg
     from . import fiber_lib as fl
     from . import neuro_io as nio
     from . import session_yaml as sy
 except ImportError:
+    import config as cfgmod
     import fiber_ccg as fcg
     import fiber_lib as fl
     import neuro_io as nio
@@ -83,7 +85,9 @@ residual_variance = fl.channel_residual_variance
 
 # ── the options: one table for the sort's defaults and the command line ──────────────────────────────
 # (dest, flag type, default, help).  sort_bands reads the SORT keys, main() the rest; the parser and
-# DEFAULTS are built from this table, so a default is written once.
+# DEFAULTS are built from this table, so a default is written once.  Each option is also the knob
+# FK_CLUSTER_<DEST> (environment, then $FK_CONFIG, then the default here; config.knob_value), listed with
+# its comment in section [J] of fiber-kit-exp.yaml.
 OPTIONS = (
     ("bands", int, 4, "energy bands"),
     ("overlap", float, 0.5, "share of a band's width it has in common with the next"),
@@ -596,12 +600,11 @@ def reassign_cnn(W, lab, leaf, H, unode, noise_sd, *, p_min=0.9, min_n=40, epoch
     noise-cluster spike to the cluster it names at p >= p_min (in place).  core < 1 trains each cluster on
     its core only: the `core` fraction of its spikes closest (cosine) to its template.  Returns the
     spikes moved."""
-    try:
-        import jax
-        import jax.numpy as jnp
-        import optax
+    try:                                     # fiber-cnn's import: one install hint, and no 75 % GPU preallocation
+        from . import fiber_cnn as _fcnn
     except ImportError:
-        raise SystemExit("fiber-cluster --reassign cnn needs jax and optax: pip install fiber-kit[cnn]") from None
+        import fiber_cnn as _fcnn
+    jax, jnp, optax = _fcnn._jax("fiber-cluster --reassign cnn")
     rng = np.random.default_rng(seed)
     n, ns, nc = W.shape
     sd = np.asarray(noise_sd, np.float32)
@@ -731,14 +734,21 @@ def write_tree(path, rows):
 
 
 def _floats(s):
-    return tuple(float(x) for x in str(s).replace(",", " ").split())
+    """'0.98,0.98,0.97', '0.98 0.98 0.97' or a yaml list's text -> (0.98, 0.98, 0.97)."""
+    return tuple(float(x) for x in str(s).translate(str.maketrans(",[]()", "     ")).split())
 
 
 def _fmt_default(d):
     return ",".join(f"{x:g}" for x in d) if isinstance(d, tuple) else d
 
 
-def build_parser():
+def knob_name(dest):
+    return "FK_CLUSTER_" + dest.upper()
+
+
+def build_parser(gcfg=None):
+    """The stage's parser; each OPTIONS default is its FK_CLUSTER_* knob when one is set."""
+    gcfg = cfgmod.load_global_config() if gcfg is None else gcfg
     ap = argparse.ArgumentParser(
         prog="fiber-cluster",
         description="Sort a group from its waveforms in overlapping energy bands, the top band first: a Gaussian "
@@ -754,14 +764,19 @@ def build_parser():
     ap.add_argument("--res-variant", default="", help="pin the .res variant ('' = the shared .res)")
     for dest, typ, default, hlp in OPTIONS:
         flag = "--" + dest.replace("_", "-")
-        shown = _fmt_default(default)
+        knob = knob_name(dest)
         if isinstance(typ, tuple):
-            ap.add_argument(flag, choices=typ, default=default, help=f"{hlp} (default {shown})")
+            d = cfgmod.knob_value(knob, str, default, gcfg, choices=typ)
+            ap.add_argument(flag, choices=typ, default=d, help=f"{hlp} ({knob}; default {d})")
         elif typ == "floats":
-            ap.add_argument(flag, default=shown, help=f"{hlp} (default {shown})")
+            d = _fmt_default(cfgmod.knob_value(knob, str, _fmt_default(default), gcfg))
+            ap.add_argument(flag, default=d, help=f"{hlp} ({knob}; default {d})")
         else:
-            ap.add_argument(flag, type=typ, default=default, help=f"{hlp} (default {shown})")
+            d = cfgmod.knob_value(knob, typ, default, gcfg)
+            ap.add_argument(flag, type=typ, default=d, help=f"{hlp} ({knob}; default {d:g})"
+                            if isinstance(d, float) else f"{hlp} ({knob}; default {d})")
     ap.add_argument("--hierarchy", type=int, default=1, help="1 = also write the .clc/.clp (default)")
+    cfgmod.check_choice_defaults(ap)
     return ap
 
 

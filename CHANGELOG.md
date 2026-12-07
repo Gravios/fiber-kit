@@ -4,6 +4,12 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.104.0] — fiber-cluster: FK_CLUSTER_* knobs; the CNN option imports JAX as fiber-cnn does
+
+- **Knobs:** every fiber-cluster option is also the knob `FK_CLUSTER_<NAME>` (`FK_CLUSTER_X_LOCKED` = `--x-locked`), read with the one precedence every stage uses (environment, then `$FK_CONFIG`, then the built-in default; a value outside the choices stops the stage with the knob's name). The 27 knobs are section **[J] FIBER-CLUSTER** of fiber-kit-exp.yaml, with their ranges and what g8 showed; fiber-kit-best.yaml, fiber-kit-klusters.yaml and docs/config.md are regenerated. fiber-bench reaches them (`STAGE_PREFIXES`), so profiles, plans and the tuner can set the stage. The help names each knob. The built-in defaults are unchanged: on 0316 group 8 the stage under fiber-kit-exp.yaml writes the same `.clu` as without a config.
+- **The CNN option:** `--reassign cnn` imports JAX through `fiber_cnn._jax` (now `_jax(who)`): one install hint for both stages, and the guard that keeps JAX from reserving 75 % of the GPU at first use. The window CNN itself stays fiber-cluster's own -- fiber-cnn's net is a per-sample detector on 128-sample `.fil` windows and does not fit the task; the option stays opt-in, its effect on g8 inside the seed spread.
+- **Checked:** test_cluster (47 checks; new: `FK_CLUSTER_DUMP_COH=0` in the environment runs as `--dump-coh 0`; `FK_CLUSTER_*` in `$FK_CONFIG` sets the defaults; NEGATIVE CONTROL: `FK_CLUSTER_LAST_BAND=sideways` stops the stage naming the knob). test_cnn (23), test_knobs, test_profiles, test_bench, test_tune, test_config_editor, test_stage_table, test_version pass; gen_config_doc, gen_best_profile and gen_stages_doc --check are clean.
+
 ## [0.103.5] — fiber-cluster: the isolation cut scales with the feature count; the numbers live here
 
 - **`--lock-iso` is per 24 features:** the cut is `lock_iso × d / 24` for `d` features (the squared Mahalanobis distance grows with `d`); 70 was set on 0316 group 8's 24 standard features, so that session is unchanged (byte-identical `.clu/.clc/.clp`). The start-up line prints the cut and the feature count.

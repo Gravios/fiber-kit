@@ -1983,3 +1983,53 @@ FK_RSM_EMIT_DRIFT:       1        # 0 = off, 1 = on.  Fit + write the drift tabl
                                   #   unions, exactly as FK_XCM_EMIT_DRIFT.
 FK_RSM_DRIFT_K:          6        # 6.  Dimensionality of the fitted drift transform.
 FK_RSM_DRIFT_CHUNK_MIN:  12.0     # 12.0 (min).  Chunk length used to bin clusters for the drift fit.
+
+# ============================================================================
+#  [J] FIBER-CLUSTER -- sort in overlapping energy bands, top band first  (alt to fiber-session; not in a plan)
+#  The spikes are cut into BANDS equal-count log-energy bands sharing OVERLAP of their width, sorted from
+#  the top down: a Gaussian-mixture over-split per band joined by windowed cosine, clean clusters LOCKED
+#  (spike identity kept), lower bands attached to the units above, the last band assigned, incoherent leaves
+#  to the noise cluster.  Writes the .clu, the merge history as .clc/.clp children and a cluster_tree table.
+#  Set on 0316 group 8 against its curated ground truth (claude/fiber-cluster-proto-2026-12-07); the
+#  measurements per version are in CHANGELOG.md (0.103.x).  The seed moves the ARI there by ~0.02.
+#  Each knob is the stage's --<name> flag (FK_CLUSTER_X_LOCKED = --x-locked).
+# ============================================================================
+FK_CLUSTER_BANDS:        4        # 4 | 2-6.  Energy bands.
+FK_CLUSTER_OVERLAP:      0.5      # 0.5 | 0-0.75.  Share of a band's width it has in common with the next (4 at 0.5:
+                                  #   quantiles 0.6-1, 0.4-0.8, 0.2-0.6, 0-0.4).
+FK_CLUSTER_K_PER:        250      # 250 | 150-500.  Spikes per mixture component (the over-split).  400 joined fewer
+                                  #   leaves on g8; 250 and the 0.97 cosine below scored best.
+FK_CLUSTER_K_MIN:        8        # 8.  Fewest components per band.
+FK_CLUSTER_K_MAX:        60       # 60.  Most components per band.
+FK_CLUSTER_GMM_FIT_CAP:  20000    # 20000.  Most spikes a band's mixture is fitted on (all are assigned).
+FK_CLUSTER_X_OPEN:       0.97     # 0.97 | 0.94-0.98.  Windowed cosine (Hamming +-WINDOW_MS) to join components and to
+                                  #   attach to an open label.  0.94 joined different cells on g8 (ARI 0.70 vs 0.72).
+FK_CLUSTER_AMP_RATIO:    1.3      # 1.3 | 1.3-1.5.  Largest template-norm ratio of an open join (the cosine is blind to it).
+FK_CLUSTER_ISI_MERGE:    0.001    # 0.001.  Refractory violations a join may add.
+FK_CLUSTER_X_LOCKED:     0.98,0.98,0.97   # per band; the last value for later bands.  Cosine to attach to a locked unit.
+                                  #   Same-cell band tails vs their top-band template: 0.983-0.998 in band 2,
+                                  #   0.970-0.995 in band 3 (g8).
+FK_CLUSTER_LOCK_N:       50       # 50.  Lock: fewest spikes it takes.
+FK_CLUSTER_LOCK_RV:      1.5      # 1.5 | 1.2-1.5.  Lock: largest per-channel residual variance over the edge noise.
+                                  #   1.2 alone let 0.79-pure mixtures lock in bands 2-3 (they read 1.0-1.15).
+FK_CLUSTER_LOCK_ISI:     0.005    # 0.005.  Lock: most refractory violations (2 ms).
+FK_CLUSTER_LOCK_ENERGY_Q: 0.35    # 0.35.  Lock: the cluster's median log energy at or above this quantile of the
+                                  #   group's (logE 7.6 on g8).
+FK_CLUSTER_LOCK_ISO:     70.0     # 70 | 50-100.  Lock: isolation distance in the band's standardized features, per 24
+                                  #   features (the cut is LOCK_ISO x d / 24).  With it the locked units were
+                                  #   0.97-0.99 pure on g8, 0.79 without.
+FK_CLUSTER_LAST_BAND:    assign   # assign | cluster.  The last band only joins existing labels, or is sorted like the others.
+FK_CLUSTER_ASSIGN_CHI2:  0.99     # 0.99.  Last band: chi-square quantile a spike's Mahalanobis distance must be inside.
+FK_CLUSTER_ASSIGN_MARGIN: 2.0     # 2.0 (nats).  Last band: log-likelihood margin over the runner-up.
+FK_CLUSTER_REFRAC_MS:    2.0      # 2.0.  Refractory period of every veto and ISI count.
+FK_CLUSTER_WINDOW_MS:    0.3      # 0.3.  Half-width of the cosine's Hamming window (Klusters' xcorr window).
+FK_CLUSTER_SHIFT:        6        # 6 (samples).  Cosine shift.
+FK_CLUSTER_DUMP_COH:     0.6      # 0.6 | 0 = off.  Unlocked leaves whose spikes' median cosine to the leaf template is
+                                  #   below this go to the noise cluster -- the last band's assigned sets included
+                                  #   (the dump is that band's quality gate).  Purer, fewer clusters for ~0.01 ARI.
+FK_CLUSTER_DUMP_MIN_N:   20       # 20 | 0.  With the dump on, unlocked leaves under this many spikes go too.
+FK_CLUSTER_REASSIGN:     none     # none | cnn.  cnn: a window CNN on the kept clusters gives noise-cluster spikes back
+                                  #   (fiber-kit[cnn]); its effect on g8 was inside the seed spread.
+FK_CLUSTER_REASSIGN_P:   0.9      # 0.9.  CNN probability to reassign.
+FK_CLUSTER_REASSIGN_CORE: 1.0     # 1.0 | 0.5.  Train the CNN on each cluster's core (this fraction nearest its template).
+FK_CLUSTER_SEED:         0        # 0.
