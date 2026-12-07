@@ -22,7 +22,9 @@ enough to cross the band edges, refractory spike trains -- plus noise events:
     small-leaf rule follows min_n; log_energy and pca_features give the same in chunks;
   * --dump-coh sends incoherent leaves to the noise cluster and the .clp follows (a dumped child is
     under cluster 1); the default is --dump-coh 0.6; --dump-coh 0 dumps nothing;
-  * --reassign cnn (when jax is installed) only moves noise-cluster spikes, and only into clusters.
+  * --reassign cnn (when jax is installed) only moves noise-cluster spikes, and only into clusters;
+  * --hierarchy 0 removes an earlier run's .clc/.clp at the tag; out-of-range options are refused before
+    anything is written; the dump's cosine does not change with a per-channel offset of a window.
 """
 import os
 import subprocess
@@ -147,6 +149,14 @@ def main():
         got = fc.dump_incoherent(Wd, lb, lf, np.zeros(30, bool), H, 0.6, np.random.default_rng(0), min_n=mn)
         check(f"dump: a coherent 10-spike leaf {'goes' if want else 'stays'} with min_n {mn}", got == want)
 
+    # the dump's cosine ignores a per-channel offset of a window
+    rows = np.arange(30)
+    Woff = Wd + np.random.default_rng(4).normal(0, 200, (30, 1, NC)).astype(np.float32)
+    Wn = Wd + np.random.default_rng(4).normal(0, 20, Wd.shape).astype(np.float32)
+    c0 = fc._centred_cosine(Wn, rows, np.random.default_rng(0))
+    c1 = fc._centred_cosine(Wn + (Woff - Wd), rows, np.random.default_rng(0))
+    check("the dump's cosine is the same with a per-channel offset added to each window", np.allclose(c0, c1))
+
     # chunked energy and features equal the whole-array result
     Wc = np.random.default_rng(3).normal(0, 1, (1000, NS, NC)).astype(np.float32)
     check("log_energy in chunks equals one pass", np.allclose(fc.log_energy(Wc, chunk=77), fc.log_energy(Wc, chunk=10**6)))
@@ -168,11 +178,11 @@ def main():
         env = {k: v for k, v in os.environ.items() if not k.startswith("FK_")}
         env["PYTHONPATH"] = os.pathsep.join([os.path.join(HERE, "..", "src"), env.get("PYTHONPATH", "")]).rstrip(os.pathsep)
 
-        def run(*args, tag):
+        def run(*args, tag, quiet=False):
             r = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_cluster", base, "1", "--clu-method", "standard",
                                 "--fet", "", "--k-per", "150", "--lock-iso", "20", "--out-tag", tag, *args],
                                capture_output=True, text=True, env=env, timeout=1200)
-            if r.returncode != 0:
+            if r.returncode != 0 and not quiet:
                 print((r.stdout + r.stderr)[-3000:])
             return r
 
@@ -225,6 +235,16 @@ def main():
         print(f"      clusters per unit: {spread(lab)} with the attach, {spread(lab2)} without")
         check("NEGATIVE CONTROL: without the attach to locked units the units split over more clusters",
               spread(lab2) > spread(lab))
+
+        r0 = run("--dump-coh", "0", "--hierarchy", "0", tag="fcl")
+        check("--hierarchy 0 over an earlier run's tag removes its .clc/.clp (they would not match the new .clu)",
+              r0.returncode == 0 and not os.path.exists(f"{base}.clc.standard.1.fcl")
+              and not os.path.exists(f"{base}.clp.standard.1.fcl") and "removed" in r0.stderr)
+        for bad, word in ((("--reassign-core", "0"), "--reassign-core"), (("--dump-coh", "1"), "--dump-coh"),
+                          (("--lock-energy-q", "1.5"), "--lock-energy-q"), (("--k-min", "9", "--k-max", "4"), "--k-min")):
+            rb = run(*bad, tag="bad", quiet=True)
+            check(f"refused: {' '.join(bad)}", rb.returncode != 0 and word in rb.stderr
+                  and not os.path.exists(f"{base}.clu.standard.1.bad"))
 
         r3 = run("--dump-coh", "0.95", tag="dump")
         check("--dump-coh exits 0", r3.returncode == 0)

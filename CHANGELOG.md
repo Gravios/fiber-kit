@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.103.3] — fiber-cluster: the second audit's correctness fixes (claude/fiber-cluster-audit-2-2026-12-07)
+
+- **`--hierarchy 0` removes the tag's earlier `.clc`/`.clp`** (and says so): an earlier run's pair beside the new `.clu` would load as a mismatched triple in Klusters and in the merge stages' `carry_hierarchy`.
+- **Out-of-range options are refused** before anything is written: `--lock-energy-q` outside 0-1, `--dump-coh` at or above 1 (every unlocked leaf), `--reassign-core` or `--reassign-p` at or below 0 or above 1, `--k-min` > `--k-max`, `--k-per` < 1, `--lock-n` < 1, `--dump-min-n` < 0.
+- **The lock test judges what the lock takes:** the cluster's spikes no higher band labelled, among the band's pool less the cluster's spikes labelled above (it judged the whole cluster and locked only part of it).
+- **The dump's and the core's cosine remove each window's per-channel mean**, and the template is the median of those centred windows, as the energy and the windowed cosine do; an offset no longer reads as coherence.
+- **On the data** (0316 group 8, seeds 0 / 1 / 2): ARI 0.757 / 0.786 / 0.773, 15 / 13 / 15 of 37 units >= 90 % in one cluster, 45-47 clusters, purity 0.83-0.84 (0.103.2: 0.761 / 0.775 / 0.773) -- within the seed spread.
+- **Checked:** test_cluster (39 checks; new: `--hierarchy 0` over an earlier run's tag leaves no `.clc`/`.clp`; four out-of-range options refused with their name and no `.clu` written; the centred cosine unchanged by a per-channel offset of each window).
+
 ## [0.103.2] — fiber-cluster: the audit's fixes (claude/fiber-cluster-audit-2026-12-07)
 
 - **A lock keeps the higher band's labels:** a new locked unit takes only the cluster's spikes no band above labelled (it took every unlocked one: 68 spikes moved from open labels on 0316 group 8), and locks only when at least `--lock-n` of them are left.

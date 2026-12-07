@@ -426,7 +426,8 @@ def sort_bands(W, F, res, sr, peak, log=None, **kw):
                             target, how, wc = lk[j], "xcorr", round(float(s[j]), 4)
                             break
                 fresh = g[lab[g] == 0]               # what a lock would take: the higher band's label stands
-                if target is None and len(fresh) >= p["lock_n"] and lock_ok(g, pool, Fz):
+                # the lock test judges those spikes, among the pool less the cluster's spikes labelled above
+                if target is None and len(fresh) >= p["lock_n"] and lock_ok(fresh, np.setdiff1d(pool, g[lab[g] > 0]), Fz):
                     target = nxt; nxt += 1
                     units[target] = dict(locked=True, band=band)
                     unode[target] = H.add("unit", band, label=target, how="lock", locked=1)
@@ -488,14 +489,22 @@ def dump_incoherent(W, lab, leaf, locked, H, coh, rng, noise_id=1, min_n=20):
         r = np.flatnonzero(leaf == lf)
         if locked[r].any():
             continue
-        t = template(W, r, rng).ravel()
-        X = np.asarray(W[r], np.float64).reshape(len(r), -1)
-        c = X @ t / (np.linalg.norm(X, axis=1) * np.linalg.norm(t) + 1e-9)
-        if len(r) < min_n or np.median(c) < coh:
+        if len(r) < min_n or np.median(_centred_cosine(W, r, rng)) < coh:
             lab[r] = noise_id
             H.set(int(lf), dumped=1)
             out.append(int(lf))
     return out
+
+
+def _centred_cosine(W, rows, rng):
+    """Each window's cosine to the median template of `rows`, both with the per-channel mean of the window
+    removed (as the energy and the windowed cosine take them)."""
+    X = np.asarray(W[rows], np.float64)
+    X = X - X.mean(1, keepdims=True)
+    sub = np.sort(rng.choice(len(rows), 800, replace=False)) if len(rows) > 800 else slice(None)
+    t = np.median(X[sub], 0).ravel()                  # the template of the centred windows
+    X = X.reshape(len(rows), -1)
+    return X @ t / (np.linalg.norm(X, axis=1) * np.linalg.norm(t) + 1e-9)
 
 
 def core_rows(W, rows, frac, rng):
@@ -503,9 +512,7 @@ def core_rows(W, rows, frac, rng):
     of them at frac >= 1)."""
     if frac >= 1.0 or len(rows) < 2:
         return rows
-    t = template(W, rows, rng).ravel()
-    X = np.asarray(W[rows], np.float64).reshape(len(rows), -1)
-    c = X @ t / (np.linalg.norm(X, axis=1) * np.linalg.norm(t) + 1e-9)
+    c = _centred_cosine(W, rows, rng)
     k = max(1, int(round(frac * len(rows))))
     return np.sort(rows[np.argsort(-c)[:k]])
 
@@ -758,8 +765,16 @@ def main(argv=None):
         F = pca_features(W, 3, rng=rng)
         fname = f"3 PCs per channel of the .spk ({F.shape[1]} features)"
     xl = _floats(a.x_locked)
-    if not xl:
-        raise SystemExit("fiber-cluster: --x-locked needs at least one value")
+    bad = [m for ok, m in (
+        (len(xl) > 0, "--x-locked needs at least one value"),
+        (0.0 <= a.lock_energy_q <= 1.0, f"--lock-energy-q {a.lock_energy_q:g} is not a quantile (0-1)"),
+        (0.0 <= a.dump_coh < 1.0, f"--dump-coh {a.dump_coh:g}: a cosine below 1 (0 = off)"),
+        (0.0 < a.reassign_core <= 1.0, f"--reassign-core {a.reassign_core:g}: a fraction above 0, at most 1"),
+        (0.0 < a.reassign_p <= 1.0, f"--reassign-p {a.reassign_p:g}: a probability above 0"),
+        (a.k_per >= 1 and 1 <= a.k_min <= a.k_max, "--k-per >= 1 and 1 <= --k-min <= --k-max"),
+        (a.dump_min_n >= 0 and a.lock_n >= 1, "--dump-min-n >= 0 and --lock-n >= 1")) if not ok]
+    if bad:
+        raise SystemExit("fiber-cluster: " + "; ".join(bad))
     log(f"[cluster] {os.path.basename(base)} group {a.elec}: {n:,} spikes | {a.bands} bands, overlap {a.overlap:g} | "
         f"{fname} | lock n>={a.lock_n} rv<={a.lock_rv:g} isi<={a.lock_isi:g} energy>=q{a.lock_energy_q:g} "
         f"iso>={a.lock_iso:g} | cosine open {a.x_open:g}, locked {','.join(f'{x:g}' for x in xl)}")
@@ -781,10 +796,16 @@ def main(argv=None):
         reassign_cnn(W, lab, leaf, H, out["unode"], edge_noise_sd(W, rng), p_min=a.reassign_p, seed=a.seed,
                      core=a.reassign_core, log=log)
     path = nio.write_clu(base, a.elec, lab, variant=a.clu_method, tag=a.out_tag)
+    hpaths = [nio.session_path(base, k, a.elec, variant=a.clu_method, tag=a.out_tag) for k in ("clc", "clp")]
     if a.hierarchy:
         clc, clp = hierarchy(lab, leaf)
-        nio.write_clu_file(nio.session_path(base, "clc", a.elec, variant=a.clu_method, tag=a.out_tag), clc)
-        nio.write_clu_file(nio.session_path(base, "clp", a.elec, variant=a.clu_method, tag=a.out_tag), clp)
+        nio.write_clu_file(hpaths[0], clc)
+        nio.write_clu_file(hpaths[1], clp)
+    else:                                    # an earlier run's pair would no longer match this .clu
+        for hp in hpaths:
+            if os.path.exists(hp):
+                os.remove(hp)
+                log(f"[cluster] removed {os.path.basename(hp)}: the earlier run's hierarchy, not this .clu's")
     tp = write_tree(nio.session_path(base, "cluster_tree", a.elec, variant=a.clu_method, tag=a.out_tag) + ".tsv",
                     tree_rows(H, lab, leaf))
     nlock = sum(1 for u in out["units"].values() if u["locked"])
