@@ -156,6 +156,17 @@ CATALOG = {
         _p("novel", "str", "noise", "noise = novel groups to noise (kept as .clc children); keep = own units"),
         _p("copy-on-abstain", "int", 0, "1 = return a shape copy even when the refractory test has no power"),
         _p("res-variant", "str", "", "pin the .res variant (e.g. stderiv_S3); empty = shared resolve")]),
+    "fiber-cluster": dict(input=False, tags=["out"], params=[  # energy-band sort from the waveforms; alt to fiber-session
+        _p("bands", "int", 4, "overlapping energy bands, sorted from the top"),
+        _p("overlap", "float", 0.5, "share of a band's width it has in common with the next"),
+        _p("fet", "str", "standard", "the .fet variant the mixture runs on ('' = 3 PCs per channel of the .spk)"),
+        _p("x-open", "float", 0.97, "windowed cosine to join components / attach to an open label"),
+        _p("x-locked", "str", "0.98,0.98,0.97", "windowed cosine to attach to a locked unit, per band"),
+        _p("lock-iso", "float", 70.0, "lock: smallest isolation distance (set on 24 features)"),
+        _p("last-band", "choice", "assign", "the last band: assignment only, or sorted", ["assign", "cluster"]),
+        _p("dump-coh", "float", 0.0, "unlocked leaves below this median spike cosine -> noise (0 = off)"),
+        _p("reassign", "choice", "none", "CNN gives noise-cluster spikes back (fiber-kit[cnn])", ["none", "cnn"]),
+        _p("reassign-core", "float", 1.0, "train the CNN on this fraction of each cluster nearest its template")]),
     "fiber-psame-merge": dict(input=True, tags=["in", "out"], params=[  # calibrated P(same) merge; not in `all`
         _p("theta", "float", 0.5, "merge while the best candidate's P(same cell) reaches this"),
         _p("cannot-link", "float", 0.3, "two groups may not merge if any pair of their original clusters scored below this"),

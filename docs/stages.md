@@ -924,6 +924,65 @@ Positional: `session`, `elec`
 | `--sresid-ref-k` | `1.0` | FK_PSAME_SRESID_REF_K (default 1.0) |
 | `--sresid-ref-max` | `0.0` | FK_PSAME_SRESID_REF_MAX (default 0.0) |
 | `--sresid-min-half` | `8` | FK_PSAME_SRESID_MIN_HALF (default 8) |
+### `fiber-cluster`
+
+Sort a group from its waveforms in overlapping energy bands, the top band first (0.103.0) -- an alternative
+to fiber-session (+ polish, clean, xcorr-merge, cnn) that needs no input clu.  The spikes are cut into
+`--bands` equal-count quantile bands of log energy, each sharing `--overlap` of its width with the next
+(4 at 0.5: quantiles 0.6-1, 0.4-0.8, 0.2-0.6, 0-0.4).  Per band, the spikes that are not locked are over-split
+by a full-covariance Gaussian mixture (about one component per `--k-per` spikes) and the components are joined
+best pair first at a windowed cosine >= `--x-open` (Klusters' Hamming window, norm ratio <= `--amp-ratio`, at
+most `--isi-merge` more refractory violations).  Each joined cluster then goes to a locked unit of a band above
+(cosine >= `--x-locked`, per band; refractory gate on the unit's spikes outside the cluster), becomes a new
+LOCKED unit if it passes the lock test (`--lock-n`, `--lock-rv`, `--lock-isi`, `--lock-energy-q`, isolation
+distance >= `--lock-iso`), goes to an open label above (>= `--x-open`), or becomes a new open label.  Locked
+spikes keep their identity; spikes merged into a locked unit are not locked; in the overlap the higher band's
+label stands; after each band, locked units of one cell join.  The last band is assignment only: a Gaussian
+fit to each label's spikes in the band above, a chi-square bound and a margin over the runner-up, a refractory
+gate per label and a per-spike veto.  Options: `--dump-coh` sends incoherent unlocked leaves to the noise cluster
+and `--reassign cnn` gives noise-cluster spikes back by a window CNN (fiber-kit[cnn]; not fiber-cnn: it sees the
+.spk windows), trained on every spike or on each cluster's core (`--reassign-core`).
+
+Writes the flat `.clu` at `--out-tag`, the merge history as Klusters children (`.clc/.clp`: the mixture
+components and the last band's assigned sets, each under the cluster it ended in) and
+`<base>.cluster_tree.<method>.<elec>.<out>.tsv`, one row per history node (leaf, merge, unit; `atom` = the child
+id).  On 0316 group 8 (claude/fiber-cluster-proto-2026-12-07): ARI 0.773-0.797 over three seeds, 13-16 of 37 units
+>= 90 % in one cluster, 60 clusters, 70 s (fc_cnn_3_h: 0.793, 18/37, 160 clusters).
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method token the output .clu is filed under (default stderiv) |
+| `--out-tag` (`--out`) | `fc_cluster` | output stage tag (default fc_cluster) |
+| `--fet` | `standard` | the .fet variant the mixture runs on (default standard; its time column is dropped); '' = 3 principal components per channel of the raw .spk |
+| `--res-variant` | `""` | pin the .res variant ('' = the shared .res) |
+| `--bands` | `4` | energy bands (default 4) |
+| `--overlap` | `0.5` | share of a band's width it has in common with the next (default 0.5) |
+| `--k-per` | `250` | spikes per mixture component (default 250) |
+| `--k-min` | `8` | fewest components per band (default 8) |
+| `--k-max` | `60` | most components per band (default 60) |
+| `--x-open` | `0.97` | windowed cosine to join components and to attach to an open label (default 0.97) |
+| `--amp-ratio` | `1.3` | largest template-norm ratio of an open join (default 1.3) |
+| `--isi-merge` | `0.001` | refractory violations a join may add (default 0.001) |
+| `--x-locked` | `0.98,0.98,0.97` | windowed cosine to attach to a locked unit, per band; the last value for later bands (default 0.98,0.98,0.97) |
+| `--lock-n` | `50` | lock: fewest spikes (default 50) |
+| `--lock-rv` | `1.5` | lock: largest per-channel residual variance over the edge noise (default 1.5) |
+| `--lock-isi` | `0.005` | lock: most refractory violations (default 0.005) |
+| `--lock-energy-q` | `0.35` | lock: the cluster's median log energy at or above this quantile of the group's (default 0.35) |
+| `--lock-iso` | `70.0` | lock: smallest isolation distance in the band's standardized features (default 70; it grows with the feature count -- 70 was set on 24 features) |
+| `--last-band` | `assign` | assign (default): the last band only joins existing labels; cluster: sort it like the others — choices: `assign`, `cluster` |
+| `--assign-chi2` | `0.99` | last band: chi-square quantile a spike's Mahalanobis distance must be inside (default 0.99) |
+| `--assign-margin` | `2.0` | last band: log-likelihood margin over the runner-up (default 2.0) |
+| `--refrac-ms` | `2.0` | refractory period (default 2.0 ms) |
+| `--window-ms` | `0.3` | half-width of the cosine's Hamming window (default 0.3 ms) |
+| `--shift` | `6` | cosine shift, samples (default 6) |
+| `--dump-coh` | `0.0` | send unlocked leaves whose spikes' median cosine to the leaf template is below this to the noise cluster (default 0 = off; 0.6 with --reassign cnn was measured) |
+| `--reassign` | `none` | cnn: a window CNN trained on the clusters gives noise-cluster spikes back (needs fiber-kit[cnn]; default none) — choices: `none`, `cnn` |
+| `--reassign-p` | `0.9` | CNN probability to reassign (default 0.9) |
+| `--reassign-core` | `1.0` | train the CNN on each cluster's core: this fraction of its spikes closest to its template (default 1 = every spike, up to 1500 at random) |
+| `--hierarchy` | `1` | 1 = also write the .clc/.clp (default) |
+| `--seed` | `0` |  |
 ### `fiber-relink`
 
 Geometry-aware re-bundling/re-linking of a .fibers run (no re-run needed).

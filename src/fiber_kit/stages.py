@@ -66,6 +66,10 @@ STAGES = (
           "each merge"),
     Stage("fiber-psame-merge", "fiber_psame", "alt",
           "merge clusters by a calibrated P(same cell) from history-conditioned cell models (refit + cannot-link)"),
+    Stage("fiber-cluster", "fiber_cluster", "alt",
+          "sort from the waveforms in overlapping energy bands, top first: mixture over-split + cosine joins per "
+          "band, clean clusters locked, lower bands attached, last band assigned -> .fc_cluster (+ .clc/.clp "
+          "merge history); alt to fiber-session"),
     Stage("fiber-stochastic", "fiber_stochastic", "alt",
           "DIAGNOSTIC: ensemble/consensus fibering over resampled draws -> <SESS>.fiberens.<ELEC>.npz"),
     Stage("fiber-consensus", "fiber_consensus", "post",
@@ -115,6 +119,7 @@ IO = {
     "fiber-flag-artifacts": {"--out": "--out-stage"},
     "fiber-flag-collisions": {"--out": "--out-stage"},
     "fiber-rdr": {"--in": "--clu-stage", "--method": "--clu-method"},
+    "fiber-cluster": {"--out": "--out-tag", "--method": "--clu-method"},
 }
 for _n in ("fiber-peel", "fiber-cpos", "fiber-intrachunk", "fiber-link", "fiber-refit", "fiber-backbone-link",
            "fiber-anchor-link", "fiber-xcorr-merge", "fiber-residual-merge", "fiber-psame-merge"):

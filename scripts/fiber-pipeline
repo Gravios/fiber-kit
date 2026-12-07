@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.98.1"
+FK_RUNNER_VERSION="0.103.0"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -380,7 +380,7 @@ PEEL_BURST_FOOT_LO="${FK_PEEL_BURST_FOOT_LO:-0}"      # burst pass floor below f
 STAGES=(fiber-session fiber-realign fiber-refine fiber-peel fiber-cpos fiber-intrachunk fiber-link)
 CURATED_STAGES=(fiber-refit)                  # post-curation; recognized + plannable, but not part of `all`
 PRE_STAGES=(fiber-flag-artifacts fiber-flag-collisions)              # preprocessing; runs BEFORE fiber-session, plannable, not in `all`
-ALT_STAGES=(fiber-backbone-link fiber-anchor-link fiber-xcorr-merge fiber-residual-merge fiber-psame-merge fiber-stochastic)              # alternative linker (fiber-session fragments); plannable, not in `all`
+ALT_STAGES=(fiber-backbone-link fiber-anchor-link fiber-xcorr-merge fiber-residual-merge fiber-psame-merge fiber-cluster fiber-stochastic)              # alternative linker (fiber-session fragments); plannable, not in `all`
 POST_STAGES=(fiber-consensus fiber-lowmix fiber-rdr fiber-manifold fiber-polish fiber-polish-pca fiber-unmix fiber-cnn fiber-clean fiber-recluster)   # post-sort review / refinement: runs AFTER the plan's final stage; plannable, not in `all`
 KNOWN_STAGES=("${STAGES[@]}" "${CURATED_STAGES[@]}" "${ALT_STAGES[@]}" "${PRE_STAGES[@]}" "${POST_STAGES[@]}")
 
@@ -834,6 +834,15 @@ fiber_xcorr_merge() {   # merge clusters by Klusters roll-shift cosine (realign 
     _run fiber-xcorr-merge "$SESS" "$ELEC" --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-backbone_linked}" --out-stage "${STEP_OUT:-xcorr_merged}" "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
 }
 
+fiber_cluster() {   # sort from the waveforms in overlapping energy bands, top band first -> .fc_cluster (+ .clc/.clp, tree table)
+    # Reads the .res, the RAW .spk.standard and the .fet.standard (--fet '' takes the features from the .spk); no
+    # input clu.  Writes the flat .clu, the merge history as .clc/.clp children and
+    # $GSESS.cluster_tree.<method>.$ELEC.<out>.tsv.  --reassign cnn needs fiber-kit[cnn].
+    _hdr "fiber-cluster  (-> .${STEP_OUT:-fc_cluster} + .clc/.clp + cluster_tree table)"
+    _run fiber-cluster "$SESS" "$ELEC" --clu-method "$(clu_variant)" --out-tag "${STEP_OUT:-fc_cluster}" \
+        "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
+}
+
 fiber_residual_merge() {   # merge clusters by the reverse residual strip (re-template after each merge) -> .resid_merged
     _hdr "fiber-residual-merge  (.${STEP_IN:-backbone_linked} -> .${STEP_OUT:-resid_merged} + $GSESS.rsm.$ELEC.${STEP_OUT:-resid_merged}.tsv)"
     _run fiber-residual-merge "$SESS" "$ELEC" --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-backbone_linked}" --out-stage "${STEP_OUT:-resid_merged}" "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
@@ -1081,6 +1090,7 @@ run_stage_direct() {
         fiber-anchor-link) fiber_anchor_link "${ov[@]}" ;;
         fiber-xcorr-merge) fiber_xcorr_merge "${ov[@]}" ;;
         fiber-residual-merge) fiber_residual_merge "${ov[@]}" ;;
+        fiber-cluster)    fiber_cluster    "${ov[@]}" ;;
         fiber-psame-merge) fiber_psame_merge "${ov[@]}" ;;
         fiber-stochastic) fiber_stochastic "${ov[@]}" ;;
         fiber-consensus)  fiber_consensus  "${ov[@]}" ;;
@@ -1120,6 +1130,7 @@ run_plan_stage_direct() {
         fiber-anchor-link) fiber_anchor_link ;;
         fiber-xcorr-merge) fiber_xcorr_merge ;;
         fiber-residual-merge) fiber_residual_merge ;;
+        fiber-cluster)    fiber_cluster    ;;
         fiber-psame-merge) fiber_psame_merge ;;
         fiber-consensus)  fiber_consensus  ;;
         fiber-lowmix)     fiber_lowmix     ;;
