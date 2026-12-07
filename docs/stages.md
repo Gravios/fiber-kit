@@ -965,28 +965,29 @@ Positional: `base`, `elec`
 | `--k-per` | `250` | spikes per mixture component (default 250) |
 | `--k-min` | `8` | fewest components per band (default 8) |
 | `--k-max` | `60` | most components per band (default 60) |
+| `--gmm-fit-cap` | `20000` | most spikes a band's mixture is fitted on (default 20000) |
 | `--x-open` | `0.97` | windowed cosine to join components and to attach to an open label (default 0.97) |
 | `--amp-ratio` | `1.3` | largest template-norm ratio of an open join (default 1.3) |
 | `--isi-merge` | `0.001` | refractory violations a join may add (default 0.001) |
 | `--x-locked` | `0.98,0.98,0.97` | windowed cosine to attach to a locked unit, per band; the last value for later bands (default 0.98,0.98,0.97) |
-| `--lock-n` | `50` | lock: fewest spikes (default 50) |
+| `--lock-n` | `50` | lock: fewest spikes (of those it takes) (default 50) |
 | `--lock-rv` | `1.5` | lock: largest per-channel residual variance over the edge noise (default 1.5) |
 | `--lock-isi` | `0.005` | lock: most refractory violations (default 0.005) |
 | `--lock-energy-q` | `0.35` | lock: the cluster's median log energy at or above this quantile of the group's (default 0.35) |
-| `--lock-iso` | `70.0` | lock: smallest isolation distance in the band's standardized features (default 70; it grows with the feature count -- 70 was set on 24 features) |
-| `--last-band` | `assign` | assign (default): the last band only joins existing labels; cluster: sort it like the others — choices: `assign`, `cluster` |
+| `--lock-iso` | `70.0` | lock: smallest isolation distance in the band's standardized features (it grows with the feature count -- 70 was set on 24 features) (default 70.0) |
+| `--last-band` | `assign` | assign: the last band only joins existing labels; cluster: sort it like the others (default assign) — choices: `assign`, `cluster` |
 | `--assign-chi2` | `0.99` | last band: chi-square quantile a spike's Mahalanobis distance must be inside (default 0.99) |
 | `--assign-margin` | `2.0` | last band: log-likelihood margin over the runner-up (default 2.0) |
-| `--refrac-ms` | `2.0` | refractory period (default 2.0 ms) |
-| `--window-ms` | `0.3` | half-width of the cosine's Hamming window (default 0.3 ms) |
+| `--refrac-ms` | `2.0` | refractory period, ms (default 2.0) |
+| `--window-ms` | `0.3` | half-width of the cosine's Hamming window, ms (default 0.3) |
 | `--shift` | `6` | cosine shift, samples (default 6) |
-| `--dump-coh` | `0.6` | send unlocked leaves whose spikes' median cosine to the leaf template is below this to the noise cluster -- the last band's assigned sets included (default 0.6; 0 = off) |
-| `--dump-min-n` | `20` | with the dump on, unlocked leaves of fewer spikes go to the noise cluster too (default 20; 0 = only the cosine decides) |
-| `--reassign` | `none` | cnn: a window CNN trained on the clusters gives noise-cluster spikes back (needs fiber-kit[cnn]; default none) — choices: `none`, `cnn` |
+| `--dump-coh` | `0.6` | send unlocked leaves whose spikes' median cosine to the leaf template is below this to the noise cluster -- the last band's assigned sets included (0 = off) (default 0.6) |
+| `--dump-min-n` | `20` | with the dump on, unlocked leaves of fewer spikes go to the noise cluster too (0 = only the cosine decides) (default 20) |
+| `--reassign` | `none` | cnn: a window CNN trained on the clusters gives noise-cluster spikes back (needs fiber-kit[cnn]) (default none) — choices: `none`, `cnn` |
 | `--reassign-p` | `0.9` | CNN probability to reassign (default 0.9) |
-| `--reassign-core` | `1.0` | train the CNN on each cluster's core: this fraction of its spikes closest to its template (default 1 = every spike, up to 1500 at random) |
+| `--reassign-core` | `1.0` | train the CNN on each cluster's core: this fraction of its spikes closest to its template (1 = every spike, up to 1500 at random) (default 1.0) |
+| `--seed` | `0` | random seed (default 0) |
 | `--hierarchy` | `1` | 1 = also write the .clc/.clp (default) |
-| `--seed` | `0` |  |
 ### `fiber-relink`
 
 Geometry-aware re-bundling/re-linking of a .fibers run (no re-run needed).

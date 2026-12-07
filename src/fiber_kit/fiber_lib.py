@@ -682,3 +682,64 @@ def roll_stack(T, ml, axis=0):
     idx = (np.arange(n)[None, :] - L[:, None]) % n               # roll by L: out[i] = T[i - L]
     out = np.take(T, idx, axis=axis)                              # axis replaced by (2ml+1, n)
     return np.moveaxis(out, axis, 0)
+
+
+# ── per-cluster waveform measures shared by fiber-recluster, fiber-consensus and fiber-cluster ─────────
+def median_template(W, rows, cap, rng):
+    """The median waveform of `rows` of W (n, nsamp, nchan), on <= cap of them drawn by `rng`."""
+    if len(rows) > cap:
+        rows = np.sort(rng.choice(rows, cap, replace=False))
+    return np.median(np.asarray(W[rows], np.float64), 0)
+
+
+def channel_residual_variance(W, rows, rng, cap=1000):
+    """Per channel, the residual variance of the spikes around their median waveform over the window
+    without its edges, over the channel's noise -- the mean square of the edge samples (the first and
+    last tenth), as Klusters' waveform quality dot (fiber_corecut.residual_variance) takes it, but
+    per channel and as a ratio: 1 = the background only.  On <= cap spikes; NaN under 5 samples."""
+    if len(rows) > cap:
+        rows = np.sort(rng.choice(rows, cap, replace=False))
+    X = np.asarray(W[rows], np.float64)
+    ns = X.shape[1]
+    e = max(2, ns // 10)
+    if ns - 2 * e < 1 or len(X) < 2:
+        return np.full(X.shape[2], np.nan)
+    ed = np.r_[0:e, ns - e:ns]
+    noise = (X[:, ed, :] ** 2).mean((0, 1))
+    v = ((X - np.median(X, 0)) ** 2)[:, e:ns - e, :].mean((0, 1))
+    return np.where(noise > 0, v / np.where(noise > 0, noise, 1.0), np.nan)
+
+
+def channel_noise(W, rows, rng, cap=5000):
+    """Per-channel noise variance: the mean square of the window's edge samples (first and last tenth)
+    of up to `cap` of `rows` -- the noise the residual-variance measure takes."""
+    if len(rows) > cap:
+        rows = np.sort(rng.choice(rows, cap, replace=False))
+    X = np.asarray(W[rows], np.float64)
+    e = max(2, X.shape[1] // 10)
+    return (X[:, np.r_[0:e, X.shape[1] - e:X.shape[1]], :] ** 2).mean((0, 1))
+
+
+def looks_like_time_column(values, monotone=0.9):
+    """True when a .fet's LAST column is the spike time rather than a feature.
+
+    Not every .fet in a session carries one.  fiber-session, fiber-realign and fiber-manifold
+    write the time last because Klusters' data.cpp requires the timestamp there (and because
+    KlustaKwik's `useFeatures` default masks that one column off) -- but fiber-decollide's .fet
+    is `cluster_features` alone, with no time column, so dropping its last column would throw
+    away a real PCA component.  The time column is the one that RISES over the spikes in detection
+    order; a PCA component does not.
+
+    `monotone` is a FRACTION of non-decreasing steps, not all of them, because a committed realign
+    reorders spikes: `res_corr = res + ioff` with integer shifts of up to 10 samples a pass can
+    make two neighbours cross.  Measured on a 30-min g6 subsession after the plan's realigns --
+    5 backward steps in 113,515 gaps (0.004 %), the worst -14 samples, and 121 exact duplicates.
+    Requiring every step to be non-decreasing (0.67.27) therefore read a real time column as a
+    feature on exactly the files the flag exists for.  A PCA component sits near 0.5 on this
+    measure, so anything from ~0.9 up separates the two cleanly.
+    """
+    V = np.asarray(values)
+    if V.ndim != 2 or V.shape[1] < 2 or V.shape[0] < 3:
+        return False
+    c = np.asarray(V[:, -1], float)
+    return bool(float((np.diff(c) >= 0).mean()) >= float(monotone) and c[-1] > c[0])

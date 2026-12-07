@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.103.4] — fiber-cluster: one class per sort, one table of options, shared helpers (refactor)
+
+- **`BandSorter`:** the sort is a class with one method per step (`split`, `join_open`, `attach`, `merge_locked`, `assign_last`, `run_band`, `run`) over state on the object, instead of one 240-line function with six closures; `sort_bands` keeps its signature and return. Each step can be run and tested alone.
+- **One table of options:** `OPTIONS` gives each option's default and help once; `DEFAULTS` and the parser are built from it (`--dump-coh`, `--dump-min-n` and the `--reassign-*` defaults were only in the parser, `x_locked` a tuple in one and a string in the other). Unknown parameters to `BandSorter` are refused. The help strings now read "(default X)" uniformly; `--gmm-fit-cap` is new on the command line (20000, as before).
+- **Shared helpers in fiber_lib:** `median_template`, `channel_residual_variance`, `channel_noise` and `looks_like_time_column` moved there from fiber_recluster / fiber_consensus (their old names stay, as aliases) and fiber-cluster's copies are gone.
+- **Scans:** `groups_of` sorts once where the hierarchy, the tree, the dump, the attach, the locked-unit join, the last band and the CNN's classes scanned every spike once per unit or leaf; the tree's spike count is iterative.
+- **Unchanged output:** on 0316 group 8 (seed 0, default and `--reassign cnn --reassign-core 0.5`) the `.clu`, `.clc`, `.clp` and the tree table are byte-identical to 0.103.3's.
+- **Checked:** test_cluster (44 checks; new: `merge_locked` joins one cell's two locked halves and not another cell, the joined unit hangs under its unit -- NEGATIVE CONTROL: no join at a cosine no pair reaches; a lock takes only the spikes no higher band labelled -- NEGATIVE CONTROL: no lock with fewer than `--lock-n` left). test_recluster, test_consensus (the time-column tests), test_wcos, test_stage_table pass; docs/stages.md regenerated.
+
 ## [0.103.3] — fiber-cluster: the second audit's correctness fixes (claude/fiber-cluster-audit-2-2026-12-07)
 
 - **`--hierarchy 0` removes the tag's earlier `.clc`/`.clp`** (and says so): an earlier run's pair beside the new `.clu` would load as a mismatched triple in Klusters and in the merge stages' `carry_hierarchy`.

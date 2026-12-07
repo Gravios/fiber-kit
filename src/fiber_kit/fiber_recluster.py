@@ -315,10 +315,7 @@ def hamming_window(nsamp, peak, half_width):
     return np.where(np.abs(d) <= hw, 0.54 + 0.46 * np.cos(np.pi * d / hw), 0.0)
 
 
-def template(Wt, rows, cap, rng):
-    if len(rows) > cap:
-        rows = np.sort(rng.choice(rows, cap, replace=False))
-    return np.median(np.asarray(Wt[rows], np.float64), 0)
+template = fl.median_template           # moved to fiber_lib (0.103.4); the name stays
 
 
 def windowed_xcorr(t, Ts, wx):
@@ -352,23 +349,7 @@ def check_piece(rows, cur, res, Wt, piece_id, cand_ids, p, rng, tcache):
     return -1, best_any, ""
 
 
-def channel_residual_variance(Wt, rows, rng, cap=1000):
-    """Per channel, the residual variance of the spikes around their median waveform over the window
-    without its edges, over the channel's noise -- the mean square of the edge samples (the first and
-    last tenth), as Klusters' waveform quality dot (fiber_corecut.residual_variance) takes it, but
-    per channel and as a ratio: 1 = the background only.  On <= cap spikes; NaN under 5 samples."""
-    if len(rows) > cap:
-        rows = np.sort(rng.choice(rows, cap, replace=False))
-    W = np.asarray(Wt[rows], np.float64)
-    ns = W.shape[1]
-    e = max(2, ns // 10)
-    if ns - 2 * e < 1 or len(W) < 2:
-        return np.full(W.shape[2], np.nan)
-    ed = np.r_[0:e, ns - e:ns]
-    noise = (W[:, ed, :] ** 2).mean((0, 1))
-    med = np.median(W, 0)
-    v = ((W - med) ** 2)[:, e:ns - e, :].mean((0, 1))
-    return np.where(noise > 0, v / np.where(noise > 0, noise, 1.0), np.nan)
+channel_residual_variance = fl.channel_residual_variance   # moved to fiber_lib (0.103.4)
 
 
 def group_messy(cur, ids, size, Wt, p, rng, thr, target):
@@ -407,14 +388,7 @@ def group_messy(cur, ids, size, Wt, p, rng, thr, target):
 
 
 # ── collisions: residual concentrated at the spike centre ──────────────────────────────────────────
-def channel_noise(Wt, rows, rng, cap=5000):
-    """Per-channel noise variance: the mean square of the window's edge samples (first and last tenth)
-    of up to `cap` of `rows` -- the noise the residual-variance measure takes."""
-    if len(rows) > cap:
-        rows = np.sort(rng.choice(rows, cap, replace=False))
-    W = np.asarray(Wt[rows], np.float64)
-    e = max(2, W.shape[1] // 10)
-    return (W[:, np.r_[0:e, W.shape[1] - e:W.shape[1]], :] ** 2).mean((0, 1))
+channel_noise = fl.channel_noise          # moved to fiber_lib (0.103.4)
 
 
 def _shift0(T, s):

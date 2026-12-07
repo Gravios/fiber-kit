@@ -64,11 +64,12 @@ purity 0.80, 2.3x the spikes reassigned.  The seed moves the ARI by ~0.02, more 
 isolation-distance cut (70, on 24 standardized features), the band-3 cosine (0.97) and --dump-coh were
 chosen on that same session.
 """
+
 import argparse
 import os
 import sys
 import time
-from collections import Counter, defaultdict
+from collections import defaultdict
 
 import numpy as np
 
@@ -84,6 +85,54 @@ except ImportError:
     import session_yaml as sy
 
 TREE_COLS = ["id", "parent", "atom", "kind", "band", "label", "how", "wcos", "wcos_to_unit", "locked", "n"]
+looks_like_time_column = fl.looks_like_time_column
+residual_variance = fl.channel_residual_variance
+
+
+# ── the options: one table for the sort's defaults and the command line ──────────────────────────────
+# (dest, flag type, default, help).  sort_bands reads the SORT keys, main() the rest; the parser and
+# DEFAULTS are built from this table, so a default is written once.
+OPTIONS = (
+    ("bands", int, 4, "energy bands"),
+    ("overlap", float, 0.5, "share of a band's width it has in common with the next"),
+    ("k_per", int, 250, "spikes per mixture component"),
+    ("k_min", int, 8, "fewest components per band"),
+    ("k_max", int, 60, "most components per band"),
+    ("gmm_fit_cap", int, 20000, "most spikes a band's mixture is fitted on"),
+    ("x_open", float, 0.97, "windowed cosine to join components and to attach to an open label"),
+    ("amp_ratio", float, 1.3, "largest template-norm ratio of an open join"),
+    ("isi_merge", float, 0.001, "refractory violations a join may add"),
+    ("x_locked", "floats", (0.98, 0.98, 0.97),
+     "windowed cosine to attach to a locked unit, per band; the last value for later bands"),
+    ("lock_n", int, 50, "lock: fewest spikes (of those it takes)"),
+    ("lock_rv", float, 1.5, "lock: largest per-channel residual variance over the edge noise"),
+    ("lock_isi", float, 0.005, "lock: most refractory violations"),
+    ("lock_energy_q", float, 0.35, "lock: the cluster's median log energy at or above this quantile of the group's"),
+    ("lock_iso", float, 70.0, "lock: smallest isolation distance in the band's standardized features "
+                              "(it grows with the feature count -- 70 was set on 24 features)"),
+    ("last_band", ("assign", "cluster"), "assign",
+     "assign: the last band only joins existing labels; cluster: sort it like the others"),
+    ("assign_chi2", float, 0.99, "last band: chi-square quantile a spike's Mahalanobis distance must be inside"),
+    ("assign_margin", float, 2.0, "last band: log-likelihood margin over the runner-up"),
+    ("refrac_ms", float, 2.0, "refractory period, ms"),
+    ("window_ms", float, 0.3, "half-width of the cosine's Hamming window, ms"),
+    ("shift", int, 6, "cosine shift, samples"),
+    ("dump_coh", float, 0.6, "send unlocked leaves whose spikes' median cosine to the leaf template is below "
+                             "this to the noise cluster -- the last band's assigned sets included (0 = off)"),
+    ("dump_min_n", int, 20, "with the dump on, unlocked leaves of fewer spikes go to the noise cluster too "
+                            "(0 = only the cosine decides)"),
+    ("reassign", ("none", "cnn"), "none", "cnn: a window CNN trained on the clusters gives noise-cluster spikes "
+                                          "back (needs fiber-kit[cnn])"),
+    ("reassign_p", float, 0.9, "CNN probability to reassign"),
+    ("reassign_core", float, 1.0, "train the CNN on each cluster's core: this fraction of its spikes closest to "
+                                  "its template (1 = every spike, up to 1500 at random)"),
+    ("seed", int, 0, "random seed"),
+)
+SORT_KEYS = ("bands", "overlap", "k_per", "k_min", "k_max", "gmm_fit_cap", "x_open", "amp_ratio", "isi_merge",
+             "x_locked", "lock_n", "lock_rv", "lock_isi", "lock_energy_q", "lock_iso", "last_band", "assign_chi2",
+             "assign_margin", "refrac_ms", "window_ms", "shift", "seed")
+DEFAULTS = {k: d for k, _, d, _ in OPTIONS if k in SORT_KEYS}
+DEFAULTS.update(gmm_reg=1e-3, refrac_thr=0.3, refrac_min_exp=5.0)
 
 
 # ── bands, features, per-cluster measures ───────────────────────────────────────────────────────────
@@ -133,23 +182,8 @@ def pca_features(W, pcs=3, fit_cap=20000, rng=None, chunk=65536):
 
 
 def template(W, rows, rng, cap=800):
-    if len(rows) > cap:
-        rows = np.sort(rng.choice(rows, cap, replace=False))
-    return np.median(np.asarray(W[rows], np.float64), 0)
-
-
-def residual_variance(W, rows, rng, cap=1000):
-    """Per channel: the spikes' variance around their median over the window less its edges, over the
-    edges' mean square (fiber_recluster.channel_residual_variance)."""
-    if len(rows) > cap:
-        rows = np.sort(rng.choice(rows, cap, replace=False))
-    X = np.asarray(W[rows], np.float64)
-    ns = X.shape[1]; e = max(2, ns // 10)
-    if ns - 2 * e < 1 or len(X) < 2:
-        return np.full(X.shape[2], np.nan)
-    noise = (X[:, np.r_[0:e, ns - e:ns], :] ** 2).mean((0, 1))
-    v = ((X - np.median(X, 0)) ** 2)[:, e:ns - e, :].mean((0, 1))
-    return np.where(noise > 0, v / np.where(noise > 0, noise, 1.0), np.nan)
+    """fiber_lib.median_template on <= cap spikes (the argument order of this module)."""
+    return fl.median_template(W, rows, cap, rng)
 
 
 def isi_violations(t, refrac):
@@ -210,6 +244,20 @@ def refractory_thin(t, score, unit_t, refrac):
     return keep
 
 
+def groups_of(labels, ids=None):
+    """{label: its rows (ascending)} for every label in `ids` (all labels when None), from one sort
+    instead of a scan of the labels per label."""
+    labels = np.asarray(labels)
+    o = np.argsort(labels, kind="stable")
+    ls = labels[o]
+    cut = np.flatnonzero(np.r_[True, ls[1:] != ls[:-1], True])
+    out = {int(ls[a]): o[a:b] for a, b in zip(cut[:-1], cut[1:])}
+    if ids is None:
+        return out
+    empty = np.empty(0, np.int64)
+    return {int(u): out.get(int(u), empty) for u in ids}
+
+
 # ── the merge history ────────────────────────────────────────────────────────────────────────────────
 class History:
     """Nodes of the merge history: 'leaf' (a mixture component, a last-band or a reassigned set),
@@ -228,53 +276,89 @@ class History:
 
 
 # ── the sort ─────────────────────────────────────────────────────────────────────────────────────────
-DEFAULTS = dict(bands=4, overlap=0.5, k_per=250, k_min=8, k_max=60, gmm_fit_cap=20000, gmm_reg=1e-3,
-                x_open=0.97, amp_ratio=1.3, isi_merge=0.001, x_locked=(0.98, 0.98, 0.97), lock_n=50,
-                lock_rv=1.5, lock_isi=0.005, lock_energy_q=0.35, lock_iso=70.0, last_band="assign",
-                assign_chi2=0.99, assign_margin=2.0, refrac_ms=2.0, refrac_thr=0.3, refrac_min_exp=5.0,
-                window_ms=0.3, shift=6, seed=0)
+class BandSorter:
+    """The band-by-band sort, one method per step (see the module docstring).  The state -- labels, locks,
+    each spike's leaf, the units, the history -- is on the object, so each step can be run and tested
+    alone.  W (n, nsamp, nchan) windows, F (n, d) features, res (n,) sample times."""
 
+    def __init__(self, W, F, res, sr, peak, log=None, **kw):
+        unknown = set(kw) - set(DEFAULTS)
+        if unknown:
+            raise TypeError(f"unknown parameters: {sorted(unknown)}")
+        self.p = p = dict(DEFAULTS); p.update(kw)
+        self.log = log or (lambda s: None)
+        self.rng = np.random.default_rng(int(p["seed"]))
+        self.W = W
+        self.n = n = len(W)
+        self.res = np.asarray(res, np.int64)
+        self.F = np.asarray(F, np.float64)
+        self.logE = log_energy(W)
+        self.E_lock = float(np.quantile(self.logE, p["lock_energy_q"]))
+        self.wx = (int(peak), max(1, int(round(float(p["window_ms"]) * float(sr) / 1000.0))), int(p["shift"]))
+        self.refrac = fcg.refrac_samples(p["refrac_ms"], sr)
+        self.dur = float(self.res.max() - self.res.min()) if n > 1 else 1.0
+        self.xl = [float(x) for x in p["x_locked"]]
+        self.edges = band_edges(self.logE, p["bands"], p["overlap"])
+        self.H = History()
+        self.lab = np.zeros(n, np.int64)
+        self.locked = np.zeros(n, bool)
+        self.leaf = np.full(n, -1, np.int64)
+        self.cnode = np.full(n, -1, np.int64)
+        self.units, self.unode = {}, {}
+        self.nxt = 2
+        self.report = []
 
-def sort_bands(W, F, res, sr, peak, log=None, **kw):
-    """The band-by-band sort.  W (n, nsamp, nchan) windows, F (n, d) features, res (n,) sample times.
-    Returns dict(lab (n,) labels -- 1 = never labelled --, locked (n,) bool, leaf (n,) history node of the
-    leaf each spike's label came from (-1 none), history, units {label: dict(locked, band)}, bands,
-    report [per band])."""
-    from scipy.stats import chi2
-    from sklearn.mixture import GaussianMixture
-    p = dict(DEFAULTS); p.update(kw)
-    log = log or (lambda s: None)
-    rng = np.random.default_rng(int(p["seed"]))
-    n = len(W)
-    res = np.asarray(res, np.int64)
-    F = np.asarray(F, np.float64)
-    logE = log_energy(W)
-    E_lock = float(np.quantile(logE, p["lock_energy_q"]))
-    wx = (int(peak), max(1, int(round(float(p["window_ms"]) * float(sr) / 1000.0))), int(p["shift"]))
-    refrac = fcg.refrac_samples(p["refrac_ms"], sr)
-    dur = float(res.max() - res.min()) if n > 1 else 1.0
-    xl = [float(x) for x in p["x_locked"]]
-    edges = band_edges(logE, p["bands"], p["overlap"])
-    H = History()
-    lab = np.zeros(n, np.int64)
-    locked = np.zeros(n, bool)
-    leaf = np.full(n, -1, np.int64)
-    cnode = np.full(n, -1, np.int64)
-    units, unode = {}, {}
-    nxt = 2
-    report = []
+    # ── pieces ──
+    def veto(self, rows, unit_rows):
+        return refractory_veto(self.res, rows, unit_rows, self.dur, self.refrac, self.p["refrac_thr"],
+                               self.p["refrac_min_exp"])
 
-    def veto(rows, unit_rows):
-        return refractory_veto(res, rows, unit_rows, dur, refrac, p["refrac_thr"], p["refrac_min_exp"])
-
-    def norm_ok(a, b):
+    def norm_ok(self, a, b):
         na, nb = np.linalg.norm(a), np.linalg.norm(b)
-        return max(na, nb) / max(min(na, nb), 1e-9) <= p["amp_ratio"]
+        return max(na, nb) / max(min(na, nb), 1e-9) <= self.p["amp_ratio"]
 
-    def join_open(groups, ids, band):
+    def new_unit(self, band, locked):
+        u = self.nxt; self.nxt += 1
+        self.units[u] = dict(locked=bool(locked), band=band)
+        self.unode[u] = self.H.add("unit", band, label=u, how="lock" if locked else "open", locked=int(bool(locked)))
+        return u
+
+    def lock_ok(self, rows, pool, Fz):
+        p, res = self.p, self.res
+        if len(rows) < p["lock_n"]:
+            return False
+        if np.nanmax(residual_variance(self.W, rows, self.rng)) > p["lock_rv"]:
+            return False
+        if isi_violations(res[rows], self.refrac) > p["lock_isi"] or np.median(self.logE[rows]) < self.E_lock:
+            return False
+        return isolation_distance(Fz, rows, pool) >= p["lock_iso"]
+
+    # ── steps ──
+    def split(self, pool, band):
+        """CLUSTER, first half: the mixture over-split of the band's pool -> (components, leaf ids, Fz)."""
+        from sklearn.mixture import GaussianMixture
+        p, F = self.p, self.F
+        mu, sd = F[pool].mean(0), F[pool].std(0) + 1e-9
+        Fz = (F - mu) / sd
+        k = int(np.clip(len(pool) // max(1, int(p["k_per"])), p["k_min"], p["k_max"]))
+        k = max(1, min(k, len(pool) // 2))
+        fit = pool if len(pool) <= p["gmm_fit_cap"] else np.sort(self.rng.choice(pool, p["gmm_fit_cap"], replace=False))
+        gm = GaussianMixture(k, covariance_type="full", reg_covar=p["gmm_reg"], max_iter=200,
+                             random_state=int(p["seed"])).fit(Fz[fit])
+        z = gm.predict(Fz[pool])
+        comps = [pool[z == c] for c in np.unique(z)]
+        ids = [self.H.add("leaf", band) for _ in comps]
+        for c_, i_ in zip(comps, ids):
+            self.cnode[c_] = i_
+        return comps, ids, Fz
+
+    def join_open(self, groups, ids, band):
+        """CLUSTER, second half: join components best pair first (cosine, norm ratio, ISI)."""
+        p, res, refrac, rng, W = self.p, self.res, self.refrac, self.rng, self.W
+        groups, ids = list(groups), list(ids)
         while len(groups) > 1:
             Tm = np.stack([template(W, g, rng) for g in groups])
-            S = fl.wcos_matrix(Tm, *wx)
+            S = fl.wcos_matrix(Tm, *self.wx)
             np.fill_diagonal(S, -1)
             iu, ju = np.triu_indices(len(groups), 1)
             done = False
@@ -282,14 +366,14 @@ def sort_bands(W, F, res, sr, peak, log=None, **kw):
                 i, j = int(iu[k]), int(ju[k])
                 if S[i, j] < p["x_open"]:
                     break
-                if not norm_ok(Tm[i], Tm[j]):
+                if not self.norm_ok(Tm[i], Tm[j]):
                     continue
                 m = np.sort(np.concatenate([groups[i], groups[j]]))
                 worse = max(isi_violations(res[groups[i]], refrac), isi_violations(res[groups[j]], refrac))
                 if isi_violations(res[m], refrac) > worse + p["isi_merge"]:
                     continue
-                node = H.add("merge", band, how="open-open", wcos=round(float(S[i, j]), 4))
-                H.set(ids[i], parent=node); H.set(ids[j], parent=node)
+                node = self.H.add("merge", band, how="open-open", wcos=round(float(S[i, j]), 4))
+                self.H.set(ids[i], parent=node); self.H.set(ids[j], parent=node)
                 groups[i], ids[i] = m, node
                 groups.pop(j); ids.pop(j)
                 done = True
@@ -298,25 +382,106 @@ def sort_bands(W, F, res, sr, peak, log=None, **kw):
                 break
         return groups, ids
 
-    def lock_ok(rows, pool, Fz):
-        if len(rows) < p["lock_n"]:
-            return False
-        if np.nanmax(residual_variance(W, rows, rng)) > p["lock_rv"]:
-            return False
-        if isi_violations(res[rows], refrac) > p["lock_isi"] or np.median(logE[rows]) < E_lock:
-            return False
-        return isolation_distance(Fz, rows, pool) >= p["lock_iso"]
+    def attach(self, groups, gids, band, pool, Fz, rec):
+        """ATTACH: each joined cluster, the largest first, to a locked unit, a new lock, an open label or a
+        new open label (module docstring)."""
+        p, W, rng, lab, locked = self.p, self.W, self.rng, self.lab, self.locked
+        units = self.units
+        unit_rows = groups_of(lab, units)
+        lk = [u for u in units if units[u]["locked"]]
+        op = [u for u in units if not units[u]["locked"]]
+        TL = np.stack([template(W, unit_rows[u][locked[unit_rows[u]]], rng) for u in lk]) if lk else None
+        TO = np.stack([template(W, unit_rows[u], rng) for u in op]) if op else None
+        thr_l = self.xl[min(band - 1, len(self.xl) - 1)]
+        for i_ in sorted(range(len(groups)), key=lambda i_: -len(groups[i_])):
+            g, gid = groups[i_], gids[i_]
+            tg = template(W, g, rng)
+            target, how, wc = None, "", None
+            if lk:
+                s = fl.wcos_row(tg, TL, *self.wx)
+                for j in np.argsort(-s):
+                    if s[j] < thr_l:
+                        break
+                    if not self.veto(g, unit_rows[lk[j]]):
+                        target, how, wc = lk[j], "xcorr", round(float(s[j]), 4)
+                        break
+            fresh = g[lab[g] == 0]                   # what a lock would take: the higher band's label stands
+            # the lock test judges those spikes, among the pool less the cluster's spikes labelled above
+            if target is None and len(fresh) >= p["lock_n"] and self.lock_ok(fresh, np.setdiff1d(pool, g[lab[g] > 0]), Fz):
+                target = self.new_unit(band, True)
+                self.H.set(gid, parent=self.unode[target], how="lock")
+                lab[fresh] = target; locked[fresh] = True; self.leaf[fresh] = self.cnode[fresh]
+                unit_rows[target] = fresh
+                lk.append(target)                    # a target for the band's later clusters
+                t_new = template(W, fresh, rng)[None]
+                TL = t_new if TL is None else np.concatenate([TL, t_new])
+                rec["locked_new"] += 1
+                continue
+            if target is None and op:
+                s = fl.wcos_row(tg, TO, *self.wx)
+                for j in np.argsort(-s):
+                    if s[j] < p["x_open"]:
+                        break
+                    if self.norm_ok(tg, TO[j]) and not self.veto(g, unit_rows[op[j]]):
+                        target, how, wc = op[j], "open", round(float(s[j]), 4)
+                        break
+            if target is None:
+                target = self.new_unit(band, False)
+                how = "new"
+                rec["open_new"] += 1
+            else:
+                rec["to_locked" if how == "xcorr" else "to_open"] += 1
+            sel = g[lab[g] == 0]                     # the higher band's label stands
+            lab[sel] = target; self.leaf[sel] = self.cnode[sel]
+            unit_rows[target] = np.union1d(unit_rows.get(target, np.empty(0, np.int64)), sel)
+            self.H.set(gid, parent=self.unode[target], how=how, wcos_to_unit=wc)
+        return thr_l
 
-    def assign_last(pool):
-        """The last band: each unlabelled spike to the label whose spikes in the band above fit it best
-        as a Gaussian in the standardized features; refractory gate per label, then per spike."""
+    def merge_locked(self, band, thr):
+        """Locked units of one cell -- split by amplitude, both locked -- join, best pair first, at a windowed
+        cosine >= thr unless the refractory gate vetoes; the larger keeps its label, every spike stays locked.
+        Returns the joins."""
+        p, res, lab = self.p, self.res, self.lab
+        nj = 0
+        while True:
+            lk = [u for u in self.units if self.units[u]["locked"]]
+            if len(lk) < 2:
+                return nj
+            rows = groups_of(lab, lk)
+            Tm = np.stack([template(self.W, rows[u], self.rng) for u in lk])
+            S = fl.wcos_matrix(Tm, *self.wx)
+            np.fill_diagonal(S, -1)
+            iu, ju = np.triu_indices(len(lk), 1)
+            hit = None
+            for k in np.argsort(-S[iu, ju]):
+                i, j = int(iu[k]), int(ju[k])
+                if S[i, j] < thr:
+                    break
+                if fcg.refractory_gate(np.sort(res[rows[lk[i]]]), np.sort(res[rows[lk[j]]]), self.dur, self.refrac,
+                                       thr=p["refrac_thr"], min_exp=p["refrac_min_exp"])["verdict"] != "veto":
+                    hit = (lk[i], lk[j], float(S[i, j]))
+                    break
+            if hit is None:
+                return nj
+            ua, ub, sc = hit
+            keep, gone = (ua, ub) if len(rows[ua]) >= len(rows[ub]) else (ub, ua)
+            lab[rows[gone]] = keep
+            self.H.set(self.unode[gone], parent=self.unode[keep], how="lock-merge", wcos=round(sc, 4), merged_band=band)
+            del self.units[gone]
+            nj += 1
+
+    def assign_last(self, pool):
+        """ASSIGN: each unlabelled spike of the last band to the label whose spikes in the band above fit it
+        best as a Gaussian in the standardized features; refractory gate per label, then per spike."""
+        from scipy.stats import chi2
+        p, F, lab, logE, res = self.p, self.F, self.lab, self.logE, self.res
         rows = pool[lab[pool] == 0]
-        lo_above, hi_above = edges[-2]
-        mu, sd = F.mean(0), F.std(0) + 1e-9
-        Fz = (F - mu) / sd
+        lo_above, hi_above = self.edges[-2]
+        Fz = (F - F.mean(0)) / (F.std(0) + 1e-9)
         d = Fz.shape[1]
-        ref = {u: r for u in units
-               for r in [np.flatnonzero((lab == u) & (logE >= lo_above) & (logE < hi_above))] if len(r) >= 100}
+        above = (logE >= lo_above) & (logE < hi_above)
+        rows_of = groups_of(lab, self.units)
+        ref = {u: r[above[r]] for u, r in rows_of.items() if above[r].sum() >= 100}
         us = list(ref)
         out = dict(assigned=0, assign_candidates=0, assign_sets_vetoed=0, assign_spikes_vetoed=0)
         if len(rows) == 0 or len(us) < 1:
@@ -337,165 +502,63 @@ def sort_bands(W, F, res, sr, peak, log=None, **kw):
             r = rows[ok & (best == k)]
             if not len(r):
                 continue
-            ur = np.flatnonzero(lab == u)
-            if veto(r, ur):
+            ur = rows_of[u]
+            if self.veto(r, ur):
                 out["assign_sets_vetoed"] += 1
                 continue
-            keep = refractory_thin(res[r], LL[np.searchsorted(rows, r), k], res[ur], refrac)
+            keep = refractory_thin(res[r], LL[np.searchsorted(rows, r), k], res[ur], self.refrac)
             out["assign_spikes_vetoed"] += int((~keep).sum())
             if keep.any():
-                node = H.add("leaf", len(edges), parent=unode[u], how="assign")
-                lab[r[keep]] = u; leaf[r[keep]] = node
+                node = self.H.add("leaf", len(self.edges), parent=self.unode[u], how="assign")
+                lab[r[keep]] = u; self.leaf[r[keep]] = node
                 out["assigned"] += int(keep.sum())
         return out
 
-    def merge_locked(band, thr):
-        """Locked units of one cell -- split by amplitude, both locked -- join, best pair first, at a windowed
-        cosine >= thr unless the refractory gate vetoes; the larger keeps its label, every spike stays locked.
-        Returns the joins."""
-        nj = 0
-        while True:
-            lk = [u for u in units if units[u]["locked"]]
-            if len(lk) < 2:
-                return nj
-            rows = {u: np.flatnonzero(lab == u) for u in lk}
-            Tm = np.stack([template(W, rows[u], rng) for u in lk])
-            S = fl.wcos_matrix(Tm, *wx)
-            np.fill_diagonal(S, -1)
-            iu, ju = np.triu_indices(len(lk), 1)
-            hit = None
-            for k in np.argsort(-S[iu, ju]):
-                i, j = int(iu[k]), int(ju[k])
-                if S[i, j] < thr:
-                    break
-                if fcg.refractory_gate(np.sort(res[rows[lk[i]]]), np.sort(res[rows[lk[j]]]), dur, refrac,
-                                       thr=p["refrac_thr"], min_exp=p["refrac_min_exp"])["verdict"] != "veto":
-                    hit = (lk[i], lk[j], float(S[i, j]))
-                    break
-            if hit is None:
-                return nj
-            ua, ub, sc = hit
-            keep, gone = (ua, ub) if len(rows[ua]) >= len(rows[ub]) else (ub, ua)
-            lab[rows[gone]] = keep
-            H.set(unode[gone], parent=unode[keep], how="lock-merge", wcos=round(sc, 4), merged_band=band)
-            del units[gone]
-            nj += 1
-
-    last = len(edges) - 1
-    t0 = time.time()
-    for b, (lo, hi) in enumerate(edges):
+    def run_band(self, b):
+        p = self.p
+        lo, hi = self.edges[b]
         band = b + 1
-        inb = (logE >= lo) & (logE < hi)
-        pool = np.flatnonzero(inb & ~locked)
+        inb = (self.logE >= lo) & (self.logE < hi)
+        pool = np.flatnonzero(inb & ~self.locked)
         rec = dict(band=band, lo=round(lo, 3), hi=round(hi, 3), n_band=int(inb.sum()), pool=len(pool), clusters=0,
                    locked_new=0, locked_joined=0, to_locked=0, to_open=0, open_new=0, assigned=0)
-        if b == last and p["last_band"] == "assign" and b > 0:
-            rec.update(assign_last(pool))
+        if b == len(self.edges) - 1 and p["last_band"] == "assign" and b > 0:
+            rec.update(self.assign_last(pool))
         elif len(pool) >= 2:
-            mu, sd = F[pool].mean(0), F[pool].std(0) + 1e-9
-            Fz = (F - mu) / sd
-            k = int(np.clip(len(pool) // max(1, int(p["k_per"])), p["k_min"], p["k_max"]))
-            k = max(1, min(k, len(pool) // 2))
-            fit = pool if len(pool) <= p["gmm_fit_cap"] else np.sort(rng.choice(pool, p["gmm_fit_cap"], replace=False))
-            gm = GaussianMixture(k, covariance_type="full", reg_covar=p["gmm_reg"], max_iter=200,
-                                 random_state=int(p["seed"])).fit(Fz[fit])
-            z = gm.predict(Fz[pool])
-            comps = [pool[z == c] for c in np.unique(z)]
-            ids = [H.add("leaf", band) for _ in comps]
-            for c_, i_ in zip(comps, ids):
-                cnode[c_] = i_
-            groups, gids = join_open(comps, ids, band)
+            comps, ids, Fz = self.split(pool, band)
+            groups, gids = self.join_open(comps, ids, band)
             rec["clusters"] = len(groups)
-            unit_rows = {u: np.flatnonzero(lab == u) for u in units}
-            lk = [u for u in units if units[u]["locked"]]
-            op = [u for u in units if not units[u]["locked"]]
-            TL = np.stack([template(W, np.flatnonzero(locked & (lab == u)), rng) for u in lk]) if lk else None
-            lk = list(lk)
-            TO = np.stack([template(W, unit_rows[u], rng) for u in op]) if op else None
-            thr_l = xl[min(b, len(xl) - 1)]
-            order = sorted(range(len(groups)), key=lambda i_: -len(groups[i_]))   # the largest first
-            for g, gid in ((groups[i_], gids[i_]) for i_ in order):
-                tg = template(W, g, rng)
-                target, how, wc = None, "", None
-                if lk:
-                    s = fl.wcos_row(tg, TL, *wx)
-                    for j in np.argsort(-s):
-                        if s[j] < thr_l:
-                            break
-                        if not veto(g, unit_rows[lk[j]]):
-                            target, how, wc = lk[j], "xcorr", round(float(s[j]), 4)
-                            break
-                fresh = g[lab[g] == 0]               # what a lock would take: the higher band's label stands
-                # the lock test judges those spikes, among the pool less the cluster's spikes labelled above
-                if target is None and len(fresh) >= p["lock_n"] and lock_ok(fresh, np.setdiff1d(pool, g[lab[g] > 0]), Fz):
-                    target = nxt; nxt += 1
-                    units[target] = dict(locked=True, band=band)
-                    unode[target] = H.add("unit", band, label=target, how="lock", locked=1)
-                    H.set(gid, parent=unode[target], how="lock")
-                    sel = fresh
-                    lab[sel] = target; locked[sel] = True; leaf[sel] = cnode[sel]
-                    unit_rows[target] = sel
-                    lk.append(target)                # a target for the band's later clusters
-                    t_new = template(W, sel, rng)[None]
-                    TL = t_new if TL is None else np.concatenate([TL, t_new])
-                    rec["locked_new"] += 1
-                    continue
-                if target is None and op:
-                    s = fl.wcos_row(tg, TO, *wx)
-                    for j in np.argsort(-s):
-                        if s[j] < p["x_open"]:
-                            break
-                        if norm_ok(tg, TO[j]) and not veto(g, unit_rows[op[j]]):
-                            target, how, wc = op[j], "open", round(float(s[j]), 4)
-                            break
-                if target is None:
-                    target = nxt; nxt += 1
-                    units[target] = dict(locked=False, band=band)
-                    unode[target] = H.add("unit", band, label=target, how="open", locked=0)
-                    how = "new"
-                    rec["open_new"] += 1
-                else:
-                    rec["to_locked" if how == "xcorr" else "to_open"] += 1
-                sel = g[lab[g] == 0]                 # the higher band's label stands
-                lab[sel] = target; leaf[sel] = cnode[sel]
-                unit_rows[target] = np.union1d(unit_rows.get(target, np.empty(0, np.int64)), sel)
-                H.set(gid, parent=unode[target], how=how, wcos_to_unit=wc)
-            rec["locked_joined"] = merge_locked(band, thr_l)
-        rec.update(locked_spikes=int(locked.sum()), labelled=int((lab > 0).sum()), seconds=round(time.time() - t0, 1))
-        report.append(rec)
-        log(f"[cluster] band {band} [{rec['lo']:.2f}, {rec['hi']:.2f}): {rec['n_band']:,} spikes, pool {rec['pool']:,} "
-            f"| {rec['clusters']} clusters: {rec['locked_new']} locked ({rec['locked_joined']} joined), "
-            f"{rec['to_locked']} to locked units, "
-            f"{rec['to_open']} to open labels, {rec['open_new']} new"
-            + (f" | assigned {rec['assigned']:,}" if rec["assigned"] else "")
-            + f" | labelled {rec['labelled']:,} ({rec['seconds']} s)")
+            thr_l = self.attach(groups, gids, band, pool, Fz, rec)
+            rec["locked_joined"] = self.merge_locked(band, thr_l)
+        return rec
 
-    lab[lab == 0] = 1
-    return dict(lab=lab, locked=locked, leaf=leaf, history=H, units=units, unode=unode, bands=edges,
-                report=report, logE=logE)
+    def run(self):
+        t0 = time.time()
+        for b in range(len(self.edges)):
+            rec = self.run_band(b)
+            rec.update(locked_spikes=int(self.locked.sum()), labelled=int((self.lab > 0).sum()),
+                       seconds=round(time.time() - t0, 1))
+            self.report.append(rec)
+            self.log(f"[cluster] band {rec['band']} [{rec['lo']:.2f}, {rec['hi']:.2f}): {rec['n_band']:,} spikes, "
+                     f"pool {rec['pool']:,} | {rec['clusters']} clusters: {rec['locked_new']} locked "
+                     f"({rec['locked_joined']} joined), {rec['to_locked']} to locked units, "
+                     f"{rec['to_open']} to open labels, {rec['open_new']} new"
+                     + (f" | assigned {rec['assigned']:,}" if rec["assigned"] else "")
+                     + f" | labelled {rec['labelled']:,} ({rec['seconds']} s)")
+        self.lab[self.lab == 0] = 1
+        return self
 
 
+def sort_bands(W, F, res, sr, peak, log=None, **kw):
+    """The band-by-band sort (BandSorter.run).  Returns dict(lab (n,) labels -- 1 = never labelled --,
+    locked (n,) bool, leaf (n,) history node of the leaf each spike's label came from (-1 none), history,
+    units {label: dict(locked, band)}, unode, bands, report [per band], logE)."""
+    s = BandSorter(W, F, res, sr, peak, log=log, **kw).run()
+    return dict(lab=s.lab, locked=s.locked, leaf=s.leaf, history=s.H, units=s.units, unode=s.unode, bands=s.edges,
+                report=s.report, logE=s.logE)
 
 
-# ── option: dump incoherent leaves, reassign the noise cluster with a CNN ─────────────────────────────
-def dump_incoherent(W, lab, leaf, locked, H, coh, rng, noise_id=1, min_n=20):
-    """Every unlocked leaf whose spikes' median cosine to the leaf's template is below `coh`, and every
-    unlocked leaf of fewer than `min_n` spikes, goes to the noise cluster (in place).  The last band's
-    assigned sets are leaves too, and most go: on 0316 group 8 14 of 20 sets, 2,065 of 2,708 spikes --
-    keeping them lowered the ARI (0.752-0.768 vs 0.764-0.780), so the dump is that band's quality gate.
-    Returns the leaves dumped."""
-    out = []
-    for lf in np.unique(leaf[leaf >= 0]):
-        r = np.flatnonzero(leaf == lf)
-        if locked[r].any():
-            continue
-        if len(r) < min_n or np.median(_centred_cosine(W, r, rng)) < coh:
-            lab[r] = noise_id
-            H.set(int(lf), dumped=1)
-            out.append(int(lf))
-    return out
-
-
+# ── the dump, and the option: reassign the noise cluster with a CNN ──────────────────────────────────
 def _centred_cosine(W, rows, rng):
     """Each window's cosine to the median template of `rows`, both with the per-channel mean of the window
     removed (as the energy and the windowed cosine take them)."""
@@ -505,6 +568,22 @@ def _centred_cosine(W, rows, rng):
     t = np.median(X[sub], 0).ravel()                  # the template of the centred windows
     X = X.reshape(len(rows), -1)
     return X @ t / (np.linalg.norm(X, axis=1) * np.linalg.norm(t) + 1e-9)
+
+
+def dump_incoherent(W, lab, leaf, locked, H, coh, rng, noise_id=1, min_n=20):
+    """Every unlocked leaf whose spikes' median cosine to the leaf's template is below `coh`, and every
+    unlocked leaf of fewer than `min_n` spikes, goes to the noise cluster (in place).  The last band's
+    assigned sets are leaves too: the dump is that band's quality gate (CHANGELOG 0.103.2).  Returns the
+    leaves dumped."""
+    out = []
+    for lf, r in groups_of(leaf).items():
+        if lf < 0 or locked[r].any():
+            continue
+        if len(r) < min_n or np.median(_centred_cosine(W, r, rng)) < coh:
+            lab[r] = noise_id
+            H.set(int(lf), dumped=1)
+            out.append(int(lf))
+    return out
 
 
 def core_rows(W, rows, frac, rng):
@@ -534,13 +613,14 @@ def reassign_cnn(W, lab, leaf, H, unode, noise_sd, *, p_min=0.9, min_n=40, epoch
     n, ns, nc = W.shape
     sd = np.asarray(noise_sd, np.float32)
     logE = log_energy(W)
-    cls = [int(u) for u in np.unique(lab) if u > 1 and (lab == u).sum() >= min_n]
-    q = np.flatnonzero(lab == noise_id)
+    rows_of = groups_of(lab)
+    cls = [u for u, r in rows_of.items() if u > 1 and len(r) >= min_n]
+    q = rows_of.get(int(noise_id), np.empty(0, np.int64))
     if not cls or not len(q):
         return 0
     Xs, ys = [], []
     for c, u in enumerate(cls, 1):
-        r = core_rows(W, np.flatnonzero(lab == u), core, rng)
+        r = core_rows(W, rows_of[u], core, rng)
         r = r if len(r) <= per else rng.choice(r, per, replace=False)
         x = np.asarray(W[r], np.float32)
         Xs.append(x); ys.append(np.full(len(r), c))
@@ -594,12 +674,8 @@ def reassign_cnn(W, lab, leaf, H, unode, noise_sd, *, p_min=0.9, min_n=40, epoch
 
 
 def edge_noise_sd(W, rng, cap=5000):
-    """Per channel, the RMS of the windows' first and last tenth (fiber_recluster.channel_noise)."""
-    n = len(W)
-    rows = np.sort(rng.choice(n, cap, replace=False)) if n > cap else np.arange(n)
-    X = np.asarray(W[rows], np.float64)
-    e = max(2, X.shape[1] // 10)
-    return np.sqrt((X[:, np.r_[0:e, X.shape[1] - e:X.shape[1]], :] ** 2).mean((0, 1)))
+    """Per channel, the RMS of the windows' first and last tenth (fiber_lib.channel_noise)."""
+    return np.sqrt(fl.channel_noise(W, np.arange(len(W)), rng, cap))
 
 
 # ── output ───────────────────────────────────────────────────────────────────────────────────────────
@@ -609,8 +685,10 @@ def hierarchy(lab, leaf, noise_id=1):
     clc = np.where(leaf >= 0, leaf + 2, 1).astype(np.int64)
     clp = np.zeros(int(clc.max()), np.int64)
     clp[0] = noise_id
-    for a in np.unique(clc[clc > 1]):
-        us = np.unique(lab[clc == a])
+    for a, r in groups_of(clc).items():
+        if a <= 1:
+            continue
+        us = np.unique(lab[r])
         if len(us) != 1:
             raise AssertionError(f"child {a} lies in clusters {us.tolist()}")
         clp[a - 1] = int(us[0])
@@ -622,12 +700,20 @@ def tree_rows(H, lab, leaf):
     kids = defaultdict(list)
     for nd in H.nodes:
         kids[nd["parent"]].append(nd["id"])
-    direct = Counter(leaf[leaf >= 0].tolist())
+    rows_of = groups_of(leaf)
     memo = {}
 
-    def count(i):
-        if i not in memo:
-            memo[i] = direct.get(i, 0) + sum(count(c) for c in kids.get(i, []))
+    def count(i):                                    # iterative: a deep history must not hit the recursion limit
+        stack = [(i, False)]
+        while stack:
+            j, done = stack.pop()
+            if j in memo:
+                continue
+            if done:
+                memo[j] = len(rows_of.get(j, ())) + sum(memo[c] for c in kids.get(j, []))
+            else:
+                stack.append((j, True))
+                stack.extend((c, False) for c in kids.get(j, []) if c not in memo)
         return memo[i]
     rows = []
     for nd in H.nodes:
@@ -635,8 +721,8 @@ def tree_rows(H, lab, leaf):
         r["n"] = count(nd["id"])
         if nd["kind"] == "leaf":
             r["atom"] = nd["id"] + 2
-            sp = np.flatnonzero(leaf == nd["id"])
-            r["label"] = int(lab[sp[0]]) if len(sp) else None
+            sp = rows_of.get(nd["id"])
+            r["label"] = int(lab[sp[0]]) if sp is not None and len(sp) else None
             if nd.get("dumped"):
                 r["how"] = (r.get("how") or "") + "+dumped"
         rows.append(r)
@@ -651,22 +737,15 @@ def write_tree(path, rows):
     return path
 
 
-def looks_like_time_column(V, monotone=0.9):
-    """fiber_consensus.looks_like_time_column: the last column rises over the spikes in detection order
-    (>= `monotone` of the steps, a committed realign reorders a few) -- the time, not a feature, whichever
-    .res it was written against."""
-    V = np.asarray(V)
-    if V.ndim != 2 or V.shape[1] < 2 or V.shape[0] < 3:
-        return False
-    c = np.asarray(V[:, -1], float)
-    return bool(float((np.diff(c) >= 0).mean()) >= float(monotone) and c[-1] > c[0])
-
-
 def _floats(s):
     return tuple(float(x) for x in str(s).replace(",", " ").split())
 
 
-def main(argv=None):
+def _fmt_default(d):
+    return ",".join(f"{x:g}" for x in d) if isinstance(d, tuple) else d
+
+
+def build_parser():
     ap = argparse.ArgumentParser(
         prog="fiber-cluster",
         description="Sort a group from its waveforms in overlapping energy bands, the top band first: a Gaussian "
@@ -680,56 +759,21 @@ def main(argv=None):
                     help="the .fet variant the mixture runs on (default standard; its time column is dropped); "
                          "'' = 3 principal components per channel of the raw .spk")
     ap.add_argument("--res-variant", default="", help="pin the .res variant ('' = the shared .res)")
-    ap.add_argument("--bands", type=int, default=DEFAULTS["bands"], help="energy bands (default 4)")
-    ap.add_argument("--overlap", type=float, default=DEFAULTS["overlap"],
-                    help="share of a band's width it has in common with the next (default 0.5)")
-    ap.add_argument("--k-per", type=int, default=DEFAULTS["k_per"], help="spikes per mixture component (default 250)")
-    ap.add_argument("--k-min", type=int, default=DEFAULTS["k_min"], help="fewest components per band (default 8)")
-    ap.add_argument("--k-max", type=int, default=DEFAULTS["k_max"], help="most components per band (default 60)")
-    ap.add_argument("--x-open", type=float, default=DEFAULTS["x_open"],
-                    help="windowed cosine to join components and to attach to an open label (default 0.97)")
-    ap.add_argument("--amp-ratio", type=float, default=DEFAULTS["amp_ratio"],
-                    help="largest template-norm ratio of an open join (default 1.3)")
-    ap.add_argument("--isi-merge", type=float, default=DEFAULTS["isi_merge"],
-                    help="refractory violations a join may add (default 0.001)")
-    ap.add_argument("--x-locked", default="0.98,0.98,0.97",
-                    help="windowed cosine to attach to a locked unit, per band; the last value for later bands "
-                         "(default 0.98,0.98,0.97)")
-    ap.add_argument("--lock-n", type=int, default=DEFAULTS["lock_n"], help="lock: fewest spikes (default 50)")
-    ap.add_argument("--lock-rv", type=float, default=DEFAULTS["lock_rv"],
-                    help="lock: largest per-channel residual variance over the edge noise (default 1.5)")
-    ap.add_argument("--lock-isi", type=float, default=DEFAULTS["lock_isi"],
-                    help="lock: most refractory violations (default 0.005)")
-    ap.add_argument("--lock-energy-q", type=float, default=DEFAULTS["lock_energy_q"],
-                    help="lock: the cluster's median log energy at or above this quantile of the group's (default 0.35)")
-    ap.add_argument("--lock-iso", type=float, default=DEFAULTS["lock_iso"],
-                    help="lock: smallest isolation distance in the band's standardized features (default 70; it "
-                         "grows with the feature count -- 70 was set on 24 features)")
-    ap.add_argument("--last-band", choices=("assign", "cluster"), default=DEFAULTS["last_band"],
-                    help="assign (default): the last band only joins existing labels; cluster: sort it like the others")
-    ap.add_argument("--assign-chi2", type=float, default=DEFAULTS["assign_chi2"],
-                    help="last band: chi-square quantile a spike's Mahalanobis distance must be inside (default 0.99)")
-    ap.add_argument("--assign-margin", type=float, default=DEFAULTS["assign_margin"],
-                    help="last band: log-likelihood margin over the runner-up (default 2.0)")
-    ap.add_argument("--refrac-ms", type=float, default=DEFAULTS["refrac_ms"], help="refractory period (default 2.0 ms)")
-    ap.add_argument("--window-ms", type=float, default=DEFAULTS["window_ms"],
-                    help="half-width of the cosine's Hamming window (default 0.3 ms)")
-    ap.add_argument("--shift", type=int, default=DEFAULTS["shift"], help="cosine shift, samples (default 6)")
-    ap.add_argument("--dump-coh", type=float, default=0.6,
-                    help="send unlocked leaves whose spikes' median cosine to the leaf template is below this to the "
-                         "noise cluster -- the last band's assigned sets included (default 0.6; 0 = off)")
-    ap.add_argument("--dump-min-n", type=int, default=20,
-                    help="with the dump on, unlocked leaves of fewer spikes go to the noise cluster too (default 20; "
-                         "0 = only the cosine decides)")
-    ap.add_argument("--reassign", choices=("none", "cnn"), default="none",
-                    help="cnn: a window CNN trained on the clusters gives noise-cluster spikes back (needs "
-                         "fiber-kit[cnn]; default none)")
-    ap.add_argument("--reassign-p", type=float, default=0.9, help="CNN probability to reassign (default 0.9)")
-    ap.add_argument("--reassign-core", type=float, default=1.0,
-                    help="train the CNN on each cluster's core: this fraction of its spikes closest to its template "
-                         "(default 1 = every spike, up to 1500 at random)")
+    for dest, typ, default, hlp in OPTIONS:
+        flag = "--" + dest.replace("_", "-")
+        shown = _fmt_default(default)
+        if isinstance(typ, tuple):
+            ap.add_argument(flag, choices=typ, default=default, help=f"{hlp} (default {shown})")
+        elif typ == "floats":
+            ap.add_argument(flag, default=shown, help=f"{hlp} (default {shown})")
+        else:
+            ap.add_argument(flag, type=typ, default=default, help=f"{hlp} (default {shown})")
     ap.add_argument("--hierarchy", type=int, default=1, help="1 = also write the .clc/.clp (default)")
-    ap.add_argument("--seed", type=int, default=0)
+    return ap
+
+
+def main(argv=None):
+    ap = build_parser()
     try:
         from . import stages as _stages
     except ImportError:
@@ -778,13 +822,10 @@ def main(argv=None):
     log(f"[cluster] {os.path.basename(base)} group {a.elec}: {n:,} spikes | {a.bands} bands, overlap {a.overlap:g} | "
         f"{fname} | lock n>={a.lock_n} rv<={a.lock_rv:g} isi<={a.lock_isi:g} energy>=q{a.lock_energy_q:g} "
         f"iso>={a.lock_iso:g} | cosine open {a.x_open:g}, locked {','.join(f'{x:g}' for x in xl)}")
+    kw = {k: getattr(a, k) for k in SORT_KEYS}
+    kw["x_locked"] = xl
     try:
-        out = sort_bands(W, F, res, sr, peak, log=log, bands=a.bands, overlap=a.overlap, k_per=a.k_per, k_min=a.k_min,
-                         k_max=a.k_max, x_open=a.x_open, amp_ratio=a.amp_ratio, isi_merge=a.isi_merge, x_locked=xl,
-                         lock_n=a.lock_n, lock_rv=a.lock_rv, lock_isi=a.lock_isi, lock_energy_q=a.lock_energy_q,
-                         lock_iso=a.lock_iso, last_band=a.last_band, assign_chi2=a.assign_chi2,
-                         assign_margin=a.assign_margin, refrac_ms=a.refrac_ms, window_ms=a.window_ms, shift=a.shift,
-                         seed=a.seed)
+        out = sort_bands(W, F, res, sr, peak, log=log, **kw)
     except ValueError as e:
         raise SystemExit(f"fiber-cluster: {e}") from None
     lab, leaf, locked, H = out["lab"], out["leaf"], out["locked"], out["history"]

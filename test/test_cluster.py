@@ -23,6 +23,9 @@ enough to cross the band edges, refractory spike trains -- plus noise events:
   * --dump-coh sends incoherent leaves to the noise cluster and the .clp follows (a dumped child is
     under cluster 1); the default is --dump-coh 0.6; --dump-coh 0 dumps nothing;
   * --reassign cnn (when jax is installed) only moves noise-cluster spikes, and only into clusters;
+  * BandSorter's steps alone: merge_locked joins one cell's two locked halves and not another cell
+    (NEGATIVE CONTROL: nothing at a cosine no pair reaches), the join hangs under its unit; a lock takes
+    only spikes no higher band labelled (NEGATIVE CONTROL: no lock with fewer than --lock-n to take);
   * --hierarchy 0 removes an earlier run's .clc/.clp at the tag; out-of-range options are refused before
     anything is written; the dump's cosine does not change with a per-channel offset of a window.
 """
@@ -166,6 +169,50 @@ def main():
     rng = np.random.default_rng(1)
     W, T, G = make(rng)
     n = len(G)
+
+    # BandSorter steps, one at a time
+    F = fc.pca_features(W, 3)
+
+    def sorter():
+        return fc.BandSorter(W, F, T, SR, PEAK, lock_iso=20)
+    s = sorter()
+    c2 = np.flatnonzero(G == 2); c3 = np.flatnonzero(G == 3)
+    ua, ub, uc = s.new_unit(1, True), s.new_unit(1, True), s.new_unit(1, True)
+    for u, r in ((ua, c2[::2]), (ub, c2[1::2]), (uc, c3)):
+        s.lab[r] = u; s.locked[r] = True
+    nj = s.merge_locked(1, 0.98)
+    check("merge_locked: one cell's two locked halves join, the other cell stays apart",
+          nj == 1 and len(set(s.lab[c2].tolist())) == 1 and set(s.lab[c3].tolist()) == {uc}
+          and s.lab[c2][0] != uc and s.locked[c2].all())
+    gone = ub if s.lab[c2][0] == ua else ua
+    check("merge_locked: the joined unit hangs under the one it joined, marked lock-merge",
+          s.H.nodes[s.unode[gone]]["how"] == "lock-merge" and s.H.nodes[s.unode[gone]]["parent"] == s.unode[s.lab[c2][0]]
+          and gone not in s.units)
+    s2 = sorter()
+    for u, r in ((s2.new_unit(1, True), c2[::2]), (s2.new_unit(1, True), c2[1::2])):
+        s2.lab[r] = u; s2.locked[r] = True
+    check("NEGATIVE CONTROL: merge_locked at a cosine no pair reaches joins nothing", s2.merge_locked(1, 1.01) == 0)
+
+    s3 = sorter()
+    uo = s3.new_unit(1, False)
+    pre = c2[:100]
+    s3.lab[pre] = uo                                   # labelled by a higher band, not locked
+    leaf_id = s3.H.add("leaf", 2)
+    s3.cnode[c2] = leaf_id
+    rec = dict(locked_new=0, to_locked=0, to_open=0, open_new=0)
+    Fz = (F - F.mean(0)) / F.std(0)
+    s3.attach([c2], [leaf_id], 2, np.arange(n), Fz, rec)
+    new = [u for u in s3.units if s3.units[u]["locked"]]
+    check("a lock takes only the spikes no higher band labelled: those keep their open label, unlocked",
+          rec["locked_new"] == 1 and len(new) == 1 and (s3.lab[pre] == uo).all() and not s3.locked[pre].any()
+          and (s3.lab[c2[100:]] == new[0]).all() and s3.locked[c2[100:]].all())
+    s4 = sorter()
+    s4.lab[c2[:-20]] = s4.new_unit(1, False)            # all but 20 labelled above: too few left to lock
+    s4.cnode[c2] = s4.H.add("leaf", 2)
+    rec = dict(locked_new=0, to_locked=0, to_open=0, open_new=0)
+    s4.attach([c2], [int(s4.cnode[c2[0]])], 2, np.arange(n), Fz, rec)
+    check("NEGATIVE CONTROL: no lock when fewer than --lock-n of the cluster's spikes are left to take",
+          rec["locked_new"] == 0)
     with tempfile.TemporaryDirectory() as td:
         base = os.path.join(td, "syn")
         T.astype(np.int64).tofile(f"{base}.res.1")
