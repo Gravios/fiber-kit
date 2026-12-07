@@ -8,13 +8,18 @@ enough to cross the band edges, refractory spike trains -- plus noise events:
     cluster and the .clp says which; the tree's leaves are the .clc's children;
   * every unit has >= 90 % of its spikes in one cluster and that cluster's unit spikes are >= 95 % the
     unit; >= 75 % of the noise events end in the noise cluster;
-  * at least one cluster is locked, and every locked unit is >= 97 % one unit; locked units of one cell
-    (split by amplitude in the top band, both locked) are joined, the join recorded in the tree;
+  * at least one cluster is locked, and every locked unit is >= 97 % one unit; no cell is split over two
+    locked units (a cell split by amplitude in the top band attaches to its first lock, or the two locks
+    join), a join recorded in the tree;
   * NEGATIVE CONTROL -- a unit's low-energy spikes reach its unit through the attach to a locked unit:
     with --x-locked 1.01 (nothing attaches) the same units split over more clusters;
-  * the refractory veto takes the unit's spikes outside the cluster: a cluster that shares spikes with
-    its unit through the band overlap is not vetoed (the bug that split every band tail), while a
-    train of another unit firing inside this one's refractory periods is;
+  * refractory_veto (the stage's) takes the unit's spikes outside the cluster: on trains dense enough
+    for the gate to have power, a cluster sharing spikes with its unit through the band overlap is not
+    vetoed (the old gate on all the unit's spikes vetoes it), another cell's train is;
+  * refractory_thin: no assigned spike next to a unit spike, of two candidates in one refractory period
+    the better fit; isolation_distance is finite for a cluster holding most of its pool (small when the
+    rest is near), inf only with nothing else; a rising last .fet column is the time; the dump's
+    small-leaf rule follows min_n; log_energy and pca_features give the same in chunks;
   * --dump-coh sends incoherent leaves to the noise cluster and the .clp follows (a dumped child is
     under cluster 1); the default is --dump-coh 0.6; --dump-coh 0 dumps nothing;
   * --reassign cnn (when jax is installed) only moves noise-cluster spikes, and only into clusters.
@@ -97,6 +102,57 @@ def main():
         except ValueError:
             check(f"band_edges refuses {bad}", True)
 
+    # the stage's refractory veto, on trains dense enough for the gate to have power
+    rr = np.random.default_rng(5)
+    refrac = int(0.002 * SR)
+    tu = train(rr, 3000, int(SR * 120), int(0.003 * SR))                 # one cell, 25 Hz
+    res_v = np.sort(np.concatenate([tu, train(rr, 3000, int(SR * 120), int(0.003 * SR))]))
+    unit = np.flatnonzero(np.isin(res_v, tu))
+    shared = unit[: len(unit) // 2]                                       # a cluster the overlap shares
+    dur = float(res_v[-1] - res_v[0])
+    from fiber_kit import fiber_ccg as fcg
+    old_gate = fcg.refractory_gate(np.sort(res_v[shared]), np.sort(res_v[unit]), dur, refrac)["verdict"]
+    check("a cluster sharing spikes with its unit: the gate on all the unit's spikes vetoes (the old bug), "
+          "fiber_cluster.refractory_veto does not", old_gate == "veto" and not fc.refractory_veto(res_v, shared, unit, dur, refrac))
+    other = np.setdiff1d(np.arange(len(res_v)), unit)
+    check("NEGATIVE CONTROL: another cell's train is vetoed by refractory_veto",
+          fc.refractory_veto(res_v, other[:1500], unit, dur, refrac))
+
+    # last band: refractory thinning
+    keep = fc.refractory_thin([1000, 1030, 5000, 9000, 9100], [1.0, 2.0, 1.0, 5.0, 1.0], [5010], 65)
+    check("refractory_thin: the better of two candidates in one refractory period, none next to a unit spike, "
+          "the rest kept", keep.tolist() == [False, True, False, True, True])
+    check("refractory_thin: candidates >= refrac apart all stay (NEGATIVE CONTROL)",
+          fc.refractory_thin([0, 100, 200], [1, 1, 1], [], 65).all())
+
+    # isolation distance with a dominant cluster, and the .fet time column
+    Fz = np.r_[rr.normal(0, 1, (600, 3)), rr.normal(0, 1, (100, 3)) + 20.0]
+    pool = np.arange(700); clus = np.arange(600)
+    Fn = np.r_[rr.normal(0, 1, (600, 3)), rr.normal(0, 1, (100, 3)) + 0.5]
+    di, dn = fc.isolation_distance(Fz, clus, pool), fc.isolation_distance(Fn, clus, pool)
+    print(f"      isolation of a cluster holding 6/7 of its pool: {di:.0f} (far rest), {dn:.1f} (near rest)")
+    check("isolation_distance: finite for a cluster holding most of its pool, large when the rest is far, "
+          "small when near", np.isfinite(di) and di > 100 and dn < 20)
+    check("isolation_distance: inf only when nothing else is in the pool", fc.isolation_distance(Fz, pool, pool) == np.inf)
+    V = np.c_[rr.normal(0, 1, (500, 3)), np.sort(rr.integers(0, 10**7, 500))]
+    check("a rising last column is the time; a feature column is not",
+          fc.looks_like_time_column(V) and not fc.looks_like_time_column(V[:, :-1]))
+
+    # the dump's small-leaf rule
+    Wd = (np.ones((30, NS, NC)) * template(40, 300)[None]).astype(np.float32)
+    lf = np.r_[np.zeros(10, np.int64), np.ones(20, np.int64)]
+    for mn, want in ((20, [0]), (0, [])):
+        H = fc.History(); H.add("leaf", 1); H.add("leaf", 1)
+        lb = np.full(30, 5)
+        got = fc.dump_incoherent(Wd, lb, lf, np.zeros(30, bool), H, 0.6, np.random.default_rng(0), min_n=mn)
+        check(f"dump: a coherent 10-spike leaf {'goes' if want else 'stays'} with min_n {mn}", got == want)
+
+    # chunked energy and features equal the whole-array result
+    Wc = np.random.default_rng(3).normal(0, 1, (1000, NS, NC)).astype(np.float32)
+    check("log_energy in chunks equals one pass", np.allclose(fc.log_energy(Wc, chunk=77), fc.log_energy(Wc, chunk=10**6)))
+    check("pca_features in chunks equals one pass",
+          np.allclose(fc.pca_features(Wc, chunk=77), fc.pca_features(Wc, chunk=10**6)))
+
     rng = np.random.default_rng(1)
     W, T, G = make(rng)
     n = len(G)
@@ -150,9 +206,15 @@ def main():
         print(f"      {len(lk)} locked units, purity {[round(float(p), 3) for p in lk_pur]}")
         check("at least one unit is locked, each >= 97 % one unit", len(lk) >= 1 and min(lk_pur) >= 0.97)
         joined = [x for x in rows if x["kind"] == "unit" and x["how"] == "lock-merge"]
-        print(f"      {len(joined)} locked units joined into another (one cell split by amplitude)")
-        check("locked units of one cell are joined, and the join is recorded under the unit it joined",
-              len(joined) >= 1 and all(x["parent"] != "-1" for x in joined))
+        maj = []
+        for x in lk:
+            m = (lab == int(x["label"])) & (G >= 2)
+            if m.any():
+                maj.append(int(np.bincount(G[m]).argmax()))
+        print(f"      {len(joined)} locked units joined into another; locked units per cell {np.bincount(maj).tolist()}")
+        check("no cell is split over two locked units (one cell's clusters attach to its first lock or join it), "
+              "and a join is recorded under the unit it joined",
+              len(maj) == len(set(maj)) and all(x["parent"] != "-1" for x in joined))
 
         r2 = run("--dump-coh", "0", "--x-locked", "1.01", tag="nolock")
         check("NEGATIVE CONTROL run exits 0", r2.returncode == 0)
@@ -163,22 +225,6 @@ def main():
         print(f"      clusters per unit: {spread(lab)} with the attach, {spread(lab2)} without")
         check("NEGATIVE CONTROL: without the attach to locked units the units split over more clusters",
               spread(lab2) > spread(lab))
-
-        # the veto, directly
-        refrac = int(0.002 * SR)
-        u = np.flatnonzero(G == 2)
-        res = T.astype(np.int64)
-        dur = float(res.max() - res.min())
-        shared = u[: len(u) // 2]
-        from fiber_kit import fiber_ccg as fcg
-        other = np.setdiff1d(u, shared)
-        g_old = fcg.refractory_gate(np.sort(res[shared]), np.sort(res[u]), dur, refrac, min_exp=1.0)   # a sparse
-        g_new = fcg.refractory_gate(np.sort(res[shared]), np.sort(res[other]), dur, refrac, min_exp=1.0)  # train
-        check("a cluster sharing spikes with its unit: vetoed against all its spikes (the old gate), not against "
-              "the others", g_old["verdict"] == "veto" and g_new["verdict"] != "veto")
-        intr = np.sort(res[u][::2] + refrac // 3)
-        g_int = fcg.refractory_gate(intr, np.sort(res[u]), dur, refrac, min_exp=1.0)
-        check("NEGATIVE CONTROL: a train inside the unit's refractory periods is vetoed", g_int["verdict"] == "veto")
 
         r3 = run("--dump-coh", "0.95", tag="dump")
         check("--dump-coh exits 0", r3.returncode == 0)

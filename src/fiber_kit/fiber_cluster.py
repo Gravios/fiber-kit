@@ -36,7 +36,9 @@ it found:
                the runner-up; then, per label, a refractory gate of the whole assigned set and a
                per-spike veto inside the refractory period of the label's own spikes.
   4. DUMP      every unlocked leaf whose spikes' median cosine to the leaf's template is below
-               --dump-coh (0.6; 0 = off) goes to the noise cluster.  (option) --reassign cnn then
+               --dump-coh (0.6; 0 = off), or that has fewer than --dump-min-n (20) spikes, goes to
+               the noise cluster.  The last band's assigned sets are leaves too, and most of them go:
+               the dump is that band's quality gate (keeping them lowered the ARI on 0316 group 8).  (option) --reassign cnn then
                trains a small 1-D CNN
                on the kept clusters' windows (plus noise windows and copies scaled to low energy)
                and gives a noise-cluster spike to the cluster it names at p >= --reassign-p.  The
@@ -49,16 +51,18 @@ cluster reached its unit -- is the table <base>.cluster_tree.<method>.<elec>.<ou
 node; a row's `atom` is its child id in the .clc.
 
 Measured on 0316 group 8 against its curated ground truth (claude/fiber-cluster-proto-2026-12-07;
-waveform level, no .fil; --fet standard, --clu-method standard), seeds 0 / 1 / 2, 70 s each on 2 cores:
-  default (--dump-coh 0.6)  ARI 0.764 / 0.777 / 0.780, 15 / 12 / 16 of 37 units with >= 90 % in one
-                            cluster, 44-48 clusters, purity 0.83-0.84, 15-16 % of the curated spikes in
+waveform level, no .fil; --fet standard, --clu-method standard), seeds 0 / 1 / 2, about 70 s each on 2
+cores (0.103.2):
+  default (--dump-coh 0.6)  ARI 0.761 / 0.775 / 0.773, 15 / 13 / 15 of 37 units with >= 90 % in one
+                            cluster, 45-47 clusters, purity 0.83-0.84, 15-16 % of the curated spikes in
                             the noise cluster;
-  --dump-coh 0              ARI 0.773 / 0.777 / 0.797, 15 / 13 / 16, 59-60 clusters, purity 0.79-0.81,
-                            8-11 % in the noise cluster;
+  --dump-coh 0              ARI 0.775 / 0.785 / 0.779, 15 / 14 / 15, 58-60 clusters, purity 0.80-0.81,
+                            8-10 % in the noise cluster;
   fc_cnn_3_h                ARI 0.793, 18/37, 160 clusters, purity 0.84, 1.1 %.
---reassign cnn (seed 0): ARI 0.786, 48 clusters, purity 0.83; with --reassign-core 0.5: 0.789, purity
-0.80, 2.3x the spikes reassigned.  The seed moves the ARI by ~0.02, more than any option.  The isolation-distance cut (70, on 24 standardized features), the band-3
-cosine (0.97) and --dump-coh were chosen on that same session.
+--reassign cnn (0.103.0, seed 0): ARI 0.786, 48 clusters, purity 0.83; with --reassign-core 0.5: 0.789,
+purity 0.80, 2.3x the spikes reassigned.  The seed moves the ARI by ~0.02, more than any option.  The
+isolation-distance cut (70, on 24 standardized features), the band-3 cosine (0.97) and --dump-coh were
+chosen on that same session.
 """
 import argparse
 import os
@@ -101,24 +105,30 @@ def band_edges(logE, n_bands=4, overlap=0.5):
     return out
 
 
-def log_energy(W):
-    """log10 of each window's energy, the per-channel mean of the window removed."""
-    W = np.asarray(W, np.float64)
-    return np.log10(((W - W.mean(1, keepdims=True)) ** 2).sum((1, 2)) + 1e-9)
+def log_energy(W, chunk=65536):
+    """log10 of each window's energy, the per-channel mean of the window removed.  Read in chunks of
+    `chunk` windows, so a memory-mapped .spk is never converted whole."""
+    out = np.empty(len(W))
+    for s0 in range(0, len(W), chunk):
+        X = np.asarray(W[s0:s0 + chunk], np.float64)
+        out[s0:s0 + chunk] = np.log10(((X - X.mean(1, keepdims=True)) ** 2).sum((1, 2)) + 1e-9)
+    return out
 
 
-def pca_features(W, pcs=3, fit_cap=20000, rng=None):
+def pca_features(W, pcs=3, fit_cap=20000, rng=None, chunk=65536):
     """`pcs` principal components per channel, each channel fitted on its own (the .fet layout without
-    the time column), for a group whose .fet cannot be read."""
+    the time column), for a group whose .fet cannot be read.  Fitted on <= fit_cap windows, projected
+    in chunks."""
     rng = rng or np.random.default_rng(0)
-    W = np.asarray(W, np.float64)
     n, ns, nc = W.shape
-    sub = W if n <= fit_cap else W[np.sort(rng.choice(n, fit_cap, replace=False))]
+    sub = np.asarray(W[np.sort(rng.choice(n, fit_cap, replace=False))] if n > fit_cap else W[:], np.float64)
+    mu = sub.mean(0)
+    basis = [np.linalg.svd(sub[:, :, c] - mu[:, c], full_matrices=False)[2][:pcs].T for c in range(nc)]
     out = np.empty((n, nc * pcs))
-    for c in range(nc):
-        X = sub[:, :, c] - sub[:, :, c].mean(0)
-        _, _, vt = np.linalg.svd(X, full_matrices=False)
-        out[:, c * pcs:(c + 1) * pcs] = (W[:, :, c] - sub[:, :, c].mean(0)) @ vt[:pcs].T
+    for s0 in range(0, n, chunk):
+        X = np.asarray(W[s0:s0 + chunk], np.float64) - mu
+        for c in range(nc):
+            out[s0:s0 + chunk, c * pcs:(c + 1) * pcs] = X[:, :, c] @ basis[c]
     return out
 
 
@@ -149,15 +159,55 @@ def isi_violations(t, refrac):
 
 def isolation_distance(Fz, rows, pool):
     """The len(rows)-th smallest squared Mahalanobis distance (the cluster's covariance) of the pool's
-    other spikes; inf when the pool has no more spikes outside the cluster than in it."""
+    other spikes.  When the pool has fewer other spikes than the cluster, the largest of theirs (the
+    conventional measure is undefined there; this keeps the test, where inf would pass any cluster
+    that fills half its band); inf only when there are none."""
     m = np.isin(pool, rows)
-    if len(rows) < 2 or m.sum() >= (~m).sum():
+    if len(rows) < 2:
+        return 0.0
+    if not (~m).any():
         return np.inf
     C = Fz[rows]
     iv = np.linalg.pinv(np.cov(C.T))
     X = Fz[pool[~m]] - C.mean(0)
     d = np.einsum("ij,jk,ik->i", X, iv, X)
-    return float(np.partition(d, len(rows) - 1)[len(rows) - 1])
+    k = min(len(rows), len(d)) - 1
+    return float(np.partition(d, k)[k])
+
+
+def refractory_veto(res, rows, unit_rows, dur, refrac, thr=0.3, min_exp=5.0):
+    """True when the refractory cross-correlogram of `rows` against the unit's spikes OUTSIDE `rows`
+    vetoes a merge (fiber_ccg.refractory_gate).  Band overlap puts the same spikes in a cluster and the
+    unit it joins; with them in both trains each counts as a coincidence with itself at lag 0
+    (cross_coincidences counts |dt| <= refrac with no censor), which vetoed every band tail."""
+    other = np.setdiff1d(unit_rows, rows)
+    if len(other) == 0:
+        return False
+    g = fcg.refractory_gate(np.sort(res[rows]), np.sort(res[other]), dur, refrac, thr=thr, min_exp=min_exp)
+    return g["verdict"] == "veto"
+
+
+def refractory_thin(t, score, unit_t, refrac):
+    """Which candidate spikes (times t, fit `score`) may join a unit (spike times unit_t): none inside the
+    refractory period of a unit spike, and of candidates inside one refractory period of each other only
+    the best fit.  Returns a bool mask over t."""
+    t = np.asarray(t, np.int64); score = np.asarray(score, float)
+    tu = np.sort(np.asarray(unit_t, np.int64))
+    keep = np.ones(len(t), bool)
+    if len(tu):
+        i = np.searchsorted(tu, t)
+        near = np.minimum(np.abs(t - tu[np.clip(i - 1, 0, len(tu) - 1)]), np.abs(tu[np.clip(i, 0, len(tu) - 1)] - t))
+        keep &= near >= refrac
+    o = np.argsort(t, kind="stable")
+    ts, ss, ks = t[o], score[o], keep[o]
+    for j in np.argsort(-ss, kind="stable"):
+        if not ks[j]:
+            continue
+        lo, hi = np.searchsorted(ts, ts[j] - refrac + 1), np.searchsorted(ts, ts[j] + refrac - 1, "right")
+        clash = np.arange(lo, hi)
+        ks[clash[clash != j]] = False
+    keep[o] = ks
+    return keep
 
 
 # ── the merge history ────────────────────────────────────────────────────────────────────────────────
@@ -215,12 +265,7 @@ def sort_bands(W, F, res, sr, peak, log=None, **kw):
     report = []
 
     def veto(rows, unit_rows):
-        other = np.setdiff1d(unit_rows, rows)
-        if len(other) == 0:
-            return False
-        g = fcg.refractory_gate(np.sort(res[rows]), np.sort(res[other]), dur, refrac, thr=p["refrac_thr"],
-                                min_exp=p["refrac_min_exp"])
-        return g["verdict"] == "veto"
+        return refractory_veto(res, rows, unit_rows, dur, refrac, p["refrac_thr"], p["refrac_min_exp"])
 
     def norm_ok(a, b):
         na, nb = np.linalg.norm(a), np.linalg.norm(b)
@@ -296,10 +341,7 @@ def sort_bands(W, F, res, sr, peak, log=None, **kw):
             if veto(r, ur):
                 out["assign_sets_vetoed"] += 1
                 continue
-            tu = np.sort(res[ur]); i = np.searchsorted(tu, res[r])
-            near = np.minimum(np.abs(res[r] - tu[np.clip(i - 1, 0, len(tu) - 1)]),
-                              np.abs(tu[np.clip(i, 0, len(tu) - 1)] - res[r]))
-            keep = near >= refrac
+            keep = refractory_thin(res[r], LL[np.searchsorted(rows, r), k], res[ur], refrac)
             out["assign_spikes_vetoed"] += int((~keep).sum())
             if keep.any():
                 node = H.add("leaf", len(edges), parent=unode[u], how="assign")
@@ -368,9 +410,11 @@ def sort_bands(W, F, res, sr, peak, log=None, **kw):
             lk = [u for u in units if units[u]["locked"]]
             op = [u for u in units if not units[u]["locked"]]
             TL = np.stack([template(W, np.flatnonzero(locked & (lab == u)), rng) for u in lk]) if lk else None
+            lk = list(lk)
             TO = np.stack([template(W, unit_rows[u], rng) for u in op]) if op else None
             thr_l = xl[min(b, len(xl) - 1)]
-            for g, gid in zip(groups, gids):
+            order = sorted(range(len(groups)), key=lambda i_: -len(groups[i_]))   # the largest first
+            for g, gid in ((groups[i_], gids[i_]) for i_ in order):
                 tg = template(W, g, rng)
                 target, how, wc = None, "", None
                 if lk:
@@ -381,13 +425,18 @@ def sort_bands(W, F, res, sr, peak, log=None, **kw):
                         if not veto(g, unit_rows[lk[j]]):
                             target, how, wc = lk[j], "xcorr", round(float(s[j]), 4)
                             break
-                if target is None and lock_ok(g, pool, Fz):
+                fresh = g[lab[g] == 0]               # what a lock would take: the higher band's label stands
+                if target is None and len(fresh) >= p["lock_n"] and lock_ok(g, pool, Fz):
                     target = nxt; nxt += 1
                     units[target] = dict(locked=True, band=band)
                     unode[target] = H.add("unit", band, label=target, how="lock", locked=1)
                     H.set(gid, parent=unode[target], how="lock")
-                    sel = g[~locked[g]]
+                    sel = fresh
                     lab[sel] = target; locked[sel] = True; leaf[sel] = cnode[sel]
+                    unit_rows[target] = sel
+                    lk.append(target)                # a target for the band's later clusters
+                    t_new = template(W, sel, rng)[None]
+                    TL = t_new if TL is None else np.concatenate([TL, t_new])
                     rec["locked_new"] += 1
                     continue
                 if target is None and op:
@@ -408,6 +457,7 @@ def sort_bands(W, F, res, sr, peak, log=None, **kw):
                     rec["to_locked" if how == "xcorr" else "to_open"] += 1
                 sel = g[lab[g] == 0]                 # the higher band's label stands
                 lab[sel] = target; leaf[sel] = cnode[sel]
+                unit_rows[target] = np.union1d(unit_rows.get(target, np.empty(0, np.int64)), sel)
                 H.set(gid, parent=unode[target], how=how, wcos_to_unit=wc)
             rec["locked_joined"] = merge_locked(band, thr_l)
         rec.update(locked_spikes=int(locked.sum()), labelled=int((lab > 0).sum()), seconds=round(time.time() - t0, 1))
@@ -427,9 +477,12 @@ def sort_bands(W, F, res, sr, peak, log=None, **kw):
 
 
 # ── option: dump incoherent leaves, reassign the noise cluster with a CNN ─────────────────────────────
-def dump_incoherent(W, lab, leaf, locked, H, coh, rng, noise_id=1):
-    """Every unlocked leaf whose spikes' median cosine to the leaf's template is below `coh` goes to the
-    noise cluster (in place).  Returns the leaves dumped."""
+def dump_incoherent(W, lab, leaf, locked, H, coh, rng, noise_id=1, min_n=20):
+    """Every unlocked leaf whose spikes' median cosine to the leaf's template is below `coh`, and every
+    unlocked leaf of fewer than `min_n` spikes, goes to the noise cluster (in place).  The last band's
+    assigned sets are leaves too, and most go: on 0316 group 8 14 of 20 sets, 2,065 of 2,708 spikes --
+    keeping them lowered the ARI (0.752-0.768 vs 0.764-0.780), so the dump is that band's quality gate.
+    Returns the leaves dumped."""
     out = []
     for lf in np.unique(leaf[leaf >= 0]):
         r = np.flatnonzero(leaf == lf)
@@ -438,7 +491,7 @@ def dump_incoherent(W, lab, leaf, locked, H, coh, rng, noise_id=1):
         t = template(W, r, rng).ravel()
         X = np.asarray(W[r], np.float64).reshape(len(r), -1)
         c = X @ t / (np.linalg.norm(X, axis=1) * np.linalg.norm(t) + 1e-9)
-        if len(r) < 20 or np.median(c) < coh:
+        if len(r) < min_n or np.median(c) < coh:
             lab[r] = noise_id
             H.set(int(lf), dumped=1)
             out.append(int(lf))
@@ -525,7 +578,7 @@ def reassign_cnn(W, lab, leaf, H, unode, noise_sd, *, p_min=0.9, min_n=40, epoch
     for k, u in enumerate(cls, 1):
         r = q[ok & (c == k)]
         if len(r):
-            node = H.add("leaf", 0, parent=unode[u], how="reassign-cnn")
+            node = H.add("leaf", None, parent=unode[u], how="reassign-cnn")
             lab[r] = u; leaf[r] = node; moved += len(r)
     if log:
         log(f"[cluster] reassign: CNN on {len(cls)} clusters ({'all spikes' if core >= 1 else f'cores of {core:.0%}'}) "
@@ -591,6 +644,17 @@ def write_tree(path, rows):
     return path
 
 
+def looks_like_time_column(V, monotone=0.9):
+    """fiber_consensus.looks_like_time_column: the last column rises over the spikes in detection order
+    (>= `monotone` of the steps, a committed realign reorders a few) -- the time, not a feature, whichever
+    .res it was written against."""
+    V = np.asarray(V)
+    if V.ndim != 2 or V.shape[1] < 2 or V.shape[0] < 3:
+        return False
+    c = np.asarray(V[:, -1], float)
+    return bool(float((np.diff(c) >= 0).mean()) >= float(monotone) and c[-1] > c[0])
+
+
 def _floats(s):
     return tuple(float(x) for x in str(s).replace(",", " ").split())
 
@@ -646,7 +710,10 @@ def main(argv=None):
     ap.add_argument("--shift", type=int, default=DEFAULTS["shift"], help="cosine shift, samples (default 6)")
     ap.add_argument("--dump-coh", type=float, default=0.6,
                     help="send unlocked leaves whose spikes' median cosine to the leaf template is below this to the "
-                         "noise cluster (default 0.6; 0 = off)")
+                         "noise cluster -- the last band's assigned sets included (default 0.6; 0 = off)")
+    ap.add_argument("--dump-min-n", type=int, default=20,
+                    help="with the dump on, unlocked leaves of fewer spikes go to the noise cluster too (default 20; "
+                         "0 = only the cosine decides)")
     ap.add_argument("--reassign", choices=("none", "cnn"), default="none",
                     help="cnn: a window CNN trained on the clusters gives noise-cluster spikes back (needs "
                          "fiber-kit[cnn]; default none)")
@@ -684,7 +751,7 @@ def main(argv=None):
         F = np.asarray(fet.values, np.float64)
         if F.shape[0] != n:
             raise SystemExit(f"the .fet.{a.fet} holds {F.shape[0]:,} spikes, the .res {n:,}")
-        if F.shape[1] > 1 and np.array_equal(F[:, -1].astype(np.int64), res):
+        if looks_like_time_column(F):
             F = F[:, :-1]
         fname = f".fet.{a.fet} ({F.shape[1]} features)"
     else:
@@ -707,9 +774,9 @@ def main(argv=None):
         raise SystemExit(f"fiber-cluster: {e}") from None
     lab, leaf, locked, H = out["lab"], out["leaf"], out["locked"], out["history"]
     if a.dump_coh > 0:
-        d = dump_incoherent(W, lab, leaf, locked, H, a.dump_coh, rng)
-        log(f"[cluster] dump: {len(d)} leaves below median cosine {a.dump_coh:g} -> the noise cluster "
-            f"({int((lab == 1).sum()):,} spikes there)")
+        d = dump_incoherent(W, lab, leaf, locked, H, a.dump_coh, rng, min_n=a.dump_min_n)
+        log(f"[cluster] dump: {len(d)} leaves below median cosine {a.dump_coh:g} or under {a.dump_min_n} spikes -> "
+            f"the noise cluster ({int((lab == 1).sum()):,} spikes there)")
     if a.reassign == "cnn":
         reassign_cnn(W, lab, leaf, H, out["unode"], edge_noise_sd(W, rng), p_min=a.reassign_p, seed=a.seed,
                      core=a.reassign_core, log=log)

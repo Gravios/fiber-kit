@@ -4,6 +4,19 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.103.2] — fiber-cluster: the audit's fixes (claude/fiber-cluster-audit-2026-12-07)
+
+- **A lock keeps the higher band's labels:** a new locked unit takes only the cluster's spikes no band above labelled (it took every unlocked one: 68 spikes moved from open labels on 0316 group 8), and locks only when at least `--lock-n` of them are left.
+- **Within a band:** a unit locked there is an attach target for the band's later clusters (largest first), and the unit's spike list follows each attach, so the refractory veto of the next cluster sees them.
+- **The last band's per-spike veto** also keeps assigned spikes apart: of two candidates inside one refractory period, the better fit (`refractory_thin`).
+- **Isolation distance of a cluster holding most of its band:** the largest distance of the other spikes, not inf (which passed the gate unexamined); inf only when the band holds nothing else.
+- **The `.fet` time column** is recognised as the rising last column (`looks_like_time_column`, as fiber-consensus), not by equality with the shared `.res`, which kept the time as a feature for a `.fet` of another `.res`.
+- **Memory:** `log_energy` and `pca_features` read the `.spk` in chunks of 65,536 windows (they converted the whole file to float64).
+- **The dump, stated:** `--dump-min-n` (20) names the small-leaf rule (every unlocked leaf under 20 spikes went too, undocumented); the help, docstring and docs say that the last band's assigned sets are leaves the dump judges -- on 0316 group 8 it sends 14 of 20 sets (2,065 of 2,708 spikes) to the noise cluster, and keeping them lowered the ARI (0.752-0.768 vs 0.764-0.780), so the dump stays that band's quality gate.
+- **Smaller:** the stage's veto is `refractory_veto` at module level (the test calls it); reassigned leaves carry no band in the tree; docs/stages.md's numbers are this version's.
+- **On the data** (0316 group 8, seeds 0 / 1 / 2): ARI 0.761 / 0.775 / 0.773, 15 / 13 / 15 of 37 units >= 90 % in one cluster, 45-47 clusters, purity 0.83-0.84, 15-16 % of the curated spikes in the noise cluster (0.103.1: 0.764 / 0.777 / 0.780, 15 / 12 / 16, 44-48, 0.83-0.84, 15-16 %) -- within the seed spread. `--dump-coh 0`: 0.775 / 0.785 / 0.779.
+- **Checked:** test_cluster (33 checks; new: `refractory_veto` on trains dense enough for the gate to have power -- the old gate on all the unit's spikes vetoes a cluster sharing them, refractory_veto does not, NEGATIVE CONTROL another cell's train is vetoed; `refractory_thin`; isolation distance finite and small / large for a dominant cluster, inf only alone; the time column; `--dump-min-n` 20 vs 0; chunked energy and features equal one pass; no cell split over two locked units). test_stage_table, test_version pass; docs/stages.md regenerated. Not covered by a test: the join of two locked units (`merge_locked`) -- with locks now attach targets in their band it did not happen on the synthetic data, nor on 0316 group 8.
+
 ## [0.103.1] — fiber-cluster: the leaf dump is on by default (--dump-coh 0.6)
 
 - **What:** `fiber-cluster --dump-coh` defaults to 0.6 (was 0 = off): every unlocked leaf whose spikes' median cosine to the leaf's template is below 0.6 goes to the noise cluster, and its child sits under cluster 1 in the `.clc/.clp`. `--dump-coh 0` restores 0.103.0. The CNN reassign stays opt-in (`--reassign cnn`, needs fiber-kit[cnn]).

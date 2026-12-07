@@ -939,15 +939,18 @@ distance >= `--lock-iso`), goes to an open label above (>= `--x-open`), or becom
 spikes keep their identity; spikes merged into a locked unit are not locked; in the overlap the higher band's
 label stands; after each band, locked units of one cell join.  The last band is assignment only: a Gaussian
 fit to each label's spikes in the band above, a chi-square bound and a margin over the runner-up, a refractory
-gate per label and a per-spike veto.  Then `--dump-coh` (0.6; 0 = off, 0.103.1) sends incoherent unlocked leaves
-to the noise cluster, and the option `--reassign cnn` gives noise-cluster spikes back by a window CNN (fiber-kit[cnn]; not fiber-cnn: it sees the
+gate per label and a per-spike veto (against the unit and against each other).  Then `--dump-coh` (0.6; 0 = off,
+0.103.1) sends incoherent unlocked leaves -- and those under `--dump-min-n` spikes -- to the noise cluster; the last
+band's assigned sets are leaves too and most of them go (the dump is that band's quality gate), and the option
+`--reassign cnn` gives noise-cluster spikes back by a window CNN (fiber-kit[cnn]; not fiber-cnn: it sees the
 .spk windows), trained on every spike or on each cluster's core (`--reassign-core`).
 
 Writes the flat `.clu` at `--out-tag`, the merge history as Klusters children (`.clc/.clp`: the mixture
 components and the last band's assigned sets, each under the cluster it ended in) and
 `<base>.cluster_tree.<method>.<elec>.<out>.tsv`, one row per history node (leaf, merge, unit; `atom` = the child
-id).  On 0316 group 8 (claude/fiber-cluster-proto-2026-12-07): ARI 0.773-0.797 over three seeds, 13-16 of 37 units
->= 90 % in one cluster, 60 clusters, 70 s (fc_cnn_3_h: 0.793, 18/37, 160 clusters).
+id).  On 0316 group 8 (claude/fiber-cluster-proto-2026-12-07), seeds 0-2, 0.103.2: ARI 0.761-0.775, 13-15 of 37
+units >= 90 % in one cluster, 45-47 clusters, purity 0.83-0.84 (`--dump-coh 0`: 0.775-0.785, 58-60 clusters, purity
+0.80-0.81), 70 s (fc_cnn_3_h: 0.793, 18/37, 160 clusters, purity 0.84).
 
 Positional: `base`, `elec`
 
@@ -977,7 +980,8 @@ Positional: `base`, `elec`
 | `--refrac-ms` | `2.0` | refractory period (default 2.0 ms) |
 | `--window-ms` | `0.3` | half-width of the cosine's Hamming window (default 0.3 ms) |
 | `--shift` | `6` | cosine shift, samples (default 6) |
-| `--dump-coh` | `0.6` | send unlocked leaves whose spikes' median cosine to the leaf template is below this to the noise cluster (default 0.6; 0 = off) |
+| `--dump-coh` | `0.6` | send unlocked leaves whose spikes' median cosine to the leaf template is below this to the noise cluster -- the last band's assigned sets included (default 0.6; 0 = off) |
+| `--dump-min-n` | `20` | with the dump on, unlocked leaves of fewer spikes go to the noise cluster too (default 20; 0 = only the cosine decides) |
 | `--reassign` | `none` | cnn: a window CNN trained on the clusters gives noise-cluster spikes back (needs fiber-kit[cnn]; default none) — choices: `none`, `cnn` |
 | `--reassign-p` | `0.9` | CNN probability to reassign (default 0.9) |
 | `--reassign-core` | `1.0` | train the CNN on each cluster's core: this fraction of its spikes closest to its template (default 1 = every spike, up to 1500 at random) |
