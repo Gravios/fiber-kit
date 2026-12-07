@@ -29,7 +29,7 @@ def test_untransformed_spaces():
 def test_allpairs_and_legacy_spkD():
     r = _raw()
     want = fst.apply_stderiv_transform(r)
-    for tok in ("stderiv", "D", "stderiv_S3", "stderiv_D34"):
+    for tok in ("D", "stderiv_S3", "cmstd", "cmstd_D34"):     # cmstd = stderiv_S3
         got = fst.space_transform(tok)(r)
         assert got.dtype == np.float32 and got.shape == want.shape, tok
         np.testing.assert_array_equal(got, want)
@@ -56,11 +56,15 @@ def test_session_patterns():
                                   fst.space_transform("stderiv_C4", PAIRS8)(r))
     np.testing.assert_array_equal(fst.space_transform("stderiv_C6", PAIRS8)(r),           # older form, read
                                   fst.space_transform("stderiv_C4", PAIRS8)(r))           # as expressions
+    for tok in ("stderiv", "stderiv_D34", "stderivex", "stderivex_U4"):                    # = stderiv_C6
+        np.testing.assert_array_equal(fst.space_transform(tok, EXPR8)(r),
+                                      fst.space_transform("stderiv_C6", EXPR8)(r))
 
 
 def test_refusals():
     for bad in (("stderiv_C5", None), ("stderiv_C5", ""), ("stderiv_C4", SETS8), ("stderiv_C5", PAIRS8),
-                ("stderiv_S4", None), ("pca", None), ("sdiff", None)):
+                ("stderiv_S4", None), ("pca", None), ("sdiff", None),
+                ("stderiv", None), ("stderivex", None), ("stderivex_C5", EXPR8), ("cmstd_S2", None)):
         try:
             fst.space_transform(*bad)
         except ValueError:
@@ -78,7 +82,8 @@ def test_envelope_uses_the_shared_definition():
 
 def test_labels():
     assert fst.space_label("standard") == "raw .fil (standard)"
-    assert fst.space_label("stderiv") == "stderiv, all-pairs"
+    assert fst.space_label("cmstd") == "stderiv, plain spatial order 3"
+    assert "order 6" in fst.space_label("stderiv", EXPR8) and "order 6" in fst.space_label("stderivex", EXPR8)
     assert "order 5" in fst.space_label("stderiv_C5_D34", SETS8) and SETS8 in fst.space_label("stderiv_C5", SETS8)
     assert fst.space_label("stderiv_S2") == "stderiv, plain spatial order 2"
 

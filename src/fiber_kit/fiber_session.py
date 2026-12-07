@@ -2702,8 +2702,7 @@ def main():
                     lg = int(cluster_basis.get("_lag", 0) or 0)
                     per = (3 + (1 if a.feat_lag_pc2 else 0)) if lg > 0 else cluster_basis["evec"].shape[1]
                     if lg > 0 and per + hb["pcs"] <= 9 and cluster_basis["evec"].shape[0] == a.nchan:
-                        spec = nio.parse_variant_token(a.method)
-                        head = a.method if spec.lag == 0 else a.method[:a.method.rfind("_")]
+                        head = nio.waveform_token(a.method)      # stderiv_C5_D34 -> stderiv_C5, stderivex -> stderiv
                         a.out_variant = f"{head}_D{lg}{per + hb['pcs']}"
                         det("", f"--emit-fet names the hybrid space {a.out_variant} ({per} + {hb['pcs']} per channel)")
                     else:

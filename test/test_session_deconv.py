@@ -69,7 +69,7 @@ def main():
         res.tofile(f"{base}.res.1")
         idx = res[:, None] + np.arange(-PEAK - 1, NSAMP - PEAK)[None, :]
         spk = fsd.apply_stderiv_transform(fil[idx].astype(np.float64))
-        spk.tofile(f"{base}.spk.stderiv.1")
+        spk.tofile(f"{base}.spk.cmstd.1")
         with open(f"{base}.yaml", "w") as f:
             f.write("acquisitionSystem: {nChannels: 8, samplingRate: 32552, nBits: 16}\n"
                     "spikeDetection:\n  channelGroups:\n"
@@ -83,7 +83,7 @@ def main():
         # commit would shift the .res/.spk the next run reads (test_session_realign_e2e covers it).
         def run(extra, stage):
             return subprocess.run(
-                [sys.executable, "-m", "fiber_kit.fiber_session", base, "1", "--method", "stderiv",
+                [sys.executable, "-m", "fiber_kit.fiber_session", base, "1", "--method", "cmstd",
                  "--no-link", "--chunk-min", "5", "--overlap-min", "0", "--min-group", "60", "--realign", "off",
                  "--clu-stage", stage] + extra, capture_output=True, text=True, env=env, timeout=900)
 
@@ -92,16 +92,16 @@ def main():
         if r1.returncode != 0:
             print(out[-4000:])
         check("fiber-session --deconv exits 0", r1.returncode == 0)
-        man = f"{base}.deconv.stderiv.1.dc.tsv"
+        man = f"{base}.deconv.cmstd.1.dc.tsv"
         check("wrote the .deconv manifest", os.path.exists(man))
         with open(man) as fh:
             rows = fh.read().splitlines()
         check("manifest has the header and rows",
               rows[0].startswith("spike\tres\tchunk\tclu\tdeconv_clu") and len(rows) > 100)
         check("logged the deconv summary", "collision partners" in out)
-        fib = np.load(f"{base}.fibers.stderiv.1", allow_pickle=False)
+        fib = np.load(f"{base}.fibers.cmstd.1", allow_pickle=False)
         tl = labs[keep]
-        _, clu = nio.read_clu_file(f"{base}.clu.stderiv.1.dc")
+        _, clu = nio.read_clu_file(f"{base}.clu.cmstd.1.dc")
         pur = {}                                       # purity per written cluster
         for g in np.unique(clu[clu > 1]):
             cnt = np.bincount(tl[clu == g], minlength=len(units))
@@ -119,18 +119,18 @@ def main():
               (np.abs(ag[dirty] - pp[dirty]) <= 0.05).all())
         r2 = run(["--no-deconv"], "nodc")
         check("fiber-session --no-deconv exits 0", r2.returncode == 0)
-        fib2 = np.load(f"{base}.fibers.stderiv.1", allow_pickle=False)
+        fib2 = np.load(f"{base}.fibers.cmstd.1", allow_pickle=False)
         check("--no-deconv: deconv_agree is NaN, no manifest",
-              np.isnan(fib2["deconv_agree"]).all() and not os.path.exists(f"{base}.deconv.stderiv.1.nodc.tsv"))
-        _, clu2 = nio.read_clu_file(f"{base}.clu.stderiv.1.nodc")
+              np.isnan(fib2["deconv_agree"]).all() and not os.path.exists(f"{base}.deconv.cmstd.1.nodc.tsv"))
+        _, clu2 = nio.read_clu_file(f"{base}.clu.cmstd.1.nodc")
         check("--deconv without --deconv-assign leaves every label as --no-deconv has it",
               np.array_equal(clu, clu2))
 
         r3 = run(["--deconv", "--deconv-assign"], "dca")
         check("fiber-session --deconv --deconv-assign exits 0", r3.returncode == 0)
-        _, clu3 = nio.read_clu_file(f"{base}.clu.stderiv.1.dca")
+        _, clu3 = nio.read_clu_file(f"{base}.clu.cmstd.1.dca")
         moved = np.flatnonzero(clu3 != clu)
-        with open(f"{base}.deconv.stderiv.1.dca.tsv") as fh:
+        with open(f"{base}.deconv.cmstd.1.dca.tsv") as fh:
             mrows = [ln.split("\t") for ln in fh.read().splitlines()[1:]]
         flagged = {int(r_[0]) for r_ in mrows if r_[9] == "1"}
         # "noise" = what the sort left unplaced: since 0.56.3 that is the unsorted fiber (a cluster with no
@@ -143,26 +143,26 @@ def main():
         maj = {int(g): np.bincount(tl[clu == g], minlength=len(units)).argmax() for g in np.unique(clu[clu > 0])}
         prec = np.mean([maj[int(clu3[i])] == tl[i] for i in moved]) if moved.size else 1.0
         check(f"rescued spikes land on their own cell's fiber ({prec:.3f} >= 0.95)", prec >= 0.95)
-        _, clc3 = nio.read_clu_file(f"{base}.clc.stderiv.1.dca")
+        _, clc3 = nio.read_clu_file(f"{base}.clc.cmstd.1.dca")
         check("rescued spikes are parked as new child atoms (not merged into the fibers' atoms)",
               not set(np.unique(clc3[moved]).tolist()) & set(np.unique(clc3[np.setdiff1d(np.flatnonzero(clu3 > 0), moved)]).tolist()))
 
         # the end-of-run commit, on a copy of the extraction: the manifest follows the written sort
         cdir = os.path.join(td, "commit"); os.mkdir(cdir)
-        for f in ("syn.fil", "syn.res.1", "syn.spk.stderiv.1", "syn.yaml"):
+        for f in ("syn.fil", "syn.res.1", "syn.spk.cmstd.1", "syn.yaml"):
             shutil.copy(os.path.join(td, f), cdir)
         cb = os.path.join(cdir, "syn")
         r4 = subprocess.run(
-            [sys.executable, "-m", "fiber_kit.fiber_session", cb, "1", "--method", "stderiv", "--no-link",
+            [sys.executable, "-m", "fiber_kit.fiber_session", cb, "1", "--method", "cmstd", "--no-link",
              "--chunk-min", "5", "--overlap-min", "0", "--min-group", "60", "--clu-stage", "cm", "--deconv"],
             capture_output=True, text=True, env=env, timeout=900)
         if r4.returncode != 0:
             print((r4.stdout + r4.stderr)[-4000:])
         check("fiber-session --deconv with the end-of-run commit exits 0", r4.returncode == 0)
-        with open(f"{cb}.deconv.stderiv.1.cm.tsv") as fh:
+        with open(f"{cb}.deconv.cmstd.1.cm.tsv") as fh:
             lines = fh.read().splitlines()
         head = lines[0].split("\t"); mrows4 = [ln.split("\t") for ln in lines[1:]]
-        _, clu4 = nio.read_clu_file(f"{cb}.clu.stderiv.1.cm")
+        _, clu4 = nio.read_clu_file(f"{cb}.clu.cmstd.1.cm")
         ids = set(np.unique(clu4).tolist()) | {0}
         cols = [head.index(k) for k in ("clu", "deconv_clu", "partner_clu")]
         check("the manifest's cluster ids are ids of the written .clu",

@@ -50,7 +50,7 @@ import numpy as np
 
 __all__ = [
     "ResolvedInput", "resolve_input", "resolve_any", "prefer_derived", "prefer_canonical",
-    "VariantSpec", "parse_variant_token", "variant_family", "is_stderiv_variant",
+    "VariantSpec", "parse_variant_token", "variant_family", "is_stderiv_variant", "supersampled_token",
     "read_res_file", "write_res_file", "read_res", "write_res",
     "read_clu_file", "write_clu_file", "read_clu", "write_clu", "clu_kind", "clu_header",
     "read_cluster_res",
@@ -95,8 +95,25 @@ NSTE_MAGIC = 0x4E535445
 ResolvedInput = namedtuple("ResolvedInput", ["path", "variant", "dotted", "found"])
 
 
-# lag/dims default to 0 so existing positional unpacking is unaffected.
-VariantSpec = namedtuple("VariantSpec", "family kind order lag dims supersample", defaults=(0, 0, 1))
+# lag/dims default to 0 so existing positional unpacking is unaffected.  stem is the family as
+# written (stderivex, cmstd; the whole token when opaque) and implied_kind / implied_lag say the kind /
+# lag came from an alias, not the name, so the composers rebuild the name as written.
+VariantSpec = namedtuple("VariantSpec", "family kind order lag dims supersample stem implied_kind implied_lag",
+                         defaults=(0, 0, 1, None, False, False))
+
+# stem -> (kind, order, lag, dims): the tokens that stand for a fixed kind (and lag).
+#   stderiv    stderiv_C6      the expression pattern; a written kind wins (stderiv_C5)
+#   stderivex  stderiv_C6_D34  its lag feature space; no kind or lag may be written
+#   cmstd      stderiv_S3      all-pairs order 3, the detection preset; no kind written
+_ALIASES = {"stderiv": ("C", 6, 0, 0), "stderivex": ("C", 6, 3, 4), "cmstd": ("S", 3, 0, 0)}
+
+
+def _written_kind(s):
+    return f"_{s.kind}{s.order}" if s.kind and not s.implied_kind else ""
+
+
+def _written_lag(s):
+    return f"_D{s.lag}{s.dims}" if int(s.lag or 0) >= 1 and not s.implied_lag else ""
 
 
 def parse_variant_token(variant):
@@ -112,15 +129,18 @@ def parse_variant_token(variant):
 
     kind is 'S' (plain spatial derivative)
     or 'C' (the session's custom sdiffPairs pattern), order is the spatial-derivative
-    order actually applied; both are None on a bare token.
+    order actually applied; both are None on bare standard / sdiff.  Aliases: stderiv is
+    stderiv_C6, stderivex stderiv_C6_D34 and cmstd stderiv_S3 (family 'stderiv', `stem`
+    the written one).
 
     Mirrors the neurosuite-3 token grammar as implemented in custody.hpp
-    (MethodSpec/parseMethodToken), ndm_custody (ndm_parse_method) and
+    (MethodSpec/parseMethodToken), ndm_custody (ndm_parse_method_token) and
     ndm_resolve_io (parse_method_token).  A token that does not match the suffix
     grammar is opaque -- the whole string is the family -- so an unknown token never
     masquerades as a known one.  Kept honest by test/custody_vectors.tsv, an
     identical copy of the canonical table those three are checked against.
     """
+    opaque = VariantSpec(variant, None, None, 0, 0, 1, variant)
     rest, kind, order, lag, dims, up = variant, None, None, 0, 0, 1
     while True:
         cut = rest.rfind("_")
@@ -131,22 +151,32 @@ def parse_variant_token(variant):
             break
         if suffix[0] == "D":
             if lag or len(suffix) != 3 or suffix[1] == "0":   # repeated, not _D<lag><dims>, lag 0
-                return VariantSpec(variant, None, None, 0, 0, 1)
+                return opaque
             lag, dims = int(suffix[1]), int(suffix[2])
         elif suffix[0] == "U":
             if up != 1 or len(suffix) != 2 or int(suffix[1]) < 2:   # repeated, not one digit, 0 or 1
-                return VariantSpec(variant, None, None, 0, 0, 1)
+                return opaque
             up = int(suffix[1])
         elif suffix[0] in ("S", "C"):
             if kind or len(suffix) - 1 > 9:   # repeated, or an order longer than 9 digits
-                return VariantSpec(variant, None, None, 0, 0, 1)
+                return opaque
             kind, order = suffix[0], int(suffix[1:])
         else:
-            return VariantSpec(variant, None, None, 0, 0, 1)
+            return opaque
         rest = rest[:cut]
+    if rest in _ALIASES:
+        a_kind, a_order, a_lag, a_dims = _ALIASES[rest]
+        if rest != "stderiv" and (kind or (a_lag and lag)):   # stderivex_C5, stderivex_D21, cmstd_S2
+            return opaque
+        ik, il = kind is None, bool(a_lag)
+        if ik:
+            kind, order = a_kind, a_order
+        if il:
+            lag, dims = a_lag, a_dims
+        return VariantSpec("stderiv", kind, order, lag, dims, up, rest, ik, il)
     if kind is None and not lag and up == 1:
-        return VariantSpec(variant, None, None, 0, 0, 1)
-    return VariantSpec(rest, kind, order, lag, dims, up)
+        return opaque
+    return VariantSpec(rest, kind, order, lag, dims, up, rest)
 
 
 def variant_family(variant):
@@ -496,14 +526,17 @@ def classify_type(type_):
 
 
 def waveform_token(method):
-    """Waveform token of a feature-space token: stderiv_C5_D34 -> stderiv_C5, stderiv_D34 -> stderiv.
+    """Waveform token of a feature-space token: stderiv_C5_D34 -> stderiv_C5, stderiv_D34 -> stderiv,
+    stderivex -> stderiv.
     A _D<lag><dims> token names a FEATURE space over the waveforms of the token without it -- there is
     no separate _D waveform set.  Unchanged when the token carries no well-formed single-digit lag, so
     an opaque token is never rewritten.  Mirrors custody::waveformToken / ndm_waveform_token."""
     s = parse_variant_token(method)
-    if not (1 <= int(s.lag or 0) <= 9):
+    if int(s.lag or 0) < 1:
         return method
-    return s.family + (f"_{s.kind}{s.order}" if s.kind else "") + (f"_U{s.supersample}" if s.supersample > 1 else "")
+    # stderivex: its waveforms are the plain stderiv ones.
+    return ((s.family if s.implied_lag else s.stem) + _written_kind(s)
+            + (f"_U{s.supersample}" if s.supersample > 1 else ""))
 
 
 def supersample_of(variant):
@@ -521,10 +554,19 @@ def base_rate_token(variant):
     s = parse_variant_token(variant)
     if int(s.supersample) <= 1:
         return variant
-    w = s.family + (f"_{s.kind}{s.order}" if s.kind else "")
-    if 1 <= int(s.lag or 0):
-        w += f"_D{s.lag}{s.dims}"
-    return w
+    return s.stem + _written_kind(s) + _written_lag(s)
+
+
+def supersampled_token(variant, factor):
+    """The token of the super-sampled space over `variant` by `factor`: _U<factor> after the kind,
+    before any lag written (stderiv_C5_D34, 4 -> stderiv_C5_U4_D34; stderivex -> stderivex_U4;
+    "" -> standard_U4).  Unchanged when the factor is not 2-9 or the token already carries _U.
+    Mirrors custody::supersampledToken / supersampled_token (ndm_resolve_io) / ndm_supersampled_token."""
+    variant = variant or "standard"
+    s = parse_variant_token(variant)
+    if not (2 <= factor <= 9) or int(s.supersample) != 1:
+        return variant
+    return s.stem + _written_kind(s) + f"_U{factor}" + _written_lag(s)
 
 
 def waveform_geometry(nsamp, peak, variant):
@@ -640,14 +682,7 @@ def supersampled_res(base, group, factor, preferred=""):
     base = layout_base(base, "res", group)
     shared = resolve_any(base, "res", group, preferred)
     tok = shared.variant if shared.found else base_rate_token(preferred)
-    tok = tok or "standard"
-    s = parse_variant_token(tok)
-    lag = int(s.lag or 0)
-    opaque = (not s.kind) and not lag and s.family != tok
-    if 2 <= factor <= 9 and int(s.supersample) == 1 and not opaque:
-        method = s.family + (f"_{s.kind}{s.order}" if s.kind else "") + f"_U{factor}" + (f"_D{s.lag}{s.dims}" if lag else "")
-    else:
-        method = tok
+    method = supersampled_token(tok, factor)
     path = f"{base}.res.{method}.{group}"
     return ResolvedInput(path, method, True, os.path.exists(path))
 
@@ -967,7 +1002,7 @@ def open_spk_raw(base, elec, nsamp, nchan, mode="r"):
     <base>.spk.N).  For position/amplitude work — never returns the stderiv .spk.  Returns
     (memmap (n,nsamp,nchan), ResolvedInput); raises if the resolved file is a stderiv form."""
     mm, r = open_spk(base, elec, nsamp, nchan, prefer=prefer_standard(), mode=mode)
-    if r.variant in ("stderiv", "D"):
+    if r.variant == "D" or is_stderiv_variant(r.variant):
         raise FileNotFoundError(f"no raw/standard .spk for {base} elec {elec} "
                                 f"(resolved {r.path}; refusing stderiv for amplitude work)")
     return mm, r

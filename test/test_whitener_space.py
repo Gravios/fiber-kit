@@ -112,10 +112,10 @@ def test_default_is_the_historical_model_bit_for_bit():
     np.testing.assert_array_equal(ma, mm_)
 
 
-def test_stderiv_token_keeps_allpairs_sessions_unchanged():
+def test_allpairs_token_keeps_allpairs_sessions_unchanged():
     Wa, ma, _ = fl.chunk_whitener(TRACE, SPK, mask=fl.MASK_FULL, win=WIN)
     Ws, ms, _ = fl.chunk_whitener(TRACE, SPK, mask=fl.MASK_FULL, win=WIN,
-                                  transform=fst.space_transform("stderiv"))
+                                  transform=fst.space_transform("cmstd"))
     np.testing.assert_array_equal(Wa, Ws)
     np.testing.assert_array_equal(ma, ms)
 

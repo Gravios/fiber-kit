@@ -166,7 +166,7 @@ def test_space_transform_tokens():
     rng = np.random.default_rng(0)
     raw = rng.normal(0, 200, (5, 43, C)).round()
     assert fe.space_transform("standard") is None and fe.space_transform("fil") is None
-    np.testing.assert_array_equal(fe.space_transform("stderiv")(raw), fst.apply_stderiv_transform(raw))
+    np.testing.assert_array_equal(fe.space_transform("cmstd")(raw), fst.apply_stderiv_transform(raw))
     t = fe.space_transform("stderiv_C5_D34", PAIRS_G6)          # _D suffix ignored
     np.testing.assert_array_equal(t(raw), fst.apply_stderiv_transform(raw, sets=fst.parse_sdiff_sets(PAIRS_G6)))
     for bad in (("stderiv_C4", PAIRS_G6), ("stderiv_C5", None), ("pca", None)):

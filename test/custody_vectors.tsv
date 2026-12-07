@@ -20,6 +20,8 @@
 #   base_rate_token <token>  <token without _U> (kind and lag kept; unchanged without _U)
 #   supersampled_res <existing-csv>  <group>  <factor>  <preferred>  <expect-basename>  <found 0|1>
 #   drops_last    <order>  <0|1>
+#   method_lag    <token>  <lag>  <dims>      (0 0 when the token names no lag space)
+#   supersampled_token <token>  <factor>  <token of the space super-sampled by factor>
 #
 # ── classify ────────────────────────────────────────────────────────────────
 classify	clu	MethodSpecific
@@ -100,7 +102,7 @@ resolve	spk.standard_U4.5,spk.standard.5	spk	5	standard_U4	sess.spk.standard_U4.
 resolve	res.stderiv_C5.5	res	5	stderiv_C5_U4_D34	sess.res.stderiv_C5.5	1
 
 # -- method tokens: <family>[_<kind><order>], e.g. stderiv_C4 -----------------
-method_token	stderiv	stderiv		
+method_token	stderiv	stderiv	C	6
 method_token	standard	standard		
 method_token	sdiff	sdiff		
 method_token	stderiv_S3	stderiv	S	3
@@ -114,7 +116,7 @@ method_token	sdiff_S2	sdiff	S	2
 # changes the reader in all four mirrors.  These rows pin the FAMILY and KIND,
 # which is what isStderivMethod and every resolve path depend on; the lag/dims
 # values themselves are covered by the C++ unit test until the table is widened.
-method_token	stderiv_D34	stderiv		
+method_token	stderiv_D34	stderiv	C	6
 method_token	stderiv_C5_D34	stderiv	C	5
 # malformed suffixes stay opaque - the whole token is the family
 method_token	stderivfoo	stderivfoo		
@@ -146,6 +148,51 @@ method_token	stderiv_C5_U4_D34	stderiv	C	5
 method_token	stderiv_U1	stderiv_U1		
 method_token	stderiv_U12	stderiv_U12		
 method_token	stderiv_U4_U2	stderiv_U4_U2		
+# -- aliases: stderiv = stderiv_C6, stderivex = stderiv_C6_D34, cmstd = stderiv_S3
+#    A written kind wins on stderiv; stderivex takes no kind or lag, cmstd no kind
+#    (opaque otherwise).  _U and (on stderiv / cmstd) _D still apply.
+method_token	stderivex	stderiv	C	6
+method_token	cmstd	stderiv	S	3
+method_token	stderivex_U4	stderiv	C	6
+method_token	cmstd_U2	stderiv	S	3
+method_token	cmstd_D34	stderiv	S	3
+method_token	stderiv_U4	stderiv	C	6
+method_token	stderivex_C5	stderivex_C5		
+method_token	stderivex_S3	stderivex_S3		
+method_token	stderivex_D21	stderivex_D21		
+method_token	cmstd_S3	cmstd_S3		
+method_token	cmstd_C6	cmstd_C6		
+method_token	cmstdx	cmstdx		
+method_token	stderivexx	stderivexx		
+is_stderiv	stderivex	1
+is_stderiv	cmstd	1
+is_stderiv	stderivex_C5	0
+method_lag	stderivex	3	4
+method_lag	stderivex_U4	3	4
+method_lag	stderiv	0	0
+method_lag	stderiv_D21	2	1
+method_lag	cmstd	0	0
+method_lag	cmstd_D34	3	4
+method_lag	stderivex_D21	0	0
+waveform_token	stderivex	stderiv
+waveform_token	stderivex_U4	stderiv_U4
+waveform_token	cmstd	cmstd
+waveform_token	cmstd_D34	cmstd
+waveform_token	stderivex_C5	stderivex_C5
+supersampled_token	stderivex	4	stderivex_U4
+supersampled_token	stderiv	4	stderiv_U4
+supersampled_token	stderiv_D34	4	stderiv_U4_D34
+supersampled_token	cmstd	2	cmstd_U2
+supersampled_token	stderiv_C5_D34	4	stderiv_C5_U4_D34
+supersampled_token		4	standard_U4
+supersampled_token	stderiv_C5_U4	2	stderiv_C5_U4
+supersampled_token	standard	1	standard
+supersampled_token	standard	10	standard
+base_rate_token	stderivex_U4	stderivex
+base_rate_token	cmstd_U2	cmstd
+base_rate_token	stderiv_U4_D34	stderiv_D34
+supersample_of	stderivex_U4	4
+supersample_of	cmstd	1
 # -- waveform_token: the waveform space of a feature-space token -------------
 #   waveform_token  <token>  <waveform token>
 # A _D<lag><dims> token names features over the waveforms of the token without

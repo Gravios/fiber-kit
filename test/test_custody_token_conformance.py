@@ -122,6 +122,16 @@ with open(VECTORS) as fh:
             got = nio.supersample_of(f[1])
             check(got == int(f[2]), f"supersample_of({f[1]!r}) == {f[2]} (got {got})")
 
+        elif kind == "method_lag":
+            spec = nio.parse_variant_token(f[1])
+            want = (int(f[2] or 0), int(f[3] or 0))
+            check((int(spec.lag or 0), int(spec.dims or 0)) == want,
+                  f"method_lag({f[1]!r}) == {want} (got {(spec.lag, spec.dims)})")
+
+        elif kind == "supersampled_token":
+            got = nio.supersampled_token(f[1], int(f[2]))
+            check(got == f[3], f"supersampled_token({f[1]!r}, {f[2]}) == {f[3]!r} (got {got!r})")
+
         elif kind == "base_rate_token":
             got = nio.base_rate_token(f[1])
             check(got == f[2], f"base_rate_token({f[1]!r}) == {f[2]!r} (got {got!r})")

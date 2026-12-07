@@ -266,16 +266,16 @@ def _same_family_variants(base, elec, req):
     extraction-method tokens first, _D<lag><dims> feature-space aliases after them,
     longest first within each class.
 
-    Family = the token up to its first underscore, matching the custody grammar
-    (<family>[_<kind><order>][_D<lag><dims>]).  A malformed/opaque token is its own family
-    and so can only ever satisfy itself, which is the intended containment.
+    Family = the custody grammar's (neuro_io.parse_variant_token): stderiv, stderivex, cmstd and
+    stderiv_<kind><order>[_D<lag><dims>] are all the stderiv family.  A malformed/opaque token is
+    its own family and so can only ever satisfy itself, which is the intended containment.
 
     The method-before-alias order is load-bearing: a family request wants the basis the
     waveforms were FIT against, and a _D alias (fiber-session --emit-pca) is a widened
     re-expression of that basis, not a second method.  Callers that lag-expand the result
     themselves (cluster_features via _lag) would double-expand an alias, so the alias is
     reachable only when it is all the family has."""
-    fam = req.split("_", 1)[0]
+    fam = nio.variant_family(req)
     base = nio.layout_base(base, "pca", elec)             # the group's directory in a units session
     d = os.path.dirname(os.path.abspath(base)) or "."
     stem = os.path.basename(base) + ".pca."
@@ -289,7 +289,7 @@ def _same_family_variants(base, elec, req):
         if not (n.startswith(stem) and n.endswith(tail)):
             continue
         tok = n[len(stem):-len(tail)]
-        if tok and tok != req and tok.split("_", 1)[0] == fam:
+        if tok and tok != req and nio.variant_family(tok) == fam:
             out.append(tok)
     return sorted(out, key=lambda t: (nio.parse_variant_token(t).lag > 0, -len(t), t))
 

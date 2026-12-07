@@ -475,10 +475,11 @@ def space_transform(variant, sdiff_pairs=None):
     sample, as the extractor's does), or None for the untransformed space:
 
       '' | standard | fil   -> None: the .fil window itself (.spk.standard, the untagged legacy .spk)
-      stderiv | D           -> all-pairs + temporal first difference (D: the legacy .spkD)
-      stderiv_S<1|2|3>      -> that plain spatial derivative + the temporal difference
+      D                     -> all-pairs + temporal first difference (the legacy .spkD)
+      stderiv_S<1|2|3>      -> that plain spatial derivative + the temporal difference (cmstd: S3)
       stderiv_C<4|5|6>      -> the session's sdiffPairs pattern (partner map / reference sets /
                                expressions over c0, c1, ...) + the temporal difference
+                               (bare stderiv and stderivex: C6)
 
     A trailing _D<lag><dims> (feature-space suffix) is ignored: the waveforms are the same.  Every
     order goes through apply_stderiv_transform, rounding and clamping included.  ValueError for any
@@ -494,8 +495,6 @@ def space_transform(variant, sdiff_pairs=None):
         return None
     if spec.family != "stderiv":
         raise ValueError(f"no waveform transform for variant {v!r}")
-    if spec.kind is None:
-        return lambda r: apply_stderiv_transform(r).astype(np.float32)
     if spec.kind == "S":
         if spec.order not in (1, 2, 3):
             raise ValueError(f"{v!r}: plain spatial-derivative order {spec.order} does not exist (1-3)")
@@ -532,8 +531,6 @@ def space_label(variant, sdiff_pairs=None):
     spec = _parse_variant_token(v)
     if spec.family in ("standard", "fil"):
         return "raw .fil (standard)"
-    if spec.kind is None:
-        return "stderiv, all-pairs"
     if spec.kind == "S":
         return f"stderiv, plain spatial order {spec.order}"
     return f"stderiv, sdiffPairs {sdiff_pairs} (order {spec.order})"

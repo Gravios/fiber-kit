@@ -38,8 +38,9 @@ What
 7. PAIR SEPARATION for merge gating: d' between two units' templates in units of their
    envelopes, corrected for template-estimation noise, plus the worst single channel.
 
-Space-agnostic: works on any linear transform of the continuous trace (fil, or the stderiv
-spkD space via `transform="stderiv"`), as long as the noise floor is taken in the same space.
+Space-agnostic: works on any linear transform of the continuous trace (fil, or a stderiv space:
+`transform="cmstd"` for all-pairs, "stderiv" with the session's sdiffPairs), as long as the noise
+floor is taken in the same space.
 """
 import argparse
 import sys

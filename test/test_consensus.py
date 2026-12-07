@@ -26,7 +26,7 @@ _C = {}
 def _data():
     if "d" not in _C:
         sig, res, clu, ev, *_ = te._run()
-        X = fe.extract(sig, res, -21, 21, "stderiv").reshape(len(res), -1)
+        X = fe.extract(sig, res, -21, 21, "cmstd").reshape(len(res), -1)
         Xc = X - X.mean(0)
         _, _, Vt = np.linalg.svd(Xc[::4], full_matrices=False)
         feats = Xc @ Vt[:12].T                                 # a 12-d PCA stand-in for the .fet

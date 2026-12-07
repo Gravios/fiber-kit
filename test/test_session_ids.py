@@ -51,7 +51,7 @@ def _session(td):
     c0 = PK - 1                                            # neurosuite-3's window
     raw = np.stack([fil[d - c0 - 1:d - c0 + NSAMP, :NCH] for d in det])
     nio.write_spk(base, 1, raw[:, 1:, :], variant="standard")
-    nio.write_spk(base, 1, fst.apply_stderiv_transform(raw), variant="stderiv")
+    nio.write_spk(base, 1, fst.apply_stderiv_transform(raw), variant="cmstd")
     with open(base + ".yaml", "w") as fh:
         fh.write(f"acquisitionSystem: {{nBits: 16, nChannels: {NTOTAL}, samplingRate: {SR}}}\n"
                  "spikeDetection:\n  channelGroups:\n    - channels: [0, 1, 2]\n"
@@ -75,20 +75,20 @@ def main():
     env["PYTHONPATH"] = os.pathsep.join([os.path.join(HERE, "..", "src"), env.get("PYTHONPATH", "")])
     with tempfile.TemporaryDirectory() as td:
         base, res = _session(td)
-        r = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_session", base, "1", "--method", "stderiv",
+        r = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_session", base, "1", "--method", "cmstd",
                             "--chunk-min", "0.5", "--overlap-min", "0.1", "--min-group", "40",
                             "--clu-stage", "fs", "--realign", "off", "--emit-merge-candidates"],
                            capture_output=True, text=True, env=env, timeout=900)
         out = r.stdout + r.stderr
         check("fiber-session (two chunks, linked) exits 0", r.returncode == 0, out)
-        _, clu = nio.read_clu_file(base + ".clu.stderiv.1.fs")
-        _, clc = nio.read_clu_file(base + ".clc.stderiv.1.fs")
+        _, clu = nio.read_clu_file(base + ".clu.cmstd.1.fs")
+        _, clc = nio.read_clu_file(base + ".clc.cmstd.1.fs")
         clu = np.asarray(clu); clc = np.asarray(clc)
         fibers = np.unique(clu[clu > 0])
         check(f"no spike in cluster 1; fibers are {fibers.min()}..{fibers.max()}",
               fibers.size > 0 and not (clu == 1).any() and fibers.min() >= 2, out)
         check("no atom is 1 (0 is noise only)", not (clc == 1).any() and np.array_equal(clc == 0, clu == 0))
-        fib = np.load(nio.fibers_path(base, "stderiv", 1), allow_pickle=False)
+        fib = np.load(nio.fibers_path(base, "cmstd", 1), allow_pickle=False)
         check(".fibers records the spike count of the .res it indexes", int(fib["meta_n_spikes"]) == res.size)
         gid, cid, ch = fib["gid"], fib["clu_id"], fib["chunk"]
         check("the first global fiber is a cluster >= 2 (it was 1)", (cid[gid == 0] >= 2).all() and (gid == 0).any())
