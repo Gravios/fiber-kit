@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.102.1] — custody table: the aliases in supersampled_res
+
+- **What:** the canonical custody_vectors.tsv (neurosuite-3 ns-0264) gains 4 `supersampled_res` rows with alias tokens (`.res.stderiv` → `stderiv_U4`, `.res.cmstd` → `cmstd_U2`, preferred `stderivex_U4`); the table copy and `contract.yaml`'s MD5 follow it. neuro_io already names them so (it composes with `supersampled_token` since 0.102.0); neurosuite-3's bash mirror did not.
+- **Checked:** test_custody_token_conformance passes with the new rows.
+
 ## [0.102.0] — method aliases: stderiv is stderiv_C6, stderivex is stderiv_C6_D34, cmstd is stderiv_S3
 
 - **What:** `neuro_io.parse_variant_token` reads the three aliases neurosuite-3 now writes (ns-0251). Bare `stderiv` is `stderiv_C6` (the session's `sdiffPairs` expressions; a written kind still wins), `stderivex` is `stderiv_C6_D34` (no kind or lag may be written on it), `cmstd` is `stderiv_S3`. The family is `stderiv` for all three; `VariantSpec` gains `stem`, `implied_kind` and `implied_lag`, so `waveform_token` / `base_rate_token` and the new `supersampled_token` rebuild the name as written (`stderivex` → waveforms `stderiv`, super-sampled `stderivex_U4`). `supersampled_res` uses `supersampled_token`.

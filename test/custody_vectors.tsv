@@ -323,6 +323,11 @@ supersampled_res	res.stderiv_S3.6,res.stderiv_S3_U4.6	6	4		sess.res.stderiv_S3_U
 supersampled_res	res.stderiv_S3.6	6	4	stderiv_C5_D34	sess.res.stderiv_S3_U4.6	0
 supersampled_res	res.stderiv_S3.6,res.standard_U4.6	6	4	standard_U4	sess.res.stderiv_S3_U4.6	0
 supersampled_res	res.6	6	2		sess.res.standard_U2.6	0
+# the aliases keep their name: stderiv -> stderiv_U4 (not stderiv_C6_U4), cmstd -> cmstd_U2
+supersampled_res	res.stderiv.6	6	4		sess.res.stderiv_U4.6	0
+supersampled_res	res.stderiv.6,res.stderiv_U4.6	6	4		sess.res.stderiv_U4.6	1
+supersampled_res	res.cmstd.6	6	2		sess.res.cmstd_U2.6	0
+supersampled_res		6	4	stderivex_U4	sess.res.stderivex_U4.6	0
 supersampled_res	res.6,res.standard_U2.6	6	2		sess.res.standard_U2.6	1
 supersampled_res		6	4	stderiv_C5_U4	sess.res.stderiv_C5_U4.6	0
 supersampled_res		6	4		sess.res.standard_U4.6	0

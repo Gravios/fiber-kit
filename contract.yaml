@@ -31,7 +31,7 @@ formats:
   pct: {read: 1, write: 1}
   rsf: {read: 1, write: 1}
 vectors:
-  custody_vectors.tsv: 8d7caca78b64707f97ef95438dc4282e
+  custody_vectors.tsv: 28f03c434a765cdb50c0168d33234c53
   databank_vectors.tsv: 2270d789b833d363c58cb512454426af
   pca_method_vectors.tsv: f3f475f25582f3d9518b1ac7f5c36908
   sdiff_expr_vectors.tsv: a067fcdf129af0f2184cdbb0a3d2697d
