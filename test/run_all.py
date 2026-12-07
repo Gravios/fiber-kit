@@ -40,7 +40,7 @@ os.environ.setdefault("FIBER_KIT_GPU", "0")
 
 # Each spawns one interpreter per stage, so they cost about a minute.  Worth it
 # in CI, not worth it on every save -- hence --fast.
-SLOW = {"test_stage_startup.py", "test_consensus.py", "test_session_deconv.py", "test_session_exclude_units.py"}   # consensus: ~3 min of t-SNE runs; deconv: three fiber-session runs
+SLOW = {"test_stage_startup.py", "test_consensus.py", "test_cluster.py", "test_session_deconv.py", "test_session_exclude_units.py"}   # consensus: ~3 min of t-SNE runs; cluster: ~40 s, 13 stage runs and a CNN; deconv: three fiber-session runs
 SLOW_EXTRA = {"gen_stages_doc --check"}
 
 

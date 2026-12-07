@@ -948,9 +948,9 @@ band's assigned sets are leaves too and most of them go (the dump is that band's
 Writes the flat `.clu` at `--out-tag`, the merge history as Klusters children (`.clc/.clp`: the mixture
 components and the last band's assigned sets, each under the cluster it ended in) and
 `<base>.cluster_tree.<method>.<elec>.<out>.tsv`, one row per history node (leaf, merge, unit; `atom` = the child
-id).  On 0316 group 8 (claude/fiber-cluster-proto-2026-12-07), seeds 0-2, 0.103.2: ARI 0.761-0.775, 13-15 of 37
-units >= 90 % in one cluster, 45-47 clusters, purity 0.83-0.84 (`--dump-coh 0`: 0.775-0.785, 58-60 clusters, purity
-0.80-0.81), 70 s (fc_cnn_3_h: 0.793, 18/37, 160 clusters, purity 0.84).
+id).  Measurements on 0316 group 8 against its curated ground truth are in CHANGELOG.md (0.103.x) and the project's
+claude/fiber-cluster-proto-2026-12-07.  Not chunk-aware: fiber-pipeline refuses it while `FK_CHUNKS` is set.  The
+same seed on another machine or scikit-learn version can give other clusters.
 
 Positional: `base`, `elec`
 
@@ -974,7 +974,7 @@ Positional: `base`, `elec`
 | `--lock-rv` | `1.5` | lock: largest per-channel residual variance over the edge noise (default 1.5) |
 | `--lock-isi` | `0.005` | lock: most refractory violations (default 0.005) |
 | `--lock-energy-q` | `0.35` | lock: the cluster's median log energy at or above this quantile of the group's (default 0.35) |
-| `--lock-iso` | `70.0` | lock: smallest isolation distance in the band's standardized features (it grows with the feature count -- 70 was set on 24 features) (default 70.0) |
+| `--lock-iso` | `70.0` | lock: smallest isolation distance in the band's standardized features, per 24 features: the cut is lock_iso x d / 24 for d features (the squared distance grows with d; 70 was set on 24) (default 70.0) |
 | `--last-band` | `assign` | assign: the last band only joins existing labels; cluster: sort it like the others (default assign) — choices: `assign`, `cluster` |
 | `--assign-chi2` | `0.99` | last band: chi-square quantile a spike's Mahalanobis distance must be inside (default 0.99) |
 | `--assign-margin` | `2.0` | last band: log-likelihood margin over the runner-up (default 2.0) |

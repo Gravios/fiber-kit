@@ -4,6 +4,14 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.103.5] — fiber-cluster: the isolation cut scales with the feature count; the numbers live here
+
+- **`--lock-iso` is per 24 features:** the cut is `lock_iso × d / 24` for `d` features (the squared Mahalanobis distance grows with `d`); 70 was set on 0316 group 8's 24 standard features, so that session is unchanged (byte-identical `.clu/.clc/.clp`). The start-up line prints the cut and the feature count.
+- **Measured numbers only in this file and the project doc:** the module docstring and docs/stages.md point here instead of repeating them (they went stale once); both now say the seed moves the ARI by ~0.02, that scikit-learn's mixture and BLAS can give other clusters on another machine, and that the stage is not chunk-aware (FK_CHUNKS refuses it). The docstring's step 4 is split into the dump and the CNN option.
+- **test_cluster is in run_all's SLOW set** (~40 s: 13 stage runs and a CNN).
+- **Not done, decisions pending** (claude/fiber-cluster-audit-2-2026-12-07): `--reassign cnn` keeps its own JAX model beside fiber-cnn's (drop it, or build it from fiber-cnn); the options stay command-line only, no FK_CLUSTER_* knobs (profiles and fiber-bench cannot set them; plans can through `params:`).
+- **Checked:** test_cluster (44), test_version, gen_stages_doc --check. The scaling itself has no test of its own.
+
 ## [0.103.4] — fiber-cluster: one class per sort, one table of options, shared helpers (refactor)
 
 - **`BandSorter`:** the sort is a class with one method per step (`split`, `join_open`, `attach`, `merge_locked`, `assign_last`, `run_band`, `run`) over state on the object, instead of one 240-line function with six closures; `sort_bands` keeps its signature and return. Each step can be run and tested alone.

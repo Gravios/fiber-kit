@@ -22,7 +22,7 @@ it found:
                  per-channel residual variance (over the window edges' noise) <= --lock-rv,
                  refractory violations <= --lock-isi, median log energy at or above the
                  --lock-energy-q quantile, and isolation distance (in the band's standardized
-                 features) >= --lock-iso;
+                 features) >= --lock-iso x d / 24 for d features;
                * an OPEN label of a band above at >= --x-open (norm ratio and veto as above);
                * else a new open label.
                A locked unit's spikes keep their identity: later bands never relabel them.  Spikes
@@ -38,11 +38,11 @@ it found:
   4. DUMP      every unlocked leaf whose spikes' median cosine to the leaf's template is below
                --dump-coh (0.6; 0 = off), or that has fewer than --dump-min-n (20) spikes, goes to
                the noise cluster.  The last band's assigned sets are leaves too, and most of them go:
-               the dump is that band's quality gate (keeping them lowered the ARI on 0316 group 8).  (option) --reassign cnn then
-               trains a small 1-D CNN
-               on the kept clusters' windows (plus noise windows and copies scaled to low energy)
-               and gives a noise-cluster spike to the cluster it names at p >= --reassign-p.  The
-               CNN sees the .spk windows, not the .fil; it is not fiber-cnn.  Needs fiber-kit[cnn].
+               the dump is that band's quality gate.
+  5. (option)  --reassign cnn trains a small 1-D CNN on the kept clusters' windows (plus noise
+               windows and copies scaled to low energy) and gives a noise-cluster spike to the
+               cluster it names at p >= --reassign-p.  The CNN sees the .spk windows, not the .fil;
+               it is not fiber-cnn.  Needs fiber-kit[cnn].
 
 Writes the flat .clu at --out-tag and, with --hierarchy 1 (default), the .clc/.clp beside it: the
 leaves are Klusters' children, each under the cluster it ended in (spikes never labelled: child 1 under
@@ -50,21 +50,13 @@ the noise).  The whole history -- leaves, the joins between them with their cosi
 cluster reached its unit -- is the table <base>.cluster_tree.<method>.<elec>.<out>.tsv, one row per
 node; a row's `atom` is its child id in the .clc.
 
-Measured on 0316 group 8 against its curated ground truth (claude/fiber-cluster-proto-2026-12-07;
-waveform level, no .fil; --fet standard, --clu-method standard), seeds 0 / 1 / 2, about 70 s each on 2
-cores (0.103.2):
-  default (--dump-coh 0.6)  ARI 0.761 / 0.775 / 0.773, 15 / 13 / 15 of 37 units with >= 90 % in one
-                            cluster, 45-47 clusters, purity 0.83-0.84, 15-16 % of the curated spikes in
-                            the noise cluster;
-  --dump-coh 0              ARI 0.775 / 0.785 / 0.779, 15 / 14 / 15, 58-60 clusters, purity 0.80-0.81,
-                            8-10 % in the noise cluster;
-  fc_cnn_3_h                ARI 0.793, 18/37, 160 clusters, purity 0.84, 1.1 %.
---reassign cnn (0.103.0, seed 0): ARI 0.786, 48 clusters, purity 0.83; with --reassign-core 0.5: 0.789,
-purity 0.80, 2.3x the spikes reassigned.  The seed moves the ARI by ~0.02, more than any option.  The
-isolation-distance cut (70, on 24 standardized features), the band-3 cosine (0.97) and --dump-coh were
-chosen on that same session.
+The measurements (0316 group 8 against its curated ground truth, per version) are in CHANGELOG.md
+(0.103.x) and the project's claude/fiber-cluster-proto-2026-12-07; they are not repeated here.  The
+isolation-distance cut, the band-3 cosine and --dump-coh were set on that one session.  The seed moves
+the ARI there by ~0.02, more than any option, and the mixture (scikit-learn's GaussianMixture) and BLAS
+decide the clusters too: the same seed on another machine or library version can give other clusters.
+Not chunk-aware: fiber-pipeline refuses it while FK_CHUNKS is set.
 """
-
 import argparse
 import os
 import sys
@@ -108,8 +100,9 @@ OPTIONS = (
     ("lock_rv", float, 1.5, "lock: largest per-channel residual variance over the edge noise"),
     ("lock_isi", float, 0.005, "lock: most refractory violations"),
     ("lock_energy_q", float, 0.35, "lock: the cluster's median log energy at or above this quantile of the group's"),
-    ("lock_iso", float, 70.0, "lock: smallest isolation distance in the band's standardized features "
-                              "(it grows with the feature count -- 70 was set on 24 features)"),
+    ("lock_iso", float, 70.0, "lock: smallest isolation distance in the band's standardized features, per 24 "
+                              "features: the cut is lock_iso x d / 24 for d features (the squared distance "
+                              "grows with d; 70 was set on 24)"),
     ("last_band", ("assign", "cluster"), "assign",
      "assign: the last band only joins existing labels; cluster: sort it like the others"),
     ("assign_chi2", float, 0.99, "last band: chi-square quantile a spike's Mahalanobis distance must be inside"),
@@ -331,7 +324,7 @@ class BandSorter:
             return False
         if isi_violations(res[rows], self.refrac) > p["lock_isi"] or np.median(self.logE[rows]) < self.E_lock:
             return False
-        return isolation_distance(Fz, rows, pool) >= p["lock_iso"]
+        return isolation_distance(Fz, rows, pool) >= p["lock_iso"] * Fz.shape[1] / 24.0
 
     # ── steps ──
     def split(self, pool, band):
@@ -821,7 +814,7 @@ def main(argv=None):
         raise SystemExit("fiber-cluster: " + "; ".join(bad))
     log(f"[cluster] {os.path.basename(base)} group {a.elec}: {n:,} spikes | {a.bands} bands, overlap {a.overlap:g} | "
         f"{fname} | lock n>={a.lock_n} rv<={a.lock_rv:g} isi<={a.lock_isi:g} energy>=q{a.lock_energy_q:g} "
-        f"iso>={a.lock_iso:g} | cosine open {a.x_open:g}, locked {','.join(f'{x:g}' for x in xl)}")
+        f"iso>={a.lock_iso * F.shape[1] / 24.0:g} ({F.shape[1]} features) | cosine open {a.x_open:g}, locked {','.join(f'{x:g}' for x in xl)}")
     kw = {k: getattr(a, k) for k in SORT_KEYS}
     kw["x_locked"] = xl
     try:
