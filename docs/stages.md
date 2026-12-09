@@ -2681,7 +2681,21 @@ change.
 
 The NDManager plugin entry: `ndm_fiber-kit <session>.yaml [<group>] [stages...]` runs
 `fiber-pipeline` on one group, or on every spike group of the session when none is given.
-`--ndm-version` prints the format versions.
+`--ndm-version` prints the protocol (2) and the format versions.
+
+Its parameters (`programs:` entry `ndm_fiber-kit`, or a pipeline node's own values,
+`$NDM_NODE_PARAMS`, which win) include the session's config: **`profile`** (`base`, `exp`,
+`best`, `klusters`, or a path) writes that profile, with **`profileOverrides`**
+(`FK_A=1; FK_B=x`) applied, as **`profileFile`** (default `fiber-kit.yaml` beside the session
+file), and the run reads it (`$FK_CONFIG`). The file starts with a `# managed-by: ndm_fiber-kit`
+header recording the profile, the overrides and a digest of the rest. **`profileUpdate`**:
+`auto` (default) rewrites it when the profile, the overrides or the fiber-kit release changed and
+keeps a file edited by hand (or not written by the plugin), with a warning; `force` always
+rewrites; `never` only writes a missing one. An empty `profile` writes nothing:
+`./fiber-kit.yaml` is read if present, as before. A pipeline round can give its own profile and
+file (a node with `profile: exp`, `profileFile: fiber-kit-r2.yaml`). The session may be a
+signal base (`rat01-es1`, the recording with round 1's units subtracted), as neurosuite-3's
+`ndm_start` runs it.
 
 ### `fk`
 

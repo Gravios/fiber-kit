@@ -19,6 +19,13 @@ the package:
 `fk set config --profile best` (or `fiber-kit-init --profile best`) copies one into the current directory
 as fiber-kit.yaml, to edit there; `fk list config` lists them and says which one ./fiber-kit.yaml is.
 A profile is named by its short name, its file name, or a path to any yaml of your own.
+
+`materialize` (ndm_fiber-kit's `profile` / `profileOverrides` / `profileUpdate` parameters) writes a profile,
+with FK_* overrides applied, as a MANAGED config: its first lines say so and record the profile, the
+overrides and a digest of the rest, so a later run can tell the file it wrote from one edited by hand.
+With `update` auto it rewrites a managed, unedited file whenever the profile (a new fiber-kit release),
+the overrides or the profile name change, and leaves an edited or unmanaged one alone (with a warning);
+force always writes, never writes only a missing file.
 """
 import argparse
 import hashlib
@@ -106,6 +113,10 @@ def current_profile(target=TARGET):
     file or it matches no shipped profile's header line."""
     if not os.path.isfile(target):
         return None, None
+    got = read_managed(target)
+    if got is not None:                       # written by ndm_fiber-kit from a profile
+        prof, ov, edited = got
+        return prof, ("edited" if edited or ov.strip() else "exact")
     with open(target, encoding="utf-8") as fh:
         text = fh.read()
     head = text.splitlines()[1:2]
@@ -171,6 +182,100 @@ def set_profile(profile, output=TARGET, force=False, err=sys.stderr, out=sys.std
     out.write(f"fk set config: wrote {dst} from {fn} ({short}: {knobs} knobs, {len(steps)} plan steps). "
               f"Edit it, then run fiber-pipeline <elec> or fk run <elec> from this directory.\n")
     return 0
+
+
+MANAGED_TAG = "# managed-by: ndm_fiber-kit"
+_KNOB_NAME = re.compile(r"^FK_[A-Z0-9_]+$")
+
+
+def parse_overrides(text):
+    """'FK_A=1; FK_B=x' (';' or newline separated) -> [(name, value), ...] in order, the last of a name
+    winning.  ValueError on a part that is not FK_NAME=value."""
+    out = {}
+    for part in re.split(r"[;\n]", text or ""):
+        part = part.strip()
+        if not part:
+            continue
+        name, eq, value = part.partition("=")
+        name = name.strip()
+        if not eq or not _KNOB_NAME.match(name):
+            raise ValueError(f"override {part!r} is not FK_NAME=value")
+        out[name] = value.strip()
+    return list(out.items())
+
+
+def apply_overrides(text, overrides):
+    """The profile text with each override set: in place for a knob the text has (its comment kept, as
+    fiber-config-edit does), appended under a marked block for one it has not."""
+    try:
+        from .fiber_config_editor import ConfigDoc
+    except ImportError:
+        from fiber_config_editor import ConfigDoc
+    doc = ConfigDoc(text)
+    extra = []
+    for name, value in overrides:
+        if name in doc.knobs:
+            doc.set(name, value)
+        else:
+            extra.append((name, value))
+    out = doc.text()
+    if extra:
+        if not out.endswith("\n"):
+            out += "\n"
+        out += "\n# ── ndm_fiber-kit overrides (profileOverrides) of knobs the profile does not set ──\n"
+        out += "".join(f"{n}: {ConfigDoc.encode(v, '')}\n" for n, v in extra)
+    return out
+
+
+def _managed_header(profile, overrides, body):
+    ov = "; ".join(f"{n}={v}" for n, v in overrides)
+    return (f"{MANAGED_TAG}\n# profile: {profile}\n# overrides: {ov}\n"
+            f"# text: sha1 {_digest(body)}\n")
+
+
+def read_managed(path):
+    """(profile, overrides text, edited?) of a managed config, or None when the file is missing or not
+    managed.  edited: the text after the header no longer has the digest the header records."""
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as fh:
+        lines = fh.read().split("\n")
+    if not lines or lines[0] != MANAGED_TAG or len(lines) < 4:
+        return None
+    prof = lines[1][len("# profile: "):] if lines[1].startswith("# profile: ") else ""
+    ov = lines[2][len("# overrides: "):] if lines[2].startswith("# overrides: ") else ""
+    m = re.match(r"^# text: sha1 ([0-9a-f]+)$", lines[3])
+    body = "\n".join(lines[4:])
+    return prof, ov, (m is None or m.group(1) != _digest(body))
+
+
+def materialize(profile, overrides="", target=TARGET, update="auto", err=sys.stderr):
+    """Write `profile` with `overrides` as the managed config `target` (see the module docstring).
+    -> (status, path): status one of written, updated, current, kept (edited or not managed), unchanged
+    (update never and the file exists).  ValueError for an unknown profile, a bad override or update."""
+    if update not in ("auto", "force", "never"):
+        raise ValueError(f"profileUpdate must be auto, force or never, got {update!r}")
+    short, fn, text = profile_text(profile)
+    ovs = parse_overrides(overrides)
+    body = apply_overrides(text, ovs) if ovs else text
+    want = _managed_header(short, ovs, body) + body
+    exists = os.path.exists(target)
+    if exists and update == "never":
+        return "unchanged", target
+    if exists and update == "auto":
+        got = read_managed(target)
+        if got is None or got[2]:
+            err.write(f"ndm_fiber-kit: {target} is {'edited by hand' if got else 'not a managed config'}; "
+                      f"left as it is (profileUpdate: force replaces it with the {short} profile)\n")
+            return "kept", target
+        with open(target, encoding="utf-8") as fh:
+            if fh.read() == want:
+                return "current", target
+    tmp = target + ".tmp~"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(want)
+    os.replace(tmp, target)
+    return ("updated" if exists else "written"), target
 
 
 def main(argv=None):

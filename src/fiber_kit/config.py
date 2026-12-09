@@ -596,6 +596,7 @@ class Plugin:
     schema, the session.yaml `programs:` entry, and the readback (session_yaml.pipeline_section)."""
     name = None            # the ndm command, e.g. "ndm_fiber-kit"
     stages = ()            # ((stage_key, StageConfig_subclass), ...)
+    options = ()           # plugin-level parameters, not a stage's: ((name, default), ...)
     help = ""
 
     @classmethod
@@ -611,17 +612,19 @@ class Plugin:
         parses (name / help / parameters:[{name,value,status}]).  This is the --ndm-describe payload and
         the single source of truth for the GUI editor.  Knobs flatten <stage>.<knob>."""
         import yaml
-        params = [{"name": "%s.%s" % (stage, f.name),
-                   "value": ("" if v is None else v),
-                   "status": "Optional"}
-                  for stage, f, v in cls._items(profile)]
+        params = [{"name": name, "value": default, "status": "Optional"} for name, default in cls.options]
+        params += [{"name": "%s.%s" % (stage, f.name),
+                    "value": ("" if v is None else v),
+                    "status": "Optional"}
+                   for stage, f, v in cls._items(profile)]
         doc = {"program": {"name": cls.name, "help": cls.help, "parameters": params}}
         return yaml.safe_dump(doc, sort_keys=False, default_flow_style=False)
 
     @classmethod
     def programs_entry(cls, profile="recommended"):
         """The session.yaml `programs:` list entry to paste in (flattened <stage>.<knob> parameters)."""
-        rows = []
+        rows = ["  - {name: %s, value: %s, status: Optional}" % (name, default if default != "" else "''")
+                for name, default in cls.options]
         for stage, f, v in cls._items(profile):
             sv = "''" if v is None else v
             rows.append("  - {name: %s.%s, value: %s, status: Optional}" % (stage, f.name, sv))
@@ -631,6 +634,13 @@ class Plugin:
 class FiberKitPlugin(Plugin):
     name = "ndm_fiber-kit"
     stages = (("intrachunk", IntrachunkConfig),)
+    options = (("profile", ""), ("profileOverrides", ""), ("profileFile", "fiber-kit.yaml"),
+               ("profileUpdate", "auto"))
     help = ("fiber-kit drift-stable spike-sorting pipeline (standalone CLI: fiber-pipeline). Parameters are\n"
             "flattened as <stage>.<knob>; only the intrachunk stage is typed so far -- the others use\n"
-            "fiber-pipeline's --profile/env defaults until they are converted to StageConfig.")
+            "fiber-pipeline's --profile/env defaults until they are converted to StageConfig.\n"
+            "profile (base | exp | best | klusters | a path): write the session's fiber-kit config from that\n"
+            "profile, with profileOverrides (FK_A=1; FK_B=x) applied, as profileFile (beside the session file)\n"
+            "and run with it.  profileUpdate: auto rewrites it when the profile, the overrides or the fiber-kit\n"
+            "release changed and keeps a hand-edited one; force always rewrites; never writes a missing one only.\n"
+            "Empty profile: ./fiber-kit.yaml is read if present.")

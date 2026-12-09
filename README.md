@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.104.0-orange)
+![version](https://img.shields.io/badge/version-0.105.0-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -477,7 +477,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-pcatree` | The tree of local PCA spaces of a clustering (`.pct`): `record` adds a plan step's nodes (fiber-pipeline runs it after every step), `show` lists a tree's nodes. Klusters moves through the same tree. See docs/pipeline.md. |
 | `fiber-morpho` | Morphology modelling experiments (sub-commands; each writes an .npz beside its report), including `identify`: what a probe geometry (Buzsaki64, Neuropixels 2.0 four-shank) can resolve about a cell. |
 | `fiber-morpho-fetch` | Acquire, validate and record the provenance of neuron reconstructions. |
-| `ndm_fiber-kit` | The ndmanager plugin entry: runs fiber-kit steps from NDManager (`--ndm-version` prints the format versions). |
+| `ndm_fiber-kit` | The ndmanager plugin entry: runs fiber-kit steps from NDManager (`--ndm-version` prints the protocol and format versions); `profile` / `profileOverrides` write the session's fiber-kit.yaml from a profile. |
 
 ## Python API
 

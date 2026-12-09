@@ -5,7 +5,15 @@ Run:        ndm_fiber-kit <session>.yaml [<group>] [stages...]
             With <group>: run that group.  Without one (the ndmanager convention -- programs are invoked
             with just the session parameter file): run every spikeDetection.channelGroup in the session.
             Translates to fiber-pipeline (FK_DIR/FK_SESS + group); each stage reads its knobs from the
-            session yaml programs[ndm_fiber-kit] entry.
+            session yaml programs[ndm_fiber-kit] entry, a pipeline node's own values first
+            ($NDM_NODE_PARAMS, ndm plugin protocol 2).  <session> may be a signal base
+            (rat01-es1: the recording with round 1's units subtracted).
+Config:     profile (base | exp | best | klusters | a path): the session's fiber-kit config is written from
+            that profile, with profileOverrides (FK_A=1; FK_B=x) applied, as profileFile (default
+            fiber-kit.yaml beside the session file) and the run reads it ($FK_CONFIG).  profileUpdate:
+            auto (default) rewrites it when the profile, the overrides or the fiber-kit release changed and
+            leaves a hand-edited one alone; force always rewrites it; never only writes a missing one.
+            Empty profile: nothing is written; ./fiber-kit.yaml is read if present, as before.
 Protocol:   ndm_fiber-kit --ndm-describe [--format yaml]  NDManager program: schema (YAML; the source of truth)
             ndm_fiber-kit --ndm-programs                   the session.yaml `programs:` entry to paste in
             ndm_fiber-kit --ndm-version                    protocol, plugin version, format versions
@@ -26,9 +34,9 @@ except ImportError:
     import fiber_pcatree
 
 # The ndm-plugin-protocol this plugin speaks; contract.yaml `plugin_protocol`.
-PROTOCOL = "1"
+PROTOCOL = "2"
 # contract.yaml `contract`: bumped when plugin_protocol, session_schema or formats change.
-CONTRACT = 6
+CONTRACT = 7
 
 
 def formats():
@@ -81,6 +89,30 @@ def _runner():
     return plan_steps.runner_path()
 
 
+def session_config(session, directory):
+    """The session's fiber-kit config from the plugin's profile parameters (see Config in the module
+    docstring): its path, None when no profile is set, False on an error (reported)."""
+    params = session_yaml.program_parameters(session, FiberKitPlugin.name)
+    profile = str(params.get("profile") or "").strip()
+    if not profile:
+        return None
+    try:
+        from . import init_config
+    except ImportError:
+        import init_config
+    target = str(params.get("profileFile") or "").strip() or init_config.TARGET
+    if not os.path.isabs(target):
+        target = os.path.join(directory, target)
+    try:
+        status, path = init_config.materialize(profile, str(params.get("profileOverrides") or ""), target,
+                                               str(params.get("profileUpdate") or "auto").strip())
+    except ValueError as e:
+        sys.stderr.write("ndm_fiber-kit: %s\n" % e)
+        return False
+    sys.stderr.write("ndm_fiber-kit: config %s (%s profile): %s\n" % (path, profile, status))
+    return path
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == "--ndm-describe":
@@ -113,6 +145,11 @@ def main(argv=None):
             base = base[:-len(ext)]
             break
     env = dict(os.environ, FK_DIR=d, FK_SESS=base)
+    cfg = session_config(os.path.join(d, base), d)
+    if cfg is False:
+        return 2
+    if cfg:
+        env["FK_CONFIG"] = cfg
 
     # explicit group (leading numeric arg): hand straight to fiber-pipeline (exec, single process).
     if rest and rest[0].isdigit():

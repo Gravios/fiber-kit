@@ -270,22 +270,42 @@ def spike_groups(session):
     return list(range(1, len(groups) + 1))
 
 
+def node_parameters(program):
+    """The parameters ndm_start gave this run of `program` (ndm plugin protocol 2): the file
+    $NDM_NODE_PARAMS -- "program: <name>", then "<name><TAB><value>" per line -- when it names
+    `program`; only values that are set.  {} otherwise."""
+    path = os.environ.get("NDM_NODE_PARAMS", "")
+    if not path or not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8") as fh:
+        lines = fh.read().split("\n")
+    if not lines or lines[0].strip() != f"program: {program}":
+        return {}
+    out = {}
+    for ln in lines[1:]:
+        name, tab, value = ln.partition("\t")
+        if tab and name and value != "":
+            out[name] = value
+    return out
+
+
 def program_parameters(session, program):
     """Flatten <session>.yaml programs[program].parameters into {name: value}, or {} if absent.
     The ndmanager convention: a program's parameters live in the session parameter file's `programs:` list,
-    each entry `{name: <prog>, parameters: [{name, value, status}, ...]}`."""
+    each entry `{name: <prog>, parameters: [{name, value, status}, ...]}`.  A pipeline node's own values
+    (node_parameters, ndm plugin protocol 2) take precedence."""
+    out = {}
     path = find_session_yaml(session)
-    if not path:
-        return {}
-    doc = _safe_load(path) or {}
-    for entry in (doc.get("programs") or []):
-        if isinstance(entry, dict) and entry.get("name") == program:
-            out = {}
-            for p in (entry.get("parameters") or []):
-                if isinstance(p, dict) and "name" in p:
-                    out[p["name"]] = p.get("value")
-            return out
-    return {}
+    if path:
+        doc = _safe_load(path) or {}
+        for entry in (doc.get("programs") or []):
+            if isinstance(entry, dict) and entry.get("name") == program:
+                for p in (entry.get("parameters") or []):
+                    if isinstance(p, dict) and "name" in p:
+                        out[p["name"]] = p.get("value")
+                break
+    out.update(node_parameters(program))
+    return out
 
 
 def pipeline_section(session, stage, program="ndm_fiber-kit"):

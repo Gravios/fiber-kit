@@ -16,9 +16,9 @@
 # (vectors; with a neurosuite-3 checkout, against neurosuite-3's
 # contract.yaml).  Kept flat, in this layout, so both are read without a YAML
 # library.  How to change it: neurosuite-3 doc/dev/RECIPES.md §2.5.
-contract: 6
+contract: 7
 repository: fiber-kit
-plugin_protocol: 1
+plugin_protocol: 2
 session_schema: '1.1'
 formats:
   pca: {read: 2, write: 2}

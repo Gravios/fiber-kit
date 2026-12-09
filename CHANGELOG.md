@@ -4,6 +4,22 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.105.0] — ndm_fiber-kit writes the session's fiber-kit.yaml from a profile; plugin protocol 2
+
+- **Profile parameters:** `profile` (`base`, `exp`, `best`, `klusters` or a path), `profileOverrides` (`FK_A=1; FK_B=x`), `profileFile` (default `fiber-kit.yaml` beside the session file) and `profileUpdate` (`auto`, `force`, `never`).
+  - With a profile set, `ndm_fiber-kit` writes the file and runs with `FK_CONFIG` pointing at it. An override is set in place for a knob the profile has (its comment kept, as fiber-config-edit does) and appended for one it has not.
+  - The file starts with `# managed-by: ndm_fiber-kit` and records the profile, the overrides and a digest of the rest. `auto` uses that record to rewrite the file when the profile, the overrides or the fiber-kit release changed, and to keep a hand-edited or unmanaged file (with a warning).
+  - `fk list config` names a managed file's profile. An empty profile writes nothing, as before.
+- **Plugin protocol 2** (contract 7, with neurosuite-3's of the same day). A pipeline node's own parameters (`$NDM_NODE_PARAMS`, "program: <name>" then name<TAB>value) take precedence over the `programs:` entry: `session_yaml.program_parameters` reads them for every stage knob too. The session may be a signal base (`rat01-es1`), so `FK_SESS` is that base. `--ndm-version` prints protocol 2.
+- **New:** `init_config.materialize`, `parse_overrides`, `apply_overrides`, `read_managed`; `session_yaml.node_parameters`; `config.Plugin.options` (plugin-level parameters, listed first by `--ndm-describe` / `--ndm-programs`).
+- **Checked:** test_plugin_profile (18 checks):
+  - written, current, updated on new overrides and on a new release's text, kept when edited or unmanaged, force, never;
+  - overrides in place and appended, the file loads with them;
+  - the plugin's file and `FK_CONFIG`; a node's own profile and file on the signal base `rat01-es1`;
+  - NEGATIVE CONTROLS: a node file of another program is ignored, a bad override stops before the runner, no profile writes nothing.
+
+  test_contract (27; protocol 2, contract 7), test_shared_contract with NS3_ROOT, test_profiles, test_config_editor and test_version pass.
+
 ## [0.104.0] — fiber-cluster: FK_CLUSTER_* knobs; the CNN option imports JAX as fiber-cnn does
 
 - **Knobs:** every fiber-cluster option is also the knob `FK_CLUSTER_<NAME>` (`FK_CLUSTER_X_LOCKED` = `--x-locked`), read with the one precedence every stage uses (environment, then `$FK_CONFIG`, then the built-in default; a value outside the choices stops the stage with the knob's name). The 27 knobs are section **[J] FIBER-CLUSTER** of fiber-kit-exp.yaml, with their ranges and what g8 showed; fiber-kit-best.yaml, fiber-kit-klusters.yaml and docs/config.md are regenerated. fiber-bench reaches them (`STAGE_PREFIXES`), so profiles, plans and the tuner can set the stage. The help names each knob. The built-in defaults are unchanged: on 0316 group 8 the stage under fiber-kit-exp.yaml writes the same `.clu` as without a config.
