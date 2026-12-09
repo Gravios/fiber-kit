@@ -96,7 +96,16 @@ def main():
         ic.materialize("best", "FK_NEW_KNOB=on", t, err=e)
         check(config.load_global_config(t).get("FK_NEW_KNOB") in ("on", True),
               "a knob the profile has not is appended")
-        check(ic.current_profile(t) == ("best", "edited"), f"fk list config: {ic.current_profile(t)}")
+        check(ic.current_profile(t) == ("best", "managed"),
+              f"fk list config: the profile with overrides, not 'edited': {ic.current_profile(t)}")
+        e2 = io.StringIO()
+        ic.materialize("best", "FK_SESION_RKK_DIMS=9", t, err=e2)
+        check("FK_SESION_RKK_DIMS" in e2.getvalue() and "misspelled" in e2.getvalue(),
+              "an override no shipped profile sets: warned", e2.getvalue())
+        e3 = io.StringIO()
+        ic.materialize("best", "FK_SESSION_RKK_DIMS=9", t, err=e3)
+        check("misspelled" not in e3.getvalue(), "NEGATIVE CONTROL: a known knob: no warning", e3.getvalue())
+        ic.materialize("best", "FK_NEW_KNOB=on", t, err=io.StringIO())
         # a new release: the managed file's recorded text no longer is what the profile gives
         with open(t) as fh:
             lines = fh.read().split("\n")

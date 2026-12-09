@@ -4,6 +4,16 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.105.1] — ndm_fiber-kit: misspelled overrides warned; `fk list config` tells overrides from edits
+
+- **A `profileOverrides` knob that no shipped profile sets is warned about** (`… is set by no shipped profile (misspelled?)`). It is still appended, since a knob can be newer than the profiles. Before, a misspelled `FK_*` was appended without a word and did nothing.
+- **`fk list config`** marks a managed file with overrides `+` and names them: "the best profile with ndm_fiber-kit's overrides (FK_A=1)". Before, it called such a file an "edited copy", the same as one edited by hand. `fk set config` names it the same way.
+- **New:** `init_config.known_knobs()`, the `FK_*` names of the shipped profiles. `current_profile` returns `managed` for a managed file whose text is what its profile and overrides give.
+- From neurosuite-3's code audit `claude/rounds-pipeline-audit-2026-12-09`: I7 and I8.
+- **Checked:** test_plugin_profile:
+  - a managed file with overrides is `managed`, not `edited`;
+  - `FK_SESION_RKK_DIMS` is warned about; `FK_SESSION_RKK_DIMS` is not (negative control).
+
 ## [0.105.0] — ndm_fiber-kit writes the session's fiber-kit.yaml from a profile; plugin protocol 2
 
 - **Profile parameters:** `profile` (`base`, `exp`, `best`, `klusters` or a path), `profileOverrides` (`FK_A=1; FK_B=x`), `profileFile` (default `fiber-kit.yaml` beside the session file) and `profileUpdate` (`auto`, `force`, `never`).

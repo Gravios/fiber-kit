@@ -116,7 +116,7 @@ def current_profile(target=TARGET):
     got = read_managed(target)
     if got is not None:                       # written by ndm_fiber-kit from a profile
         prof, ov, edited = got
-        return prof, ("edited" if edited or ov.strip() else "exact")
+        return prof, ("edited" if edited else "managed" if ov.strip() else "exact")
     with open(target, encoding="utf-8") as fh:
         text = fh.read()
     head = text.splitlines()[1:2]
@@ -148,7 +148,7 @@ def list_profiles(names_only=False, target=TARGET, out=sys.stdout):
             rows.append((short, fn, "(not packaged)", "", ""))
             continue
         knobs, steps = summarize(text)
-        mark = ("*" if how == "exact" else "~") if short == cur else " "
+        mark = {"exact": "*", "managed": "+"}.get(how, "~") if short == cur else " "
         rows.append((mark + short, fn, describe(text), f"{knobs} knobs", f"{len(steps)} step{'' if len(steps) == 1 else 's'}: " + " ".join(steps)))
     w0 = max(len(r[0]) for r in rows); w1 = max(len(r[1]) for r in rows)
     for r in rows:
@@ -158,8 +158,11 @@ def list_profiles(names_only=False, target=TARGET, out=sys.stdout):
         out.write(f"\n./{target}: " + ("not present -- `fk set config --profile <name>` writes one\n"
                                       if not os.path.isfile(target) else "present, matches no shipped profile\n"))
     else:
-        out.write(f"\n./{target}: {'the ' + cur + ' profile' if how == 'exact' else 'an edited copy of the ' + cur + ' profile'}"
-                  "  (* exact, ~ edited)\n")
+        got = read_managed(target) if how == "managed" else None
+        what = {"exact": f"the {cur} profile",
+                "managed": f"the {cur} profile with ndm_fiber-kit's overrides ({got[1] if got else ''})"}
+        out.write(f"\n./{target}: {what.get(how, 'an edited copy of the ' + cur + ' profile')}"
+                  "  (* exact, + overrides, ~ edited)\n")
     return 0
 
 
@@ -173,7 +176,8 @@ def set_profile(profile, output=TARGET, force=False, err=sys.stderr, out=sys.std
     dst = output
     if os.path.exists(dst) and not force:
         cur, how = current_profile(dst)
-        what = f"the {cur} profile" if how == "exact" else f"an edited copy of the {cur} profile" if cur else "a config"
+        what = (f"the {cur} profile" if how == "exact" else f"the {cur} profile with overrides" if how == "managed"
+                else f"an edited copy of the {cur} profile" if cur else "a config")
         err.write(f"fk set config: {dst} already exists ({what}); use --force to overwrite it\n")
         return 1
     with open(dst, "w", encoding="utf-8") as fh:
@@ -202,6 +206,18 @@ def parse_overrides(text):
             raise ValueError(f"override {part!r} is not FK_NAME=value")
         out[name] = value.strip()
     return list(out.items())
+
+
+def known_knobs():
+    """Every FK_* knob a shipped profile sets: the names an override can be checked against."""
+    names = set()
+    for fn in PROFILES.values():
+        try:
+            text = (files("fiber_kit") / fn).read_text(encoding="utf-8")
+        except (FileNotFoundError, ModuleNotFoundError, OSError):
+            continue
+        names.update(re.findall(r"^(FK_[A-Z0-9_]+):", text, re.M))
+    return names
 
 
 def apply_overrides(text, overrides):
@@ -257,6 +273,12 @@ def materialize(profile, overrides="", target=TARGET, update="auto", err=sys.std
         raise ValueError(f"profileUpdate must be auto, force or never, got {update!r}")
     short, fn, text = profile_text(profile)
     ovs = parse_overrides(overrides)
+    known = known_knobs()
+    unknown = [n for n, _ in ovs if known and n not in known]
+    if unknown:
+        # appended all the same (a knob newer than the profiles), but most often a misspelling
+        err.write(f"ndm_fiber-kit: profileOverrides: {', '.join(unknown)} is set by no shipped profile "
+                  f"(misspelled?); added to {target} all the same\n")
     body = apply_overrides(text, ovs) if ovs else text
     want = _managed_header(short, ovs, body) + body
     exists = os.path.exists(target)
