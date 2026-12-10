@@ -291,6 +291,32 @@ between bands is the check.
    drifting more than half a tile: it has one home, and the home moves on the probe.
 4. *Chunk length* from the measured um/min instead of a default.
 
+**Decided 2026-12-10 (Justin): the spikes are the primary estimate, the band power the check.**
+The order of the two estimates above is turned round.
+
+1. *Detect once, everywhere.* The transient pass detects each event once across all channels of
+   the shank and keeps its depth (centroid), amplitude and vertical spread. No sorting is needed,
+   so the estimate does not depend on the units the tiling is to produce.
+2. *Loose groups.* Per time bin, the events form a depth x amplitude map; its blobs are loose
+   groups (one cell or a few). The amplitude axis separates cells at one depth. A group's own
+   centre is not tracked over time: it moves when one of its cells changes its rate, without any
+   motion. The maps are registered against each other instead, which is DREDge's spike variant.
+3. *Rigid first.* The shank is one rigid body, so all depths pooled give one displacement curve
+   `d(t)`. It is the default, and it covers depths with few spikes: a sparse pattern on the same
+   shank still moves with the rest.
+4. *Then the part that is not rigid.* The tissue can stretch or compress along the shank although
+   the shank cannot. A depth-dependent term `d(t, depth) - d(t)` is fitted in windows along the
+   shank and kept only where it exceeds the estimator's noise (the shuffled-bins control below);
+   elsewhere, and where spikes are few, the rigid value stands.
+5. The band-power profile stays as an independent estimate; where the two disagree, the bin is
+   flagged.
+
+This also settles 10.4: the field is estimated once, on the first base before round 1, recorded
+in the lineage and read by every round.
+
+To be measured, not assumed: whether tile boundaries placed in the gaps of the depth density (the
+loose groups) leave fewer cells on a border than boundaries at fixed rows.
+
 **Checks.** The field against the anchor-fitted drift and `fiber-drift`'s unit-based curve on the
 same session (three estimates with different inputs); on an imposed-motion recording against the
 known motion; negative control: time bins shuffled within a state give no displacement beyond
@@ -390,6 +416,12 @@ with the kept noise snippets.
 3. NP 1.0: the channels of one ADC are sampled in turn, so channels are offset by a fraction of a
    sample. Any cross-channel derivative (stderiv) and the group-delay term need this corrected
    before the high-pass. To verify for 2.0.
+   **Decided 2026-12-10: measured, not a prerequisite.** A fixed offset per channel is absorbed by
+   the features, so cluster separation does not need the correction. It can still show where
+   channels are subtracted from each other (stderiv, a common reference: shared noise sampled a
+   fraction of a sample apart does not cancel fully at high frequencies) and when a tile's channel
+   set follows the tissue (a cell that changes rows changes its offsets). Measure the noise after
+   the reference and after stderiv with and without the correction; add it only if it shows.
 4. Detection once per event in the transient pass, with the centroid, the tile assignment and
    the border band of section 3.
 5. `contract.yaml`: `tile:` keys in the session schema; `.tanchors`, `.tcells`, the
@@ -418,9 +450,12 @@ stops the plan there.
 Phase 0 is the cheap test of the idea: if two overlapping half-octrodes cannot be put back
 together, a probe will not work either.
 
-Data for phases 2-5 (candidates, not yet checked for format or licence): the imposed-motion
-recordings of Steinmetz et al. 2021; the paired juxtacellular + Neuropixels recordings of
-Marques-Smith et al. for single-cell ground truth; an own recording from the lab.
+Data for phases 2-5: the lab has Neuropixels 2.0 recordings (2026-12-10); a 1.0 recording is
+looked for, to see how it comes out of one fiber-kit round and for the timing measurement of
+section 7. Candidates from outside, not yet checked for format or licence: the imposed-motion
+recordings of Steinmetz et al. 2021 (the known motion the drift field is checked against); the
+paired juxtacellular + Neuropixels recordings of Marques-Smith et al. for single-cell ground
+truth.
 
 ## 9. Open questions
 
@@ -442,7 +477,8 @@ signal base (`rat01-e`), `ndm_stripdat` subtracts its units in place and the rec
 as `rat01-es1`, where the next round detects what was hidden. `fiber-rounds` gives round 2's
 spikes to round 1's curated units and merges the rounds. A tile is a channel group, so both run
 on one tile as they are. Four things do not carry over, and each needs a decision before phase 2.
-None is decided.
+10.4 is decided (2026-12-10, see 5.4); 10.1 and 10.3 wait for the reconciled shank-level sort
+(5.3), which both read; 10.2 is open.
 
 ### 10.1 Subtraction is per event, not per tile
 
@@ -485,6 +521,9 @@ neurosuite-3 runs its drift steps on the signal base the plan has reached. The f
 decides which tile a spike is sorted in, so it has to be estimated once, on the first base, and
 read by every round. Otherwise the same cell falls in different tiles in different rounds and
 10.3 cannot join them. The field is an input of each round, recorded in the lineage.
+
+**Decided 2026-12-10:** as proposed, with the spike-based estimate of 5.4 (rigid first), made on
+the first base before round 1.
 
 ### 10.5 Smaller points
 
