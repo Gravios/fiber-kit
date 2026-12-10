@@ -4,6 +4,22 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.106.1] — fiber-rounds: three fixes from the audit; the config-doc check passes again
+
+- **Assign can run again after the merge.** Round 1's curated sort is the newest `.clu` stage *that labels round 1's `.res`*. Before, the newest stage of any kind was taken, and after a merge that was the merge's own `.clu…rounds` on round 1's base: the stage stopped with "7,435 labels for 5,339 spikes".
+- **The merge leaves the residue cluster out.** Residues are what the subtraction left of spikes round 1 already holds. Before, the ones the curator had not deleted were merged as an ordinary cluster, so the merged sort held those spikes twice. `--keep-residues on` (`FK_ROUNDS_KEEP_RESIDUES`) merges them as before.
+- **The merge reads round 2 from the assign stage** (`r1`) when `--in` names none, and only then from the newest stage. neurosuite-3's `ndm_stripdat` subtracts round 2 from the same stage in the two-round template, so the units subtracted and the units merged are the same.
+- **The refractory guard is n log n.** 60,000 spikes given to one unit take 0.2 s; the pairwise loop took 35 s for 20,000.
+- **`tools/gen_config_doc.py --check` passes again** (it is part of `run_all.py`, so CI failed since 0.105.0):
+  - the `FK_ROUNDS_*` knobs are in `fiber-kit-exp.yaml` (section K), and so in `fiber-kit-best.yaml`, `fiber-kit-klusters.yaml` and `docs/config.md` (513 knobs);
+  - the example names in the help of `profileOverrides` (`FK_A`, `FK_B`, `FK_NAME`), which the check read as knobs, are real knob names now.
+- From neurosuite-3's audit `claude/rounds-audit-3-neuropixels-roadmap-2026-12-10`: E1, E2, E3, E5, I1 and I7.
+- **Checked:** test_rounds (34 checks):
+  - the guard gives the same answer as testing every pair on 400 crowded spikes, and handles 60,000 in under 20 s;
+  - assign after the merge skips the merge's `.clu` and writes the same answer;
+  - the merge leaves the 371 residue spikes out and reads stage `r1`; `--keep-residues on` merges them (NEGATIVE CONTROL);
+  - with round 1's `.pca` and `.fet` on disk, the merged `.fet` is written (this path had no test).
+
 ## [0.106.0] — fiber-rounds: round 2's spikes given to round 1's curated units, and the rounds merged
 
 - **`fiber-rounds`** (a post stage; the new `rounds` profile runs it alone) takes neurosuite-3's two-round cleaning from detection to one sort. Run it on round 2's signal base (`rat01-es1`). Round 1's base is the same name less its last code (`rat01-e`), its curated `.clu` the newest of the method and group.

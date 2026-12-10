@@ -142,6 +142,26 @@ def main():
     u2 = dict(kind=np.array([fr.ONE] * 2, np.int8), unit=np.array([A, A], np.int64), resid=np.array([1.0, 1.0]))
     fr.guard(u2, r1g, c1g, np.array([20_000, 40_000], np.int64), SR, cap_min=50)
     check("NEGATIVE CONTROL: guard: spikes far apart, under the cap: untouched", u2["kind"].tolist() == [fr.ONE, fr.ONE])
+    # the guard on many spikes: the same answer as the pairwise rule, in n log n
+    import time
+    gr = np.random.default_rng(1)
+    tg = np.sort(gr.integers(0, 40_000, 400)).astype(np.int64)
+    ug = dict(kind=np.full(400, fr.ONE, np.int8), unit=np.full(400, A, np.int64), resid=gr.random(400))
+    fr.guard(ug, np.zeros(0, np.int64), np.zeros(0, np.int64), tg, SR, cap_min=10 ** 9)
+    kept = []
+    for r in np.argsort(ug["resid"], kind="stable"):
+        if all(abs(int(tg[r]) - int(tg[q])) >= ref for q in kept):
+            kept.append(r)
+    want = np.full(400, fr.REFRACTORY, np.int8); want[kept] = fr.ONE
+    check("guard on 400 crowded spikes: the same as testing every pair", np.array_equal(ug["kind"], want)
+          and 0 < len(kept) < 400)
+    nb = 60_000
+    ub = dict(kind=np.full(nb, fr.ONE, np.int8), unit=np.full(nb, A, np.int64), resid=gr.random(nb))
+    t0 = time.time()
+    fr.guard(ub, np.zeros(0, np.int64), np.zeros(0, np.int64), np.sort(gr.integers(0, 10 ** 9, nb)).astype(np.int64),
+             SR, cap_min=10 ** 9)
+    check(f"guard on 60,000 spikes of one unit in {time.time() - t0:.1f} s (< 20 s; the pairwise loop took minutes)",
+          time.time() - t0 < 20)
 
     # relabel
     uu = dict(kind=np.array([fr.ONE, fr.COLLISION, fr.RESIDUE, fr.REFRACTORY, fr.UNEXPLAINED, fr.CAPPED, fr.UNEXPLAINED], np.int8),
@@ -163,6 +183,9 @@ def main():
           labm.tolist() == [A, A, B, 6, 1, 1] and mp[A] == A and mp[B] == B and mp[1] == 1)
     check("NEGATIVE CONTROL: merge: a round-2 cluster numbered like a round-1 unit it was not given (CC) gets a new id",
           mp[CC] == 6)
+    o, labd, rdd, _, ndd = fr.merge(m1, k1, m2, k2, units={A, B}, top=5, drop=(CC,))
+    check("merge: a dropped round-2 cluster (the residues) is left out; the others are as before",
+          np.r_[m1, m2][o].tolist() == [100, 200, 300, 500, 600] and labd.tolist() == [A, A, B, 1, 1])
     o, labm, rd, mp, nd = fr.merge(np.array([100, 90, 500], np.int64), k1, np.array([95, 600], np.int64),
                                    np.array([A, B], np.int64), units={A, B}, top=5)
     check("merge: round 1's rows keep their order (one out of time order), round 2's go among them by time",
@@ -243,6 +266,35 @@ def main():
               all(int((km == k).sum()) == int((clu1 == k).sum()) + int((given & (ut["unit"] == k)).sum()) for k in units)
               and mp[40] > int(clu1.max()) and int((km == mp[40]).sum()) == int((cur == 40).sum()))
         check("merge says it wrote no .fet without round 1's PCA basis", "no .fet.stderiv written" in r.stderr, r.stderr[-600:])
+        # assign again after the merge: round 1's curated sort is still the curated stage, not the merge's
+        # own (newer) .clu on round 1's base
+        nio.write_clu(b2, 1, got, variant="stderiv", tag="keep")
+        r = run("--assign", "template", "--block-min", "3", "--out", "again")
+        _, got2 = nio.read_clu_file(f"{b2}.clu.stderiv.1.again")
+        check("assign again after the merge: reads the curated stage (the merge's .clu is skipped), same answer",
+              r.returncode == 0 and "syn-e.clu.stderiv.1.rounds: not" in r.stderr and np.array_equal(got2, got),
+              r.stderr[:600])
+        os.remove(f"{b2}.clu.stderiv.1.keep"); os.remove(f"{b2}.clu.stderiv.1.again")
+        # residues the curator left in their cluster are not merged, unless asked
+        nio.write_clu(b2, 1, got, variant="stderiv", tag="r1")
+        n_res = int((got == R).sum())
+        r = run("--do", "merge", "--out", "m2")
+        _, km2 = nio.read_clu_file(f"{b1}.clu.stderiv.1.m2")
+        r3 = run("--do", "merge", "--out", "m3", "--keep-residues", "on")
+        _, km3 = nio.read_clu_file(f"{b1}.clu.stderiv.1.m3")
+        check(f"merge leaves the {n_res} spikes of the residue cluster out and says so; round 2 read from the assign "
+              "stage r1", r.returncode == 0 and n_res > 0 and len(km2) == len(res1) + len(res2) - n_res
+              and "not merged" in r.stderr and "round 2: syn-es1.clu.stderiv.1.r1" in r.stderr, r.stderr[-800:])
+        check("NEGATIVE CONTROL: --keep-residues on merges them", r3.returncode == 0 and len(km3) == len(res1) + len(res2))
+        # with round 1's .pca and .fet on disk the merge writes the .fet
+        Wm = spk1.astype(np.float64)
+        fp.write_pcad(f"{b1}.pca.stderiv.1", means, evec, 0, centered=1)
+        nio.write_fet(b1, 1, fet1, variant="stderiv")
+        r = run("--do", "merge", "--out", "m4")
+        f4 = nio.read_fet_file(f"{b1}.fet.stderiv.1.m4") if os.path.exists(f"{b1}.fet.stderiv.1.m4") else None
+        check("merge with round 1's .pca and .fet: the .fet of the merged rows is written",
+              r.returncode == 0 and f4 is not None and f4.n_spikes == len(km2) and f4.n_features == fet1.shape[1]
+              and Wm.shape[0] == len(res1), r.stderr[-800:])
     print(f"\ntest_rounds: {ok} checks, 0 failed")
 
 

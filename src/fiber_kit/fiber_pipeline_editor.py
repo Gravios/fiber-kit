@@ -238,7 +238,9 @@ CATALOG = {
         _p("resid-q", "float", 0.95, "an answer is clean within this quantile of a held-out round-1 spike's residual"),
         _p("refractory-ms", "float", 1.0, "a unit's spikes closer than this: the worse one is a residue"),
         _p("cap-ratio", "float", 0.5, "a unit is given at most this share of its round-1 spikes"),
-        _p("cap-min", "int", 50, "a unit may always be given this many")]),
+        _p("cap-min", "int", 50, "a unit may always be given this many"),
+        _p("keep-residues", "str", "off", "merge: on = the residue cluster is merged as a cluster of its own",
+           choices=("off", "on"))]),
     "fiber-polish": dict(input=True, tags=["in", "out"], params=[  # strip + pool rkk, islands, reverse-strip merge; not in `all`
         _p("loops", "int", 2, "strip -> pool -> full-dimensional rkk rounds (0 = skip)"),
         _p("rounds", "int", 2, "island -> merge rounds (0 = skip)"),

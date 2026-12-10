@@ -14,7 +14,7 @@ so the curator does not sort the old units a second time.
 --do assign  (on the round-2 base, before round 2 is curated)
   units      every curated unit of round 1 (not 0 or 1) with --min-n spikes in a block; round 1's
              base (--r1-base) is the round-2 base less its last code (rat01-es1 -> rat01-e) and its
-             curated .clu the newest one of the method and group (--r1-stage)
+             curated .clu the newest one of the method and group that labels its .res (--r1-stage)
   examples   round 1's clean spikes: isolated (from both rounds' detections), the better half by misfit
              to the unit's median, denoised by its 8 principal components -- cut from round 1's raw .spk,
              since round 1's .fil is gone once its round is subtracted (ndm_stripdat retireFil)
@@ -43,7 +43,9 @@ so the curator does not sort the old units a second time.
   has them) -- only when round 1's own waveforms, projected the same way, give round 1's .fet.  A round-2 cluster keeps its id when it is a round-1 unit the assign
   manifest could give spikes to; every other round-2 cluster gets a new id above round 1's, so a
   cluster Klusters made in round 2 never lands on a round-1 unit.  A round-2 spike on the same sample
-  as a round-1 spike of the same cluster is dropped.  Round 1's rows keep their order, round 2's go
+  as a round-1 spike of the same cluster is dropped, and so are the spikes still in the residue cluster
+  (round 1 holds those spikes already; --keep-residues on merges them as a cluster).  Round 2 as curated
+  is --in, else the assign stage (--assign-tag) when it exists, else the newest stage.  Round 1's rows keep their order, round 2's go
   among them by time: round 1's rows are the group's rows, as an added-rows stage needs
   (neurosuite-3's process_compactstage makes one of it).  Per unit, the merge reports the ISIs below
   --refractory-ms it makes across the rounds.
@@ -52,6 +54,7 @@ Reference: process_shadowcluster and ndm_reextractspikes (neurosuite-3) gave the
 per-parent cap and the merge rules; fiber-cnn the net and the residual check.
 """
 import argparse
+import bisect
 import glob
 import os
 import re
@@ -97,6 +100,8 @@ _KNOBS = {
     "FK_ROUNDS_CAP_RATIO": ("cap_ratio", float, 0.5, "a unit is given at most this share of its round-1 spikes "
                                                     "(or --cap-min)"),
     "FK_ROUNDS_CAP_MIN": ("cap_min", int, 50, "a unit may always be given this many"),
+    "FK_ROUNDS_KEEP_RESIDUES": ("keep_residues", str, "off", "merge: on = the residue cluster is merged as a cluster "
+                                                             "of its own; off = its spikes are left out"),
     "FK_ROUNDS_SEED": ("seed", int, 0, "random seed"),
 }
 
@@ -127,14 +132,37 @@ def clu_stages(base, elec, method):
     return sorted(out)
 
 
-def pick_stage(base, elec, method, stage, exclude=()):
-    """(tag, path) of the clu stage asked for; 'auto' = the newest one not in `exclude`."""
+def clu_rows(path):
+    """Labels a .clu holds (its header aside), from its size; -1 when it cannot be told."""
+    try:
+        return len(nio.read_clu_file(path)[1])
+    except (ValueError, OSError):
+        return -1
+
+
+def pick_stage(base, elec, method, stage, exclude=(), n_spikes=None, prefer=(), log=None):
+    """(tag, path) of the clu stage asked for.  'auto': the first of `prefer` that exists, else the newest
+    stage that is not in `exclude` and labels n_spikes rows (a stage of another row count -- the merge's
+    own output on round 1's base -- is not that base's sort)."""
     if stage != "auto":
         p = nio.session_path(base, "clu", elec, variant=method, tag=stage)
         if not os.path.exists(p):
             raise SystemExit(f"fiber-rounds: {p} not found")
         return stage, p
-    got = [(t, p) for _, t, p in clu_stages(base, elec, method) if t not in exclude]
+    for t in prefer:
+        p = nio.session_path(base, "clu", elec, variant=method, tag=t)
+        if os.path.exists(p):
+            return t, p
+    got = []
+    for _, t, p in clu_stages(base, elec, method):
+        if t in exclude:
+            continue
+        if n_spikes is not None and clu_rows(p) != n_spikes:
+            if log:
+                log(f"[rounds] {os.path.basename(p)}: not {n_spikes:,} labels -- not a sort of "
+                    f"{os.path.basename(base)}'s .res, skipped")
+            continue
+        got.append((t, p))
     if not got:
         raise SystemExit(f"fiber-rounds: no {os.path.basename(nio.session_path(base, 'clu', elec, variant=method))}"
                          f"[.<stage>] for {os.path.basename(base)}")
@@ -362,13 +390,16 @@ def guard(u, res1, clu1, res2, sr, *, refractory_ms=1.0, cap_ratio=0.5, cap_min=
             rows = rows[d >= ref]
         # among round 2's own: of two closer than the refractory period, the worse fit goes
         order = rows[np.argsort(u["resid"][rows], kind="stable")]
-        kept = []
+        kept, kept_t = [], []                              # kept_t: the kept spikes' times, sorted
         for r in order:
-            if all(abs(int(res2[r]) - int(res2[q])) >= ref for q in kept):
-                kept.append(r)
-            else:
+            t = int(res2[r])
+            i = bisect.bisect_left(kept_t, t)
+            if (i < len(kept_t) and kept_t[i] - t < ref) or (i > 0 and t - kept_t[i - 1] < ref):
                 u["kind"][r] = REFRACTORY
                 n_ref += 1
+            else:
+                kept_t.insert(i, t)
+                kept.append(r)
         cap = max(int(cap_min), int(np.ceil(cap_ratio * len(t1))))
         if len(kept) > cap:
             worst = sorted(kept, key=lambda r: u["resid"][r])[cap:]
@@ -428,11 +459,13 @@ def read_manifest_header(path):
 
 # ─────────────────────────────── merge ───────────────────────────────
 
-def merge(res1, clu1, res2, clu2, units, *, top):
+def merge(res1, clu1, res2, clu2, units, *, top, drop=()):
     """One sort of both rounds.  A round-2 cluster in `units` (the round-1 units the assign stage could give
     spikes to) that is a round-1 cluster keeps its id, 0 and 1 keep theirs, every other round-2 cluster
     gets a new id from top + 1 on.  A round-2 spike on the same sample as a round-1 spike of the same
-    cluster is dropped.  Round 1's rows keep their order; round 2's go among them by time.  Returns
+    cluster is dropped, and so is every round-2 spike of a cluster in `drop` (the residue cluster: what
+    the subtraction left of spikes round 1 already holds).  Round 1's rows keep their order; round 2's go
+    among them by time.  Returns
     (order: rows into concat(round 1, round 2), labels, round (1/2) per output row, {round-2 cluster:
     id}, dropped)."""
     clu1 = np.asarray(clu1, np.int64)
@@ -448,12 +481,11 @@ def merge(res1, clu1, res2, clu2, units, *, top):
     res1 = np.asarray(res1, np.int64)
     res2 = np.asarray(res2, np.int64)
     n1 = len(res1)
-    t = np.r_[res1, res2]
     lab = np.r_[clu1, np.array([mp[int(c)] for c in clu2], np.int64)]
     rnd = np.r_[np.ones(n1, np.int8), np.full(len(res2), 2, np.int8)]
     # a round-2 spike on the same sample as a round-1 spike of the same cluster: dropped
-    key = lambda tt, ll: tt * (1 << 20) + ll            # noqa: E731
-    dup2 = np.isin(key(res2, lab[n1:]), key(res1, clu1))
+    key = lambda tt, ll: tt * (int(max(lab.max(initial=0), 0)) + 1) + ll   # noqa: E731  (time, cluster) as one number
+    dup2 = np.isin(key(res2, lab[n1:]), key(res1, clu1)) | np.isin(clu2, list(drop))
     # round 1's rows keep their order (a realign leaves a few out of time order, and an added-rows
     # stage needs the group's rows as they are); round 2's go among them by time
     o2 = np.flatnonzero(~dup2)
@@ -544,7 +576,8 @@ def main(argv=None):
     for name, (dest, typ, fb, hlp) in _KNOBS.items():
         d = cfgmod.knob_value(name, typ, fb, gcfg)
         kw = {"choices": {"FK_ROUNDS_DO": ("assign", "merge"),
-                          "FK_ROUNDS_ASSIGN": ("auto", "cnn", "template")}.get(name)}
+                          "FK_ROUNDS_ASSIGN": ("auto", "cnn", "template"),
+                          "FK_ROUNDS_KEEP_RESIDUES": ("off", "on")}.get(name)}
         ap.add_argument("--" + dest.replace("_", "-"), dest=dest, type=typ, default=d,
                         help=f"{hlp} [{name}; default {d}]", **{k: v for k, v in kw.items() if v})
     try:                                                 # --method: one spelling on every stage
@@ -554,6 +587,7 @@ def main(argv=None):
     _stages.add_io_aliases(ap, "fiber-rounds")
     cfgmod.check_choice_defaults(ap)
     a = ap.parse_args(argv)
+    a.keep_residues = a.keep_residues == "on"
     if not a.clu_stage:                                  # a plan step without `in:` passes --in ''
         a.clu_stage = cfgmod.knob_value("FK_ROUNDS_IN", str, "", gcfg) or None
     log = lambda s: print(s, file=sys.stderr, flush=True)  # noqa: E731
@@ -576,7 +610,7 @@ def main(argv=None):
     res1 = np.asarray(nio.read_res(r1, a.elec), np.int64)
     out_default = {"assign": "r1", "merge": "rounds"}[a.do]
     tag = a.out_tag or out_default
-    r1_tag, r1_path = pick_stage(r1, a.elec, m, a.r1_stage, exclude=(tag if a.do == "merge" else None,))
+    r1_tag, r1_path = pick_stage(r1, a.elec, m, a.r1_stage, n_spikes=len(res1), log=log)
     _, clu1 = nio.read_clu_file(r1_path, n_spikes=len(res1))
     clu1 = np.asarray(clu1, np.int64)
     top = max(int(clu1.max()) if len(clu1) else 1, 1)
@@ -629,7 +663,10 @@ def main(argv=None):
         return 0
 
     # merge
-    r2_tag, r2_path = pick_stage(base, a.elec, m, a.clu_stage or "auto")
+    # round 2 as curated: the stage asked for, else the assign stage (what ndm_stripdat's cluStage reads
+    # in the two-round template), else the newest
+    r2_tag, r2_path = pick_stage(base, a.elec, m, a.clu_stage or "auto", n_spikes=len(res2),
+                                 prefer=(a.assign_tag,), log=log)
     _, clu2 = nio.read_clu_file(r2_path, n_spikes=len(res2))
     clu2 = np.asarray(clu2, np.int64)
     man = nio.session_path(base, "rounds", a.elec, variant=m, tag=a.assign_tag) + ".tsv"
@@ -640,11 +677,15 @@ def main(argv=None):
     else:
         log(f"[rounds] no {os.path.basename(man)}: every round-2 cluster gets a new id")
         units, R = set(), -1
-    o, lab, rd, mp, ndup = merge(res1, clu1, res2, clu2, units, top=top)
+    n_res = int((clu2 == R).sum()) if R >= 0 else 0
+    drop = () if a.keep_residues or not n_res else (R,)
+    o, lab, rd, mp, ndup = merge(res1, clu1, res2, clu2, units, top=top, drop=drop)
     t = np.r_[res1, res2][o]
-    if R in mp and (clu2 == R).any():
-        log(f"[rounds] the residue cluster {R} still holds {int((clu2 == R).sum()):,} round-2 spikes: merged as "
-            f"cluster {mp[R]}")
+    if n_res:
+        log(f"[rounds] the residue cluster {R} holds {n_res:,} round-2 spikes (what the subtraction left of spikes "
+            f"round 1 holds): " + (f"merged as cluster {mp[R]} (--keep-residues)" if a.keep_residues
+                                   else "not merged (--keep-residues merges them)"))
+        ndup -= 0 if a.keep_residues else n_res
     res_v = nio.resolve_any(r1, "res", a.elec).variant
     paths = [nio.write_res(r1, a.elec, t, variant=res_v, tag=tag),
              nio.write_clu(r1, a.elec, lab, variant=m, tag=tag),
@@ -689,7 +730,7 @@ def main(argv=None):
     isi = cross_round_isi(t, lab, rd, sr, a.refractory_ms, sorted(set(lab.tolist()) - {0, 1}))
     kept_ids = sorted(c for c in mp if c in units and c not in (0, 1) and mp[c] == c)
     new_ids = sorted(c for c in mp if c not in (0, 1) and c not in kept_ids)
-    log(f"[rounds] merged {len(res1):,} round-1 + {len(res2) - ndup:,} round-2 spikes ({ndup:,} on a round-1 spike of "
+    log(f"[rounds] merged {len(res1):,} round-1 + {int((rd == 2).sum()):,} round-2 spikes ({ndup:,} on a round-1 spike of "
         f"the same cluster dropped) | round 2: {os.path.basename(r2_path)}; {len(kept_ids)} clusters joined their "
         f"round-1 unit, {len(new_ids)} new from {top + 1} on")
     if isi:

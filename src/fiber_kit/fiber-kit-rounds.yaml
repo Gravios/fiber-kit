@@ -21,9 +21,9 @@ pipeline:
 FK_AUTO_TUNE:            off      # off | on | report (fiber-kit-exp.yaml has the full comment)
 FK_ROUNDS_DO:            assign   # assign | merge
 FK_ROUNDS_IN:            ""       # assign: round 2's sort whose clusters the spikes not given keep ("" = the base
-                                  #   .clu if any); merge: round 2's curated stage ("" = the newest)
+                                  #   .clu if any); merge: round 2 as curated ("" = the assign stage, else the newest)
 FK_ROUNDS_ASSIGN:        auto     # cnn (fiber-cnn's net; needs fiber-kit[cnn]) | template | auto (cnn with JAX)
-FK_ROUNDS_R1_STAGE:      auto     # round 1's curated clu stage; auto = the newest of the method and group
+FK_ROUNDS_R1_STAGE:      auto     # round 1's curated clu stage; auto = the newest that labels its .res
 FK_ROUNDS_BLOCK_MIN:     30       # (min) one net and one set of round-1 examples per block (drift)
 FK_ROUNDS_MIN_N:         30       # round-1 spikes a unit needs in a block to be a class
 FK_ROUNDS_STEPS:         3000     # cnn: training steps per block
@@ -33,4 +33,5 @@ FK_ROUNDS_RESID_Q:       0.95     # an answer counts within this quantile of a h
 FK_ROUNDS_REFRACTORY_MS: 1.0      # (ms) a unit's spikes closer than this: the worse fit is a residue
 FK_ROUNDS_CAP_RATIO:     0.5      # a unit is given at most this share of its round-1 spikes ...
 FK_ROUNDS_CAP_MIN:       50       # ... or this many, whichever is more
+FK_ROUNDS_KEEP_RESIDUES: off      # merge: on = the residue cluster is merged as a cluster of its own
 FK_ROUNDS_SEED:          0

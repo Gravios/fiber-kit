@@ -2224,7 +2224,7 @@ Cleaning rounds (0.106.0), for neurosuite-3's two-round cleaning: round 1 is sor
 signal base (`rat01-e`), `ndm_stripdat` subtracts its units and the recording carries on as
 `rat01-es1`, where round 2 detects what round 1 missed.  Run on round 2's base; round 1's base is the
 same name less its last code (`--r1-base` names another), its curated `.clu` the newest one of the
-method and group (`--r1-stage`).  Knobs `FK_ROUNDS_*`; the `rounds` profile runs this stage alone.
+method and group that labels its `.res` (`--r1-stage`; the merge's own output there is skipped).  Knobs `FK_ROUNDS_*`; the `rounds` profile runs this stage alone.
 
 **`--do assign`** (before round 2 is curated) asks of each round-2 spike: is it one of round 1's
 units?  The examples are round 1's clean spikes, cut from its raw `.spk` (round 1's `.fil` is gone once
@@ -2264,6 +2264,10 @@ base, stage `rounds`:
 Round 1's rows keep their order (they are the group's rows), and round 2's go among them by time, so
 neurosuite-3's `process_compactstage` can make an added-rows stage of it.
 
+Round 2 as curated is `--in` (`FK_ROUNDS_IN`), else the assign stage (`--assign-tag`, `r1`) when it
+exists, else the newest stage. The spikes still in the residue cluster are left out, since round 1
+holds those spikes already (`--keep-residues on` merges them as a cluster).
+
 A round-2 cluster keeps its id only when it is a round-1 unit the assign manifest could give spikes
 to. Every other round-2 cluster gets a new id above round 1's, so a cluster Klusters made in round 2
 never lands on a round-1 unit. A round-2 spike on the same sample as a round-1 spike of the same
@@ -2295,6 +2299,7 @@ Positional: `base`, `elec`
 | `--refractory-ms` | `1.0` | a unit's spikes closer than this (ms): the worse one is a residue [FK_ROUNDS_REFRACTORY_MS; default 1.0] |
 | `--cap-ratio` | `0.5` | a unit is given at most this share of its round-1 spikes (or --cap-min) [FK_ROUNDS_CAP_RATIO; default 0.5] |
 | `--cap-min` | `50` | a unit may always be given this many [FK_ROUNDS_CAP_MIN; default 50] |
+| `--keep-residues` | `off` | merge: on = the residue cluster is merged as a cluster of its own; off = its spikes are left out [FK_ROUNDS_KEEP_RESIDUES; default off] — choices: `off`, `on` |
 | `--seed` | `0` | random seed [FK_ROUNDS_SEED; default 0] |
 ### `fiber-unmix-children`
 
