@@ -230,6 +230,14 @@ def block_data(read_raw, res, clu, rows, kept, nsamp, peak, *, min_n=30, equiv_c
         meds[int(c)] = med.astype(np.float32)
     if not units:
         return None
+    return classes_from(units, spikes, meds, size_of={c: int((clu[rk] == c).sum()) for c in units}, sd=sd,
+                        noise=noise, small=small, nsamp=nsamp, peak=peak, equiv_cos=equiv_cos)
+
+
+def classes_from(units, spikes, meds, *, size_of, sd, noise, small, nsamp, peak, equiv_cos=0.97):
+    """The block dict the net is trained and checked with, from per-unit clean spikes and medians (raw
+    units), the block's noise windows (raw units) and the waveforms of units too small to be a class:
+    one class per group of templates at least equiv_cos alike (named as the largest), all in noise units."""
     # one class per group of alike templates (average linkage on the noise-scaled cosine)
     V = np.stack([(meds[c] / sd).ravel() for c in units])
     V /= np.maximum(np.linalg.norm(V, axis=1, keepdims=True), 1e-9)
@@ -238,7 +246,7 @@ def block_data(read_raw, res, clu, rows, kept, nsamp, peak, *, min_n=30, equiv_c
         grp = fcluster(linkage(V, method="average", metric="cosine"), t=1.0 - equiv_cos, criterion="distance")
     else:
         grp = np.ones(1, int)
-    size = {c: int((clu[rk] == c).sum()) for c in units}
+    size = size_of
     classes, members = [], []
     for g in np.unique(grp):
         m = [units[i] for i in np.where(grp == g)[0]]
@@ -308,13 +316,19 @@ def train(D, *, steps=3000, batch=64, width=64, lr=2e-3, seed=0, log=None):
 
 def infer(p, D, read_raw, times, batch=512):
     """The net's per-sample class probabilities (n, WIN, K) for windows centred on `times`."""
-    jax, jnp, _ = _jax()
-    f = jax.jit(lambda x: jax.nn.sigmoid(forward(p, x)))
     out = []
     for i in range(0, len(times), batch):
         X = np.stack([read_raw(int(t) - WIN // 2, int(t) + WIN // 2) for t in times[i:i + batch]]) / D["sd"]
-        out.append(np.asarray(f(jnp.asarray(X.astype(np.float32)))))
+        out.append(infer_windows(p, X, len(D["classes"]), batch=batch))
     return np.concatenate(out) if out else np.zeros((0, WIN, len(D["classes"])), np.float32)
+
+
+def infer_windows(p, X, n_classes, batch=512):
+    """The net's per-sample class probabilities (n, WIN, K) for windows X (n, WIN, C), in noise units."""
+    jax, jnp, _ = _jax()
+    f = jax.jit(lambda x: jax.nn.sigmoid(forward(p, x)))
+    out = [np.asarray(f(jnp.asarray(np.asarray(X[i:i + batch], np.float32)))) for i in range(0, len(X), batch)]
+    return np.concatenate(out) if out else np.zeros((0, WIN, n_classes), np.float32)
 
 
 def decode(o, thr, reach):
@@ -358,21 +372,38 @@ def explain_block(p, D, read_raw, res, rows_todo, rows_calib, *, thr=0.7, resid_
     """Per row of rows_todo: kind, the named classes (as their unit ids) with times and probabilities,
     the residual and the block's bound.  The bound: the resid_q quantile of the same check on
     kept detections (rows_calib) explained by the net."""
+    def windows(rows):
+        if not len(rows):
+            return np.zeros((0, WIN, len(D["sd"])), np.float32)
+        return np.stack([read_raw(int(res[r]) - WIN // 2, int(res[r]) + WIN // 2) for r in rows]) / D["sd"]
+
+    # calibration on kept spikes: what the check leaves on a spike the net does know
+    bound, ncal = residual_bound(p, D, windows(rows_calib), thr=thr, resid_q=resid_q, on_dt=on_dt)
+    return explain_windows(p, D, windows(rows_todo), bound, ncal, thr=thr, on_dt=on_dt)
+
+
+def residual_bound(p, D, Xcal, *, thr=0.7, resid_q=0.95, on_dt=3.0):
+    """(bound, n): the resid_q quantile of what the residual check leaves on windows Xcal (n, WIN, C, noise
+    units) of spikes the net knows, each explained by its unit(s) on the detection; inf below 20 of them."""
     nsamp, peak = D["nsamp"], D["peak"]
     reach = WIN // 4 + peak // 2
-    # calibration on kept spikes: what the check leaves on a spike the net does know
-    oc = infer(p, D, read_raw, res[rows_calib])
+    oc = infer_windows(p, Xcal, len(D["classes"]))
     cal = []
-    for i, r in enumerate(rows_calib):
-        Xw = read_raw(int(res[r]) - WIN // 2, int(res[r]) + WIN // 2) / D["sd"]
+    for i in range(len(Xcal)):
         named = [z for z in decode(oc[i], thr, reach) if abs(z[1]) <= on_dt] or decode(oc[i], thr, reach)[:1]
         if named:
-            cal.append(residual(D, Xw, named, nsamp, peak))
-    bound = float(np.quantile(cal, resid_q)) if len(cal) >= 20 else float("inf")
-    o = infer(p, D, read_raw, res[rows_todo])
+            cal.append(residual(D, Xcal[i], named, nsamp, peak))
+    return (float(np.quantile(cal, resid_q)) if len(cal) >= 20 else float("inf")), len(cal)
+
+
+def explain_windows(p, D, X, bound, ncal, *, thr=0.7, on_dt=3.0):
+    """explain_block's answer for windows X (n, WIN, C, noise units) centred on the detections."""
+    nsamp, peak = D["nsamp"], D["peak"]
+    reach = WIN // 4 + peak // 2
+    o = infer_windows(p, X, len(D["classes"]))
     out = []
-    for i, r in enumerate(rows_todo):
-        Xw = read_raw(int(res[r]) - WIN // 2, int(res[r]) + WIN // 2) / D["sd"]
+    for i in range(len(X)):
+        Xw = X[i]
         named = decode(o[i], thr, reach)
         n_net = len(named)
         rr = residual(D, Xw, named, nsamp, peak)
@@ -386,7 +417,7 @@ def explain_block(p, D, read_raw, res, rows_todo, rows_calib, *, thr=0.7, resid_
         else:
             kind = COLLISION
             named = on[:1] + [z for z in named if z is not on[0]]      # the one on the detection first
-        out.append((kind, [(D["classes"][k], dt, pr) for k, dt, pr in named], rr, bound, len(cal), n_net))
+        out.append((kind, [(D["classes"][k], dt, pr) for k, dt, pr in named], rr, bound, ncal, n_net))
     return out
 
 
