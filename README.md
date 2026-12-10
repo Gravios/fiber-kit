@@ -407,6 +407,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | command | what it does |
 |---|---|
 | `fiber-session` | Cluster a session group into fibers. |
+| `fiber-session-multishank` | Sort several spike groups (shanks) together as one new spike group: adds the super group to the session YAML (backed up once), merges the groups' spike times and waveforms, and runs `fiber-session` on it, so a unit between two shanks keeps the part of its footprint on the neighbour. `--groups 6,7 [-- <fiber-session args>]`. |
 | `fiber-stochastic` | Ensemble fibering by resampling: a diagnostic of how stable a sort is (not a pipeline stage). |
 | `fiber-raw-vs-stderiv` | Raw .fil vs stderiv discrimination of the original fibers. |
 | `fiber-chan-svd` | Per-channel SVD/PCA of cluster mean templates: which channels are invariant vs vary across the clusters (a merge/curation aid). |

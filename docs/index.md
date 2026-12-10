@@ -11,6 +11,8 @@ with the Qt/C++ **neurosuite-3** toolchain (klusters, neuroscope, ndmanager) for
   run stages and plans with `fiber-pipeline`, and configuration.
 - **[stages.md](stages.md)** — the complete **stage & parameter reference**: every `fiber-*` command
   with its positionals, flags, defaults and choices (generated from each stage's argument parser).
+  Also the stages outside the sorting plans, e.g. `fiber-rounds` for neurosuite-3's cleaning rounds
+  (the walkthrough is neurosuite-3's `doc/workflows/two-round-cleaning.md`).
 - **[config.md](config.md)** — every `FK_*` configuration knob, grouped by stage, with defaults and
   meanings (from `fiber-kit-exp.yaml`).
 - **[morphology.md](morphology.md)** — biophysical **forward modelling** (`fiber-morpho`):

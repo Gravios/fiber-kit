@@ -14,6 +14,7 @@ All notable changes to **fiber-kit**. Format loosely follows
   - the `FK_ROUNDS_*` knobs are in `fiber-kit-exp.yaml` (section K), and so in `fiber-kit-best.yaml`, `fiber-kit-klusters.yaml` and `docs/config.md` (513 knobs);
   - the example names in the help of `profileOverrides` (`FK_A`, `FK_B`, `FK_NAME`), which the check read as knobs, are real knob names now.
 - From neurosuite-3's audit `claude/rounds-audit-3-neuropixels-roadmap-2026-12-10`: E1, E2, E3, E5, I1 and I7.
+- **Docs, reviewed for outdated material:** the README's command table lacked `fiber-session-multishank` (test_readme failed since 0.88.0); `docs/pipeline.md`'s table of optional stages lacked `fiber-cnn` and `fiber-rounds`; `docs/index.md` now points to `fiber-rounds` and to neurosuite-3's walkthrough of the cleaning rounds.
 - **Docs:** `docs/neuropixels-plan.md` was reviewed against the cleaning rounds: a new section 10 with four open decisions (subtraction per event, the filtered data of a base, candidates from neighbouring tiles, one drift field for all rounds) and a phase 0b on the reference octrode. `docs/roadmap.md` lists the first real run of `fiber-rounds` and what is left open in the rounds.
 - **Checked:** test_rounds (34 checks):
   - the guard gives the same answer as testing every pair on 400 crowded spikes, and handles 60,000 in under 20 s;
