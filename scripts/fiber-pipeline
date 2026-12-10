@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.106.1"
+FK_RUNNER_VERSION="0.106.2"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -542,6 +542,10 @@ infer_session_variant() {   # stdout: the session's stderiv-family method token 
                                                        #   same method: stderiv_C5 beside stderiv_C5_U4 is ONE method
         n=$((n + 1)); tok="$t"
     done
+    # cmstd is the alias of stderiv_S3 that neurosuite-3 writes (ndm_extractspikes --method cmstd): a
+    # family member with a .spk of its own, counted like a suffixed one.  (stderivex, the other alias,
+    # is a feature space and owns no .spk.)
+    [ -e "$GSESS.spk.cmstd.$ELEC" ] && { n=$((n + 1)); tok=cmstd; }
     [ "$n" = 1 ] && echo "$tok"
     return 0
 }
@@ -1515,7 +1519,7 @@ print(n.layout_base(sys.argv[1], "clu", sys.argv[2]))' "$SESS" "$ELEC")" || {
         REALIGN_VARIANT="$(infer_session_variant)"
         if [ -n "$REALIGN_VARIANT" ] && [ "$REALIGN_VARIANT" != stderiv ]; then
             echo "fiber-pipeline: method token '$REALIGN_VARIANT' read off $GSESS.spk.$REALIGN_VARIANT.$ELEC (FK_REALIGN_VARIANT / --method overrides)" >&2
-        elif [ -z "$REALIGN_VARIANT" ] && compgen -G "$GSESS.spk.stderiv_*.$ELEC" >/dev/null; then
+        elif [ -z "$REALIGN_VARIANT" ] && { compgen -G "$GSESS.spk.stderiv_*.$ELEC" >/dev/null || [ -e "$GSESS.spk.cmstd.$ELEC" ]; }; then
             echo "fiber-pipeline: cannot pin ONE method token from the stderiv-family .spk set for group $ELEC; naming falls back to 'stderiv' -- set FK_REALIGN_VARIANT or pass --method" >&2
         fi
     fi

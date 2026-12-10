@@ -4,6 +4,14 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.106.2] — the runner reads the method `cmstd` off the session; six tests brought up to date
+
+- **`fiber-pipeline` names a `cmstd` session's files `cmstd`.** With no `--method`, the runner reads the method off the group's stderiv-family `.spk`. It knew `stderiv` and `stderiv_<…>` but not `cmstd`, the alias of `stderiv_S3` that neurosuite-3 writes (since 0.103). On a session whose waveforms are `.spk.cmstd.N` it fell back to the literal `stderiv` without a word, so a plan looked for `.clu.stderiv.N.<stage>` beside files named `.cmstd.`. `cmstd` is now counted like a suffixed token; beside another base-rate method nothing is pinned, as before.
+- **Six tests failed on `main` since 2026-12-05 / 12-07** and pass again. None came from a fault in a stage:
+  - five wrote all-pairs waveforms under the bare token `stderiv`, which since 0.103 means "the session's `sdiffPairs` pattern" and is refused without one. They use `cmstd` now, as the tests updated in 0.103 do (test_session_commit_peak, test_realign_duplicates, test_session_exclude_units, test_session_realign_e2e, test_subsession);
+  - test_runner_timing still expected the step lines of the run log as they were before the compact log of 2026-12-05.
+- **Checked:** `test/run_all.py` passes in full. test_pin_method_supersampled: a session with only `.spk.cmstd` is named `cmstd`; `cmstd` beside `stderiv_C5` is not pinned (NEGATIVE CONTROL); both new checks fail without the runner's fix.
+
 ## [0.106.1] — fiber-rounds: three fixes from the audit; the config-doc check passes again
 
 - **Assign can run again after the merge.** Round 1's curated sort is the newest `.clu` stage *that labels round 1's `.res`*. Before, the newest stage of any kind was taken, and after a merge that was the merge's own `.clu…rounds` on round 1's base: the stage stopped with "7,435 labels for 5,339 spikes".

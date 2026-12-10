@@ -53,6 +53,14 @@ def main():
           "... and fiber-session is handed it, with the .clu named after it", out[-600:])
     out = dry(["standard", "stderiv_C5", "stderiv_C6"])
     check("cannot pin ONE method token" in out, "NEGATIVE CONTROL: two base-rate methods are still not pinned", out[-400:])
+    # cmstd, neurosuite-3's alias of stderiv_S3, owns a .spk and is read off like a suffixed token
+    out = dry(["standard", "cmstd"])
+    check("method token 'cmstd' read off" in out and "cannot pin" not in out and "s.clu.cmstd.8.x" in out,
+          "a session whose only stderiv-family waveforms are .spk.cmstd: the method is cmstd, not the literal stderiv",
+          out[-400:])
+    out = dry(["standard", "cmstd", "stderiv_C5"])
+    check("cannot pin ONE method token" in out, "NEGATIVE CONTROL: cmstd beside another base-rate method is not pinned",
+          out[-400:])
     out = dry(["standard", "stderiv_C5_U4"])
     check("method token 'stderiv_C5_U4'" not in out, "a _U copy alone does not name the method", out[-400:])
     print(f"test_pin_method_supersampled: {'PASS' if not fails else 'FAIL'} ({fails} failed)")
