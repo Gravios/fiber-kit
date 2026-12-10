@@ -118,9 +118,9 @@ def main():
         r = fk("list", "profiles", "extra", cwd=tmp)
         check(r.returncode != 0 and "no further arguments" in (r.stderr + r.stdout), "fk list profiles takes no further arguments")
         r = fk("list", "profiles", "--names", cwd=tmp)
-        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold"], f"fk list profiles --names ({r.stdout.split()})")
+        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold", "rounds"], f"fk list profiles --names ({r.stdout.split()})")
         r = fk("list", "config", "--names", cwd=tmp)
-        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold"], f"fk list config --names ({r.stdout.split()})")
+        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold", "rounds"], f"fk list config --names ({r.stdout.split()})")
         r = fk("set", "config", "--profile", "best.yaml", cwd=tmp)
         same = os.path.exists(os.path.join(tmp, "fiber-kit.yaml")) and \
             read(os.path.join(tmp, "fiber-kit.yaml")) == read(os.path.join(PKG, "fiber-kit-best.yaml"))

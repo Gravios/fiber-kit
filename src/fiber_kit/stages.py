@@ -94,6 +94,9 @@ STAGES = (
     Stage("fiber-cnn", "fiber_cnn", "post",
           "explain the noise cluster's spikes with a CNN trained per block on sums of the block's clean spikes, "
           "checked by the residual of the units it names, on the .fil -> .<in>_cnn (needs fiber-kit[cnn])"),
+    Stage("fiber-rounds", "fiber_rounds", "post",
+          "cleaning rounds: give round 2's spikes to round 1's curated units (fiber-cnn or templates, checked by "
+          "the residual; refractory and cap guards) -> .<r1>; or merge both curated rounds -> round 1's base .rounds"),
     Stage("fiber-clean", "fiber_clean", "post",
           "core cut per cluster + quality value: cut-off spikes, dirty and too-small clusters -> noise -> "
           ".<in>_clean"),
@@ -113,6 +116,7 @@ _BY_NAME = {s.name: s for s in STAGES}
 # first two --clu-stage is the OUTPUT, so they get --in only.  The longer names keep working.
 IO = {
     "fiber-session": {"--in": "--in-stage"},
+    "fiber-rounds": {"--method": "--clu-method"},
     "fiber-stochastic": {"--in": "--in-stage"},
     "fiber-refine": {"--out": "--out-stage"},
     "fiber-realign": {"--out": "--out-stage"},

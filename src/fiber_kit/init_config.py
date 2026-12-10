@@ -15,6 +15,8 @@ the package:
     klusters-manifold  fiber-kit-klusters-manifold.yaml  the refinement profile: fiber-manifold alone
                                  (the off-spike-channel field manifold of a selected unit, as children +
                                  the .fet.manifold feature space); the fiber-kit-manifold plugin's config
+    rounds  fiber-kit-rounds.yaml  the cleaning-rounds profile: fiber-rounds alone (round 2's spikes given to
+                                 round 1's curated units, FK_ROUNDS_DO=assign; both rounds merged, =merge)
 
 `fk set config --profile best` (or `fiber-kit-init --profile best`) copies one into the current directory
 as fiber-kit.yaml, to edit there; `fk list config` lists them and says which one ./fiber-kit.yaml is.
@@ -43,8 +45,10 @@ EXP_TEMPLATE = "fiber-kit-exp.yaml"
 BEST_TEMPLATE = "fiber-kit-best.yaml"
 KLUSTERS_TEMPLATE = "fiber-kit-klusters.yaml"
 KLUSTERS_MANIFOLD_TEMPLATE = "fiber-kit-klusters-manifold.yaml"
+ROUNDS_TEMPLATE = "fiber-kit-rounds.yaml"
 PROFILES = {"base": TEMPLATE, "exp": EXP_TEMPLATE, "best": BEST_TEMPLATE,
-            "klusters": KLUSTERS_TEMPLATE, "klusters-manifold": KLUSTERS_MANIFOLD_TEMPLATE}   # short name -> packaged file
+            "klusters": KLUSTERS_TEMPLATE, "klusters-manifold": KLUSTERS_MANIFOLD_TEMPLATE,
+            "rounds": ROUNDS_TEMPLATE}   # short name -> packaged file
 TARGET = "fiber-kit.yaml"                                                      # what a session folder reads
 
 

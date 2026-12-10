@@ -226,6 +226,19 @@ CATALOG = {
         _p("collision-as", "str", "unit", "where collisions go", choices=("unit", "cluster")),
         _p("children", "int", 1, "also write <out>_h: the explained spikes under one collision cluster, a child "
            "per kind and unit", choices=(0, 1))]),
+    "fiber-rounds": dict(input=True, tags=["in", "out"], params=[  # round 2 given to round 1's units / merged; not in `all`
+        _p("do", "str", "assign", "assign: give round 2's spikes to round 1's units; merge: both curated rounds as "
+           "one sort on round 1's base", choices=("assign", "merge")),
+        _p("assign", "str", "auto", "who judges: cnn (needs fiber-kit[cnn]) | template | auto",
+           choices=("auto", "cnn", "template")),
+        _p("r1-stage", "str", "auto", "round 1's curated clu stage (auto: the newest)"),
+        _p("block-min", "float", 30.0, "minutes per block"),
+        _p("steps", "int", 3000, "cnn: training steps per block"),
+        _p("thr", "float", 0.7, "cnn: output probability a unit must reach"),
+        _p("resid-q", "float", 0.95, "an answer is clean within this quantile of a held-out round-1 spike's residual"),
+        _p("refractory-ms", "float", 1.0, "a unit's spikes closer than this: the worse one is a residue"),
+        _p("cap-ratio", "float", 0.5, "a unit is given at most this share of its round-1 spikes"),
+        _p("cap-min", "int", 50, "a unit may always be given this many")]),
     "fiber-polish": dict(input=True, tags=["in", "out"], params=[  # strip + pool rkk, islands, reverse-strip merge; not in `all`
         _p("loops", "int", 2, "strip -> pool -> full-dimensional rkk rounds (0 = skip)"),
         _p("rounds", "int", 2, "island -> merge rounds (0 = skip)"),

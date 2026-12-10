@@ -1,0 +1,250 @@
+"""fiber-rounds: round 2's spikes given to round 1's curated units, and the two rounds merged.
+
+A synthetic 150 s group (test_unmix's units).  Round 1's signal holds units A, B, C; round 1 detected
+and curated most of their spikes.  Round 2's signal is round 1's with those spikes subtracted, so it
+holds what round 1 missed -- spikes of A, B and C -- and a cell D that round 1 never had, plus residues
+of a subtraction (25 % or 70 % of the spike) on some round-1 spikes: the strong ones look like the unit
+and are caught by the refractory guard.  Round 2 detects all of them, and detections of pure
+noise as a NEGATIVE CONTROL.
+
+Checked: the names (parent_base); with --assign template and (with JAX) cnn, round 2's spikes of A, B, C
+go to their unit, D's do not, residues are not given to the unit they sit on, noise detections stay
+new; the guards (refractory, cap); the .clu ids (relabel); the merge rules (ids kept only for units the
+assign stage could give spikes to, a new id otherwise, duplicates dropped, time order, rounds); and the
+command, both --do assign and --do merge, on files.
+"""
+import os
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "src"))
+sys.path.insert(0, HERE)
+
+from fiber_kit import fiber_deconv as fd           # noqa: E402
+from fiber_kit import fiber_rounds as fr           # noqa: E402
+from fiber_kit import neuro_io as nio              # noqa: E402
+from test_deconv import NSAMP, PEAK, SR, C, noise, place, raw_template   # noqa: E402
+from test_unmix import A, B, CC, D, SHAPES         # noqa: E402
+
+TRUE_NEW, TRUE_RESIDUE, TRUE_NOISE = -1, -2, -3
+
+
+def build(rng, dur_s=150.0):
+    """(fil1, fil2, res1, clu1, spk1, res2, truth2): round 1's and round 2's signals (int16), round 1's
+    curated detections and raw waveforms, round 2's detections with the truth (a unit, or TRUE_*)."""
+    dur = int(dur_s * SR)
+    base_noise = noise(rng, dur, 14.0)
+    fil1, fil2 = base_noise.copy(), base_noise.copy()
+    T = {k: raw_template(*v) for k, v in SHAPES.items()}
+    r1, r2 = [], []
+    t = 2000.0
+    while t < dur - 3000:
+        case = rng.choice(["kept", "missed", "D", "residue", "noise"], p=[0.70, 0.12, 0.08, 0.04, 0.06])
+        k = int(rng.choice([A, B, CC]))
+        tf = t + rng.uniform(0, 1)
+        a = rng.normal(1.0, 0.06)
+        if case == "kept":
+            place(fil1, T[k], tf, a); r1.append((tf, k))
+        elif case == "residue":              # a round-1 spike, 25 % or 70 % of it left behind by the subtraction
+            g = float(rng.choice([0.25, 0.7]))
+            place(fil1, T[k], tf, a); place(fil2, T[k], tf, g * a); r1.append((tf, k)); r2.append((tf, TRUE_RESIDUE))
+        elif case == "missed":
+            place(fil1, T[k], tf, a); place(fil2, T[k], tf, a); r2.append((tf, k))
+        elif case == "D":
+            place(fil1, T[D], tf, a); place(fil2, T[D], tf, a); r2.append((tf, TRUE_NEW))
+        else:
+            r2.append((tf, TRUE_NOISE))
+        t += rng.uniform(4 * NSAMP, 9 * NSAMP)
+    q = lambda x: np.clip(np.round(x), -32768, 32767).astype(np.int16)   # noqa: E731
+    fil1, fil2 = q(fil1), q(fil2)
+    res1 = np.array([int(round(e[0])) for e in r1], np.int64)
+    clu1 = np.array([e[1] for e in r1], np.int64)
+    res2 = np.array([int(round(e[0])) for e in r2], np.int64)
+    truth2 = np.array([e[1] for e in r2], np.int64)
+    spk1 = np.stack([fil1[x - PEAK:x - PEAK + NSAMP] for x in res1])
+    return fil1, fil2, res1, clu1, spk1, res2, truth2
+
+
+def main():
+    ok = 0
+
+    def check(name, cond, detail=""):
+        nonlocal ok
+        if not cond:
+            print(f"  FAIL {name} {detail}")
+        assert cond, name
+        ok += 1
+        print(f"  ok  {name}")
+
+    # names
+    check("parent_base: rat01-es1 -> rat01-e (round 1); rat01-s1 -> rat01; rat01-es1s2 -> rat01-es1 (round 2)",
+          fr.parent_base("/d/rat01-es1") == ("/d/rat01-e", 1) and fr.parent_base("rat01-s1") == ("rat01", 1)
+          and fr.parent_base("rat01-es1s2") == ("rat01-es1", 2))
+    check("NEGATIVE CONTROL: parent_base of a base that is no subtraction: none",
+          fr.parent_base("rat01") == (None, None) and fr.parent_base("rat01-e") == (None, None)
+          and fr.parent_base("rat-2026s1x") == (None, None) and fr.parent_base("rat01-qs1") == (None, None))
+
+    rng = np.random.default_rng(5)
+    fil1, fil2, res1, clu1, spk1, res2, truth2 = build(rng)
+    read2 = fd.memmap_reader(fil2, np.arange(C))
+    units = [A, B, CC]
+    given_unit = np.isin(truth2, units)
+
+    def rates(u, how):
+        g = np.isin(u["kind"], fr.GIVEN)
+        right = float((g & (u["unit"] == truth2))[given_unit].mean())
+        wrong = float((g & (u["unit"] != truth2))[given_unit].mean())
+        dg = float(g[truth2 == TRUE_NEW].mean())
+        rg = float(g[truth2 == TRUE_RESIDUE].mean())
+        ng = float(g[truth2 == TRUE_NOISE].mean())
+        print(f"      {how}: missed spikes to their unit {right:.1%} (another unit {wrong:.1%}) | D given {dg:.1%} | "
+              f"residues given {rg:.1%} | noise given {ng:.1%}")
+        return right, wrong, dg, rg, ng
+
+    kw = dict(units=units, n_samples=fil2.shape[0], block_min=3.0, min_n=30)
+    ut = fr.assign(read2, res1, clu1, spk1, res2, NSAMP, PEAK, SR, how="template", log=print, **kw)
+    right, wrong, dg, rg, ng = rates(ut, "template")
+    check("template: >= 85 % of round 2's spikes of A, B, C go to their unit, <= 3 % to another", right >= 0.85 and wrong <= 0.03)
+    check("template: <= 10 % of D's spikes (a cell round 1 never had) are given to a unit", dg <= 0.10)
+    check("template: <= 5 % of the residues are given to a unit", rg <= 0.05)
+    check("NEGATIVE CONTROL: template: <= 3 % of noise detections are given to a unit", ng <= 0.03)
+
+    try:
+        import jax  # noqa: F401
+        import optax  # noqa: F401
+        have_jax = True
+    except ImportError:
+        have_jax = False
+    if have_jax:
+        uc = fr.assign(read2, res1, clu1, spk1, res2, NSAMP, PEAK, SR, how="cnn", steps=800, width=32, log=print, **kw)
+        right, wrong, dg, rg, ng = rates(uc, "cnn")
+        check("cnn: >= 85 % of round 2's spikes of A, B, C go to their unit, <= 3 % to another", right >= 0.85 and wrong <= 0.03)
+        check("cnn: <= 10 % of D's spikes are given to a unit", dg <= 0.10)
+        check("cnn: <= 5 % of the residues are given to a unit", rg <= 0.05)
+        check("NEGATIVE CONTROL: cnn: <= 3 % of noise detections are given to a unit", ng <= 0.03)
+    else:
+        print("  -- cnn: SKIP (no jax / optax)")
+
+    # the guards, on a hand-made answer
+    ref = int(round(1e-3 * SR))
+    r1g = np.array([10_000, 50_000], np.int64)
+    c1g = np.array([A, A], np.int64)
+    r2g = np.array([10_000 + ref // 2, 30_000, 30_000 + ref // 3, 70_000], np.int64)
+    u = dict(kind=np.array([fr.ONE] * 4, np.int8), unit=np.array([A] * 4, np.int64), resid=np.array([1.0, 2.0, 1.5, 3.0]))
+    fr.guard(u, r1g, c1g, r2g, SR, refractory_ms=1.0, cap_ratio=0.5, cap_min=1)
+    check("guard: within 1 ms of a round-1 spike of the unit -> refractory; of two round-2 spikes 1/3 ms apart the "
+          "worse fit -> refractory; beyond the cap (1) the worse fit -> capped",
+          u["kind"].tolist() == [fr.REFRACTORY, fr.REFRACTORY, fr.ONE, fr.CAPPED])
+    u2 = dict(kind=np.array([fr.ONE] * 2, np.int8), unit=np.array([A, A], np.int64), resid=np.array([1.0, 1.0]))
+    fr.guard(u2, r1g, c1g, np.array([20_000, 40_000], np.int64), SR, cap_min=50)
+    check("NEGATIVE CONTROL: guard: spikes far apart, under the cap: untouched", u2["kind"].tolist() == [fr.ONE, fr.ONE])
+
+    # relabel
+    uu = dict(kind=np.array([fr.ONE, fr.COLLISION, fr.RESIDUE, fr.REFRACTORY, fr.UNEXPLAINED, fr.CAPPED, fr.UNEXPLAINED], np.int8),
+              unit=np.array([A, B, A, A, -1, CC, -1], np.int64))
+    lab, R, mp = fr.relabel(uu, np.array([5, 5, 6, 7, 1, 8, 9]), top=10)
+    check("relabel: given -> the unit, residues -> top+1, the rest keep their round-2 cluster from top+2 on (1 stays 1)",
+          R == 11 and lab.tolist() == [A, B, 11, 11, 1, 12 + [5, 6, 7, 8, 9].index(8), 12 + [5, 6, 7, 8, 9].index(9)])
+    lab0, _, _ = fr.relabel(uu, None, top=10)
+    check("relabel without round-2 clusters: the rest in top+2", lab0.tolist() == [A, B, 11, 11, 12, 12, 12])
+
+    # merge
+    m1 = np.array([100, 300, 500], np.int64); k1 = np.array([A, B, 1], np.int64)
+    m2 = np.array([300, 200, 400, 600], np.int64); k2 = np.array([B, A, CC, 1], np.int64)
+    o, labm, rd, mp, nd = fr.merge(m1, k1, m2, k2, units={A, B}, top=5)
+    t = np.r_[m1, m2][o]
+    check("merge: time order; a round-2 spike on the same sample as a round-1 spike of the same cluster dropped",
+          t.tolist() == [100, 200, 300, 400, 500, 600] and nd == 1 and rd.tolist() == [1, 2, 1, 2, 1, 2])
+    check("merge: round-2 clusters that are round-1 units the assign stage could give keep their id; 1 stays 1",
+          labm.tolist() == [A, A, B, 6, 1, 1] and mp[A] == A and mp[B] == B and mp[1] == 1)
+    check("NEGATIVE CONTROL: merge: a round-2 cluster numbered like a round-1 unit it was not given (CC) gets a new id",
+          mp[CC] == 6)
+    o, labm, rd, mp, nd = fr.merge(np.array([100, 90, 500], np.int64), k1, np.array([95, 600], np.int64),
+                                   np.array([A, B], np.int64), units={A, B}, top=5)
+    check("merge: round 1's rows keep their order (one out of time order), round 2's go among them by time",
+          np.r_[[100, 90, 500], [95, 600]][o].tolist() == [95, 100, 90, 500, 600] and rd.tolist() == [2, 1, 1, 1, 2],
+          str(np.r_[[100, 90, 500], [95, 600]][o].tolist()))
+
+    # the merged .fet: round 2's rows through round 1's PCA basis, checked on round 1 first
+    from fiber_kit import fiber_pca as fp
+    spk2 = np.stack([fil2[x - PEAK:x - PEAK + NSAMP] for x in res2]).astype(np.int16)
+    W = spk1.astype(np.float64)
+    means = W.mean(0).T                                                  # (C, NSAMP)
+    evec = np.stack([np.linalg.svd(W[:, :, c] - means[c], full_matrices=False)[2][:3] for c in range(C)])
+    basis = dict(nCh=C, data2use=NSAMP, nComp=3, centered=1, recShift=0, method=0, nInputChannels=0,
+                 means=means, evec=evec)
+    pk = lambda w: np.abs(w.astype(np.float64)).max(1).round()           # noqa: E731
+    P1 = fp.cluster_features(spk1.astype(np.float32), basis, realign=False)
+    fet1 = np.hstack([np.round(P1), pk(spk1), res1[:, None]]).astype(np.int64)
+    rows2, why = fr.merged_fet(fet1, spk1, spk2, basis, res2)
+    want = np.hstack([np.round(fp.cluster_features(spk2.astype(np.float32), basis, realign=False)), pk(spk2),
+                      res2[:, None]]).astype(np.int64)
+    check("merged .fet: round 2's rows are their waveforms through round 1's basis, the peaks and the time",
+          rows2 is not None and np.array_equal(rows2, want), why)
+    bad = fet1.copy(); bad[:, :3 * C] *= 3
+    check("NEGATIVE CONTROL: merged .fet: a round-1 .fet the basis does not reproduce gives none",
+          fr.merged_fet(bad, spk1, spk2, basis, res2)[0] is None)
+
+    # the command
+    with tempfile.TemporaryDirectory() as td:
+        y = ("acquisitionSystem: {nChannels: 8, samplingRate: 32552, nBits: 16}\nspikeDetection:\n  channelGroups:\n"
+             "    - channels: [0,1,2,3,4,5,6,7]\n      nSamples: 42\n      peakSampleIndex: 21\n      nFeatures: 3\n")
+        b1, b2 = os.path.join(td, "syn-e"), os.path.join(td, "syn-es1")
+        for b in (b1, b2):
+            open(f"{b}.yaml", "w").write(y)
+        res1.tofile(f"{b1}.res.1"); spk1.astype(np.int16).tofile(f"{b1}.spk.1")
+        spk1.astype(np.int16).tofile(f"{b1}.spk.stderiv.1")               # stands in for the method's waveforms
+        nio.write_clu(b1, 1, clu1, variant="stderiv", tag="curated")
+        fil2.tofile(f"{b2}.fil"); res2.tofile(f"{b2}.res.1")
+        spk2.tofile(f"{b2}.spk.1"); spk2.tofile(f"{b2}.spk.stderiv.1")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("FK_")}
+        env["PYTHONPATH"] = os.pathsep.join([os.path.join(HERE, "..", "src"), env.get("PYTHONPATH", "")]).rstrip(os.pathsep)
+        run = lambda *x: subprocess.run([sys.executable, "-m", "fiber_kit.fiber_rounds", b2, "1", *x],  # noqa: E731
+                                        capture_output=True, text=True, env=env, timeout=1800)
+        r = run("--assign", "template", "--block-min", "3")
+        if r.returncode:
+            print(r.stderr[-3000:])
+        check("fiber-rounds --do assign exits 0", r.returncode == 0)
+        _, got = nio.read_clu_file(f"{b2}.clu.stderiv.1.r1")
+        lab_ref, R, _ = fr.relabel(ut, None, top=int(clu1.max()))
+        check("assign writes relabel() of the same answer (round 1 read from syn-e, the curated stage)",
+              np.array_equal(got, lab_ref) and "syn-e.clu.stderiv.1.curated" in r.stderr, r.stderr[-800:])
+        man = f"{b2}.rounds.stderiv.1.r1.tsv"
+        h = fr.read_manifest_header(man)
+        rows = [l for l in open(man).read().splitlines() if not l.startswith("#")]
+        check("the manifest: units and residue cluster in its header, a row per round-2 spike",
+              h["units"] == f"{A},{B},{CC}" and int(h["residue_cluster"]) == R and len(rows) - 1 == len(res2)
+              and rows[0].split("\t") == list(fr.MANIFEST_COLS))
+        # curation: the D spikes the stage left new become a unit of their own (id 40), the residues are deleted
+        cur = got.copy()
+        cur[(got == int(clu1.max()) + 2) & (truth2 == TRUE_NEW)] = 40
+        cur[got == R] = 0
+        nio.write_clu(b2, 1, cur, variant="stderiv", tag="r1")
+        r = run("--do", "merge")
+        if r.returncode:
+            print(r.stderr[-3000:])
+        check("fiber-rounds --do merge exits 0", r.returncode == 0)
+        tm = nio.read_res_file(f"{b1}.res.1.rounds")
+        _, km = nio.read_clu_file(f"{b1}.clu.stderiv.1.rounds")
+        _, rnd = nio.read_clu_file(f"{b1}.rnd.stderiv.1.rounds")
+        sm = nio.open_spk_file(f"{b1}.spk.stderiv.1.rounds", NSAMP, C)
+        o, labm, rd, mp, nd = fr.merge(res1, clu1, res2, cur, {A, B, CC}, top=int(clu1.max()))
+        check("merge writes the .res (in time order), .clu, .rnd and .spk of merge() on round 1's base, stage 'rounds'",
+              np.array_equal(tm, np.r_[res1, res2][o]) and np.all(np.diff(tm) >= 0) and np.array_equal(km, labm)
+              and np.array_equal(rnd, rd) and len(sm) == len(tm)
+              and np.array_equal(np.asarray(sm[rnd == 2][:5]), spk2[o[rd == 2][:5] - len(res1)]))
+        given = np.isin(ut["kind"], fr.GIVEN)
+        check("merge: a unit holds its round-1 spikes and the round-2 spikes given to it; D is a new unit above "
+              "round 1's ids",
+              all(int((km == k).sum()) == int((clu1 == k).sum()) + int((given & (ut["unit"] == k)).sum()) for k in units)
+              and mp[40] > int(clu1.max()) and int((km == mp[40]).sum()) == int((cur == 40).sum()))
+        check("merge says it wrote no .fet without round 1's PCA basis", "no .fet.stderiv written" in r.stderr, r.stderr[-600:])
+    print(f"\ntest_rounds: {ok} checks, 0 failed")
+
+
+if __name__ == "__main__":
+    main()

@@ -2218,6 +2218,84 @@ Positional: `base`, `elec`
 | `--dot-n` | `1000` | spikes per unit the dot is measured on, spread over the session (default 1000) |
 | `--spk` | `""` | the .spk the dot is measured on (default: the method's, the one Klusters shows) |
 | `--cli` | `""` | the cluster-information file (default: the input stage's .cli) |
+### `fiber-rounds`
+
+Cleaning rounds (0.106.0), for neurosuite-3's two-round cleaning: round 1 is sorted and curated on a
+signal base (`rat01-e`), `ndm_stripdat` subtracts its units and the recording carries on as
+`rat01-es1`, where round 2 detects what round 1 missed.  Run on round 2's base; round 1's base is the
+same name less its last code (`--r1-base` names another), its curated `.clu` the newest one of the
+method and group (`--r1-stage`).  Knobs `FK_ROUNDS_*`; the `rounds` profile runs this stage alone.
+
+**`--do assign`** (before round 2 is curated) asks of each round-2 spike: is it one of round 1's
+units?  The examples are round 1's clean spikes, cut from its raw `.spk` (round 1's `.fil` is gone once
+its round is subtracted): isolated from both rounds' detections, the better half by misfit, denoised by
+8 principal components, per block of `--block-min` minutes.  The noise is round 2's `.fil`, where the
+spikes are judged.
+
+- `--assign cnn`: fiber-cnn's net, trained per block on these examples, names the units in each
+  round-2 spike's window.  The answer counts only when subtracting them leaves a residual within the
+  `--resid-q` quantile of a held-out round-1 spike's own (placed in held-out noise windows).
+- `--assign template`: the nearest round-1 template (lag ±2, gain 0.6-1.6) under the same bound;
+  no JAX.  `auto` (default): cnn when JAX is installed.
+- **Guards** (from neurosuite-3's process_shadowcluster):
+  - a spike given to unit k within `--refractory-ms` of one of k's round-1 spikes, or of a
+    better-fitting round-2 spike given to k, is a residue;
+  - a unit is given at most max(`--cap-min`, `--cap-ratio` × its round-1 spikes); beyond that, the
+    worst-fitting stay new.
+
+It writes `<r2>.clu.<method>.<g>.r1` (`--out`):
+- given spikes in their unit's cluster, with the same id as in round 1;
+- residues in one cluster R = top + 1 (top is round 1's highest id);
+- the rest in their round-2 cluster (`--in` or `FK_ROUNDS_IN`, else the base `.clu` if there is one;
+  0 and 1 as they are, others from top + 2), or all in top + 2.
+
+The manifest `<r2>.rounds.<method>.<g>.r1.tsv` has a row per spike (kind: one, collision, residue,
+refractory, capped, unexplained; unit, dt, p, residual, bound). Its header names the round-1 file, the
+units and R.
+
+**`--do merge`** (after round 2 is curated in Klusters) writes both rounds as one sort on round 1's
+base, stage `rounds`:
+- `.res` in time order, `.clu`, `.rnd` (each spike's round, in `.clu` format);
+- the method's and the raw `.spk`;
+- the `.fet`: round 1's rows as they are, round 2's projected through round 1's PCA basis (with the
+  peak columns and the time, as round 1's `.fet` has them). It is written only when round 1's own
+  waveforms, projected the same way, give round 1's `.fet`.
+
+Round 1's rows keep their order (they are the group's rows), and round 2's go among them by time, so
+neurosuite-3's `process_compactstage` can make an added-rows stage of it.
+
+A round-2 cluster keeps its id only when it is a round-1 unit the assign manifest could give spikes
+to. Every other round-2 cluster gets a new id above round 1's, so a cluster Klusters made in round 2
+never lands on a round-1 unit. A round-2 spike on the same sample as a round-1 spike of the same
+cluster is dropped, and the ISIs below `--refractory-ms` that the merge makes across the rounds are
+reported per unit.
+
+Synthetic check (test_rounds): round 2's spikes of round-1 units went to their unit 96 % (template) and
+98-99 % (cnn) of the time, none to another unit. Spikes of a cell round 1 never had, residues of the
+subtraction and noise detections were given to a unit in none of the cases.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | the method token of the .clu (default stderiv) |
+| `--in` | — | assign: round 2's clu stage whose clusters the new spikes keep (default or '': FK_ROUNDS_IN, else the base .clu if there is one, else none); merge: round 2's curated stage (default or '': FK_ROUNDS_IN, else the newest) |
+| `--out` | — | output stage (assign: r1, merge: rounds) |
+| `--r1-base` | `""` | round 1's base (default: this base less its last code) |
+| `--assign-tag` | `r1` | merge: the assign stage whose manifest names the units |
+| `--do` | `assign` | assign (before round 2 is curated) \| merge (after) [FK_ROUNDS_DO; default assign] — choices: `assign`, `merge` |
+| `--assign` | `auto` | who judges a round-2 spike: cnn \| template \| auto (cnn with JAX) [FK_ROUNDS_ASSIGN; default auto] — choices: `auto`, `cnn`, `template` |
+| `--r1-stage` | `auto` | round 1's curated clu stage (auto: the newest of the method and group; '' = the base .clu) [FK_ROUNDS_R1_STAGE; default auto] |
+| `--block-min` | `30.0` | minutes per block (one net, one set of examples) [FK_ROUNDS_BLOCK_MIN; default 30.0] |
+| `--min-n` | `30` | spikes a round-1 unit needs in a block to be a class [FK_ROUNDS_MIN_N; default 30] |
+| `--steps` | `3000` | cnn: training steps per block [FK_ROUNDS_STEPS; default 3000] |
+| `--width` | `64` | cnn: channels of the net's hidden layers [FK_ROUNDS_WIDTH; default 64] |
+| `--thr` | `0.7` | cnn: output probability a unit must reach [FK_ROUNDS_THR; default 0.7] |
+| `--resid-q` | `0.95` | quantile of the held-out round-1 spikes' residual that bounds an answer [FK_ROUNDS_RESID_Q; default 0.95] |
+| `--refractory-ms` | `1.0` | a unit's spikes closer than this (ms): the worse one is a residue [FK_ROUNDS_REFRACTORY_MS; default 1.0] |
+| `--cap-ratio` | `0.5` | a unit is given at most this share of its round-1 spikes (or --cap-min) [FK_ROUNDS_CAP_RATIO; default 0.5] |
+| `--cap-min` | `50` | a unit may always be given this many [FK_ROUNDS_CAP_MIN; default 50] |
+| `--seed` | `0` | random seed [FK_ROUNDS_SEED; default 0] |
 ### `fiber-unmix-children`
 
 A `fiber-unmix` stage as a hierarchical session (`.clu` + `.clc` + `.clp`): every one-unit spike sits
@@ -2711,7 +2789,7 @@ Write a shipped config profile (`--profile base|exp|best`, or a path) into the c
 
 | flag | default | description |
 |---|---|---|
-| `-p` (`--profile`) | — | profile: base (fiber-kit.yaml), exp (fiber-kit-exp.yaml), best (fiber-kit-best.yaml), klusters (fiber-kit-klusters.yaml), klusters-manifold (fiber-kit-klusters-manifold.yaml), or a path to a yaml (default: base; --exp = exp) |
+| `-p` (`--profile`) | — | profile: base (fiber-kit.yaml), exp (fiber-kit-exp.yaml), best (fiber-kit-best.yaml), klusters (fiber-kit-klusters.yaml), klusters-manifold (fiber-kit-klusters-manifold.yaml), rounds (fiber-kit-rounds.yaml), or a path to a yaml (default: base; --exp = exp) |
 | `-o` (`--output`) | `fiber-kit.yaml` | destination path (default: ./fiber-kit.yaml) |
 | `-f` (`--force`) | flag (off) | overwrite the destination if it already exists |
 | `--exp` | flag (off) | the same as --profile exp (kept from earlier versions) |

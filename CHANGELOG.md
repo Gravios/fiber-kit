@@ -4,6 +4,28 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.106.0] — fiber-rounds: round 2's spikes given to round 1's curated units, and the rounds merged
+
+- **`fiber-rounds`** (a post stage; the new `rounds` profile runs it alone) takes neurosuite-3's two-round cleaning from detection to one sort. Run it on round 2's signal base (`rat01-es1`). Round 1's base is the same name less its last code (`rat01-e`), its curated `.clu` the newest of the method and group.
+  - `--do assign`, before round 2 is curated: each round-2 spike is judged against round 1's units. fiber-cnn's net is trained per block on round 1's clean spikes, cut from its raw `.spk` because round 1's `.fil` is gone after its round. The noise windows come from round 2's `.fil`. An answer counts only when subtracting the named unit leaves a residual within the `--resid-q` quantile of a held-out round-1 spike's own. `--assign template` (the nearest template under the same bound) needs no JAX.
+  - Guards, from neurosuite-3's process_shadowcluster:
+    - within `--refractory-ms` of one of the unit's round-1 spikes, or of a better-fitting round-2 spike, is a residue;
+    - at most max(`--cap-min`, `--cap-ratio` × the unit's round-1 spikes) per unit.
+  - The `.clu` (stage `r1`) puts a given spike in its unit's cluster, with the same id as in round 1. Residues go in one cluster above round 1's ids; the rest keep their round-2 cluster. A manifest `.rounds.<method>.<g>.r1.tsv` has a row per spike.
+  - `--do merge`, after round 2 is curated: both rounds as one sort on round 1's base, stage `rounds` (`.res`, `.clu`, `.rnd` for the round of each spike, and the `.spk`).
+    - The `.fet` keeps round 1's rows and projects round 2's through round 1's PCA basis. It is written only when round 1's own waveforms, projected the same way, give round 1's `.fet`.
+    - Round 1's rows keep their order and round 2's go among them by time, so neurosuite-3's `process_compactstage` can make an added-rows stage of it.
+    - A round-2 cluster keeps its id only when it is a round-1 unit the assign stage could give spikes to; any other gets a new id above round 1's.
+    - Duplicates on the same sample are dropped; cross-round ISIs below the refractory period are reported per unit.
+- **fiber-cnn** (no change in what it does): `classes_from`, `infer_windows`, `residual_bound` and `explain_windows` split out of `block_data` / `explain_block`, so the net can be trained on examples and judge windows from another signal. test_cnn passes unchanged (23 checks).
+- **Checked:** test_rounds (27 checks; about 4 min on a CPU), on a synthetic group with round 2's signal = round 1's less its curated spikes:
+  - missed spikes of round-1 units went to their unit 96 % (template) and 99 % (cnn) of the time, never to another unit;
+  - a cell round 1 never had, residues of the subtraction (25 % and 70 % of a spike) and noise detections (NEGATIVE CONTROL) were given to a unit in 0 % of the cases;
+  - the guards, the ids and the merge rules (NEGATIVE CONTROL: a round-2 cluster numbered like a round-1 unit it was never given gets a new id); round 1's rows keep their order when one is out of time order;
+  - the merged `.fet` against a synthetic PCA basis (NEGATIVE CONTROL: a round-1 `.fet` the basis does not reproduce gives none);
+  - both commands on files.
+- From neurosuite-3: its `templates/pipelines/two-round-cleaning.pipeline` runs `assign` before round 2's gate and `merge` after it.
+
 ## [0.105.1] — ndm_fiber-kit: misspelled overrides warned; `fk list config` tells overrides from edits
 
 - **A `profileOverrides` knob that no shipped profile sets is warned about** (`… is set by no shipped profile (misspelled?)`). It is still appended, since a knob can be newer than the profiles. Before, a misspelled `FK_*` was appended without a word and did nothing.
