@@ -9,7 +9,7 @@ Run:        ndm_fiber-kit <session>.yaml [<group>] [stages...]
             ($NDM_NODE_PARAMS, ndm plugin protocol 2).  <session> may be a signal base
             (rat01-es1: the recording with round 1's units subtracted).
 Config:     profile (base | exp | best | klusters | a path): the session's fiber-kit config is written from
-            that profile, with profileOverrides (FK_A=1; FK_B=x) applied, as profileFile (default
+            that profile, with profileOverrides (FK_SESSION_RKK_DIMS=9; FK_AUTO_TUNE=off) applied, as profileFile (default
             fiber-kit.yaml beside the session file) and the run reads it ($FK_CONFIG).  profileUpdate:
             auto (default) rewrites it when the profile, the overrides or the fiber-kit release changed and
             leaves a hand-edited one alone; force always rewrites it; never only writes a missing one.

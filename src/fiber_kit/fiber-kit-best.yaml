@@ -1908,3 +1908,20 @@ FK_CLUSTER_REASSIGN:     none     # none | cnn.  cnn: a window CNN on the kept c
 FK_CLUSTER_REASSIGN_P:   0.9      # 0.9.  CNN probability to reassign.
 FK_CLUSTER_REASSIGN_CORE: 1.0     # 1.0 | 0.5.  Train the CNN on each cluster's core (this fraction nearest its template).
 FK_CLUSTER_SEED:         0        # 0.
+FK_ROUNDS_DO:            assign   # assign | merge.  assign: before round 2 is curated; merge: after.
+FK_ROUNDS_IN:            ""       # "" | a clu stage.  assign: round 2's sort whose clusters the spikes not given keep
+                                  #   ("" = the base .clu if any); merge: round 2 as curated ("" = the assign stage
+                                  #   when it exists, else the newest).
+FK_ROUNDS_ASSIGN:        auto     # auto | cnn | template.  cnn: fiber-cnn's net (fiber-kit[cnn]); auto: cnn with JAX.
+FK_ROUNDS_R1_STAGE:      auto     # auto | a clu stage.  Round 1's curated sort; auto: the newest that labels its .res.
+FK_ROUNDS_BLOCK_MIN:     30       # 30 (min).  One net and one set of round-1 examples per block (drift).
+FK_ROUNDS_MIN_N:         30       # 30.  Round-1 spikes a unit needs in a block to be a class.
+FK_ROUNDS_STEPS:         3000     # 3000.  cnn: training steps per block.
+FK_ROUNDS_WIDTH:         64       # 64.  cnn: channels of the net's hidden layers.
+FK_ROUNDS_THR:           0.7      # 0.7.  cnn: output probability a unit must reach.
+FK_ROUNDS_RESID_Q:       0.95     # 0.95.  An answer counts within this quantile of a held-out round-1 spike's residual.
+FK_ROUNDS_REFRACTORY_MS: 1.0      # 1.0 (ms).  A unit's spikes closer than this: the worse fit is a residue.
+FK_ROUNDS_CAP_RATIO:     0.5      # 0.5.  A unit is given at most this share of its round-1 spikes ...
+FK_ROUNDS_CAP_MIN:       50       # 50.  ... or this many, whichever is more.
+FK_ROUNDS_KEEP_RESIDUES: off      # off | on.  merge: on = the residue cluster is merged as a cluster of its own.
+FK_ROUNDS_SEED:          0        # 0.

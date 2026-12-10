@@ -159,7 +159,7 @@ def main():
 
         session_file(d, {"profile": "best", "profileOverrides": "FK_SESSION_RKK_DIMS"})
         rc, got, err = run_plugin(d, "rat01")
-        check(rc == 2 and got == "" and "not FK_NAME=value" in err,
+        check(rc == 2 and got == "" and "is not <FK_ knob>=value" in err,
               "NEGATIVE CONTROL: a bad override stops the run before the runner", (rc, got, err))
 
     with tempfile.TemporaryDirectory() as d:

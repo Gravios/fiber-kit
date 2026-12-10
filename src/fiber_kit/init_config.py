@@ -197,8 +197,8 @@ _KNOB_NAME = re.compile(r"^FK_[A-Z0-9_]+$")
 
 
 def parse_overrides(text):
-    """'FK_A=1; FK_B=x' (';' or newline separated) -> [(name, value), ...] in order, the last of a name
-    winning.  ValueError on a part that is not FK_NAME=value."""
+    """'FK_SESSION_RKK_DIMS=9; FK_AUTO_TUNE=off' (';' or newline separated) -> [(name, value), ...] in order, the last of a name
+    winning.  ValueError on a part that is not <FK_ knob>=value."""
     out = {}
     for part in re.split(r"[;\n]", text or ""):
         part = part.strip()
@@ -207,7 +207,7 @@ def parse_overrides(text):
         name, eq, value = part.partition("=")
         name = name.strip()
         if not eq or not _KNOB_NAME.match(name):
-            raise ValueError(f"override {part!r} is not FK_NAME=value")
+            raise ValueError(f"override {part!r} is not <FK_ knob>=value")
         out[name] = value.strip()
     return list(out.items())
 
