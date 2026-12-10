@@ -5,7 +5,9 @@ the [CHANGELOG](../CHANGELOG.md) when it ships. Items are not in priority order.
 
 | item | status | plan |
 |---|---|---|
-| High-density probes (Neuropixels): tiles, spatial-profile assignment, drift field | design; built: the NP 2.0 four-shank geometry and `fiber-morpho identify` (0.76.0); the sorting design not started | [neuropixels-plan.md](neuropixels-plan.md) |
+| High-density probes (Neuropixels): tiles, spatial-profile assignment, drift field | design, reviewed 2026-12-10 against the cleaning rounds (section 10: four open decisions); built: the NP 2.0 four-shank geometry and `fiber-morpho identify` (0.76.0); the sorting design not started. First step without new data: phases 0 and 0b | [neuropixels-plan.md](neuropixels-plan.md) |
+| Cleaning rounds (`fiber-rounds`, 0.106): first run on a real session (0316 group 7 or 8, neurosuite-3's two-round template) | built and checked on synthetic groups only | [stages.md](stages.md) (`fiber-rounds`) |
+| Cleaning rounds, left open: the curated sort read from a pointer in neurosuite-3's `.lineage` (today: the assign stage, else the newest `.clu` that fits); the base's parent from the lineage, not from its name; more than two rounds as one sort; both units of a collision; the merge onto a base that still has its signal; `.rnd` and the manifest in `contract.yaml` | not started | neurosuite-3 `doc/dev/ROADMAP.md`, "Cleaning rounds: what is left" |
 | Morphology model error from real footprints: fit the 64-channel averages of `fiber-footprint` with the reconstruction library | not started; `fiber-footprint` (0.75.0) gives the data | [footprint.md](footprint.md), [morphology.md](morphology.md#what-a-probe-can-resolve-fiber-morpho-identify) |
 | Python version upgrade, target 3.15 | deferred, 2026-11-27 | [python-upgrade-plan.md](python-upgrade-plan.md) |
 

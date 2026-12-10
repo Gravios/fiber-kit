@@ -9,6 +9,12 @@ file sparse (6a); a spike is sorted in one tile, chosen from its spatial profile
 field from the signal's depth profile (5.4); detection on a wider set than the sorting set (3);
 all tile sizes derived from the row pitch and the measured cell size (3.1).
 
+Reviewed 2026-12-10 against fiber-kit 0.106.1 and neurosuite-3's cleaning rounds, which did not
+exist when this was written: section 10 is new, phase 0b is new, and section 7 names the contract
+as it is now. Still nothing here is built, beyond the probe geometry and `fiber-morpho identify`.
+Stages added since that also read the filtered file: fiber-cnn, fiber-unmix, fiber-cluster,
+fiber-rounds (31 modules now, where 6a says 30).
+
 ## 1. Summary
 
 Keep fiber-kit's unit of work -- one channel group, cut into time chunks -- and make the group a
@@ -387,7 +393,9 @@ with the kept noise snippets.
 4. Detection once per event in the transient pass, with the centroid, the tile assignment and
    the border band of section 3.
 5. `contract.yaml`: `tile:` keys in the session schema; `.tanchors`, `.tcells`, the
-   sparse `.fil` and its origins with the event id (6a).
+   sparse `.fil` and its origins with the event id (6a). The contract is at 7 with plugin
+   protocol 2 and session schema 1.1 (2026-12); the tile keys are a new schema version, and the
+   round files (`.rnd`, the assign manifest, `.lineage`) are not in it yet either.
 6. The extractor as a transient pass over three overlapping regions, writing the sparse `.fil`,
    the noise snippets and covariance, and the artifact mask (6a); Klusters reading the sparse
    `.fil` in realign and re-featurize.
@@ -400,6 +408,7 @@ stops the plan there.
 | # | work | passes when | negative control |
 |---|---|---|---|
 | 0 | **Tiling on the reference octrode, no new data.** Split g6 (29 ground-truth cells) into two tiles with a detection set wider than the sorting set (3a, scaled to 8 sites: detect on channels 0-5 and 2-7, sort on 0-3 and 4-7), then with overlapping sorting sets for comparison; assign each spike by its centroid; run the exp plan per tile; build 5.1 and 5.3. | the reconciled sort matches the whole-group sort on the GT cells (purity, completeness within run-to-run spread); reported: how many GT cells are cut by the border, the share of their spikes on the wrong side, and whether that share depends on amplitude | anchors with tile h's event ids permuted: no anchor survives |
+| 0b | **Two-round cleaning across the two tiles of phase 0, no new data.** Subtract round 1's units per tile as `ndm_stripdat` does today, then per event on the rows around the spike (10.1); detect round 2; run `fiber-rounds` per tile, then with the neighbour's units as candidates (10.3). | reported: the share of round-2 detections that are flanks left by the per-tile subtraction (expected to vanish per event); the share of round-2 spikes of round-1 units that land in the other tile, and how many the neighbour's candidates recover | round 1's units of tile g offered to tile h's spikes with the border band removed: none given |
 | 1 | `fiber_probe.py`, `tile:` in `session_yaml`, `fiber-probe tiles`; tests on synthetic NP 1.0 / 2.0 site tables incl. a gapped selection and 4 shanks | every site in two tiles (ends: one), cores abut, no tile spans a gap | |
 | 2 | Upstream items 1-4 on one real recording; one tile through the existing pipeline; the tile profile (section 4) | the tile opens in Klusters; knobs each have a measurement | same tile with channel order shuffled within rows: positions change, unit count does not |
 | 3 | (tile, chunk) linker (5.2) on three neighbouring tiles | calibration AUC of anchors vs null reported for both kinds; false links against hand-curated tiles | linking with tile h replaced by a tile 1 mm away: no links |
@@ -425,6 +434,74 @@ Marques-Smith et al. for single-cell ground truth; an own recording from the lab
    shank removes distant sources that a tile cannot see as common).
 5. NP 2.0 four-shank selections spread over shanks give short runs; below about one tile height a
    run is a single group and the plan reduces to today's pipeline.
+
+## 10. Cleaning rounds on tiles (added 2026-12-10)
+
+neurosuite-3 now cleans a recording in rounds: a round is detected, sorted and curated on a
+signal base (`rat01-e`), `ndm_stripdat` subtracts its units in place and the recording carries on
+as `rat01-es1`, where the next round detects what was hidden. `fiber-rounds` gives round 2's
+spikes to round 1's curated units and merges the rounds. A tile is a channel group, so both run
+on one tile as they are. Four things do not carry over, and each needs a decision before phase 2.
+None is decided.
+
+### 10.1 Subtraction is per event, not per tile
+
+`ndm_stripdat` subtracts a unit on its group's channels. A tile's group is its sorting set, which
+is narrower than a footprint by design (3.1): the flanks on the halo rows would stay in the
+recording, and the neighbouring tiles would detect them in round 2 as residues. A border-band
+spike, written to two tiles (3.2), would be subtracted twice on the channels the tiles share.
+
+Proposal: the strip runs once per event id, on the rows of the event's sparse window (6a), with
+the template of the unit that holds the event after reconcile (5.3). It then needs the reconciled
+shank-level sort, not the tiles' `.clu` files, as its input.
+
+### 10.2 The filtered data of a base end with its strip
+
+6a regenerates filtered data from the `.dat` when needed. After an in-place strip the `.dat` is
+another signal, so the sparse windows, the noise snippets and the covariance of the base are
+stale: each round costs one transient pass. Two things then need a rule:
+
+- what of a base outlives its strip. `fiber-rounds` trains on round 1's raw waveforms, and 6a makes
+  the raw `.spk` a view of the sparse file, which `retireFil` would remove. The sparse file of a
+  base has to stay until the rounds are merged, or the examples are saved apart;
+- where the filter parameters live, so a later pass reproduces the base: the lineage record of
+  the base is the place.
+
+### 10.3 Round 2's spikes meet the units of the neighbouring tiles
+
+`fiber-rounds` offers a round-2 spike only the units of its own group, on that group's channels.
+A leftover spike is weak and located less well than a full one, so near a zone boundary it will
+often be assigned to the other tile, where its unit is not a candidate. With tiles that follow the
+tissue (5.4, use 1) the channel set of a group also shifts between chunks.
+
+Proposal: the candidates of a spike are the units whose home (5.3) is in its tile or a
+neighbouring one, compared on the spike's own sparse window, as the cross-tile linker compares
+fragments (5.2). The merge then writes the shank-level sort of 5.3, and the round of each spike
+beside it.
+
+### 10.4 One drift field for all rounds
+
+neurosuite-3 runs its drift steps on the signal base the plan has reached. The field of 5.4
+decides which tile a spike is sorted in, so it has to be estimated once, on the first base, and
+read by every round. Otherwise the same cell falls in different tiles in different rounds and
+10.3 cannot join them. The field is an input of each round, recorded in the lineage.
+
+### 10.5 Smaller points
+
+- **LFP.** neurosuite-3's two-round template ends with `ndm_lfp` on the cleaned base. On
+  Neuropixels 1.0 the spike band carries no LFP (a separate 2.5 kHz stream), so that step gives
+  nothing there; a spike-free LFP would need the subtraction in the LFP stream. The 2.0 wideband
+  stream fits as it is.
+- **Curation stops.** A gate is one per pipeline node. With 48-96 tiles per shank, a round's
+  gate means every tile is curated. Whether a node fans out over groups or one fiber-kit node
+  owns the tile loop (`fiber-pipeline --tiles`, section 6) is neurosuite-3's decision; the second
+  keeps one driver for tiles.
+- **Disk.** The in-place strip keeps two recordings, which suits 83 GB per hour. The merge writes
+  full copies of round 1's waveforms; at the counts of section 6 that is 20-98 GB per variant.
+  On tiles it should write added rows only.
+- **Profiles.** `fiber-kit-np1.yaml` / `-np2.yaml` (section 4) fit the profile mechanism
+  `ndm_fiber-kit` uses now (a managed config from a profile plus overrides); the `FK_ROUNDS_*`
+  knobs belong in them once 10.3 is measured.
 
 ## Sources
 
