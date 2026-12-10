@@ -56,7 +56,7 @@ def build(td, rng):
     res = np.round(times).astype(np.int64)
     res.tofile(f"{base}.res.1")
     idx = res[:, None] + np.arange(-PEAK - 1, NSAMP - PEAK)[None, :]
-    fsd.apply_stderiv_transform(fil[idx].astype(np.float64)).tofile(f"{base}.spk.stderiv.1")
+    fsd.apply_stderiv_transform(fil[idx].astype(np.float64)).tofile(f"{base}.spk.cmstd.1")
     with open(f"{base}.yaml", "w") as f:
         f.write("acquisitionSystem: {nChannels: 8, samplingRate: 32552, nBits: 16}\n"
                 "spikeDetection:\n  channelGroups:\n"
@@ -64,8 +64,8 @@ def build(td, rng):
                 "      nFeatures: 3\n")
     cur = labs + 2                                   # curated: units 2..5
     cur[rng.random(len(cur)) < 0.03] = 1             # a sprinkle of noise
-    nio.write_clu(base, 1, cur, variant="stderiv", tag="cur")
-    nio.write_clu(base, 1, cur[:-5], variant="stderiv", tag="short")
+    nio.write_clu(base, 1, cur, variant="cmstd", tag="cur")
+    nio.write_clu(base, 1, cur[:-5], variant="cmstd", tag="short")
     return base, cur
 
 
@@ -100,13 +100,13 @@ def main():
         # --realign off: these runs share one directory and compare their sorts; the end-of-run
         # commit would shift the .res/.spk the next run reads (test_session_realign_e2e covers it).
         def run(extra, stage):
-            r = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_session", base, "1", "--method", "stderiv",
+            r = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_session", base, "1", "--method", "cmstd",
                                 "--no-link", "--chunk-min", "5", "--overlap-min", "0", "--min-group", "60", "--realign", "off",
                                 "--clu-stage", stage] + extra, capture_output=True, text=True, env=env, timeout=900)
             return r, r.stdout + r.stderr
 
         def clu(stage, kind="clu"):
-            return np.asarray(nio.read_clu_file(nio.session_path(base, kind, 1, variant="stderiv", tag=stage))[1])
+            return np.asarray(nio.read_clu_file(nio.session_path(base, kind, 1, variant="cmstd", tag=stage))[1])
 
         r0, o0 = run([], "plain")
         check("baseline run exits 0", r0.returncode == 0)

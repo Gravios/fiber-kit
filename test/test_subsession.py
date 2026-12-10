@@ -60,16 +60,16 @@ def session(td):
     c0 = PK - 1
     raw = np.stack([fil[d - c0 - 1:d - c0 + NSAMP, :NCH] for d in det])
     nio.write_spk(base, 1, raw[:, 1:, :], variant="standard")
-    nio.write_spk(base, 1, fst.apply_stderiv_transform(raw), variant="stderiv")
+    nio.write_spk(base, 1, fst.apply_stderiv_transform(raw), variant="cmstd")
     fet = np.column_stack([rng.integers(-1000, 1000, (det.size, 6)), det]).astype(np.int64)
-    nio.write_fet(base, 1, fet, variant="stderiv")
-    nio.write_clu(base, 1, lab, variant="stderiv", tag="cur")
+    nio.write_fet(base, 1, fet, variant="cmstd")
+    nio.write_clu(base, 1, lab, variant="cmstd", tag="cur")
     with open(base + ".yaml", "w") as fh:
         fh.write(f"acquisitionSystem: {{nBits: 16, nChannels: {NTOTAL}, samplingRate: {SR}}}\n"
                  "spikeDetection:\n  channelGroups:\n    - channels: [0, 1, 2]\n"
                  f"      nSamples: {NSAMP}\n      peakSampleIndex: {PK}\n")
     D = NSAMP * NCH                                            # a valid noise-statistics file (white, 25 LSB)
-    nio.write_nst(base + ".nst.stderiv.1", dict(nsamp=NSAMP, nchan=NCH, peak=PK, sigma=np.full(NCH, 25.0),
+    nio.write_nst(base + ".nst.cmstd.1", dict(nsamp=NSAMP, nchan=NCH, peak=PK, sigma=np.full(NCH, 25.0),
                                                 mean=np.zeros((NSAMP, NCH)), cov=np.eye(D) * 625.0))
     return base, det, lab
 
@@ -87,7 +87,7 @@ def main():
     pipe = os.path.join(ROOT, "scripts", "fiber-pipeline")
     with tempfile.TemporaryDirectory() as td:
         base, res, lab = session(td)
-        clu = base + ".clu.stderiv.1.cur"
+        clu = base + ".clu.cmstd.1.cur"
         # ── export ──
         r = fk("subsession", "export", base, "1", "--clu", clu, "--clusters", "2", "4", "--out", base + "--2-4--t",
                cwd=td, env=env)
@@ -97,17 +97,17 @@ def main():
         sres = np.fromfile(out + ".res.1", dtype=nio.RES_DTYPE)
         check(sres.size == want.size and np.array_equal(sres, res[want]), f"the sub .res is the selected spikes' times ({sres.size})")
         check(np.all(np.diff(sres) >= 0), "the sub .res is time-sorted")
-        for v in ("standard", "stderiv"):
+        for v in ("standard", "cmstd"):
             full = nio.open_spk_file(f"{base}.spk.{v}.1", NSAMP, NCH)
             sub_ = nio.open_spk_file(f"{out}.spk.{v}.1", NSAMP, NCH)
             check(sub_.shape[0] == want.size and np.array_equal(np.asarray(sub_), np.asarray(full)[want]),
                   f"the sub .spk.{v} rows equal the originals' selected rows")
-        f_full = nio.read_fet_file(f"{base}.fet.stderiv.1"); f_sub = nio.read_fet_file(f"{out}.fet.stderiv.1")
+        f_full = nio.read_fet_file(f"{base}.fet.cmstd.1"); f_sub = nio.read_fet_file(f"{out}.fet.cmstd.1")
         check(f_sub.ok and np.array_equal(f_sub.values, f_full.values[want]), "the sub .fet rows equal the originals'")
-        _, seed = nio.read_clu_file(f"{out}.clu.stderiv.1")
+        _, seed = nio.read_clu_file(f"{out}.clu.cmstd.1")
         check(np.array_equal(np.asarray(seed), lab[want]), "the seed .clu carries the selected ids (variant read off the clu name)")
         check(os.path.islink(out + ".fil") and os.path.realpath(out + ".fil") == os.path.realpath(base + ".fil"), ".fil is a symlink to the session's")
-        check(os.path.islink(out + ".nst.stderiv.1"), ".nst.<v>.<g> is linked")
+        check(os.path.islink(out + ".nst.cmstd.1"), ".nst.<v>.<g> is linked")
         check(os.path.isfile(out + ".yaml"), "the yaml is copied")
         r = fk("subsession", "export", base, "1", "--clu", clu, "--clusters", "2", "--out", out, cwd=td, env=env)
         check(r.returncode == 1 and "exists" in r.stderr, "an existing sub-session is not overwritten without --force")
@@ -124,7 +124,7 @@ def main():
 
         # ── a stage on the sub-session, with --final-clu ──
         final = out + ".clu.1"
-        r = subprocess.run([pipe, "1", "--session", out, "--final-clu", final, "fiber-session", "--method", "stderiv",
+        r = subprocess.run([pipe, "1", "--session", out, "--final-clu", final, "fiber-session", "--method", "cmstd",
                             "--chunk-min", "0.5", "--overlap-min", "0.1", "--min-group", "40", "--realign", "off",
                             "--whiten-source", "fil"],
                            cwd=td, env=env, capture_output=True, text=True, timeout=900)
@@ -140,11 +140,11 @@ def main():
         # a plan with an out: step, dry run and real
         plan = os.path.join(td, "plan.yaml")
         with open(plan, "w") as fh:
-            fh.write("pipeline:\n  - {stage: fiber-session, name: session, out: fs, params: {method: stderiv, chunk-min: 0.5, "
+            fh.write("pipeline:\n  - {stage: fiber-session, name: session, out: fs, params: {method: cmstd, chunk-min: 0.5, "
                      "overlap-min: 0.1, min-group: 40, realign: off}}\n")
         r = subprocess.run([pipe, "1", "--session", out, "--plan", plan, "--final-clu", out + ".clu.1.p", "--dry-run"],
                            cwd=td, env=env, capture_output=True, text=True)
-        check(r.returncode == 0 and "would copy" in r.stdout + r.stderr and ".clu.stderiv.1.fs" in r.stdout + r.stderr,
+        check(r.returncode == 0 and "would copy" in r.stdout + r.stderr and ".clu.cmstd.1.fs" in r.stdout + r.stderr,
               "a plan dry run names the final clu it would deliver", r.stdout + r.stderr)
         r = subprocess.run([pipe, "1", "--session", out, "--plan", plan, "--final-clu", out + ".clu.1.p"],
                            cwd=td, env=env, capture_output=True, text=True, timeout=900)

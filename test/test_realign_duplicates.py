@@ -88,8 +88,8 @@ def _alias_session(td):
     raw = frl.reextract_from_fil(nio.open_signal(base + ".fil", NTOTAL), [0, 1, 2], det, nsamp + 1,
                                  frl.timestamp_index(pk) + 1)
     nio.write_spk(base, 1, raw[:, 1:, :], variant="standard")
-    nio.write_spk(base, 1, fst.apply_stderiv_transform(raw), variant="stderiv")
-    for v in ("standard", "stderiv"):
+    nio.write_spk(base, 1, fst.apply_stderiv_transform(raw), variant="cmstd")
+    for v in ("standard", "cmstd"):
         x = np.fromfile(f"{base}.spk.{v}.1", np.int16).reshape(-1, nsamp, NCH).astype(float)
         means, evec = fpca.fit_basis(x[:, 8:24, :], 3, centered=False)
         fpca.write_pcad(f"{base}.pca.{v}.1", means, evec, 8, centered=0)
@@ -185,8 +185,8 @@ def main():
         base, det = _session(td, doubles=True)
         for k in ("clu", "clc", "clp"):
             shutil.copyfile(f"{base}.{k}.standard.1.st", f"{base}.{k}.1.st")
-        nio.write_clu_file(base + ".clu.stderiv.1.st", np.full(det.size, 7))
-        sentinel = _bytes(base + ".clu.stderiv.1.st")
+        nio.write_clu_file(base + ".clu.cmstd.1.st", np.full(det.size, 7))
+        sentinel = _bytes(base + ".clu.cmstd.1.st")
         _, lab0 = nio.read_clu_file(base + ".clu.1.st")
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -200,8 +200,8 @@ def main():
               "cluster)", int((lab != lab0).sum()) == 40 and new.size == 1
               and h.parent.get(int(new[0])) == frl.duplicates_cluster(lab0), buf.getvalue())
         check("... and no other sort is touched or created",
-              _bytes(base + ".clu.stderiv.1.st") == sentinel
-              and not os.path.exists(base + ".clc.stderiv.1.st"), buf.getvalue())
+              _bytes(base + ".clu.cmstd.1.st") == sentinel
+              and not os.path.exists(base + ".clc.cmstd.1.st"), buf.getvalue())
 
     # a side-by-side commit
     with tempfile.TemporaryDirectory() as td:
@@ -231,12 +231,12 @@ def main():
                PYTHONPATH=os.pathsep.join([os.path.join(HERE, "..", "src"), env.get("PYTHONPATH", "")]))
     with tempfile.TemporaryDirectory() as td:
         base = _alias_session(td)
-        r = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_session", base, "1", "--method", "stderiv",
+        r = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_session", base, "1", "--method", "cmstd",
                             "--no-link", "--no-fine", "--chunk-min", "0.5", "--overlap-min", "0", "--min-group",
                             "40", "--clu-stage", "fs", "--out-variant", "stderivalias"],
                            capture_output=True, text=True, env=env, timeout=1200)
         out = r.stdout + r.stderr
-        same = all(_bytes(f"{base}.{k}.stderiv.1.fs") == _bytes(f"{base}.{k}.stderivalias.1.fs")
+        same = all(_bytes(f"{base}.{k}.cmstd.1.fs") == _bytes(f"{base}.{k}.stderivalias.1.fs")
                    for k in ("clu", "clc", "clp")) if r.returncode == 0 else False
         check("fiber-session --out-variant: the commit parks duplicates and the alias .clu/.clc/.clp carry "
               "the same parking", r.returncode == 0 and "parked" in out and same, out)

@@ -4,9 +4,9 @@ Sessions whose YAML has no peakSampleIndex, extracted with the spike time at sam
 window (far from build_masks' 15/32 guess of 20):
 
   * with the .fil: the commit locates the windows on disk in it (index 10) and behaves as with
-    peakSampleIndex 11 in the YAML: every committed unit template peaks on 10 in the aligned (stderiv)
+    peakSampleIndex 11 in the YAML: every committed unit template peaks on 10 in the aligned (cmstd)
     space, and the committed windows keep the extractor's geometry (a .fil cut at 10 at the committed
-    times).  Negative control: the template-peak measure in the stderiv space (where the derivative
+    times).  Negative control: the template-peak measure in the cmstd space (where the derivative
     puts the peak a few samples later) re-cuts the windows at another index;
   * without a .fil (a --shift-spk commit, which keeps the windows' geometry): the median template peak
     of the largest units, so the units' committed times stay on the true times.  Negative control:
@@ -56,7 +56,7 @@ def _build(td, rng, yaml_peak=None):
     det.tofile(base + ".res.1")
     raw = np.stack([fil[d - AT - 1:d - AT + NSAMP, :NCH] for d in det])     # + 1 leading sample
     nio.write_spk(base, 1, raw[:, 1:, :], variant="standard")
-    nio.write_spk(base, 1, fst.apply_stderiv_transform(raw), variant="stderiv")
+    nio.write_spk(base, 1, fst.apply_stderiv_transform(raw), variant="cmstd")
     pk = f"      peakSampleIndex: {yaml_peak}\n" if yaml_peak is not None else ""
     with open(base + ".yaml", "w") as fh:
         fh.write(f"acquisitionSystem: {{nBits: 16, nChannels: {NTOTAL}, samplingRate: {SR}}}\n"
@@ -81,12 +81,12 @@ def _run(mod, base, *args):
 
 
 def _session(base, *extra):
-    return _run("fiber_kit.fiber_session", base, "--method", "stderiv", "--no-link", "--no-fine",
+    return _run("fiber_kit.fiber_session", base, "--method", "cmstd", "--no-link", "--no-fine",
                 "--chunk-min", "0.5", "--overlap-min", "0", "--min-group", "40", "--clu-stage", "fs",
                 "--whiten-source", "fil", *extra)
 
 
-def _templates(base, lab, variant="stderiv"):
+def _templates(base, lab, variant="cmstd"):
     sd = np.asarray(nio.open_spk_file(f"{base}.spk.{variant}.1", NSAMP, NCH), float)
     return [int(np.argmax(np.abs(sd[lab == u].mean(0)).sum(1))) for u in np.unique(lab[lab > 0])
             if (lab == u).sum() >= 20]
@@ -130,7 +130,7 @@ def main():
         check("no peakSampleIndex, a .fil: fiber-session exits 0", rc == 0, out)
         check(f"the commit locates the windows on disk at index {AT}",
               f"windows hold the spike time at index {AT}" in out, out)
-        _, lab = nio.read_clu_file(b + ".clu.stderiv.1.fs")
+        _, lab = nio.read_clu_file(b + ".clu.cmstd.1.fs")
         at = _templates(b, lab)
         check(f"... every committed unit template peaks on index {AT}, as with peakSampleIndex {AT + 1} ({at})",
               len(at) >= 1 and all(x == AT for x in at), out)
@@ -138,26 +138,26 @@ def main():
               _cut_at(b, AT), out)
         # the measurement is the aligned variant's own: one the .fil cannot derive is not located, even
         # with a .spk.standard beside it that is
-        shutil.copyfile(b + ".spk.stderiv.1", b + ".spk.stderiv_C5.1")
+        shutil.copyfile(b + ".spk.cmstd.1", b + ".spk.stderiv_C5.1")
         ns = types.SimpleNamespace(realign_fil=None, base=b, ntotal=NTOTAL, elec=1, nsamp=NSAMP, nchan=NCH,
-                                   method="stderiv")
+                                   method="cmstd")
         rb = nio.read_res_file(b + ".res.1")
-        own = fs._locate_windows(ns, [0, 1, 2], None, rb, "stderiv")
+        own = fs._locate_windows(ns, [0, 1, 2], None, rb, "cmstd")
         c5 = fs._locate_windows(ns, [0, 1, 2], None, rb, "stderiv_C5")
-        check(f"_locate_windows measures the aligned variant only (stderiv {own.index if own else None}; an "
+        check(f"_locate_windows measures the aligned variant only (cmstd {own.index if own else None}; an "
               f"underivable stderiv_C5 -> {c5})", own is not None and own.index == AT and c5 is None)
 
-        # negative control: the template-peak measure, in the stderiv space, cuts elsewhere
+        # negative control: the template-peak measure, in the cmstd space, cuts elsewhere
         bt = fresh("template_peak")
         rc, out = _session(bt, "--realign", "off")
         check("--realign off exits 0", rc == 0, out)
-        _, lab_t = nio.read_clu_file(f"{bt}.clu.stderiv.1.fs")
-        spk_t = nio.open_spk_file(bt + ".spk.stderiv.1", NSAMP, NCH)
+        _, lab_t = nio.read_clu_file(f"{bt}.clu.cmstd.1.fs")
+        spk_t = nio.open_spk_file(bt + ".spk.cmstd.1", NSAMP, NCH)
         pk_t, how = fs._commit_peak(None, spk_t, np.asarray(lab_t))
-        rc, out = _run("fiber_kit.fiber_realign", bt, "--clu", f"{bt}.clu.stderiv.1.fs", "--align-algo",
+        rc, out = _run("fiber_kit.fiber_realign", bt, "--clu", f"{bt}.clu.cmstd.1.fs", "--align-algo",
                        "klusters", "--reextract", "--refeaturize", "--no-emit-clu", "--variants", "all",
-                       "--variant", "stderiv", "--peak", str(pk_t))
-        check(f"NEGATIVE CONTROL: the stderiv template peaks measure {pk_t} ({how}) and that commit re-cuts the "
+                       "--variant", "cmstd", "--peak", str(pk_t))
+        check(f"NEGATIVE CONTROL: the cmstd template peaks measure {pk_t} ({how}) and that commit re-cuts the "
               f"windows at index {pk_t - 1}, not the extractor's {AT}",
               rc == 0 and pk_t - 1 != AT and _cut_at(bt, pk_t - 1) and not _cut_at(bt, AT), out)
 
@@ -168,7 +168,7 @@ def main():
               rc == 0 and "realign: shift-spk" in out, out)
         check("the commit measures the peak on the units' templates", "measured on the template peaks" in out, out)
         res = nio.read_res_file(bn + ".res.1")
-        _, lab = nio.read_clu_file(bn + ".clu.stderiv.1.fs")
+        _, lab = nio.read_clu_file(bn + ".clu.cmstd.1.fs")
         unit = lab > 0
         err = np.median(np.abs(res - true)[unit])
         check(f"the units' committed times stay on the true times (median |error| {err:.1f} samples)",
@@ -179,11 +179,11 @@ def main():
         rc, out = _session(bg, "--whiten-source", "spk", "--realign", "off")
         check("--realign off exits 0", rc == 0, out)
         guess = int(round(NSAMP * 15 / 32))
-        rc, out = _run("fiber_kit.fiber_realign", bg, "--clu", f"{bg}.clu.stderiv.1.fs", "--align-algo",
+        rc, out = _run("fiber_kit.fiber_realign", bg, "--clu", f"{bg}.clu.cmstd.1.fs", "--align-algo",
                        "klusters", "--shift-spk", "--refeaturize", "--no-emit-clu", "--variants", "all",
-                       "--variant", "stderiv", "--peak", str(guess))
+                       "--variant", "cmstd", "--peak", str(guess))
         check("the commit at the guessed peak exits 0", rc == 0, out)
-        _, lab_g = nio.read_clu_file(f"{bg}.clu.stderiv.1.fs")
+        _, lab_g = nio.read_clu_file(f"{bg}.clu.cmstd.1.fs")
         err_g = np.median(np.abs(nio.read_res_file(bg + ".res.1") - true)[lab_g > 0])
         check(f"NEGATIVE CONTROL: at the guess ({guess}) the units' times move by {err_g:.0f} samples",
               err_g >= 4, out)
@@ -193,7 +193,7 @@ def main():
         rc, out = _session(base)
         check("with peakSampleIndex in the YAML: exits 0 and does not measure",
               rc == 0 and "measured" not in out, out)
-        _, lab_y = nio.read_clu_file(base + ".clu.stderiv.1.fs")
+        _, lab_y = nio.read_clu_file(base + ".clu.cmstd.1.fs")
         at = _templates(base, lab_y)
         check(f"... and every committed unit template peaks on the YAML's target, index {AT} ({at})",
               len(at) >= 1 and all(x == AT for x in at), out)

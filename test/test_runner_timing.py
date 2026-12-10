@@ -59,8 +59,8 @@ def main():
         r = run([("fiber-clean", "first"), ("fiber-clean", "second")])
         out = r.stdout
         check(r.returncode == 0, f"a plan of two stand-in steps runs (rc {r.returncode})", (r.stderr or out)[-400:])
-        check(len(re.findall(r"^   started \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$", out, re.M)) == 2, "each step says when it started")
-        check(re.search(rf"^   ✓ first took {dur}$", out, re.M) and re.search(rf"^   ✓ second took {dur}$", out, re.M),
+        check(len(re.findall(r"^    started \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$", out, re.M)) == 2, "each step says when it started")
+        check(re.search(rf"^✓ first took {dur}$", out, re.M) and re.search(rf"^✓ second took {dur}$", out, re.M),
               "each step says how long it took")
         m = re.search(rf"^── timing ─+\n   first +{dur}\n   second +{dur}\n   total +({dur})$", out, re.M)
         check(m is not None, "the run ends with the list of steps, in order, and the total", out[-300:])
@@ -69,7 +69,7 @@ def main():
 
         r = run([("fiber-clean", "first"), ("fiber-polish", "broken"), ("fiber-clean", "never")])
         check(r.returncode == 3, f"a failing step stops the run with its own exit status ({r.returncode})")
-        check(re.search(rf"^   ✗ broken stopped after {dur}$", r.stderr, re.M) is not None, "it says how long it ran before it stopped",
+        check(re.search(rf"^✗ broken stopped after {dur}$", r.stderr, re.M) is not None, "it says how long it ran before it stopped",
               r.stderr[-300:])
         check(re.search(rf"^── timing ─+\n   first +{dur}\n   total +{dur}$", r.stderr, re.M) is not None and "never" not in r.stdout,
               "the steps that finished are still listed, the one after is not run")
