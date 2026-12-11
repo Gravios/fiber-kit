@@ -62,17 +62,18 @@ The narrative sections below are the overview.  Exhaustive per-stage / per-param
 
 ## Install
 
-```bash
-pip install fiber-kit            # core: numpy, scipy, scikit-learn
-pip install "fiber-kit[dip]"     # + diptest, enables DipSplit (bimodal splitting)
-```
-
-From a built artifact:
+fiber-kit is not on PyPI: install it from GitHub, or from a checkout.
 
 ```bash
-pip install fiber_kit-0.2.0.tar.gz             # sdist
-pip install fiber_kit-0.2.0-py3-none-any.whl   # wheel
+pip install git+https://github.com/Gravios/fiber-kit.git
+pip install .                    # in a checkout (pip install -e . to work on it)
 ```
+
+Everything installs by default (NumPy, SciPy, scikit-learn, PyYAML, diptest, PySide6, the
+plotting and t-SNE packages, ...). Only the GPU and CNN extras are optional:
+`pip install ".[gpu]"` (CuPy, CUDA 13; `.[gpu-cuda12]` for CUDA 12) and `".[cnn]"` (JAX, for
+`fiber-cnn`). The extras `dip`, `viz`, `qc`, `editor` and `consensus` are kept as names for older
+install lines and add nothing.
 
 Python 3.9 or newer (CI runs 3.12).
 
@@ -85,14 +86,14 @@ scikit-learn for one step) is in fiber-kit's own list. They need Python 3.10 or 
 ```bash
 conda create -n ns3 python=3.13 numpy scipy pyyaml scikit-learn
 conda activate ns3
-pip install fiber-kit            # or: pip install .   in a checkout
+pip install git+https://github.com/Gravios/fiber-kit.git   # or: pip install .   in a checkout
 python3 -c "import numpy, yaml, scipy, fiber_kit"     # prints nothing when all is there
 ```
 
 Start ndmanager from a shell in which the environment is active (or, for a menu entry, with
-`conda run -n ns3 ndmanager`): its Run Pipeline gives the steps ndmanager's environment.
+`conda run --no-capture-output -n ns3 ndmanager`): its Run Pipeline gives the steps ndmanager's environment.
 `ndm_fiber-kit` itself always runs with the Python fiber-kit was installed into, so fiber-kit
-in an environment of its own (`pipx install fiber-kit`) beside neurosuite-3 on the system
+in an environment of its own (`pipx install git+https://github.com/Gravios/fiber-kit.git`) beside neurosuite-3 on the system
 Python works too. neurosuite-3's `doc/INSTALL.md` has the whole of it.
 
 If `pip` ends with "dependency conflicts" that name a package fiber-kit does not use (one
