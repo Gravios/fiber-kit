@@ -403,14 +403,18 @@ def main():
     print(f"{_LP} · {base} elec {elec} | {a.spk_variant} .spk | {len(big)}/{len(ids0)} clusters >= {a.min_n} spk"
           f" | acceptance>={a.acc_thr:g} (k {a.strip_k_on:g}/{a.strip_k_off:g}) cos>{a.cos:g} shift+/-{a.shift}"
           f" refrac={a.refrac_ms}ms re-template-after-merge ({a.merge_align})")
-    if len(big) < 2:
-        raise SystemExit(f"{_LP} · too few clusters to merge")
 
     idx0 = [np.flatnonzero(clu == u) for u in big]
     times0 = [np.sort(res[ix]) for ix in idx0]
     _st = {}
     settings = {k: getattr(a, k) for k in _SETTINGS}
-    if a.replay:
+    if len(big) < 2:
+        # Nothing to merge (one clean unit, or none, the rest doubtful): the stage passes
+        # its input on, so the plan goes on.  It stopped the group before (0.107.2).
+        print(f"{_LP} · too few clusters to merge ({len(big)}): the clustering passes through unchanged")
+        mapping, n_merge, n_veto = {u: u for u in big}, 0, 0
+        _st.update(pairs=[], scored=0, prefiltered=0, unjudged=0)
+    elif a.replay:
         told, pairs = read_table(a.replay)
         if not told:
             raise SystemExit(f"{_LP} · --replay {a.replay}: the table records no settings (written before 0.67.35); "

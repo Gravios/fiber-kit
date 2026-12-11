@@ -95,6 +95,20 @@ def merge_part(td):
                         "--merge-doubtful"], capture_output=True, text=True, env=env(), timeout=900)
     _, g = nio.read_clu_file(f"{base}.clu.standard.1.all")
     check(r.returncode == 0 and g[ids == 2][0] == g[ids == 3][0], "--merge-doubtful merges them as before")
+    # one clean unit left, the rest doubtful: nothing to merge.  Both merges stopped the group
+    # (exit 1, "too few clusters to merge"; a whole session's sort failed on it, 2026-12-11)
+    fdb.write(base, 1, "standard", "in", [dict(cluster=c, kind="dirty", source=c, n=int((ids == c).sum()))
+                                          for c in (3, 4, 5)])
+    for mod, out in (("fiber_xcorr_merge", "one"), ("fiber_residual_merge", "one_rsm")):
+        r = subprocess.run([sys.executable, "-m", f"fiber_kit.{mod}", base, "1", "--clu-method", "standard",
+                            "--clu-stage", "in", "--out-stage", out, "--emit-drift", "0"],
+                           capture_output=True, text=True, env=env(), timeout=900)
+        ok = os.path.exists(f"{base}.clu.standard.1.{out}")
+        g = nio.read_clu_file(f"{base}.clu.standard.1.{out}")[1] if ok else None
+        check(r.returncode == 0 and ok and (np.asarray(g) == ids).all() and "passes through unchanged" in r.stdout
+              and set(fdb.read(base, 1, "standard", out) or {}) == {3, 4, 5},
+              f"{mod}: one clean unit and nothing to merge: the clustering and the doubtful list pass through, exit 0"
+              + ("" if r.returncode == 0 else "  " + (r.stdout + r.stderr)[-300:]))
 
 
 def unmix_part(td):

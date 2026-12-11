@@ -587,24 +587,27 @@ def main():
           + (f" | windowed cos (Hamming +-{a.window_ms:g} ms, non-circular)>={a.cos_thr}" if a.window_ms > 0
              else f" | roll-cos (full window, circular)>={a.cos_thr}")
           + f" shift+/-{a.shift} refrac={a.refrac_ms}ms realign-after-merge ({a.merge_align})")
-    if len(big) < 2:
-        raise SystemExit(f"{_LP} · too few clusters to merge")
-
     idx0 = [np.flatnonzero(clu == u) for u in big]
     times0 = [np.sort(res[ix]) for ix in idx0]
     _st = {}
     wx = (int(PK), max(1, int(round(a.window_ms * float(SR) / 1000.0)))) if a.window_ms > 0 else None
-    mapping, n_merge, n_veto = agglomerate(spk, big, idx0, times0, duration, cos_thr=a.cos_thr, shift=a.shift, wx=wx,
-                                           refrac=refrac, refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp,
-                                           censor=censor, cap=a.spk_cap, ref_sample=PK, rng=rng,
-                                           cx_scale=a.complexity_scale, band_thr=a.band_thr,
-                                           off_thr=a.off_thr, off_amp_frac=a.off_amp_frac, align=a.merge_align,
-                                           align_min_score=a.merge_align_min_score,
-                                           giqr_thr=a.giqr_thr, giqr_rise=a.giqr_rise,
-                                           rvu_thr=a.rvu_thr, rvu_rise=a.rvu_rise, rvu_win=a.rvu_win,
-                                           rvu_knn=a.rvu_knn, res=res, knn_k=a.rvu_knn_k, knn_vote=a.rvu_knn_vote,
-                                           knn_refs=a.rvu_knn_refs, knn_fold=a.rvu_knn_fold, knn_max=a.rvu_knn_max, min_n=a.min_n,
-                                           next_id=_fch.next_free_id(clu), stats=_st)
+    if len(big) < 2:
+        # Nothing to merge (one clean unit, or none, the rest doubtful): the stage passes
+        # its input on, so the plan goes on.  It stopped the group before (0.107.2).
+        print(f"{_LP} · too few clusters to merge ({len(big)}): the clustering passes through unchanged")
+        mapping, n_merge, n_veto = {u: u for u in big}, 0, 0
+    else:
+        mapping, n_merge, n_veto = agglomerate(spk, big, idx0, times0, duration, cos_thr=a.cos_thr, shift=a.shift, wx=wx,
+                                               refrac=refrac, refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp,
+                                               censor=censor, cap=a.spk_cap, ref_sample=PK, rng=rng,
+                                               cx_scale=a.complexity_scale, band_thr=a.band_thr,
+                                               off_thr=a.off_thr, off_amp_frac=a.off_amp_frac, align=a.merge_align,
+                                               align_min_score=a.merge_align_min_score,
+                                               giqr_thr=a.giqr_thr, giqr_rise=a.giqr_rise,
+                                               rvu_thr=a.rvu_thr, rvu_rise=a.rvu_rise, rvu_win=a.rvu_win,
+                                               rvu_knn=a.rvu_knn, res=res, knn_k=a.rvu_knn_k, knn_vote=a.rvu_knn_vote,
+                                               knn_refs=a.rvu_knn_refs, knn_fold=a.rvu_knn_fold, knn_max=a.rvu_knn_max, min_n=a.min_n,
+                                               next_id=_fch.next_free_id(clu), stats=_st)
     new = clu.copy().astype(np.int64)
     knn_moved = _st.get("knn_moved", 0) > 0
     if knn_moved:                                          # per-spike moves: rebuild from the final members

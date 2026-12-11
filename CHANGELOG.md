@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.107.2] — a merge with nothing to merge passes its input on
+
+- **`fiber-xcorr-merge` and `fiber-residual-merge` no longer stop a group with one clean unit.** With fewer than two clusters to merge (one clean unit, or none, everything else doubtful since 0.78.0) they exited 1 ("too few clusters to merge") and wrote nothing, so the group failed and `ndm_fiber-kit` failed the session: a 3-hour sort of 0316 (12 groups) ended with groups 2, 3, 4 and 11 failed and the pipeline stopped before its gate. They now write the clustering and the doubtful list unchanged ("passes through unchanged") and the plan goes on.
+- Test: `test_doubtful.py` (2 more checks, one per merge).
+
 ## [0.107.1] — `FK_AUTO_TUNE on` sets `FK_SESSION_JOBS` to 1, as the profiles do
 
 - With `FK_AUTO_TUNE: on`, `FK_SESSION_JOBS` was set to 0 (a worker process per chunk), undoing 0.106.3's 1 in every profile on any machine where auto-tune is on. It now sets 1, the chunks one after another with BLAS threaded inside each. Auto-tune is off in every shipped profile, so a sort with a shipped profile is unchanged.
