@@ -10,8 +10,9 @@ never changes a sort, only its speed and its memory.
     ram     usable memory in GiB (installed, capped by a cgroup limit)
 
     knob                    set to                                   why
-    FK_SESSION_JOBS         0                                        the stage's own cap: one per chunk, at most
-                                                                     cores and MemAvailable / FK_SESSION_JOB_MEM_GIB
+    FK_SESSION_JOBS         1                                        the chunks one after another, BLAS threaded
+                                                                     inside each (better on the lab's machines than
+                                                                     a process per chunk; the profiles' value too)
     FK_REFINE_CHUNK_JOBS    min(cores, ram / FK_SESSION_JOB_MEM_GIB)  one chunk per process, a chunk's memory each
     FK_REFINE_AB_JOBS       cores                                    threads over clusters' templates
     FK_POLISH_JOBS          min(cores, ram / 1 GiB)                  island-pass workers (one BLAS thread each)
@@ -72,7 +73,7 @@ def values(cfg, cores, ram):
     job_mem = num("FK_SESSION_JOB_MEM_GIB", 4.0) or 4.0
     by_mem = (lambda per: max(1, int(ram // per)) if ram > 0 else cores)
     return {
-        "FK_SESSION_JOBS": 0,
+        "FK_SESSION_JOBS": 1,
         "FK_REFINE_CHUNK_JOBS": max(1, min(cores, by_mem(job_mem))),
         "FK_REFINE_AB_JOBS": max(1, cores),
         "FK_POLISH_JOBS": max(1, min(cores, by_mem(1.0))),

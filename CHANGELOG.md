@@ -4,6 +4,10 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.107.1] — `FK_AUTO_TUNE on` sets `FK_SESSION_JOBS` to 1, as the profiles do
+
+- With `FK_AUTO_TUNE: on`, `FK_SESSION_JOBS` was set to 0 (a worker process per chunk), undoing 0.106.3's 1 in every profile on any machine where auto-tune is on. It now sets 1, the chunks one after another with BLAS threaded inside each. Auto-tune is off in every shipped profile, so a sort with a shipped profile is unchanged.
+
 ## [0.107.0] — the `cluster` profile: fiber-cluster alone
 
 - **A new shipped profile, `cluster` (`fiber-kit-cluster.yaml`):** the energy-band sort (`fiber-cluster`, 0.103.0) as a plan of its own, so it can be chosen like the others: `fk run --profile cluster`, `fk set config --profile cluster`, or neurosuite-3's `ndm_fiber-kit` node with `profile: cluster`. It writes `.clu.<method>.<g>.fc_cluster` with the merge history as `.clc/.clp` children. Its knobs are exp's `[J]` section; it keeps `FK_CHUNKS` empty, since the stage sorts the whole group at once and the runner refuses it on chunks.

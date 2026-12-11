@@ -51,7 +51,7 @@ except SystemExit as e:
 v = at.values({}, 128, 32.0)
 check("128 cores, 32 GiB: memory caps the chunk jobs (32 / 4 GiB = 8) and the workers (32)",
       v["FK_REFINE_CHUNK_JOBS"] == 8 and v["FK_POLISH_JOBS"] == 32 and v["FK_STOCH_JOBS"] == 32
-      and v["FK_REFINE_AB_JOBS"] == 128 and v["FK_SESSION_JOBS"] == 0 and v["FK_CONSENSUS_JOBS"] == 1, v)
+      and v["FK_REFINE_AB_JOBS"] == 128 and v["FK_SESSION_JOBS"] == 1 and v["FK_CONSENSUS_JOBS"] == 1, v)
 v = at.values({}, 16, 256.0)
 check("16 cores, 256 GiB: the cores cap everything", v["FK_REFINE_CHUNK_JOBS"] == 16 and v["FK_POLISH_JOBS"] == 16, v)
 v = at.values({"FK_SESSION_JOB_MEM_GIB": 8}, 64, 64.0)
