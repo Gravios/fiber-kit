@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.107.4] — a group without spikes ends well
+
+- `fiber-pipeline` on a group whose `.res` is empty (a dead shank, a group detection found nothing on) ran its stages, and the first one stopped (`fiber-flag-artifacts`: an IndexError on the empty spike set); one group's failure fails `ndm_fiber-kit` and every step after it in the ndmanager pipeline. It now says "group N has no spikes: nothing to sort" and exits 0 before any stage. A group without a `.res` at all is still an error.
+- Test: `test_edge_groups.py` (2 more checks, one a negative control).
+
 ## [0.107.3] — `fiber-flag-artifacts`: saturation is read off the stored samples
 
 - The saturation test (`|peak| >= 32000`) took the peak after removing each channel's mean, so a window sitting at the rail -- a long clip, its mean near 32767 -- read as nearly flat and passed; a group whose every waveform was clipped flagged none of them. The peak is now the largest stored sample (`|x|`, every channel). A spike swinging to the rail from a baseline near zero was caught before and still is.

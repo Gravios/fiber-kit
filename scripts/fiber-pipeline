@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.107.3"
+FK_RUNNER_VERSION="0.107.4"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -1495,6 +1495,24 @@ main() {
 from fiber_kit import neuro_io as n
 print(n.layout_base(sys.argv[1], "clu", sys.argv[2]))' "$SESS" "$ELEC")" || {
         echo "error: $SESS: the session's databank layout is not known to this fiber-kit" >&2; exit 2; }
+
+    # A group without spikes (a dead shank, a group detection found nothing on) has nothing to
+    # sort: every stage would stop on it (fiber-flag-artifacts: an IndexError), and one group's
+    # failure fails ndm_fiber-kit and the pipeline behind it.  Say so and end well; a missing
+    # .res stays an error for the stages to report.
+    local _NSPK
+    _NSPK="$("${FK_PYTHON:-python3}" -c 'import os, sys
+from fiber_kit import neuro_io as n
+try:
+    r = n.resolve_any(sys.argv[1], "res", int(sys.argv[2]))
+    p = r.path if r.found else None
+except Exception:
+    p = None
+print(os.path.getsize(p) // 8 if p and os.path.exists(p) else -1)' "$SESS" "$ELEC" 2>/dev/null)" || _NSPK=-1
+    if [ "${_NSPK:--1}" = 0 ]; then
+        echo "fiber-pipeline: group $ELEC has no spikes (its .res is empty): nothing to sort, no stage run" >&2
+        exit 0
+    fi
 
     # A single-stage CLI override may name the variant two ways: --variant <v> (fiber-realign's flag) or
     # --method <v> (fiber-session's flag for the same token).  Honour BOTH for the clu path, not merely as

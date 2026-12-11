@@ -2,6 +2,10 @@
 """test_edge_groups.py -- groups at the edges of what a sort gets (audit of the klusters profile,
 2026-12-11).
 
+  - fiber-pipeline on a group with no spikes (an empty .res): says so and exits 0 before any
+    stage (every stage stopped on it, fiber-flag-artifacts with an IndexError, and one group's
+    failure fails ndm_fiber-kit and the pipeline behind it);
+  - NEGATIVE CONTROL: a group without a .res is still an error;
   - fiber-flag-artifacts' saturation test reads the stored samples: a window at the rail (a long
     clip, its mean near the rail) is saturated; it read as flat (the peak was taken after the mean
     was removed);
@@ -37,6 +41,23 @@ def env(d):
 
 
 def main():
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "s.yaml"), "w") as f:
+            f.write("acquisitionSystem: {nChannels: 8, samplingRate: 20000, nBits: 16}\n"
+                    "spikeDetection:\n  channelGroups:\n"
+                    "    - {channels: [0, 1, 2, 3], nSamples: 32, peakSampleIndex: 16}\n"
+                    "    - {channels: [4, 5, 6, 7], nSamples: 32, peakSampleIndex: 16}\n")
+        open(os.path.join(d, "s.res.cmstd.1"), "wb").close()
+        open(os.path.join(d, "s.spk.standard.1"), "wb").close()
+        r = subprocess.run(["bash", RUNNER, "1", "fiber-flag-artifacts"], capture_output=True, text=True,
+                           env=env(d), cwd=d, timeout=300)
+        check(r.returncode == 0 and "has no spikes" in r.stderr and "Traceback" not in r.stdout + r.stderr,
+              "a group with an empty .res: nothing to sort, exit 0, no stage run", r.stdout + r.stderr)
+        r = subprocess.run(["bash", RUNNER, "2", "fiber-flag-artifacts"], capture_output=True, text=True,
+                           env=env(d), cwd=d, timeout=300)
+        check(r.returncode != 0 and "has no spikes" not in r.stderr,
+              "NEGATIVE CONTROL: a group without a .res is still an error", r.stdout + r.stderr)
+
     t = np.arange(32)
     spike = (-np.exp(-0.5 * ((t - 16) / 1.3) ** 2))[:, None] * np.array([1.0, .6, .3, .1])[None, :]
     big = np.rint(spike * 20000).astype(np.int16)                 # a large spike, below the rail
