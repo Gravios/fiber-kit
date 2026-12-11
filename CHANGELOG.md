@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.108.0] — fiber-session: a sparse chunk takes its neighbours' clusters as templates
+
+- A chunk under twice `--min-group` spikes was not sorted, and its spikes went to one "unsorted" cluster per chunk, every unit mixed. Now each of its spikes takes the nearest cluster of the nearest sorted chunk on each side (templates: up to 300 spikes' mean, Euclidean in the working waveforms) when it is no farther than 95 % of that cluster's own spikes; one atom per (chunk, cluster) in the `.clc`/`.clp`, so the curator sees and can undo what was lent. Spikes matching no template stay in the chunk's unsorted cluster.
+- When every chunk is that sparse but the group is not (at least twice `--min-group` spikes in all), the group is sorted as one chunk.
+- Changes sorts with sparse chunks (short last chunks, low-rate groups); sorts whose chunks are all sorted are unchanged.
+- Test: `test_session_sparse.py` (new, 8 checks, 2 negative controls).
+
 ## [0.107.5] — a group with no spikes or too few is not sorted: every spike to the noise cluster
 
 - A group with fewer than `FK_GROUP_MIN_SPIKES` spikes (new, default 400: twice fiber-session's `--min-group`, below which it sorts no chunk anyway), an empty one included, is not sorted: no stage runs, and every plan step's `out:` `.clu` is written with all its spikes in cluster 0, so Klusters and the steps after find their files. `0` sorts every group with a spike. This replaces 0.107.4's exit on an empty group alone.

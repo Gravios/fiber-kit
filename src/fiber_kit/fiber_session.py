@@ -2622,6 +2622,15 @@ def main():
     chunk_s = a.chunk_min * 60.0 * a.sr; ov_s = a.overlap_min * 60.0 * a.sr
     t_min, t_max = int(res.min()), int(res.max())
     nchunks = max(1, int(np.ceil((t_max - t_min) / chunk_s)))    # >=1 even for a degenerate single-timestamp session
+    # Every chunk too sparse to sort (each under 2 x --min-group), the group as a whole not: no chunk
+    # would be sorted and no neighbour could lend its clusters, so the group is sorted as ONE chunk.
+    if nchunks > 1 and not a.chunks and int(keep.sum()) >= 2 * a.min_group:
+        _per = [int((keep & (res >= t_min + c * chunk_s - ov_s) & (res < t_min + (c + 1) * chunk_s + ov_s)).sum())
+                for c in range(nchunks)]
+        if max(_per) < 2 * a.min_group:
+            log(f"every one of the {nchunks} chunks is under {2 * a.min_group} spikes (most {max(_per):,}); the group "
+                f"({int(keep.sum()):,} spikes) is sorted as one chunk")
+            chunk_s = float(t_max - t_min + 1); nchunks = 1
     ext_idx = [np.array([], int) for _ in range(nchunks)]; ext_lab = [np.array([], int) for _ in range(nchunks)]
     chunk_geoms = [[] for _ in range(nchunks)]; chunk_tmin = [0.0] * nchunks
     chunk_candidates = [[] for _ in range(nchunks)]
@@ -2739,7 +2748,7 @@ def main():
         if nchunks > _fch.RESERVED_N:
             raise SystemExit(f"--chunks: the session has {nchunks} chunks but only {_fch.RESERVED_N} reserved "
                              "clusters exist; use a longer --chunk-min")
-    tasks = []; ncore_of = {}
+    tasks = []; ncore_of = {}; sparse = []     # sparse: chunks too small to sort (their spikes take the neighbours' clusters)
     for c in range(nchunks):
         lo_s = t_min + c * chunk_s; hi_s = _chunk_hi(c, t_min, chunk_s, nchunks)
         chunk_tmin[c] = (lo_s - t_min) / a.sr / 60.0
@@ -2749,7 +2758,9 @@ def main():
         ext = np.flatnonzero((res >= lo_s - ov_s) & (res < hi_s + ov_s) & keep)   # excluded spikes never enter a chunk
         ncore = int(((res[ext] >= lo_s) & (res[ext] < hi_s)).sum()); ncore_of[c] = ncore
         if len(ext) < 2 * a.min_group:
-            print(f"{IND}chunk {c+1:>3}/{nchunks}   {ncore:>7,} core   \u2192  skipped (too few)"); continue
+            print(f"{IND}chunk {c+1:>3}/{nchunks}   {ncore:>7,} core   \u2192  too few to sort: "
+                  "the neighbouring chunks' clusters are its templates")
+            sparse.append(c); continue
         tasks.append((c, ext, res[ext]))
 
     shed_total = {}
@@ -2881,6 +2892,50 @@ def main():
             log=log, tag="consolidate")
         clu, next_atom = _park_consolidated(clu, new_clu, child, parent, next_atom,
                                             park_min=getattr(a, "cons_park_min", 0))
+
+    # ── a chunk too sparse to sort: its spikes take the clusters of the nearest sorted chunk on each side,
+    #    as templates.  Each spike goes to the nearest template (Euclidean, in the working waveforms) when
+    #    it is no farther than 95 % of that cluster's own spikes; the rest stay unplaced (the unsorted fiber
+    #    below).  One atom per (chunk, cluster), so a curator sees and can undo what was lent. ──
+    if sparse:
+        clu = np.asarray(clu, np.int64).copy()
+        _ci2 = np.minimum(((res - t_min) // chunk_s).astype(np.int64), nchunks - 1)
+        sorted_chunks = [c for c in range(nchunks) if c not in sparse and len(ext_idx[c])]
+        lent_total = 0
+        for k in sparse:
+            left = [c for c in sorted_chunks if c < k]; right = [c for c in sorted_chunks if c > k]
+            nb = ([left[-1]] if left else []) + ([right[0]] if right else [])
+            rows = np.flatnonzero((_ci2 == k) & (clu == 0) & keep)
+            if not nb or not rows.size:
+                continue
+            temps, tid, gate = [], [], []
+            for c in nb:
+                in_c = (_ci2 == c) & (clu >= FIBER0)
+                for f in np.unique(clu[in_c]):
+                    ix = np.flatnonzero(in_c & (clu == f))
+                    if ix.size < 5:
+                        continue
+                    if ix.size > 300:
+                        ix = ix[np.linspace(0, ix.size - 1, 300).astype(int)]
+                    w = np.asarray(spk[ix], np.float32).reshape(ix.size, -1)
+                    t = w.mean(0)
+                    temps.append(t); tid.append(int(f)); gate.append(float(np.percentile(((w - t) ** 2).sum(1), 95)))
+            if not temps:
+                continue
+            T = np.stack(temps); G = np.asarray(gate)
+            X = np.asarray(spk[rows], np.float32).reshape(rows.size, -1)
+            d = (X ** 2).sum(1)[:, None] - 2.0 * X @ T.T + (T ** 2).sum(1)[None, :]
+            j = d.argmin(1); ok = d[np.arange(rows.size), j] <= G[j]
+            for jj in np.unique(j[ok]):
+                sel = rows[ok & (j == jj)]
+                aid = next_atom; next_atom += 1
+                parent[aid] = tid[jj]
+                child[sel] = aid; clu[sel] = tid[jj]
+            lent_total += int(ok.sum())
+            det("sparse chunk", f"{k + 1}: {int(ok.sum()):,} of {rows.size:,} spikes to the clusters of chunk(s) "
+                                f"{', '.join(str(c + 1) for c in nb)} ({len(temps)} templates); the rest unsorted")
+        if lent_total == 0:
+            det("sparse chunks", "no spike matched a neighbouring cluster")
 
     # ── spikes still in cluster 0 that the artifact mask did not put there -- unplaced by the sort (a chunk
     #    too small to sort, a fiber whose geometry failed, a rejection --assign-unsorted did not cover) and
