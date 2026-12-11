@@ -2,7 +2,7 @@
 """The shipped fiber-kit config PROFILES, and `fiber-kit-init` -- write one as ./fiber-kit.yaml.
 
 ``fiber-kit.yaml`` is the flat ``FK_*`` tuning config (with its embedded ``pipeline:`` plan) that
-``fiber-pipeline`` and every stage read from the working directory they run in.  Three profiles ship in
+``fiber-pipeline`` and every stage read from the working directory they run in.  These profiles ship in
 the package:
 
     base   fiber-kit.yaml        the production config (fiber-link as the linker)
@@ -17,6 +17,8 @@ the package:
                                  the .fet.manifold feature space); the fiber-kit-manifold plugin's config
     rounds  fiber-kit-rounds.yaml  the cleaning-rounds profile: fiber-rounds alone (round 2's spikes given to
                                  round 1's curated units, FK_ROUNDS_DO=assign; both rounds merged, =merge)
+    cluster  fiber-kit-cluster.yaml  the energy-band profile: fiber-cluster alone (a sort with no input clu,
+                                 in overlapping log-energy bands from the top down; the whole group at once)
 
 `fk set config --profile best` (or `fiber-kit-init --profile best`) copies one into the current directory
 as fiber-kit.yaml, to edit there; `fk list config` lists them and says which one ./fiber-kit.yaml is.
@@ -46,9 +48,10 @@ BEST_TEMPLATE = "fiber-kit-best.yaml"
 KLUSTERS_TEMPLATE = "fiber-kit-klusters.yaml"
 KLUSTERS_MANIFOLD_TEMPLATE = "fiber-kit-klusters-manifold.yaml"
 ROUNDS_TEMPLATE = "fiber-kit-rounds.yaml"
+CLUSTER_TEMPLATE = "fiber-kit-cluster.yaml"
 PROFILES = {"base": TEMPLATE, "exp": EXP_TEMPLATE, "best": BEST_TEMPLATE,
             "klusters": KLUSTERS_TEMPLATE, "klusters-manifold": KLUSTERS_MANIFOLD_TEMPLATE,
-            "rounds": ROUNDS_TEMPLATE}   # short name -> packaged file
+            "rounds": ROUNDS_TEMPLATE, "cluster": CLUSTER_TEMPLATE}   # short name -> packaged file
 TARGET = "fiber-kit.yaml"                                                      # what a session folder reads
 
 

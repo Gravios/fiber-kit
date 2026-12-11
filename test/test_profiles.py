@@ -118,9 +118,9 @@ def main():
         r = fk("list", "profiles", "extra", cwd=tmp)
         check(r.returncode != 0 and "no further arguments" in (r.stderr + r.stdout), "fk list profiles takes no further arguments")
         r = fk("list", "profiles", "--names", cwd=tmp)
-        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold", "rounds"], f"fk list profiles --names ({r.stdout.split()})")
+        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold", "rounds", "cluster"], f"fk list profiles --names ({r.stdout.split()})")
         r = fk("list", "config", "--names", cwd=tmp)
-        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold", "rounds"], f"fk list config --names ({r.stdout.split()})")
+        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold", "rounds", "cluster"], f"fk list config --names ({r.stdout.split()})")
         r = fk("set", "config", "--profile", "best.yaml", cwd=tmp)
         same = os.path.exists(os.path.join(tmp, "fiber-kit.yaml")) and \
             read(os.path.join(tmp, "fiber-kit.yaml")) == read(os.path.join(PKG, "fiber-kit-best.yaml"))
@@ -226,6 +226,10 @@ def main():
         r = fk("run", "6", "--profile", "klusters-manifold", "--dry-run", cwd=tmp)
         check(r.returncode == 0 and "fiber-manifold" in r.stdout and "fiber-session" not in r.stdout,
               "fk run --profile klusters-manifold: the manifold stage alone")
+        r = fk("run", "6", "--profile", "cluster", "--dry-run", cwd=tmp)
+        check(r.returncode == 0 and "fiber-cluster" in r.stdout and "fc_cluster" in r.stdout
+              and "fiber-session" not in r.stdout,
+              "fk run --profile cluster: fiber-cluster alone, into fc_cluster (NEGATIVE CONTROL: no fiber-session)")
         # --FK_NAME value / --FK_NAME=value are exported to the run (they win over the config)
         r = fk("run", "6", "--profile", "klusters-manifold", "--FK_MANIFOLD_WINDOW_MIN", "30", "--FK_MANIFOLD_JOBS=1", "--dry-run", cwd=tmp)
         check(r.returncode == 0 and "FK_MANIFOLD_WINDOW_MIN=30 FK_MANIFOLD_JOBS=1" in r.stderr and "fiber-manifold" in r.stdout,

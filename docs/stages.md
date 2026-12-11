@@ -2794,7 +2794,7 @@ Write a shipped config profile (`--profile base|exp|best`, or a path) into the c
 
 | flag | default | description |
 |---|---|---|
-| `-p` (`--profile`) | — | profile: base (fiber-kit.yaml), exp (fiber-kit-exp.yaml), best (fiber-kit-best.yaml), klusters (fiber-kit-klusters.yaml), klusters-manifold (fiber-kit-klusters-manifold.yaml), rounds (fiber-kit-rounds.yaml), or a path to a yaml (default: base; --exp = exp) |
+| `-p` (`--profile`) | — | profile: base (fiber-kit.yaml), exp (fiber-kit-exp.yaml), best (fiber-kit-best.yaml), klusters (fiber-kit-klusters.yaml), klusters-manifold (fiber-kit-klusters-manifold.yaml), rounds (fiber-kit-rounds.yaml), cluster (fiber-kit-cluster.yaml), or a path to a yaml (default: base; --exp = exp) |
 | `-o` (`--output`) | `fiber-kit.yaml` | destination path (default: ./fiber-kit.yaml) |
 | `-f` (`--force`) | flag (off) | overwrite the destination if it already exists |
 | `--exp` | flag (off) | the same as --profile exp (kept from earlier versions) |

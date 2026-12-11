@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.107.0] — the `cluster` profile: fiber-cluster alone
+
+- **A new shipped profile, `cluster` (`fiber-kit-cluster.yaml`):** the energy-band sort (`fiber-cluster`, 0.103.0) as a plan of its own, so it can be chosen like the others: `fk run --profile cluster`, `fk set config --profile cluster`, or neurosuite-3's `ndm_fiber-kit` node with `profile: cluster`. It writes `.clu.<method>.<g>.fc_cluster` with the merge history as `.clc/.clp` children. Its knobs are exp's `[J]` section; it keeps `FK_CHUNKS` empty, since the stage sorts the whole group at once and the runner refuses it on chunks.
+- **Why:** on the one group measured against a curated ground truth (0316 g8), it was the better first sort -- ARI 0.76-0.79, 13-15 of 37 units with >= 90 % in one cluster, 45-47 clusters, against 0.72, 7 and 200 for the first sort of the klusters profile (from whose output that ground truth was curated). It is weaker in the lowest-energy fifth and on low-rate units. One group, no `.fil`, so the default profiles stay as they were.
+
 ## [0.106.3] — fiber-session runs its chunks one after another again (`FK_SESSION_JOBS 1`)
 
 - **`FK_SESSION_JOBS` is 1 in every profile** (base, exp, best, klusters; the profiles that do not set it, `klusters-manifold` and `rounds`, take the code's default, which was 1 already). Since 0.84.3 it was 0, a worker process per chunk with BLAS pinned to one thread each; with 1 the chunks run one after another with BLAS threaded inside each, which uses the lab's machines better. The result is the same either way, up to the last bits of a reduction (the knob is not part of fiber-bench's step hash). `--jobs 0`, `--FK_SESSION_JOBS 0` or `FK_AUTO_TUNE on` still give a worker per chunk.
