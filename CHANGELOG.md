@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.107.3] — `fiber-flag-artifacts`: saturation is read off the stored samples
+
+- The saturation test (`|peak| >= 32000`) took the peak after removing each channel's mean, so a window sitting at the rail -- a long clip, its mean near 32767 -- read as nearly flat and passed; a group whose every waveform was clipped flagged none of them. The peak is now the largest stored sample (`|x|`, every channel). A spike swinging to the rail from a baseline near zero was caught before and still is.
+- Test: `test_edge_groups.py` (new: a window at the rail is saturated; NEGATIVE CONTROL: a large spike below the rail is not).
+
 ## [0.107.2] — a merge with nothing to merge passes its input on
 
 - **`fiber-xcorr-merge` and `fiber-residual-merge` no longer stop a group with one clean unit.** With fewer than two clusters to merge (one clean unit, or none, everything else doubtful since 0.78.0) they exited 1 ("too few clusters to merge") and wrote nothing, so the group failed and `ndm_fiber-kit` failed the session: a 3-hour sort of 0316 (12 groups) ended with groups 2, 3, 4 and 11 failed and the pipeline stopped before its gate. They now write the clustering and the doubtful list unchanged ("passes through unchanged") and the plan goes on.

@@ -72,9 +72,12 @@ def _knob_default(name, typ, fallback, gcfg):
 def spike_features(spk, n, nsamp, nchan, batch=50000):
     """Per-spike intrinsics from the unwhitened temporal derivative.
 
-    Returns hf_frac (RMS(dx)/RMS(x)), d_crest (peak(dx)/RMS(dx)) and peak(|x|), each
-    taken on the channel carrying the largest |dx| -- the channel the glitch is on,
-    which is not generally the channel carrying the spike."""
+    Returns hf_frac (RMS(dx)/RMS(x)) and d_crest (peak(dx)/RMS(dx)), taken on the channel
+    carrying the largest |dx| -- the channel the glitch is on, which is not generally the
+    channel carrying the spike -- and peak(|x|) over every channel, of the samples as stored:
+    the saturation test compares it with the rail.  (Until 0.107.3 the peak was taken after
+    removing each channel's mean, so a window sitting at the rail -- a long clip -- read as
+    flat and passed.)"""
     hf = np.zeros(n, np.float32); dc = np.zeros(n, np.float32); pk = np.zeros(n, np.float32)
     for s in range(0, n, batch):
         e = min(n, s + batch)
@@ -87,7 +90,7 @@ def spike_features(spk, n, nsamp, nchan, batch=50000):
         j = dpk.argmax(1); i = np.arange(e - s)
         hf[s:e] = drms[i, j] / np.maximum(rms[i, j], 1e-6)
         dc[s:e] = dpk[i, j] / np.maximum(drms[i, j], 1e-6)
-        pk[s:e] = np.abs(A).max((1, 2))
+        pk[s:e] = np.abs(X).max((1, 2))       # the ADC value itself: saturation is a level, not a swing
     return hf, dc, pk
 
 
