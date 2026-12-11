@@ -4,6 +4,12 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.108.1] — ndm_fiber-kit logs a failed group and skips it
+
+- Over every group, a group that fails is logged and skipped: a warning names it (its error is in the log above), `<session>.fiber-kit.failed.tsv` lists the failed groups (group, exit code, time; removed by a run with none), and the run ends well, so the ndmanager pipeline goes on to the gate with the other groups sorted. Only a run in which every group failed fails. Before, one group's error failed the node and every step after it (the 0316 run: 4 of 12 groups, 3 hours, stopped before its gate).
+- Docs: `docs/stages.md` (`ndm_fiber-kit`: the failed groups, the too-few groups, the sparse chunks).
+- Test: `test_ndm_skip_groups.py` (new, 3 checks, 1 negative control).
+
 ## [0.108.0] — fiber-session: a sparse chunk takes its neighbours' clusters as templates
 
 - A chunk under twice `--min-group` spikes was not sorted, and its spikes went to one "unsorted" cluster per chunk, every unit mixed. Now each of its spikes takes the nearest cluster of the nearest sorted chunk on each side (templates: up to 300 spikes' mean, Euclidean in the working waveforms) when it is no farther than 95 % of that cluster's own spikes; one atom per (chunk, cluster) in the `.clc`/`.clp`, so the curator sees and can undo what was lent. Spikes matching no template stay in the chunk's unsorted cluster.

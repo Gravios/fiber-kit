@@ -3,7 +3,9 @@
 
 Run:        ndm_fiber-kit <session>.yaml [<group>] [stages...]
             With <group>: run that group.  Without one (the ndmanager convention -- programs are invoked
-            with just the session parameter file): run every spikeDetection.channelGroup in the session.
+            with just the session parameter file): run every spikeDetection.channelGroup in the session;
+            a group that fails is logged (<session>.fiber-kit.failed.tsv) and skipped, and only a run in
+            which every group failed fails.
             Translates to fiber-pipeline (FK_DIR/FK_SESS + group); each stage reads its knobs from the
             session yaml programs[ndm_fiber-kit] entry, a pipeline node's own values first
             ($NDM_NODE_PARAMS, ndm plugin protocol 2).  <session> may be a signal base
@@ -178,10 +180,34 @@ def main(argv=None):
             return 127
         if r != 0:
             failed.append((g, r)); rc = r
+    # A failed group is logged and skipped: the other groups' sorts stand and the pipeline goes on
+    # (one group's error stopped every step after this one, the gate included).  The failures are
+    # listed in <session>.fiber-kit.failed.tsv (removed when none failed); only a run in which
+    # every group failed fails.
+    listing = os.path.join(d, base + ".fiber-kit.failed.tsv")
     if failed:
-        sys.stderr.write("ndm_fiber-kit: %d of %d group(s) failed: %s\n"
-                         % (len(failed), len(groups), ", ".join("g%d(exit %d)" % (g, r) for g, r in failed)))
-    return rc
+        sys.stderr.write("ndm_fiber-kit: warning: %d of %d group(s) failed and were skipped: %s (listed in %s; "
+                         "their errors are above)\n"
+                         % (len(failed), len(groups), ", ".join("g%d(exit %d)" % (g, r) for g, r in failed),
+                            os.path.basename(listing)))
+        try:
+            import datetime
+            when = datetime.datetime.now().isoformat(timespec="seconds")
+            with open(listing, "w") as f:
+                f.write("group\texit\twhen\n")
+                for g, r in failed:
+                    f.write("%d\t%d\t%s\n" % (g, r, when))
+        except OSError as e:
+            sys.stderr.write("ndm_fiber-kit: could not write %s: %s\n" % (listing, e))
+    elif os.path.exists(listing):
+        try:
+            os.remove(listing)
+        except OSError:
+            pass
+    if failed and len(failed) == len(groups):
+        sys.stderr.write("ndm_fiber-kit: every group failed\n")
+        return rc
+    return 0
 
 
 if __name__ == "__main__":

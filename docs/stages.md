@@ -2766,6 +2766,15 @@ The NDManager plugin entry: `ndm_fiber-kit <session>.yaml [<group>] [stages...]`
 `fiber-pipeline` on one group, or on every spike group of the session when none is given.
 `--ndm-version` prints the protocol (2) and the format versions.
 
+Over every group, a group that fails is **logged and skipped**: a warning names it, its error is in
+the log above, `<session>.fiber-kit.failed.tsv` lists the failed groups (removed by a run with
+none), and the run ends well, so the pipeline goes on; only a run in which every group failed
+fails. A group with no spikes or fewer than `FK_GROUP_MIN_SPIKES` (400) is not sorted: no stage
+runs, and every plan step's out `.clu` is written with all its spikes in the noise cluster (0).
+Inside a sort, a chunk too sparse for fiber-session (under twice `--min-group`) takes the
+clusters of the nearest sorted chunk on each side as templates; when every chunk is that sparse,
+the group is sorted as one chunk.
+
 Its parameters (`programs:` entry `ndm_fiber-kit`, or a pipeline node's own values,
 `$NDM_NODE_PARAMS`, which win) include the session's config: **`profile`** (`base`, `exp`,
 `best`, `klusters`, or a path) writes that profile, with **`profileOverrides`**
