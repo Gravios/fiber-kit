@@ -74,6 +74,31 @@ pip install fiber_kit-0.2.0.tar.gz             # sdist
 pip install fiber_kit-0.2.0-py3-none-any.whl   # wheel
 ```
 
+Python 3.9 or newer (CI runs 3.12).
+
+### With neurosuite-3, in one conda environment
+
+fiber-kit and the Python steps of [neurosuite-3](https://github.com/Gravios/neurosuite-3) run in
+one environment: neurosuite-3's steps pin no versions, and what they need (NumPy, SciPy, PyYAML;
+scikit-learn for one step) is in fiber-kit's own list. They need Python 3.10 or newer.
+
+```bash
+conda create -n ns3 python=3.13 numpy scipy pyyaml scikit-learn
+conda activate ns3
+pip install fiber-kit            # or: pip install .   in a checkout
+python3 -c "import numpy, yaml, scipy, fiber_kit"     # prints nothing when all is there
+```
+
+Start ndmanager from a shell in which the environment is active (or, for a menu entry, with
+`conda run -n ns3 ndmanager`): its Run Pipeline gives the steps ndmanager's environment.
+`ndm_fiber-kit` itself always runs with the Python fiber-kit was installed into, so fiber-kit
+in an environment of its own (`pipx install fiber-kit`) beside neurosuite-3 on the system
+Python works too. neurosuite-3's `doc/INSTALL.md` has the whole of it.
+
+If `pip` ends with "dependency conflicts" that name a package fiber-kit does not use (one
+already in the environment that misses a requirement of its own), fiber-kit is installed all the
+same: the line before says `Successfully installed ... fiber-kit`.
+
 ## Quick start
 
 **Full session (CLI).** Cluster every chunk, link across chunks, write a `.clu`

@@ -11,6 +11,7 @@ All notable changes to **fiber-kit**. Format loosely follows
   - five wrote all-pairs waveforms under the bare token `stderiv`, which since 0.103 means "the session's `sdiffPairs` pattern" and is refused without one. They use `cmstd` now, as the tests updated in 0.103 do (test_session_commit_peak, test_realign_duplicates, test_session_exclude_units, test_session_realign_e2e, test_subsession);
   - test_runner_timing still expected the step lines of the run log as they were before the compact log of 2026-12-05.
 - **Checked:** `test/run_all.py` passes in full. test_pin_method_supersampled: a session with only `.spk.cmstd` is named `cmstd`; `cmstd` beside `stderiv_C5` is not pinned (NEGATIVE CONTROL); both new checks fail without the runner's fix.
+- **Docs:** the README's Install section says how fiber-kit and neurosuite-3's Python steps share one conda environment (their requirements do not conflict), and that `ndm_fiber-kit` runs with the Python fiber-kit was installed into.
 
 ## [0.106.1] — fiber-rounds: three fixes from the audit; the config-doc check passes again
 
