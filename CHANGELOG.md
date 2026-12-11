@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.106.3] — fiber-session runs its chunks one after another again (`FK_SESSION_JOBS 1`)
+
+- **`FK_SESSION_JOBS` is 1 in every profile** (base, exp, best, klusters; the profiles that do not set it, `klusters-manifold` and `rounds`, take the code's default, which was 1 already). Since 0.84.3 it was 0, a worker process per chunk with BLAS pinned to one thread each; with 1 the chunks run one after another with BLAS threaded inside each, which uses the lab's machines better. The result is the same either way, up to the last bits of a reduction (the knob is not part of fiber-bench's step hash). `--jobs 0`, `--FK_SESSION_JOBS 0` or `FK_AUTO_TUNE on` still give a worker per chunk.
+- A session's `fiber-kit.yaml` written from a profile by neurosuite-3's `ndm_fiber-kit` (`profileUpdate auto`) is written again with the new release, unless it was edited by hand.
+
 ## [0.106.2] — the runner reads the method `cmstd` off the session; six tests brought up to date
 
 - **`fiber-pipeline` names a `cmstd` session's files `cmstd`.** With no `--method`, the runner reads the method off the group's stderiv-family `.spk`. It knew `stderiv` and `stderiv_<…>` but not `cmstd`, the alias of `stderiv_S3` that neurosuite-3 writes (since 0.103). On a session whose waveforms are `.spk.cmstd.N` it fell back to the literal `stderiv` without a word, so a plan looked for `.clu.stderiv.N.<stage>` beside files named `.cmstd.`. `cmstd` is now counted like a suffixed token; beside another base-rate method nothing is pinned, as before.

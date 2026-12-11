@@ -1162,10 +1162,13 @@ FK_SESSION_JOB_MEM_GIB:  4.0      # 4.0 | 2-8 (GiB) or 0.  Resident memory budge
                                   #   for a 50k-spike 12-min g6 chunk with the hybrid stack -- two such workers
                                   #   OOM-killed a 7 GiB cgroup, so one worker per chunk on a 25-chunk session
                                   #   wants ~100 GiB.  Scale with the chunk's spike count, not the core count.
-FK_SESSION_JOBS:         0        # 0 | 1 or 2-N (processes).  fiber-session's worker processes over chunks:
-                                  #   0 = one per chunk capped at the CPUs the process may use and at MemAvailable /
-                                  #   FK_SESSION_JOB_MEM_GIB (the default since 0.84.3: on 0312 g8, 20 serial chunks
-                                  #   took 20 min), 1 = serial (what every sort before 0.84.3 was made with), N = that many.  This is
+FK_SESSION_JOBS:         1        # 1 | 0 or 2-N (processes).  fiber-session's worker processes over chunks:
+                                  #   1 = serial, one chunk at a time with BLAS threaded inside it (the default
+                                  #   again since 0.106.3: it uses the lab's machines better than a worker per
+                                  #   chunk; every sort before 0.84.3 was made with it too), 0 = one per chunk
+                                  #   capped at the CPUs the process may use and at MemAvailable /
+                                  #   FK_SESSION_JOB_MEM_GIB (the default 0.84.3-0.106.2: on 0312 g8, 20 serial
+                                  #   chunks took 20 min), N = that many.  This is
                                   #   the axis that scales.  With 1 the only parallelism left is BLAS inside one
                                   #   chunk, on matrices (a chunk's windows, 6-12-dim features, per-cluster CEM)
                                   #   far too small to repay a wide fork/join barrier -- and NumPy's bundled
