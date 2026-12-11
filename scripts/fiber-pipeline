@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.107.4"
+FK_RUNNER_VERSION="0.107.5"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -1496,10 +1496,7 @@ from fiber_kit import neuro_io as n
 print(n.layout_base(sys.argv[1], "clu", sys.argv[2]))' "$SESS" "$ELEC")" || {
         echo "error: $SESS: the session's databank layout is not known to this fiber-kit" >&2; exit 2; }
 
-    # A group without spikes (a dead shank, a group detection found nothing on) has nothing to
-    # sort: every stage would stop on it (fiber-flag-artifacts: an IndexError), and one group's
-    # failure fails ndm_fiber-kit and the pipeline behind it.  Say so and end well; a missing
-    # .res stays an error for the stages to report.
+    # The group's spike count, for the too-few rule below (-1: no .res found; the stages report it).
     local _NSPK
     _NSPK="$("${FK_PYTHON:-python3}" -c 'import os, sys
 from fiber_kit import neuro_io as n
@@ -1509,10 +1506,6 @@ try:
 except Exception:
     p = None
 print(os.path.getsize(p) // 8 if p and os.path.exists(p) else -1)' "$SESS" "$ELEC" 2>/dev/null)" || _NSPK=-1
-    if [ "${_NSPK:--1}" = 0 ]; then
-        echo "fiber-pipeline: group $ELEC has no spikes (its .res is empty): nothing to sort, no stage run" >&2
-        exit 0
-    fi
 
     # A single-stage CLI override may name the variant two ways: --variant <v> (fiber-realign's flag) or
     # --method <v> (fiber-session's flag for the same token).  Honour BOTH for the clu path, not merely as
@@ -1560,6 +1553,33 @@ print(os.path.getsize(p) // 8 if p and os.path.exists(p) else -1)' "$SESS" "$ELE
     if [ -z "$PLAN" ] && [ "$REQUESTED_STAGES" = 0 ] && [ -f "$FK_CONFIG" ] && grep -qE '^pipeline:[[:space:]]*$' "$FK_CONFIG"; then
         PLAN="$FK_CONFIG"
         echo "fiber-pipeline: running the primary plan embedded in $FK_CONFIG (no --plan / no stage named)" >&2
+    fi
+    # A group with no spikes, or too few to sort (FK_GROUP_MIN_SPIKES, default 400: twice fiber-session's
+    # --min-group, below which it sorts no chunk): no stage runs, and every spike goes to the noise
+    # cluster.  With a plan, each step's `out:` .clu is written that way (all 0), so Klusters and the
+    # steps after this one find the files they read.  The stages stopped on such a group
+    # (fiber-flag-artifacts: an IndexError on an empty one), failing ndm_fiber-kit and the pipeline.
+    local _GMIN="${FK_GROUP_MIN_SPIKES:-400}"
+    if [ "${_NSPK:--1}" -ge 0 ] && [ "$_NSPK" -lt "$_GMIN" ]; then
+        local _outs=""
+        if [ -n "$PLAN" ]; then
+            local _spec _o
+            _spec="$(_plan_parse "$PLAN")" || exit $?
+            while IFS=$'\x1f' read -r _ _ _ _ _ _o _; do
+                [ -n "$_o" ] && case " $_outs " in *" $_o "*) ;; *) _outs="$_outs $_o" ;; esac
+            done <<< "$_spec"
+        fi
+        echo "fiber-pipeline: group $ELEC has $_NSPK spike(s), under FK_GROUP_MIN_SPIKES $_GMIN: not sorted," \
+             "every spike in the noise cluster (0)${_outs:+; written:$_outs}" >&2
+        if [ -n "$_outs" ]; then
+            "${FK_PYTHON:-python3}" -c 'import sys
+import numpy as np
+from fiber_kit import neuro_io as n
+k = int(sys.argv[1])
+for path in sys.argv[2:]:
+    n.write_clu_file(path, np.zeros(k, np.int64))' "$_NSPK" $(for _o in $_outs; do clu_path "$_o"; done) || exit 1
+        fi
+        exit 0
     fi
     if [ -n "$PLAN" ]; then
         [ -n "${FK_PREFIX:-}" ] && echo "fiber-pipeline: --prefix $FK_PREFIX: on every stage tag the plan writes" \

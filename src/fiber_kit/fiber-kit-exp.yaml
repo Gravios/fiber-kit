@@ -1149,6 +1149,11 @@ FK_REFINE_SPLIT_VAR_MULT:       1.5      # 1.5 | 1.3-2.0.  Split only clusters w
 FK_REFINE_SPLIT_MIN_CORR: 0.95    # 0.93 | 0.90-0.95.  Keep a split only if each piece is internally coherent
                                   #   (within-piece template correlation >= this); else the split was noise.
 FK_REFINE_CHUNK_MINUTES: 12       # 12 | 8-20 (min).  Refine chunk length; match FK_SESSION_CHUNK_MIN.
+FK_GROUP_MIN_SPIKES:     400      # 400 | 0-N (spikes).  A group with fewer spikes (an empty one too) is not sorted: no stage
+                                  #   runs, and every plan step's out .clu is written with all its spikes in the noise
+                                  #   cluster (0), so Klusters and the steps after find their files.  400 = twice
+                                  #   fiber-session's --min-group, below which it sorts no chunk anyway.  0 = sort every
+                                  #   group that has a spike (an empty .res is never sorted).
 FK_AUTO_TUNE:            off      # off | on | report.  on = the performance knobs (worker / thread counts only: FK_SESSION_JOBS,
                                   #   FK_REFINE_CHUNK_JOBS, FK_REFINE_AB_JOBS, FK_POLISH_JOBS, FK_STOCH_JOBS, FK_CONSENSUS_WORKERS,
                                   #   FK_CONSENSUS_JOBS, FK_MANIFOLD_JOBS) are set from THIS machine's cores and memory -- the

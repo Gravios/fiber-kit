@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.107.5] — a group with no spikes or too few is not sorted: every spike to the noise cluster
+
+- A group with fewer than `FK_GROUP_MIN_SPIKES` spikes (new, default 400: twice fiber-session's `--min-group`, below which it sorts no chunk anyway), an empty one included, is not sorted: no stage runs, and every plan step's `out:` `.clu` is written with all its spikes in cluster 0, so Klusters and the steps after find their files. `0` sorts every group with a spike. This replaces 0.107.4's exit on an empty group alone.
+- Test: `test_edge_groups.py` (2 more checks: 10 spikes under a two-step plan, both outs written as noise; NEGATIVE CONTROL: at or above the minimum the plan runs).
+
 ## [0.107.4] — a group without spikes ends well
 
 - `fiber-pipeline` on a group whose `.res` is empty (a dead shank, a group detection found nothing on) ran its stages, and the first one stopped (`fiber-flag-artifacts`: an IndexError on the empty spike set); one group's failure fails `ndm_fiber-kit` and every step after it in the ndmanager pipeline. It now says "group N has no spikes: nothing to sort" and exits 0 before any stage. A group without a `.res` at all is still an error.
