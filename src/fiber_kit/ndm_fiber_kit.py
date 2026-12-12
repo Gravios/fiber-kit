@@ -5,7 +5,8 @@ Run:        ndm_fiber-kit <session>.yaml [<group>] [stages...]
             With <group>: run that group.  Without one (the ndmanager convention -- programs are invoked
             with just the session parameter file): run every spikeDetection.channelGroup in the session;
             a group that fails is logged (<session>.fiber-kit.failed.tsv) and skipped, and only a run in
-            which every group failed fails.  A group already sorted (every .clu of its plan there, newer
+            which every group failed fails; with some failed, the exit is $NDM_PARTLY_DONE when
+            neurosuite-3's ndm_start sets it (13: partly done, the next run retries them), else 0.  A group already sorted (every .clu of its plan there, newer
             than its .res) is skipped unless flagged for overwrite: parameter overwrite: yes,
             --overwrite, or FK_OVERWRITE=1.  A stage list given is always run.
             Translates to fiber-pipeline (FK_DIR/FK_SESS + group); each stage reads its knobs from the
@@ -228,6 +229,16 @@ def main(argv=None):
     if failed and len(failed) == len(groups):
         sys.stderr.write("ndm_fiber-kit: every group failed\n")
         return rc
+    # Some failed, some sorted: "partly done" for an ndm_start that knows it (NDM_PARTLY_DONE, the
+    # exit code, set by neurosuite-3's ndm_start): the steps after this one run on the sorted groups,
+    # and the step is not recorded as done, so the next run runs it again and, the sorted groups
+    # skipped, sorts only the failed ones.  Without it, 0 (an older ndm_start takes 13 for a failure).
+    if failed:
+        code = str(os.environ.get("NDM_PARTLY_DONE") or "").strip()
+        if code.isdigit() and int(code) > 0:
+            sys.stderr.write("ndm_fiber-kit: partly done (exit %s): the next run of the pipeline retries the "
+                             "failed group(s)\n" % code)
+            return int(code)
     return 0
 
 

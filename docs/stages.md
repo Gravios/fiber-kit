@@ -2776,7 +2776,10 @@ line always runs.
 Over every group, a group that fails is **logged and skipped**: a warning names it, its error is in
 the log above, `<session>.fiber-kit.failed.tsv` lists the failed groups (removed by a run with
 none), and the run ends well, so the pipeline goes on; only a run in which every group failed
-fails. A group with no spikes or fewer than `FK_GROUP_MIN_SPIKES` (400) is not sorted: no stage
+fails. Under neurosuite-3's `ndm_start` (which sets `NDM_PARTLY_DONE=13`) a run with some groups
+failed exits 13, *partly done*: the steps after it run on the sorted groups, the step is not
+recorded as done, and the next run of the pipeline runs it again -- the sorted groups skipped, the
+failed ones sorted. A group with no spikes or fewer than `FK_GROUP_MIN_SPIKES` (400) is not sorted: no stage
 runs, and every plan step's out `.clu` is written with all its spikes in the noise cluster (0).
 Inside a sort, a chunk too sparse for fiber-session (under twice `--min-group`) takes the
 clusters of the nearest sorted chunk on each side as templates; when every chunk is that sparse,

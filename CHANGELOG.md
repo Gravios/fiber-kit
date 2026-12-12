@@ -4,6 +4,12 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.109.2] — ndm_fiber-kit is "partly done" when some groups failed
+
+- With some groups failed and others sorted, `ndm_fiber-kit` exited 0 (0.108.1), so neurosuite-3's `ndm_start` recorded the step as done and a run after the fix skipped it: the failed groups were never retried. Under an `ndm_start` that sets `NDM_PARTLY_DONE` (neurosuite-3 ns-0436: 13), it now exits with that code: the steps after it run on the sorted groups, the step is recorded as partly done, and the next run runs it again -- the sorted groups skipped (0.109.0), the failed ones sorted. Without the variable (an older `ndm_start`, a run by hand) it exits 0 as before.
+- Docs: `docs/stages.md` (`ndm_fiber-kit`), the plugin's help.
+- Test: `test_ndm_skip_groups.py` (2 more checks, one a negative control).
+
 ## [0.109.1] — ndm_fiber-kit sorts a sorted group again when ndm_start reruns the step
 
 - 0.109.0 skipped a sorted group even when neurosuite-3's `ndm_start` ran the step again on purpose -- the node's parameters changed since it ran (a new `profileOverrides`, say), or `NDM_RERUN=1` -- and told it so with `NDM_OVERWRITE=1`: the old sort stayed under the new parameters. `NDM_OVERWRITE=1` now counts as overwrite.
