@@ -2,9 +2,11 @@
 """test_ndm_overwrite.py -- ndm_fiber-kit skips a spike group already sorted unless flagged for
 overwrite (2026-12-12).
 
-"Sorted": every .clu the plan writes is there and newer than the group's .res.
+"Sorted": every .clu the plan writes is there, the newest newer than the group's .res.
 
   - a second run skips the sorted group ("already sorted"), and its files are not touched;
+  - a .res rewritten during the plan (fiber-session's realign commit: newer than the first step's
+    .clu, older than the last's) is still sorted (0.109.0 sorted every group again on every run);
   - the group detected again (its .res newer) is sorted again;
   - overwrite: yes (the programs entry), --overwrite, FK_OVERWRITE=1 and NDM_OVERWRITE=1 (ndm_start
     runs the step again: its parameters changed, or NDM_RERUN=1) each sort it again;
@@ -71,6 +73,13 @@ def main():
         r, out = run(d)
         check("a second run skips it, its files untouched",
               r.returncode == 0 and "already sorted" in out and os.path.getmtime(clu) == t0, out)
+        # fiber-session's realign commit rewrites the .res after its own .clu: the first step's file is
+        # older than the .res, the last step's newer -- sorted all the same
+        res = os.path.join(d, "s.res.cmstd.1"); first = os.path.join(d, "s.clu.stderiv.1.fc_session")
+        os.utime(first, (t0 - 20, t0 - 20)); os.utime(res, (t0 - 10, t0 - 10))
+        r, out = run(d)
+        check("the .res rewritten during the plan (newer than the first step's .clu, older than the last's): "
+              "still sorted, skipped", r.returncode == 0 and "already sorted" in out, out)
         os.utime(os.path.join(d, "s.res.cmstd.1"))                  # detected again
         r, out = run(d)
         check("the group detected again (.res newer) is sorted again",

@@ -6,8 +6,8 @@ Run:        ndm_fiber-kit <session>.yaml [<group>] [stages...]
             with just the session parameter file): run every spikeDetection.channelGroup in the session;
             a group that fails is logged (<session>.fiber-kit.failed.tsv) and skipped, and only a run in
             which every group failed fails; with some failed, the exit is $NDM_PARTLY_DONE when
-            neurosuite-3's ndm_start sets it (13: partly done, the next run retries them), else 0.  A group already sorted (every .clu of its plan there, newer
-            than its .res) is skipped unless flagged for overwrite: parameter overwrite: yes,
+            neurosuite-3's ndm_start sets it (13: partly done, the next run retries them), else 0.  A group already sorted (every .clu of its plan there, the newest
+            newer than its .res) is skipped unless flagged for overwrite: parameter overwrite: yes,
             --overwrite, or FK_OVERWRITE=1.  A stage list given is always run.
             Translates to fiber-pipeline (FK_DIR/FK_SESS + group); each stage reads its knobs from the
             session yaml programs[ndm_fiber-kit] entry, a pipeline node's own values first
@@ -152,7 +152,7 @@ def main(argv=None):
     env = dict(os.environ, FK_DIR=d, FK_SESS=base)
     # A spike group already sorted is skipped unless flagged for overwrite: the parameter overwrite
     # (yes), --overwrite on the command line, or FK_OVERWRITE=1.  "Sorted": every .clu the plan writes
-    # is there and newer than the group's .res (fiber-pipeline checks, FK_SKIP_DONE=1).  A stage list
+    # is there, the newest newer than the group's .res (fiber-pipeline checks, FK_SKIP_DONE=1).  A stage list
     # given on the command line is always run.
     overwrite = "--overwrite" in rest
     rest = [x for x in rest if x != "--overwrite"]

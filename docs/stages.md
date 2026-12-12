@@ -2767,7 +2767,7 @@ The NDManager plugin entry: `ndm_fiber-kit <session>.yaml [<group>] [stages...]`
 `--ndm-version` prints the protocol (2) and the format versions.
 
 A spike group **already sorted is skipped** unless flagged for overwrite: sorted means every `.clu`
-its plan writes is there and newer than the group's `.res` (so a group detected again is sorted
+its plan writes is there and the newest of them is newer than the group's `.res` (so a group detected again is sorted
 again, and so is one whose plan gained a step). **`overwrite: yes`** (or `--overwrite`, or
 `FK_OVERWRITE=1`) sorts it again, and so does neurosuite-3's `ndm_start` when it runs the step again
 on purpose (its parameters changed, or `NDM_RERUN=1`: `NDM_OVERWRITE=1`); a stage list on the command

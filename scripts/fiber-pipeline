@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.109.2"
+FK_RUNNER_VERSION="0.109.3"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -1555,8 +1555,10 @@ print(os.path.getsize(p) // 8 if p and os.path.exists(p) else -1)' "$SESS" "$ELE
         echo "fiber-pipeline: running the primary plan embedded in $FK_CONFIG (no --plan / no stage named)" >&2
     fi
     # Already sorted (FK_SKIP_DONE=1, set by ndm_fiber-kit unless flagged for overwrite): every .clu
-    # the plan writes is there and newer than the group's .res -- a group detected again is sorted
-    # again.  Then no stage runs.
+    # the plan writes is there, and the newest of them is newer than the group's .res -- a group
+    # detected again is sorted again.  The newest, not each: fiber-session's realign commit rewrites
+    # the .res after it wrote its own .clu, so the first steps' files are always older than the .res
+    # (0.109.0 compared each, and sorted every group again on every run).  Then no stage runs.
     if [ "${FK_SKIP_DONE:-0}" = 1 ] && [ -n "$PLAN" ]; then
         local _dspec _do _dclus=""
         _dspec="$(_plan_parse "$PLAN")" || exit $?
@@ -1571,10 +1573,10 @@ try:
 except Exception:
     res = None
 clus = sys.argv[3:]
-done = bool(res) and os.path.exists(res) and all(os.path.exists(c) for c in clus)     and min(os.path.getmtime(c) for c in clus) >= os.path.getmtime(res)
+done = bool(res) and os.path.exists(res) and all(os.path.exists(c) for c in clus)     and max(os.path.getmtime(c) for c in clus) >= os.path.getmtime(res)
 sys.exit(0 if done else 1)' "$SESS" "$ELEC" $_dclus 2>/dev/null; then
-            echo "fiber-pipeline: group $ELEC already sorted (every .clu of the plan is there, newer than its" \
-                 ".res): skipped -- overwrite: yes (ndm_fiber-kit) sorts it again" >&2
+            echo "fiber-pipeline: group $ELEC already sorted (every .clu of the plan is there, the newest newer" \
+                 "than its .res): skipped -- overwrite: yes (ndm_fiber-kit) sorts it again" >&2
             exit 0
         fi
     fi

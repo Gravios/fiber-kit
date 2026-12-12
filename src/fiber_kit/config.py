@@ -645,4 +645,4 @@ class FiberKitPlugin(Plugin):
             "release changed and keeps a hand-edited one; force always rewrites; never writes a missing one only.\n"
             "Empty profile: ./fiber-kit.yaml is read if present.\n"
             "overwrite (no | yes): no (default) skips a spike group already sorted -- every .clu its plan\n"
-            "writes is there and newer than the group's .res; yes sorts it again.")
+            "writes is there, the newest newer than the group's .res; yes sorts it again.")

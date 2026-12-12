@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.109.3] — a sorted group is skipped again: the newest `.clu`, not each, against the `.res`
+
+- 0.109.0 took a group as sorted when each `.clu` of its plan was newer than its `.res`. fiber-session's realign commit rewrites the `.res` just after writing its own `.clu`, so the first step's file is always a fraction of a second older (0.3 s on a real run): no group was ever taken as sorted, and every run sorted every group again. Now the newest `.clu` of the plan is compared (every one must still be there); a group detected again is sorted again as before. Checked on a real session through the ns3 steps and the `klusters` profile: the second run skips the group (11 s instead of 59 s).
+- Test: `test_ndm_overwrite.py` (1 more check: a `.res` rewritten during the plan).
+
 ## [0.109.2] — ndm_fiber-kit is "partly done" when some groups failed
 
 - With some groups failed and others sorted, `ndm_fiber-kit` exited 0 (0.108.1), so neurosuite-3's `ndm_start` recorded the step as done and a run after the fix skipped it: the failed groups were never retried. Under an `ndm_start` that sets `NDM_PARTLY_DONE` (neurosuite-3 ns-0436: 13), it now exits with that code: the steps after it run on the sorted groups, the step is recorded as partly done, and the next run runs it again -- the sorted groups skipped (0.109.0), the failed ones sorted. Without the variable (an older `ndm_start`, a run by hand) it exits 0 as before.
