@@ -5,7 +5,9 @@ Run:        ndm_fiber-kit <session>.yaml [<group>] [stages...]
             With <group>: run that group.  Without one (the ndmanager convention -- programs are invoked
             with just the session parameter file): run every spikeDetection.channelGroup in the session;
             a group that fails is logged (<session>.fiber-kit.failed.tsv) and skipped, and only a run in
-            which every group failed fails.
+            which every group failed fails.  A group already sorted (every .clu of its plan there, newer
+            than its .res) is skipped unless flagged for overwrite: parameter overwrite: yes,
+            --overwrite, or FK_OVERWRITE=1.  A stage list given is always run.
             Translates to fiber-pipeline (FK_DIR/FK_SESS + group); each stage reads its knobs from the
             session yaml programs[ndm_fiber-kit] entry, a pipeline node's own values first
             ($NDM_NODE_PARAMS, ndm plugin protocol 2).  <session> may be a signal base
@@ -147,6 +149,21 @@ def main(argv=None):
             base = base[:-len(ext)]
             break
     env = dict(os.environ, FK_DIR=d, FK_SESS=base)
+    # A spike group already sorted is skipped unless flagged for overwrite: the parameter overwrite
+    # (yes), --overwrite on the command line, or FK_OVERWRITE=1.  "Sorted": every .clu the plan writes
+    # is there and newer than the group's .res (fiber-pipeline checks, FK_SKIP_DONE=1).  A stage list
+    # given on the command line is always run.
+    overwrite = "--overwrite" in rest
+    rest = [x for x in rest if x != "--overwrite"]
+    params = session_yaml.program_parameters(os.path.join(d, base), FiberKitPlugin.name)
+    truthy = ("yes", "true", "1", "on")
+    overwrite = (overwrite or str(params.get("overwrite") or "").strip().lower() in truthy
+                 or str(os.environ.get("FK_OVERWRITE") or "").strip().lower() in truthy)
+    stages_given = [x for x in rest if not x.isdigit()]
+    if not overwrite and not stages_given:
+        env["FK_SKIP_DONE"] = "1"
+    else:
+        env.pop("FK_SKIP_DONE", None)
     cfg = session_config(os.path.join(d, base), d)
     if cfg is False:
         return 2

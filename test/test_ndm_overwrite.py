@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""test_ndm_overwrite.py -- ndm_fiber-kit skips a spike group already sorted unless flagged for
+overwrite (2026-12-12).
+
+"Sorted": every .clu the plan writes is there and newer than the group's .res.
+
+  - a second run skips the sorted group ("already sorted"), and its files are not touched;
+  - the group detected again (its .res newer) is sorted again;
+  - overwrite: yes (the programs entry), --overwrite, FK_OVERWRITE=1 each sort it again;
+  - NEGATIVE CONTROL: a stage list on the command line is run, sorted or not;
+  - NEGATIVE CONTROL: a plan with a .clu missing (another profile's plan) is run.
+
+The group has 10 spikes, under FK_GROUP_MIN_SPIKES: a "sort" writes the plan's outs as noise,
+quickly, through the same runner.
+"""
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, "..", "src")
+fails = 0
+
+
+def check(what, ok, detail=""):
+    global fails
+    print(("  ok:   " if ok else "  FAIL: ") + what)
+    if not ok and detail:
+        print("        " + str(detail)[-1500:])
+    fails += not ok
+
+
+def session(d, overwrite=None):
+    with open(os.path.join(d, "s.yaml"), "w") as f:
+        f.write("acquisitionSystem: {nChannels: 4, samplingRate: 20000, nBits: 16}\n"
+                "spikeDetection:\n  channelGroups:\n"
+                "    - {channels: [0, 1, 2, 3], nSamples: 32, peakSampleIndex: 16}\n")
+        if overwrite is not None:
+            f.write("programs:\n  - name: ndm_fiber-kit\n    parameters:\n"
+                    f"      - {{name: overwrite, value: '{overwrite}', status: Optional}}\n")
+
+
+def run(d, *extra, env_extra=None):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("FK_")}
+    env["PYTHONPATH"] = os.pathsep.join([SRC, env.get("PYTHONPATH", "")]).rstrip(os.pathsep)
+    env.update(env_extra or {})
+    r = subprocess.run([sys.executable, "-m", "fiber_kit.ndm_fiber_kit", "s.yaml", *extra],
+                       capture_output=True, text=True, env=env, cwd=d, timeout=600)
+    return r, r.stdout + r.stderr
+
+
+def main():
+    with tempfile.TemporaryDirectory() as d:
+        np.arange(1000, 11000, 1000, dtype=np.int64).tofile(os.path.join(d, "s.res.cmstd.1"))
+        plan = ("pipeline:\n  - {stage: fiber-session, name: session, out: fc_session}\n"
+                "  - {stage: fiber-clean, name: clean, in: fc_session, out: fc_clean}\n")
+        with open(os.path.join(d, "fiber-kit.yaml"), "w") as f:
+            f.write(plan)
+        session(d)
+        clu = os.path.join(d, "s.clu.stderiv.1.fc_clean")
+        r, out = run(d)
+        check("the first run sorts the group", r.returncode == 0 and os.path.exists(clu)
+              and "already sorted" not in out, out)
+        t0 = os.path.getmtime(clu)
+        time.sleep(1.1)
+        r, out = run(d)
+        check("a second run skips it, its files untouched",
+              r.returncode == 0 and "already sorted" in out and os.path.getmtime(clu) == t0, out)
+        os.utime(os.path.join(d, "s.res.cmstd.1"))                  # detected again
+        r, out = run(d)
+        check("the group detected again (.res newer) is sorted again",
+              "already sorted" not in out and os.path.getmtime(clu) > t0, out)
+        for what, extra, env_extra, ow in (("overwrite: yes", (), None, "yes"),
+                                           ("--overwrite", ("--overwrite",), None, None),
+                                           ("FK_OVERWRITE=1", (), {"FK_OVERWRITE": "1"}, None)):
+            session(d, ow)
+            r, out = run(d, *extra, env_extra=env_extra)
+            check(f"{what} sorts it again", r.returncode == 0 and "already sorted" not in out
+                  and "not sorted" in out, out)
+        session(d)
+        r, out = run(d, "fiber-flag-artifacts")
+        check("NEGATIVE CONTROL: a stage list given is run", "already sorted" not in out, out)
+        with open(os.path.join(d, "fiber-kit.yaml"), "a") as f:
+            f.write("  - {stage: fiber-xcorr-merge, name: merge, in: fc_clean, out: fc_xcm}\n")
+        r, out = run(d)
+        check("NEGATIVE CONTROL: a plan with a .clu missing is run", "already sorted" not in out
+              and os.path.exists(os.path.join(d, "s.clu.stderiv.1.fc_xcm")), out)
+    print("test_ndm_overwrite: " + ("PASS" if not fails else "FAIL") + f" ({fails} failed)")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

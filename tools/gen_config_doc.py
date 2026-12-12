@@ -36,7 +36,8 @@ RUNNER = {"FK_CONFIG", "FK_DIR", "FK_DRYRUN", "FK_ELEC", "FK_KEY", "FK_PYTHON", 
           "FK_PCT",                          # 0 = no tree of local PCA spaces after each step (docs/pipeline.md)
           "FK_LOG", "FK_COLOR", "FK_LOG_WIDTH", "FK_LOG_INDENT",   # the run log's look (docs/pipeline.md, "The run log")
           "FK_PREFIX",                       # fk run / fiber-pipeline --prefix: a prefix for every stage tag (0.87.2)
-          "FK_KK_BIN"}                       # the KlustaKwik binary fiber-recluster runs (0.87.0)
+          "FK_KK_BIN",                       # the KlustaKwik binary fiber-recluster runs (0.87.0)
+          "FK_OVERWRITE", "FK_SKIP_DONE"}    # ndm_fiber-kit: sort a sorted group again / skip it (docs/stages.md)
 LEGACY = {"FK_REFINE_DEDUP_STRICT": "FK_REFINE_DEDUP_STALE"}
 
 BANNER = re.compile(r"^#\s+\[([A-Z0-9])\]\s+(.*\S)\s*$")

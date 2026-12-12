@@ -2766,6 +2766,11 @@ The NDManager plugin entry: `ndm_fiber-kit <session>.yaml [<group>] [stages...]`
 `fiber-pipeline` on one group, or on every spike group of the session when none is given.
 `--ndm-version` prints the protocol (2) and the format versions.
 
+A spike group **already sorted is skipped** unless flagged for overwrite: sorted means every `.clu`
+its plan writes is there and newer than the group's `.res` (so a group detected again is sorted
+again, and so is one whose plan gained a step). **`overwrite: yes`** (or `--overwrite`, or
+`FK_OVERWRITE=1`) sorts it again; a stage list on the command line always runs.
+
 Over every group, a group that fails is **logged and skipped**: a warning names it, its error is in
 the log above, `<session>.fiber-kit.failed.tsv` lists the failed groups (removed by a run with
 none), and the run ends well, so the pipeline goes on; only a run in which every group failed

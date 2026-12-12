@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.109.0] — ndm_fiber-kit skips a spike group already sorted, unless flagged for overwrite
+
+- A group is sorted when every `.clu` its plan writes is there and newer than the group's `.res`; such a group is skipped ("already sorted ... skipped") and its files are not touched. A group detected again, or one whose plan gained a step, is sorted. The new parameter **`overwrite`** (`no` default, `yes`), `--overwrite` on the command line or `FK_OVERWRITE=1` sorts it again; a stage list on the command line always runs. A re-run of a pipeline after a fix now redoes only the groups that failed or are new.
+- The runner does the check (`FK_SKIP_DONE=1`, set by `ndm_fiber-kit`); a plan run from `fiber-pipeline` or `fk run` directly is unchanged.
+- Docs: `docs/stages.md` (`ndm_fiber-kit`), the plugin's help.
+- Test: `test_ndm_overwrite.py` (new, 8 checks, 2 negative controls).
+
 ## [0.108.1] — ndm_fiber-kit logs a failed group and skips it
 
 - Over every group, a group that fails is logged and skipped: a warning names it (its error is in the log above), `<session>.fiber-kit.failed.tsv` lists the failed groups (group, exit code, time; removed by a run with none), and the run ends well, so the ndmanager pipeline goes on to the gate with the other groups sorted. Only a run in which every group failed fails. Before, one group's error failed the node and every step after it (the 0316 run: 4 of 12 groups, 3 hours, stopped before its gate).

@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.108.1"
+FK_RUNNER_VERSION="0.109.0"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -1553,6 +1553,30 @@ print(os.path.getsize(p) // 8 if p and os.path.exists(p) else -1)' "$SESS" "$ELE
     if [ -z "$PLAN" ] && [ "$REQUESTED_STAGES" = 0 ] && [ -f "$FK_CONFIG" ] && grep -qE '^pipeline:[[:space:]]*$' "$FK_CONFIG"; then
         PLAN="$FK_CONFIG"
         echo "fiber-pipeline: running the primary plan embedded in $FK_CONFIG (no --plan / no stage named)" >&2
+    fi
+    # Already sorted (FK_SKIP_DONE=1, set by ndm_fiber-kit unless flagged for overwrite): every .clu
+    # the plan writes is there and newer than the group's .res -- a group detected again is sorted
+    # again.  Then no stage runs.
+    if [ "${FK_SKIP_DONE:-0}" = 1 ] && [ -n "$PLAN" ]; then
+        local _dspec _do _dclus=""
+        _dspec="$(_plan_parse "$PLAN")" || exit $?
+        while IFS=$'\x1f' read -r _ _ _ _ _ _do _; do
+            [ -n "$_do" ] && _dclus="$_dclus $(clu_path "$_do")"
+        done <<< "$_dspec"
+        if [ -n "$_dclus" ] && "${FK_PYTHON:-python3}" -c 'import os, sys
+from fiber_kit import neuro_io as n
+try:
+    r = n.resolve_any(sys.argv[1], "res", int(sys.argv[2]))
+    res = r.path if r.found else None
+except Exception:
+    res = None
+clus = sys.argv[3:]
+done = bool(res) and os.path.exists(res) and all(os.path.exists(c) for c in clus)     and min(os.path.getmtime(c) for c in clus) >= os.path.getmtime(res)
+sys.exit(0 if done else 1)' "$SESS" "$ELEC" $_dclus 2>/dev/null; then
+            echo "fiber-pipeline: group $ELEC already sorted (every .clu of the plan is there, newer than its" \
+                 ".res): skipped -- overwrite: yes (ndm_fiber-kit) sorts it again" >&2
+            exit 0
+        fi
     fi
     # A group with no spikes, or too few to sort (FK_GROUP_MIN_SPIKES, default 400: twice fiber-session's
     # --min-group, below which it sorts no chunk): no stage runs, and every spike goes to the noise
