@@ -410,6 +410,32 @@ def read_res_at(base, elec, variant="", tag=""):
     return read_res_file(path)
 
 
+# ── signal bases: a cleaned recording's name, <session>-<lineage> ──
+# neurosuite-3's ndm_extractemg / ndm_stripdat write a cleaned recording under a base of its own
+# (rat01-e, rat01-es1, rat01-es1s2); its parameters stay in the root's file (rat01.yaml).  The
+# grammar is neurosuite-3's ndm_lineage.md; ndm_lineage (Python) and lineage.hpp (Klusters,
+# NeuroScope) are its other mirrors, all run against test/lineage_vectors.tsv (contract.yaml).
+_LINEAGE_RE = re.compile(r"^(?:e|s[1-9][0-9]*|c|a|w)+$")
+_LINEAGE_CODE_RE = re.compile(r"e|s[1-9][0-9]*|c|a|w")
+
+
+def _is_session_root(path):
+    """A session root: a real (not linked) <path>.yaml, .yml or .xml."""
+    return any(os.path.exists(path + e) and not os.path.islink(path + e) for e in (".yaml", ".yml", ".xml"))
+
+
+def parse_signal_base(base):
+    """(root, [codes]) of a base (<dir>/<name>, no extension).  It is <root>-<codes> only when the part
+    after the last '-' is a run of codes (e, s<r> with r >= 1, c, a, w) and <root> has a real parameter
+    file beside it; anything else is a root itself (a session name may contain '-')."""
+    d, name = os.path.split(base)
+    if "-" in name:
+        head, tail = name.rsplit("-", 1)
+        if head and _LINEAGE_RE.match(tail) and _is_session_root(os.path.join(d, head)):
+            return os.path.join(d, head), _LINEAGE_CODE_RE.findall(tail)
+    return base, []
+
+
 def session_path(base, type_, group, variant="", tag=""):
     """Canonical neurosuite-3 path:  <base>.<type>[.<variant>].<group>[.<tag>].
 

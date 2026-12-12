@@ -2,8 +2,8 @@
 """
 test_shared_contract.py — fiber-kit and neurosuite-3 agree on what they share.
 
-custody_vectors.tsv, databank_vectors.tsv, pca_method_vectors.tsv, sdiff_expr_vectors.tsv,
-stderiv_vectors.tsv and sdiff_grammar_vectors.tsv are shipped in BOTH
+custody_vectors.tsv, databank_vectors.tsv, lineage_vectors.tsv, pca_method_vectors.tsv,
+sdiff_expr_vectors.tsv, stderiv_vectors.tsv and sdiff_grammar_vectors.tsv are shipped in BOTH
 repositories on purpose: each is one table run by every language mirror, so
 the implementations cannot drift apart.  So are the template-library reference
 files in golden/ (.wti/.wtf/.wtl/.eap/.tcl written by each side's writers and
@@ -42,6 +42,7 @@ ROOT = os.path.abspath(os.path.join(HERE, ".."))
 SHARED = {
     "custody_vectors.tsv":       "src/libneurosuite-core/test/custody_vectors.tsv",
     "databank_vectors.tsv":      "src/libneurosuite-core/test/databank_vectors.tsv",
+    "lineage_vectors.tsv":       "src/libneurosuite-core/test/lineage_vectors.tsv",
     "pca_method_vectors.tsv":    "src/libneurosuite-core/test/pca_method_vectors.tsv",
     "sdiff_expr_vectors.tsv":    "src/libneurosuite-core/test/sdiff_expr_vectors.tsv",
     "stderiv_vectors.tsv":       "src/libneurosuite-core/test/stderiv_vectors.tsv",

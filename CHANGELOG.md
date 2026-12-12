@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.109.4] — `neuro_io.parse_signal_base`: the shared signal-base grammar
+
+- A cleaned recording's base, `<session>-<lineage>` (`rat01-es1`: session `rat01` with EMG and round 1's units removed), parsed as neurosuite-3's `ndm_lineage` and `lineage.hpp` (Klusters) parse it: `(root, codes)`, a root only when it has a real parameter file. The grammar is a table both repositories ship, `test/lineage_vectors.tsv`, recorded in `contract.yaml` (neurosuite-3 ns-0437).
+- Test: `test_lineage_conformance.py` (new: the 23 rows); `test_shared_contract.py` lists the table.
+
 ## [0.109.3] — a sorted group is skipped again: the newest `.clu`, not each, against the `.res`
 
 - 0.109.0 took a group as sorted when each `.clu` of its plan was newer than its `.res`. fiber-session's realign commit rewrites the `.res` just after writing its own `.clu`, so the first step's file is always a fraction of a second older (0.3 s on a real run): no group was ever taken as sorted, and every run sorted every group again. Now the newest `.clu` of the plan is compared (every one must still be there); a group detected again is sorted again as before. Checked on a real session through the ns3 steps and the `klusters` profile: the second run skips the group (11 s instead of 59 s).

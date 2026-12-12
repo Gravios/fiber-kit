@@ -1,0 +1,39 @@
+# lineage_vectors.tsv — signal bases <session>-<lineage> (doc/ndmanager-plugins/commands/ndm_lineage.md):
+# which part of a base's name is the session (its root) and which the cleaning codes.  One table for
+# every mirror:
+#   C++      : lineage_conformance_test.cpp   (lineage.hpp; Klusters and NeuroScope through databank.hpp)
+#   Python   : test_lineage_conformance.py    (ndm_lineage)
+#   fiber-kit: test_lineage_conformance.py    (neuro_io.parse_signal_base)
+#
+# Tab-separated; empty fields are empty strings.  Each row runs in a fresh directory C.
+#   name    the base's file name (no extension), in C
+#   files   parameter files made in C first, comma-separated: n -> n.yaml (a real file), n.yml / n.xml as
+#           written, n>t -> n.yaml a symbolic link to t.yaml (a link is never a root)
+#   root    the root's name the parse gives (the name itself when it is no signal base)
+#   codes   the codes, comma-separated, in order
+#
+# A base is <root>-<codes> only when <root> has a real (not linked) parameter file: a session name may
+# contain '-' or end in a code.  Codes: e, s<round> (round >= 1), c, a, w.
+rat01-e	rat01	rat01	e
+rat01-es1	rat01	rat01	e,s1
+rat01-es1s2	rat01	rat01	e,s1,s2
+rat01-s1	rat01	rat01	s1
+rat01-es12	rat01	rat01	e,s12
+rat01-ew	rat01	rat01	e,w
+rat01-ews	rat01	rat01-ews	
+rat01-ecaw	rat01	rat01	e,c,a,w
+rat01-es1	rat01,rat01-es1>rat01	rat01	e,s1
+rat01-e	rat01.yml	rat01	e
+rat01-e	rat01.xml	rat01	e
+my-session-e	my-session	my-session	e
+rat01	rat01	rat01	
+rat01-e		rat01-e	
+rat01-e	rat01-e	rat01-e	
+rat01-es1	other,rat01>other	rat01-es1	
+rat01-x	rat01	rat01-x	
+rat01-s0	rat01	rat01-s0	
+rat01-s	rat01	rat01-s	
+rat01-es1e2	rat01	rat01-es1e2	
+rat01-	rat01	rat01-	
+rat01-es1-e	rat01	rat01-es1-e	
+my-session-e	my	my-session-e	
