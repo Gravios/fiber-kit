@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.109.1] — ndm_fiber-kit sorts a sorted group again when ndm_start reruns the step
+
+- 0.109.0 skipped a sorted group even when neurosuite-3's `ndm_start` ran the step again on purpose -- the node's parameters changed since it ran (a new `profileOverrides`, say), or `NDM_RERUN=1` -- and told it so with `NDM_OVERWRITE=1`: the old sort stayed under the new parameters. `NDM_OVERWRITE=1` now counts as overwrite.
+- Test: `test_ndm_overwrite.py` (1 more check).
+
 ## [0.109.0] — ndm_fiber-kit skips a spike group already sorted, unless flagged for overwrite
 
 - A group is sorted when every `.clu` its plan writes is there and newer than the group's `.res`; such a group is skipped ("already sorted ... skipped") and its files are not touched. A group detected again, or one whose plan gained a step, is sorted. The new parameter **`overwrite`** (`no` default, `yes`), `--overwrite` on the command line or `FK_OVERWRITE=1` sorts it again; a stage list on the command line always runs. A re-run of a pipeline after a fix now redoes only the groups that failed or are new.

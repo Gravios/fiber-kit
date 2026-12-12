@@ -157,8 +157,12 @@ def main(argv=None):
     rest = [x for x in rest if x != "--overwrite"]
     params = session_yaml.program_parameters(os.path.join(d, base), FiberKitPlugin.name)
     truthy = ("yes", "true", "1", "on")
+    # NDM_OVERWRITE=1: ndm_start runs this step again on purpose (its parameters changed since it
+    # ran, or NDM_RERUN=1) and wants its outputs made anew -- a skip would leave the old sort under
+    # the new parameters.
     overwrite = (overwrite or str(params.get("overwrite") or "").strip().lower() in truthy
-                 or str(os.environ.get("FK_OVERWRITE") or "").strip().lower() in truthy)
+                 or str(os.environ.get("FK_OVERWRITE") or "").strip().lower() in truthy
+                 or str(os.environ.get("NDM_OVERWRITE") or "").strip() == "1")
     stages_given = [x for x in rest if not x.isdigit()]
     if not overwrite and not stages_given:
         env["FK_SKIP_DONE"] = "1"

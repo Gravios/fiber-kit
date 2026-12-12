@@ -6,7 +6,8 @@ overwrite (2026-12-12).
 
   - a second run skips the sorted group ("already sorted"), and its files are not touched;
   - the group detected again (its .res newer) is sorted again;
-  - overwrite: yes (the programs entry), --overwrite, FK_OVERWRITE=1 each sort it again;
+  - overwrite: yes (the programs entry), --overwrite, FK_OVERWRITE=1 and NDM_OVERWRITE=1 (ndm_start
+    runs the step again: its parameters changed, or NDM_RERUN=1) each sort it again;
   - NEGATIVE CONTROL: a stage list on the command line is run, sorted or not;
   - NEGATIVE CONTROL: a plan with a .clu missing (another profile's plan) is run.
 
@@ -45,7 +46,7 @@ def session(d, overwrite=None):
 
 
 def run(d, *extra, env_extra=None):
-    env = {k: v for k, v in os.environ.items() if not k.startswith("FK_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("FK_", "NDM_"))}
     env["PYTHONPATH"] = os.pathsep.join([SRC, env.get("PYTHONPATH", "")]).rstrip(os.pathsep)
     env.update(env_extra or {})
     r = subprocess.run([sys.executable, "-m", "fiber_kit.ndm_fiber_kit", "s.yaml", *extra],
@@ -76,7 +77,9 @@ def main():
               "already sorted" not in out and os.path.getmtime(clu) > t0, out)
         for what, extra, env_extra, ow in (("overwrite: yes", (), None, "yes"),
                                            ("--overwrite", ("--overwrite",), None, None),
-                                           ("FK_OVERWRITE=1", (), {"FK_OVERWRITE": "1"}, None)):
+                                           ("FK_OVERWRITE=1", (), {"FK_OVERWRITE": "1"}, None),
+                                           ("NDM_OVERWRITE=1 (ndm_start: parameters changed, NDM_RERUN)", (),
+                                            {"NDM_OVERWRITE": "1"}, None)):
             session(d, ow)
             r, out = run(d, *extra, env_extra=env_extra)
             check(f"{what} sorts it again", r.returncode == 0 and "already sorted" not in out

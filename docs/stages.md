@@ -2769,7 +2769,9 @@ The NDManager plugin entry: `ndm_fiber-kit <session>.yaml [<group>] [stages...]`
 A spike group **already sorted is skipped** unless flagged for overwrite: sorted means every `.clu`
 its plan writes is there and newer than the group's `.res` (so a group detected again is sorted
 again, and so is one whose plan gained a step). **`overwrite: yes`** (or `--overwrite`, or
-`FK_OVERWRITE=1`) sorts it again; a stage list on the command line always runs.
+`FK_OVERWRITE=1`) sorts it again, and so does neurosuite-3's `ndm_start` when it runs the step again
+on purpose (its parameters changed, or `NDM_RERUN=1`: `NDM_OVERWRITE=1`); a stage list on the command
+line always runs.
 
 Over every group, a group that fails is **logged and skipped**: a warning names it, its error is in
 the log above, `<session>.fiber-kit.failed.tsv` lists the failed groups (removed by a run with
