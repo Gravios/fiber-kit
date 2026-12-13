@@ -57,3 +57,7 @@ vectors:
   golden/rsf_cut_case.res: e0c3e4df19d66da6906ac696fa60c571
   golden/rsf_cut_case.rsf: eb38fae0e0dae9b86d5f1ab0e94da2b7
   golden/rsf_cut_case.spk: 3234bc496c1a7af5a22656750aeb95a7
+  golden/golden.spkx.standard.1: 51ccc25869ad7f8d69865a9ef7ad17b7
+  golden/golden.spkr.standard.1: 6ed1c9f1e1d8bd30808d7d9620061de3
+  golden/golden.fetr.standard.1: 30b319b452faf048099d5ccd452f33ff
+  golden/golden.addrows.1.rs: 371db5b6f43e088a1299ea334921256b

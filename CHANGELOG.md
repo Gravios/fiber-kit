@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.109.5] — the stage formats' reference files, shared
+
+- neurosuite-3's new reference files for the stage formats — `golden.spkx.standard.1`, `golden.spkr.standard.1`, `golden.fetr.standard.1` and `golden.addrows.1.rs`, made by its C++ writers — are copied to `test/golden/` and recorded in `contract.yaml`, as both contracts must record the same files (neurosuite-3 ns-0441). fiber-kit does not read these formats.
+- Test: `test_shared_contract.py` lists the four files.
+
 ## [0.109.4] — `neuro_io.parse_signal_base`: the shared signal-base grammar
 
 - A cleaned recording's base, `<session>-<lineage>` (`rat01-es1`: session `rat01` with EMG and round 1's units removed), parsed as neurosuite-3's `ndm_lineage` and `lineage.hpp` (Klusters) parse it: `(root, codes)`, a root only when it has a real parameter file. The grammar is a table both repositories ship, `test/lineage_vectors.tsv`, recorded in `contract.yaml` (neurosuite-3 ns-0437).

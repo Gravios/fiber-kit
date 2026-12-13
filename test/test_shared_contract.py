@@ -52,7 +52,9 @@ SHARED = {
 # golden_formats_test.cpp).
 for _g in ['fk.wti.1', 'fk.wti.2', 'fk.wtl.1', 'golden.eap.1', 'golden.tcl.1', 'golden.wtf.standard.1', 'golden.wti.1', 'golden.wti.2', 'golden.wtl.1',
            'golden.spkc.standard.1', 'spkc_fit_cases.bin', 'golden.pct.1', 'pct_fit_case.pct', 'pct_fit_case.spk',
-           'golden.rsf.1', 'rsf_cut_case.fil', 'rsf_cut_case.res', 'rsf_cut_case.rsf', 'rsf_cut_case.spk']:
+           'golden.rsf.1', 'rsf_cut_case.fil', 'rsf_cut_case.res', 'rsf_cut_case.rsf', 'rsf_cut_case.spk',
+           'golden.spkx.standard.1', 'golden.spkr.standard.1', 'golden.fetr.standard.1',
+           'golden.addrows.1.rs']:
     SHARED["golden/" + _g] = "src/libneurosuite-core/test/golden/" + _g
 
 # The reserved cluster ids (fiber_chunks.py) as Klusters declares them.
