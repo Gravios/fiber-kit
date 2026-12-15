@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.112.0] — `fiber-cluster`: hybrid features (standard + stderivex) and a per-band realign
+
+- **Hybrid features** (`--hybrid 1`, default): the mixture runs on the standard features of the raw windows and the stderivex features of the stderiv windows, projected on the session's two `.pca` (they reproduce the `.fet` exactly), cut to the `--hybrid-n` (24) with the highest median residual variance over a provisional over-split of the group, each in units of its own floor. Needs the method (stderiv) `.spk` and the `.pca` of the standard and the stderivex space; without them the stage logs `hybrid OFF` and sorts on `--fet` as before
+- **Realign per band** (`--realign low | all | off`): the components of a provisional over-split of a band are realigned on their `--realign-topch` (2) largest channels within ± `--realign-maxlag` (3) samples; the shift is applied to the raw and the stderiv window, the features are projected again and the band is over-split anew. `low` (default): the last, lowest band, in the raw windows. `all`: the bands above it too, in the stderiv windows. Spikes labelled in a higher band keep its alignment. The shifts stay in memory; the dump, the CNN and the templates see the realigned windows; no `.res` or `.spk` is rewritten
+- **`low` is the default because `all` scored lower.** On sirotaA-jg-000005-20120316-e group 7 (seed 0, artifacts + clean + CNN, against the old curated file, a reference and not the truth): standard features ARI 0.924, purity 0.934; hybrid 0.975, 0.939; hybrid + raw realign of the lowest band 0.975, 0.940 (completeness 0.638 → 0.646, noise spikes 34,571 → 32,315); hybrid + `all` 0.957, 0.926 (completeness 0.580). The stderiv realign alone gives the same loss, and so does ± 1 sample. The cause is not established. One group, one seed; the table is in `docs/stages.md`
+- Purity inside round 1's 23 mixed clusters does not gain from the hybrid (0.563 → 0.560)
+- Knobs `FK_CLUSTER_HYBRID`, `FK_CLUSTER_HYBRID_N`, `FK_CLUSTER_REALIGN`, `FK_CLUSTER_REALIGN_TOPCH`, `FK_CLUSTER_REALIGN_MAXLAG` (524 knobs)
+- Test: `test_cluster_hybrid.py` (21 checks: the projections, the selection, a known jitter recovered in each space, the stage's log per band; negative controls: no `.pca`, `--hybrid 0`, `--realign off`, spikes already labelled, no jitter)
+
 ## [0.111.0] — `fiber-cluster`: artifacts out before the sort, messy components cleaned before the joins, CNN on in the profile
 
 - **Artifacts before the sort**: a spike with a channel at or near zero for `--zero-run` (8) samples in a row (`--zero-eps` 0.05 × the channel noise; `fiber_autoclean.artifact_rows`) is in no band, no template and no CNN training set, and ends in cluster 0 as one child of cluster 0. The band edges and the lock's energy quantile are taken on the spikes that remain. `--zero-run 0` = off

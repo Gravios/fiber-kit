@@ -977,6 +977,37 @@ reference and not the truth):
 clusters -- the taken-out spikes that join nothing -- so the ARI falls from 0.947 to 0.924 while the mixed
 clusters get purer.  One session, one group, one seed; the seed alone moved the ARI by about 0.02 on group 8.
 
+**Hybrid features and the per-band realign (0.112.0).**  With `--hybrid 1` (default) and a session that
+holds the stderiv `.spk` and the `.pca` of the standard and the stderivex space, the mixture runs on
+features of both spaces: the standard features of the raw windows and the stderivex features of the stderiv
+windows, projected on the two `.pca` (the `.fet`'s own numbers), cut to the `--hybrid-n` (24) with the
+highest median residual variance over a provisional over-split of the group -- each feature in units of
+its floor, chosen once.  Without those files the stage logs `hybrid OFF` and sorts on `--fet` as before.
+
+`--realign low | all | off` realigns a band's components on their `--realign-topch` (2) largest channels
+(Klusters' "Realign top-ch", +- `--realign-maxlag` samples) before the band is sorted: a provisional
+over-split gives the components, each spike's shift is applied to its raw and its stderiv window, its
+features are projected again, and the band is over-split anew.  `low` (default) does the last, lowest
+band, in the RAW windows; `all` also does the bands above it, in the STDERIV windows.  A spike labelled
+in a higher band keeps that band's alignment.  The shifts are in memory only: no `.res` or `.spk` is
+rewritten.
+
+The same group and reference, artifacts + clean + `--reassign cnn` in every row:
+
+| run | clusters | ARI | purity | completeness | units >= 1000 spikes | purity in the 23 mixed clusters | spikes in the noise |
+|---|---|---|---|---|---|---|---|
+| `--hybrid 0` (standard `.fet`) | 65 | 0.924 | 0.934 | 0.658 | 0.813 | 0.563 | 36,538 |
+| hybrid, `--realign off` | 59 | 0.975 | 0.939 | 0.638 | 0.838 | 0.560 | 34,571 |
+| hybrid, `--realign low` (default) | 59 | 0.975 | 0.940 | 0.646 | 0.844 | 0.560 | 32,315 |
+| hybrid, `--realign all` | 58 | 0.957 | 0.926 | 0.580 | 0.772 | 0.524 | 39,812 |
+| hybrid, stderiv realign only (bands 1-3) | 58 | 0.957 | 0.927 | 0.585 | 0.774 | 0.525 | 39,458 |
+| hybrid, `--realign all --realign-maxlag 1` | 63 | 0.958 | 0.930 | 0.610 | 0.796 | 0.533 | 38,961 |
+
+The hybrid chose 13 standard and 11 stderivex features.  The raw realign of the lowest band helps a
+little; the stderiv realign of the bands above lowers every score here, at +-1 sample too, which is
+why `low` is the default.  Why it does is not established: the components it aligns are mixture components
+and may hold more than one unit.  One session, one group, one seed.
+
 Positional: `base`, `elec`
 
 | flag | default | description |
@@ -1008,6 +1039,11 @@ Positional: `base`, `elec`
 | `--shift` | `6` | cosine shift, samples (FK_CLUSTER_SHIFT; default 6) |
 | `--dump-coh` | `0.6` | send unlocked leaves whose spikes' median cosine to the leaf template is below this to the noise cluster -- the last band's assigned sets included (0 = off) (FK_CLUSTER_DUMP_COH; default 0.6) |
 | `--dump-min-n` | `20` | with the dump on, unlocked leaves of fewer spikes go to the noise cluster too (0 = only the cosine decides) (FK_CLUSTER_DUMP_MIN_N; default 20) |
+| `--hybrid` | `1` | 1 = run the mixture on hybrid features: standard features of the raw windows and stderivex features of the stderiv windows, projected on the session's .pca; needs the stderiv .spk and both .pca, else the stage says so and sorts on --fet as before (0 = off) (FK_CLUSTER_HYBRID; default 1) |
+| `--hybrid-n` | `24` | hybrid: the number of features kept, those with the highest median residual variance (FK_CLUSTER_HYBRID_N; default 24) |
+| `--realign` | `low` | hybrid: realign each band's components on their largest channels and project the features again -- low: the last (lowest) band only, in the raw windows; all: the bands above it too, in the stderiv windows (FK_CLUSTER_REALIGN; default low) — choices: `off`, `low`, `all` |
+| `--realign-topch` | `2` | realign: channels that vote (the largest of the component's median; 0 = all) (FK_CLUSTER_REALIGN_TOPCH; default 2) |
+| `--realign-maxlag` | `3` | realign: largest shift, samples (FK_CLUSTER_REALIGN_MAXLAG; default 3) |
 | `--zero-run` | `8` | before the sort, a spike with a channel at or near zero for this many samples in a row is an artifact: out of the sort, into cluster 0 (0 = off) (FK_CLUSTER_ZERO_RUN; default 8) |
 | `--zero-eps` | `0.05` | a sample is near zero when its magnitude is at most this fraction of the channel noise (0 = exactly zero) (FK_CLUSTER_ZERO_EPS; default 0.05) |
 | `--clean` | `1` | 1 = clean each band's messy components before they are joined: one core cut, one residual-outlier strip, the spikes taken out as components of their own (0 = off) (FK_CLUSTER_CLEAN; default 1) |

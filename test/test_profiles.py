@@ -238,6 +238,8 @@ def main():
         check(re.search(r"^FK_CLUSTER_REASSIGN:\s+cnn\b", cy, re.M) and re.search(r"^FK_CLUSTER_CLEAN:\s+1\b", cy, re.M)
               and re.search(r"^FK_CLUSTER_REASSIGN:\s+none\b", ic.profile_text("exp")[2], re.M),
               "the cluster profile turns the CNN reassignment and the clean-up on (NEGATIVE CONTROL: exp keeps reassign none)")
+        check(re.search(r"^FK_CLUSTER_HYBRID:\s+1\b", cy, re.M) and re.search(r"^FK_CLUSTER_REALIGN:\s+low\b", cy, re.M),
+              "the cluster profile: hybrid features on, the realign on the lowest band only")
         # --FK_NAME value / --FK_NAME=value are exported to the run (they win over the config)
         r = fk("run", "6", "--profile", "klusters-manifold", "--FK_MANIFOLD_WINDOW_MIN", "30", "--FK_MANIFOLD_JOBS=1", "--dry-run", cwd=tmp)
         check(r.returncode == 0 and "FK_MANIFOLD_WINDOW_MIN=30 FK_MANIFOLD_JOBS=1" in r.stderr and "fiber-manifold" in r.stdout,

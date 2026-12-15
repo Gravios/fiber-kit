@@ -10,6 +10,22 @@ it found:
   0. ARTIFACTS before the sort, a spike with a channel at or near zero (magnitude <= --zero-eps x
                the channel's noise) for --zero-run samples in a row is taken out: it is in no band,
                no template and no training set, and ends in cluster 0 (fiber_autoclean.artifact_rows).
+  H. HYBRID    (--hybrid 1, when the session has the stderiv .spk and the .pca of the standard and
+               the stderivex space) the mixture runs on features of BOTH spaces: the standard
+               features of the raw windows and the stderivex features of the stderiv windows, as
+               the two .pca give them (the .fet's numbers), cut to the --hybrid-n (24) with the
+               highest median residual variance over a provisional over-split of the group, each in
+               units of its own floor.  Chosen once for the group.
+  R. REALIGN   (--realign low | all, with the hybrid) the components of a provisional over-split of
+               a band are realigned on their --realign-topch (2) largest channels (Klusters'
+               "Realign top-ch", fiber_polish.cluster_shifts; +- --realign-maxlag samples): the last
+               (lowest) band in the RAW windows, where the derivative of a low, broad spike is
+               mostly noise; with `all` the bands above it too, in the STDERIV windows.  A spike's
+               shift is applied to its raw and its stderiv window alike, its features are projected
+               again, and the band is over-split anew.  A spike labelled in a higher band keeps
+               that band's alignment.  The shifts live in memory: no .res or .spk is rewritten.
+               `low` is the default because `all` scored lower on the one group it was tried on
+               (CHANGELOG 0.112.0).
   1. CLUSTER   the band's spikes that are not locked are over-split by a full-covariance Gaussian
                mixture on the features (about one component per --k-per spikes); the components
                are joined greedily, best pair first, while their templates' windowed cosine
@@ -80,6 +96,8 @@ try:
     from . import fiber_ccg as fcg
     from . import fiber_corecut as fcc
     from . import fiber_lib as fl
+    from . import fiber_pca as fpca
+    from . import fiber_polish as fpol
     from . import neuro_io as nio
     from . import session_yaml as sy
 except ImportError:
@@ -88,6 +106,8 @@ except ImportError:
     import fiber_ccg as fcg
     import fiber_corecut as fcc
     import fiber_lib as fl
+    import fiber_pca as fpca
+    import fiber_polish as fpol
     import neuro_io as nio
     import session_yaml as sy
 
@@ -131,6 +151,15 @@ OPTIONS = (
                              "this to the noise cluster -- the last band's assigned sets included (0 = off)"),
     ("dump_min_n", int, 20, "with the dump on, unlocked leaves of fewer spikes go to the noise cluster too "
                             "(0 = only the cosine decides)"),
+    ("hybrid", int, 1, "1 = run the mixture on hybrid features: standard features of the raw windows and stderivex "
+                       "features of the stderiv windows, projected on the session's .pca; needs the stderiv .spk and "
+                       "both .pca, else the stage says so and sorts on --fet as before (0 = off)"),
+    ("hybrid_n", int, 24, "hybrid: the number of features kept, those with the highest median residual variance"),
+    ("realign", ("off", "low", "all"), "low",
+     "hybrid: realign each band's components on their largest channels and project the features again -- low: "
+     "the last (lowest) band only, in the raw windows; all: the bands above it too, in the stderiv windows"),
+    ("realign_topch", int, 2, "realign: channels that vote (the largest of the component's median; 0 = all)"),
+    ("realign_maxlag", int, 3, "realign: largest shift, samples"),
     ("zero_run", int, 8, "before the sort, a spike with a channel at or near zero for this many samples in a row "
                          "is an artifact: out of the sort, into cluster 0 (0 = off)"),
     ("zero_eps", float, 0.05, "a sample is near zero when its magnitude is at most this fraction of the channel "
@@ -148,7 +177,8 @@ OPTIONS = (
 )
 SORT_KEYS = ("bands", "overlap", "k_per", "k_min", "k_max", "gmm_fit_cap", "x_open", "amp_ratio", "isi_merge",
              "x_locked", "lock_n", "lock_rv", "lock_isi", "lock_energy_q", "lock_iso", "last_band", "assign_chi2",
-             "assign_margin", "refrac_ms", "window_ms", "shift", "seed", "clean", "clean_q", "clean_min_n")
+             "assign_margin", "refrac_ms", "window_ms", "shift", "seed", "clean", "clean_q", "clean_min_n",
+             "realign", "realign_topch", "realign_maxlag")
 DEFAULTS = {k: d for k, _, d, _ in OPTIONS if k in SORT_KEYS}
 DEFAULTS.update(gmm_reg=1e-3, refrac_thr=0.3, refrac_min_exp=5.0)
 
@@ -276,6 +306,60 @@ def groups_of(labels, ids=None):
     return {int(u): out.get(int(u), empty) for u in ids}
 
 
+# ── the hybrid feature space ────────────────────────────────────────────────────────────────────────
+class Hybrid:
+    """Features of both spaces from the windows: [standard features of the raw windows | stderivex features
+    of the stderiv windows], each the projection on its .pca (the .fet's numbers), cut to `sel`."""
+
+    def __init__(self, b_std, b_ex):
+        self.b_std, self.b_ex = b_std, b_ex
+        self.sel = None
+        self.names = ([f"standard ch{c} pc{k + 1}" for c in range(b_std["evec"].shape[0]) for k in range(b_std["evec"].shape[1])]
+                      + [f"stderivex ch{c} f{k + 1}" for c in range(b_ex["evec"].shape[0]) for k in range(b_ex["evec"].shape[1])])
+
+    def full(self, w_raw, w_sd):
+        a = fpca._method_block(np.asarray(w_raw, np.float64), self.b_std)
+        b = fpca._method_block(np.asarray(w_sd, np.float64), self.b_ex)
+        if a is None or b is None:
+            raise ValueError("the .pca's channel count does not fit the windows")
+        return np.concatenate([a, b], axis=1)
+
+    def features(self, w_raw, w_sd):
+        F = self.full(w_raw, w_sd)
+        return F if self.sel is None else F[:, self.sel]
+
+    def all_features(self, W, Ws, rows=None, chunk=50000):
+        rows = np.arange(len(W)) if rows is None else np.asarray(rows)
+        return np.concatenate([self.features(W[rows[a:a + chunk]], Ws[rows[a:a + chunk]])
+                               for a in range(0, len(rows), chunk)]) if len(rows) else np.empty((0, 0))
+
+    def select(self, W, Ws, rows, n_keep, seed=0, fit_n=20000, k=40, min_n=150):
+        """Choose `n_keep` features: a provisional mixture (k components on up to fit_n of `rows`, every
+        feature standardized) gives clusters; a feature's residual variance in a cluster is its variance
+        about the cluster median, in units of the feature's floor (the 10th percentile over the clusters);
+        the features with the highest median over the clusters are kept.  Returns (sel, score)."""
+        from sklearn.mixture import GaussianMixture
+        rng = np.random.default_rng(seed)
+        rows = np.asarray(rows)
+        fit = rows if len(rows) <= fit_n else np.sort(rng.choice(rows, fit_n, replace=False))
+        self.sel = None
+        X = self.all_features(W, Ws, fit)
+        d = X.shape[1]
+        if n_keep >= d or len(fit) < 4 * min_n:
+            self.sel = np.arange(d)
+            return self.sel, np.ones(d)
+        Z = (X - X.mean(0)) / (X.std(0) + 1e-9)
+        k = int(np.clip(len(fit) // (3 * min_n), 2, k))
+        z = GaussianMixture(k, covariance_type="diag", reg_covar=1e-3, max_iter=100, random_state=int(seed)).fit_predict(Z)
+        RV = np.array([((X[z == c] - np.median(X[z == c], 0)) ** 2).mean(0) for c in np.unique(z) if (z == c).sum() >= min_n])
+        if len(RV) < 3:
+            self.sel = np.arange(d)
+            return self.sel, np.ones(d)
+        score = np.median(RV / (np.quantile(RV, 0.10, axis=0) + 1e-12), axis=0)
+        self.sel = np.sort(np.argsort(-score, kind="stable")[:int(n_keep)])
+        return self.sel, score
+
+
 # ── the merge history ────────────────────────────────────────────────────────────────────────────────
 class History:
     """Nodes of the merge history: 'leaf' (a mixture component, a last-band or a reassigned set),
@@ -299,9 +383,11 @@ class BandSorter:
     each spike's leaf, the units, the history -- is on the object, so each step can be run and tested
     alone.  W (n, nsamp, nchan) windows, F (n, d) features, res (n,) sample times."""
 
-    def __init__(self, W, F, res, sr, peak, log=None, exclude=None, Wq=None, **kw):
+    def __init__(self, W, F, res, sr, peak, log=None, exclude=None, Wq=None, hybrid=None, **kw):
         """exclude: (n,) bool, spikes kept out of the sort (artifacts); they end with label 0.
-        Wq: the windows the clean step's quality value is taken on (the method .spk); None = W."""
+        Wq: the windows the clean step's quality value is taken on (the method .spk); None = W.
+        hybrid: a Hybrid whose features F holds (W raw, Wq stderiv); with it and `realign` the bands'
+        components are realigned and W, Wq and F are replaced, row by row, by in-memory shifted copies."""
         unknown = set(kw) - set(DEFAULTS)
         if unknown:
             raise TypeError(f"unknown parameters: {sorted(unknown)}")
@@ -315,6 +401,12 @@ class BandSorter:
         self.excl = np.zeros(n, bool) if exclude is None else np.asarray(exclude, bool)
         self.Wq = W if Wq is None else Wq
         self.sr = float(sr)
+        self.hyb = hybrid
+        self.do_realign = p["realign"] != "off" and hybrid is not None and Wq is not None
+        self.tshift = np.zeros(n)                      # each spike's realign shift, samples (0 = as stored)
+        if self.do_realign:                            # the stored windows stay; shifted rows go to copies
+            self.W0, self.Wq0 = W, Wq
+            self.W = np.array(W); self.Wq = np.array(Wq)
         self.logE = log_energy(W)
         inE = self.logE[~self.excl] if (~self.excl).any() else self.logE
         self.E_lock = float(np.quantile(inE, p["lock_energy_q"]))
@@ -358,8 +450,41 @@ class BandSorter:
         return isolation_distance(Fz, rows, pool) >= p["lock_iso"] * Fz.shape[1] / 24.0
 
     # ── steps ──
-    def split(self, pool, band):
-        """CLUSTER, first half: the mixture over-split of the band's pool -> (components, leaf ids, Fz)."""
+    def realign_band(self, comps, band, raw_space, rec):
+        """REALIGN: each component's spikes that have no label yet get the shift that aligns the component
+        on its largest channels -- found in the raw windows (raw_space) or the stderiv ones, always from
+        the STORED windows -- and their raw window, stderiv window and features are replaced by the shifted
+        ones.  Returns the spikes moved."""
+        p = self.p
+        src = self.W0 if raw_space else self.Wq0
+        moved = []
+        for c in comps:
+            fresh = self.lab[c] == 0
+            if len(c) < 20 or not fresh.any():
+                continue
+            sh, _ = fpol.cluster_shifts(np.asarray(src[c], np.float32), topch=p["realign_topch"],
+                                        maxlag=p["realign_maxlag"], rng=self.rng)
+            r = c[fresh]
+            self.tshift[r] = sh[fresh]
+            moved.append(r)
+        if not moved:
+            return 0
+        r = np.sort(np.concatenate(moved))
+        for a in range(0, len(r), 20000):
+            q = r[a:a + 20000]
+            wr = fpol.shift_windows(np.asarray(self.W0[q], np.float64), self.tshift[q])
+            ws = fpol.shift_windows(np.asarray(self.Wq0[q], np.float64), self.tshift[q])
+            self.W[q] = np.clip(np.rint(wr), -32768, 32767).astype(self.W.dtype)
+            self.Wq[q] = np.clip(np.rint(ws), -32768, 32767).astype(self.Wq.dtype)
+            self.F[q] = self.hyb.features(self.W[q], self.Wq[q])
+        rec["realigned"] = len(r)
+        rec["realign_space"] = "raw" if raw_space else "stderiv"
+        rec["realign_rms"] = round(float(np.sqrt(np.mean(self.tshift[r] ** 2))), 2)
+        return len(r)
+
+    def split(self, pool, band, record=True):
+        """CLUSTER, first half: the mixture over-split of the band's pool -> (components, leaf ids, Fz).
+        record=False: a provisional split (for the realign) -- no leaf is added to the history."""
         from sklearn.mixture import GaussianMixture
         p, F = self.p, self.F
         mu, sd = F[pool].mean(0), F[pool].std(0) + 1e-9
@@ -371,6 +496,8 @@ class BandSorter:
                              random_state=int(p["seed"])).fit(Fz[fit])
         z = gm.predict(Fz[pool])
         comps = [pool[z == c] for c in np.unique(z)]
+        if not record:
+            return comps, [], Fz
         ids = [self.H.add("leaf", band) for _ in comps]
         for c_, i_ in zip(comps, ids):
             self.cnode[c_] = i_
@@ -575,9 +702,14 @@ class BandSorter:
         inb = (self.logE >= lo) & (self.logE < hi)
         inb &= ~self.excl
         pool = np.flatnonzero(inb & ~self.locked)
-        rec = dict(messy=0, cleaned_out=0, band=band, lo=round(lo, 3), hi=round(hi, 3), n_band=int(inb.sum()), pool=len(pool), clusters=0,
+        last = b == len(self.edges) - 1 and b > 0
+        rec = dict(messy=0, cleaned_out=0, realigned=0, realign_space="", realign_rms=0.0, band=band, lo=round(lo, 3), hi=round(hi, 3), n_band=int(inb.sum()), pool=len(pool), clusters=0,
                    locked_new=0, locked_joined=0, to_locked=0, to_open=0, open_new=0, assigned=0)
-        if b == len(self.edges) - 1 and p["last_band"] == "assign" and b > 0:
+        if self.do_realign:                         # the lowest band in the raw windows, the others in stderiv
+            todo = pool[self.lab[pool] == 0] if (last and p["last_band"] == "assign") else pool
+            if len(todo) >= 40 and (last or p["realign"] == "all"):
+                self.realign_band(self.split(todo, band, record=False)[0], band, last, rec)
+        if last and p["last_band"] == "assign":
             rec.update(self.assign_last(pool))
         elif len(pool) >= 2:
             comps, ids, Fz = self.split(pool, band)
@@ -600,6 +732,8 @@ class BandSorter:
                      f"pool {rec['pool']:,} | {rec['clusters']} clusters: {rec['locked_new']} locked "
                      f"({rec['locked_joined']} joined), {rec['to_locked']} to locked units, "
                      f"{rec['to_open']} to open labels, {rec['open_new']} new"
+                     + (f" | realigned {rec['realigned']:,} spikes in the {rec['realign_space']} windows (rms shift "
+                        f"{rec['realign_rms']:g} samples)" if rec["realigned"] else "")
                      + (f" | cleaned {rec['messy']} messy components, {rec['cleaned_out']:,} spikes taken out"
                         if rec["messy"] else "")
                      + (f" | assigned {rec['assigned']:,}" if rec["assigned"] else "")
@@ -609,13 +743,14 @@ class BandSorter:
         return self
 
 
-def sort_bands(W, F, res, sr, peak, log=None, exclude=None, Wq=None, **kw):
+def sort_bands(W, F, res, sr, peak, log=None, exclude=None, Wq=None, hybrid=None, **kw):
     """The band-by-band sort (BandSorter.run).  Returns dict(lab (n,) labels -- 1 = never labelled --,
     locked (n,) bool, leaf (n,) history node of the leaf each spike's label came from (-1 none), history,
-    units {label: dict(locked, band)}, unode, bands, report [per band], logE)."""
-    s = BandSorter(W, F, res, sr, peak, log=log, exclude=exclude, Wq=Wq, **kw).run()
+    units {label: dict(locked, band)}, unode, bands, report [per band], logE, W the windows the sort ended
+    with (realigned rows replaced), shift (n,) each spike's realign shift in samples)."""
+    s = BandSorter(W, F, res, sr, peak, log=log, exclude=exclude, Wq=Wq, hybrid=hybrid, **kw).run()
     return dict(lab=s.lab, locked=s.locked, leaf=s.leaf, history=s.H, units=s.units, unode=s.unode, bands=s.edges,
-                report=s.report, logE=s.logE)
+                report=s.report, logE=s.logE, W=s.W, shift=s.tshift)
 
 
 # ── the dump, and the option: reassign the noise cluster with a CNN ──────────────────────────────────
@@ -868,7 +1003,52 @@ def main(argv=None):
     if W.shape[0] != n:
         raise SystemExit(f"{os.path.basename(rs.path)} holds {W.shape[0]:,} spikes, the .res {n:,}")
     rng = np.random.default_rng(a.seed)
-    if a.fet:
+    art = np.zeros(n, bool)
+    if a.zero_run > 0:
+        art, _ = fac.artifact_rows(W, zero_run=a.zero_run, zero_eps=a.zero_eps)
+        log(f"[cluster] artifacts: {int(art.sum()):,} spikes with a channel at or near zero (<= {a.zero_eps:g} x "
+            f"noise) for >= {a.zero_run} samples: out of the sort, into cluster 0")
+    Wq = None
+    if a.clean or a.hybrid:
+        mpath, _ = nio.method_spk_path(base, a.elec, a.clu_method)
+        if mpath and os.path.abspath(mpath) != os.path.abspath(rs.path):
+            Wq = nio.open_spk_file(mpath, NS, NC)
+            if Wq.shape[0] != n:
+                raise SystemExit(f"{os.path.basename(mpath)} holds {Wq.shape[0]:,} spikes, the .res {n:,}")
+    if a.clean:
+        log(f"[cluster] clean: components >= {a.clean_min_n} spikes at quality >= {a.clean_q:g} on "
+            + (os.path.basename(mpath) if Wq is not None else f"the raw windows (no .spk of method {a.clu_method}: "
+               "the value reads lower there and few components will be found messy)")
+            + " get one core cut and one residual strip before the joins")
+    hyb = None
+    if a.hybrid:
+        b_std = fpca.read_cluster_basis(base, a.elec, "standard")
+        b_ex = fpca.read_cluster_basis(base, a.elec, "stderivex")
+        why = ("no .spk of the method beside the raw one" if Wq is None else
+               "no .pca of the standard space" if b_std is None else
+               "no .pca of the stderivex (or stderiv) space" if b_ex is None else "")
+        if why:
+            log(f"[cluster] hybrid OFF: {why}; the mixture runs on --fet as before, and nothing is realigned")
+        else:
+            hyb = Hybrid(b_std, b_ex)
+    if hyb is not None:
+        try:
+            sel, score = hyb.select(W, Wq, np.flatnonzero(~art), a.hybrid_n, seed=a.seed)
+            F = hyb.all_features(W, Wq)
+        except ValueError as e:
+            raise SystemExit(f"fiber-cluster: hybrid: {e}") from None
+        nstd = len(hyb.b_std["evec"]) * hyb.b_std["evec"].shape[1]
+        fname = (f"hybrid: {int((sel < nstd).sum())} standard + {int((sel >= nstd).sum())} "
+                 f"{os.path.basename(hyb.b_ex['_path']).split('.pca.')[-1].rsplit('.', 1)[0]} features of {len(score)} "
+                 f"({F.shape[1]} features)")
+        top = np.argsort(-score)[:4]
+        log("[cluster] hybrid: highest residual variance: " + ", ".join(f"{hyb.names[j]} {score[j]:.1f}" for j in top)
+            + {"off": " | no realign",
+               "low": f" | realign on {a.realign_topch} channels, +-{a.realign_maxlag} samples: the last band, in the "
+                      "raw windows",
+               "all": f" | realign on {a.realign_topch} channels, +-{a.realign_maxlag} samples: stderiv windows, the "
+                      "last band in the raw windows"}[a.realign])
+    elif a.fet:
         try:
             fet = nio.read_fet_at(base, a.elec, variant=a.fet)
         except (FileNotFoundError, OSError) as e:
@@ -892,7 +1072,9 @@ def main(argv=None):
         (a.k_per >= 1 and 1 <= a.k_min <= a.k_max, "--k-per >= 1 and 1 <= --k-min <= --k-max"),
         (a.dump_min_n >= 0 and a.lock_n >= 1, "--dump-min-n >= 0 and --lock-n >= 1"),
         (a.zero_run >= 0 and a.zero_eps >= 0 and a.clean_min_n >= 1 and a.clean in (0, 1),
-         "--zero-run and --zero-eps >= 0, --clean-min-n >= 1, --clean 0 or 1")) if not ok]
+         "--zero-run and --zero-eps >= 0, --clean-min-n >= 1, --clean 0 or 1"),
+        (a.hybrid in (0, 1) and a.hybrid_n >= 2 and a.realign_topch >= 0 and a.realign_maxlag >= 1,
+         "--hybrid 0 or 1, --hybrid-n >= 2, --realign-topch >= 0, --realign-maxlag >= 1")) if not ok]
     if bad:
         raise SystemExit("fiber-cluster: " + "; ".join(bad))
     log(f"[cluster] {os.path.basename(base)} group {a.elec}: {n:,} spikes | {a.bands} bands, overlap {a.overlap:g} | "
@@ -900,26 +1082,11 @@ def main(argv=None):
         f"iso>={a.lock_iso * F.shape[1] / 24.0:g} ({F.shape[1]} features) | cosine open {a.x_open:g}, locked {','.join(f'{x:g}' for x in xl)}")
     kw = {k: getattr(a, k) for k in SORT_KEYS}
     kw["x_locked"] = xl
-    art = np.zeros(n, bool)
-    if a.zero_run > 0:
-        art, _ = fac.artifact_rows(W, zero_run=a.zero_run, zero_eps=a.zero_eps)
-        log(f"[cluster] artifacts: {int(art.sum()):,} spikes with a channel at or near zero (<= {a.zero_eps:g} x "
-            f"noise) for >= {a.zero_run} samples: out of the sort, into cluster 0")
-    Wq = None
-    if a.clean:
-        mpath, _ = nio.method_spk_path(base, a.elec, a.clu_method)
-        if mpath and os.path.abspath(mpath) != os.path.abspath(rs.path):
-            Wq = nio.open_spk_file(mpath, NS, NC)
-            if Wq.shape[0] != n:
-                raise SystemExit(f"{os.path.basename(mpath)} holds {Wq.shape[0]:,} spikes, the .res {n:,}")
-        log(f"[cluster] clean: components >= {a.clean_min_n} spikes at quality >= {a.clean_q:g} on "
-            + (os.path.basename(mpath) if Wq is not None else f"the raw windows (no .spk of method {a.clu_method}: "
-               "the value reads lower there and few components will be found messy)")
-            + " get one core cut and one residual strip before the joins")
     try:
-        out = sort_bands(W, F, res, sr, peak, log=log, exclude=art, Wq=Wq, **kw)
+        out = sort_bands(W, F, res, sr, peak, log=log, exclude=art, Wq=Wq, hybrid=hyb, **kw)
     except ValueError as e:
         raise SystemExit(f"fiber-cluster: {e}") from None
+    W = out["W"]                             # the realigned windows, where the sort realigned
     lab, leaf, locked, H = out["lab"], out["leaf"], out["locked"], out["history"]
     if a.dump_coh > 0:
         d = dump_incoherent(W, lab, leaf, locked, H, a.dump_coh, rng, min_n=a.dump_min_n)
