@@ -315,6 +315,11 @@ def main(argv=None):
                          "as doubtful, and no hierarchy is written")
     ap.add_argument("--seed", type=int, default=0, help="random seed of --kk-out")
     ap.add_argument("--out-tag", default=None, help="output stage tag (default <clu-stage>_autoclean)")
+    ap.add_argument("--final-clu", default=None, metavar="PATH",
+                    help="Klusters plugin mode (a sub-session, klusters/fiber-autoclean.yaml): the input is the "
+                         "sub-session's seed .clu (no stage tag), the pieces are clusters, and the result is also "
+                         "written to PATH with the artifacts as one cluster of their own instead of cluster 0 "
+                         "(Klusters gives every id it reads back a new cluster)")
     try:                                                 # --in / --out / --method: one spelling on every stage
         from . import stages as _stages
     except ImportError:
@@ -329,6 +334,8 @@ def main(argv=None):
     if bad:
         raise SystemExit("fiber-autoclean: " + "; ".join(bad))
 
+    if a.final_clu:
+        a.clu_stage, a.pieces = "", "clusters"
     cfg = sy.resolve_session_params(a.base, a.elec, verbose=False)
     base = cfg["base"]; NS, NC = int(cfg["nsamp"]), int(cfg["nchan"]); sr = float(cfg["sr"])
     res = nio.read_res_at(base, a.elec, variant=a.res_variant) if a.res_variant else nio.read_res(base, a.elec)
@@ -389,6 +396,13 @@ def main(argv=None):
     rep = write_report(nio.session_path(base, "autoclean", a.elec, variant=a.clu_method, tag=tag) + ".tsv", rows)
     if a.pieces == "clusters":
         fdb.write(base, a.elec, a.clu_method, tag, doubtful)
+    if a.final_clu:
+        lab = new.copy()
+        if art.any():
+            lab[art] = int(lab[~fch.is_reserved(lab)].max()) + 1
+        nio.write_clu_file(a.final_clu, lab)
+        log(f"[autoclean] --final-clu: {os.path.basename(a.final_clu)} ({len(np.unique(lab))} clusters"
+            + (f", the {int(art.sum()):,} artifact spikes as cluster {int(lab[art][0])}" if art.any() else "") + ")")
     messy = [r for r in rows if r["messy"]]
     done = [r for r in messy if r["n_kept"] < r["n_in"]]
     taken = sum(r["n_in"] - r["n_kept"] for r in done)

@@ -495,6 +495,13 @@ their children change, one child-layer undo step.  The sub-session's `.fet.manif
 back as a session-level feature space (zeros for the other spikes; a second unit's run adds its rows
 to the same file), listed under *Space* (neurosuite-3 0946).
 
+**Cleaning a messy cluster** (0.110.1) is a third plugin, `fiber-autoclean`
+(`klusters/fiber-autoclean.yaml`, installed by the same command; no profile): select the cluster(s) or
+child(ren) and run *Plugins ▸ fiber-autoclean*.  It runs the `fiber-autoclean` stage on the selection
+(`fiber-autoclean %base %group --final-clu %final %params`) and each selected unit comes back as its kept
+part plus the spikes the core cut and the residual strip took out, as clusters of their own
+(docs/stages.md, `fiber-autoclean`).
+
 ## Configuration
 
 Point `$FK_CONFIG` at a `fiber-kit.yaml` (or use the shipped `fiber-kit-exp.yaml`).  It holds flat

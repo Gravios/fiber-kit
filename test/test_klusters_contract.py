@@ -49,6 +49,54 @@ def load(path):
         return yaml.load(fh, Loader=yaml.BaseLoader)
 
 
+def autoclean_plugin(doc, td, env):
+    """The fiber-autoclean descriptor: its parameters are flags of the stage, and the argv Klusters builds
+    runs the stage on a sub-session (a seed .clu without a stage tag) and delivers %final."""
+    import numpy as np
+    import test_autoclean as TA
+    from fiber_kit import fiber_autoclean as fac, neuro_io as nio
+    import contextlib, io
+    with contextlib.redirect_stdout(io.StringIO()) as hlp, contextlib.suppress(SystemExit):
+        fac.main(["--help"])
+    names = [p["name"] for p in doc["program"]["parameters"]]
+    check(all(("--" + n) in hlp.getvalue() for n in names),
+          "fiber-autoclean.yaml: every parameter is a flag of the stage: " + str([n for n in names if ("--" + n) not in hlp.getvalue()]))
+    check(doc["klusters"].get("integration") == "recluster-integrate" and "config" not in names,
+          "fiber-autoclean.yaml integrates as a recluster and needs no config file")
+    sub = os.path.join(td, "sub"); os.makedirs(sub)
+    base, wav, clu, clc, intr, blank, resv = TA.build(sub, hierarchy=False)
+    sel = (clu == 5) | (clu == 6)                                 # the selection: two clusters, as a sub-session
+    sbase = os.path.join(sub, "syn--5-6--t")
+    np.fromfile(f"{base}.res.1", np.int64)[sel].tofile(f"{sbase}.res.1")
+    wav[sel].tofile(f"{sbase}.spk.standard.1")
+    nio.write_clu(sbase, 1, clu[sel], variant="standard", tag="")
+    with open(f"{base}.yaml") as fi, open(f"{sbase}.yaml", "w") as fo:
+        fo.write(fi.read())
+    final = f"{sbase}.clu.klusters.1"
+    ctx = {"group": "1", "base": os.path.basename(sbase), "final": final, "variant": "standard", "tag": "", "dir": sub}
+    argv = klusters_argv(doc, {"q-dirty": "0.15"}, ctx)
+    check(argv[0] == "fiber-autoclean" and "--final-clu" in argv and "--q-dirty" in argv and "--clu-method" in argv,
+          "fiber-autoclean.yaml: the command is the stage with --final-clu and the dialog's parameters (" + " ".join(argv[:5]) + ")")
+    r = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_autoclean"] + argv[1:], cwd=sub, env=env,
+                       capture_output=True, text=True, timeout=300)
+    ok = r.returncode == 0 and os.path.exists(final)
+    check(ok, "fiber-autoclean.yaml: Klusters' argv runs the stage on the sub-session and writes %final", r.stdout + r.stderr)
+    if not ok:
+        return
+    lab = np.asarray(nio.read_clu_file(final)[1], np.int64)
+    c, b, i5 = clu[sel], blank[sel], intr[sel]
+    check(len(lab) == int(sel.sum()) and (lab >= 2).all(),
+          "... one id per sub-session spike, none of them 0 or 1 (Klusters makes a cluster of every id)")
+    a = np.unique(lab[b])
+    check(len(a) == 1 and (lab == a[0]).sum() == int(b.sum()), "... the spikes with a zero channel are one cluster of their own")
+    five, six = (c == 5) & ~b, (c == 6) & ~b
+    kept5 = np.bincount(lab[five]).argmax()
+    check(len(np.unique(lab[five])) >= 2 and i5[five][lab[five] != kept5].mean() > 0.6
+          and not (set(lab[five]) & set(lab[six])),
+          "... the messy cluster comes back as its kept part and pieces, mostly the intruder; no id is shared between the two selected clusters")
+    check(len(np.unique(lab[six])) == 1, "NEGATIVE CONTROL: the clean cluster comes back whole")
+
+
 def klusters_argv(doc, params, ctx):
     """PluginRegistry::buildArgv for a command template, with paramArgs' rules."""
     pargs = []
@@ -139,7 +187,8 @@ def main():
         left = sorted(f for f in os.listdir(plug) if f.endswith(".xml"))
         check(left == ["my-plugin.xml"], "the XML descriptors of an older fiber-kit are removed; NEGATIVE CONTROL: another .xml is kept: " + str(left))
         inst = {f: load(os.path.join(plug, f)) for f in files}
-        cfg = {f: next(p["value"] for p in d["program"]["parameters"] if p["name"] == "config") for f, d in inst.items()}
+        cfg = {f: next(p["value"] for p in d["program"]["parameters"] if p["name"] == "config") for f, d in inst.items()
+               if any(p["name"] == "config" for p in d["program"]["parameters"])}
         cdir = os.path.join(td, "fiber-kit-configs")
         check(cfg == {"fiber-kit-manifold.yaml": os.path.join(cdir, "fiber-kit-klusters-manifold.yaml"),
                       "fiber-kit-recluster.yaml": os.path.join(cdir, "fiber-kit-klusters.yaml")},
@@ -154,6 +203,9 @@ def main():
         for f in files:
             root = inst[f]                                              # the INSTALLED copy: config points at the profile
             params = {}
+            if f == "fiber-autoclean.yaml":
+                autoclean_plugin(root, td, env)
+                continue
             if f == "fiber-kit-manifold.yaml":
                 params = {"FK_MANIFOLD_CHANNELS": "full", "FK_MANIFOLD_WINDOW_MIN": "30"}   # what the run dialog holds
             argv = klusters_argv(root, params, ctx)

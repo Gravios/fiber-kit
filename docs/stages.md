@@ -1758,6 +1758,14 @@ children the curator cleaned by hand, the spikes taken out agree with the curato
 0.90, 0.85, 0.77, 0.74, 0.63, 0.60, 0.55 and 0.53 (measured without the artifact step).  It does not sort the kept part further, and the
 curator sometimes does.
 
+**In Klusters** (0.110.1): `fk install klusters-plugin` also installs the descriptor `fiber-autoclean.yaml`.
+Select the messy cluster(s) or child(ren) and run *Plugins > fiber-autoclean*: Klusters writes the
+selection as a sub-session and runs the stage with `--final-clu` (the seed `.clu` as input, the pieces as
+clusters, every selected unit cleaned: the dialog's `q-dirty` is 0).  Each selected unit comes back as its
+kept part and its pieces, in the layer the selection came from, as one undo step.  Klusters gives every
+id it reads back a new cluster, so the spikes with a zero channel come back as one cluster of their
+own, to be moved to the artifact cluster by hand.
+
 Positional: `base`, `elec`
 
 | flag | default | description |
@@ -1784,6 +1792,7 @@ Positional: `base`, `elec`
 | `--pieces` | `children` | children (default): the flat .clu is unchanged and every piece is a new child of the cluster it came out of; clusters: every piece is a new cluster of the flat .clu, listed as doubtful, and no hierarchy is written — choices: `children`, `clusters` |
 | `--seed` | `0` | random seed of --kk-out |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_autoclean) |
+| `--final-clu` | — | Klusters plugin mode (a sub-session, klusters/fiber-autoclean.yaml): the input is the sub-session's seed .clu (no stage tag), the pieces are clusters, and the result is also written to PATH with the artifacts as one cluster of their own instead of cluster 0 (Klusters gives every id it reads back a new cluster) |
 ### `fiber-recluster`
 
 Klusters' **Recluster Against References** (Actions ▸ Recluster; neurosuite-3

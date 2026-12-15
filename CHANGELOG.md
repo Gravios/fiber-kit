@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.110.1] — `fiber-autoclean` as a Klusters plugin
+
+- New descriptor `klusters/fiber-autoclean.yaml`, installed by `fk install klusters-plugin`: *Plugins > fiber-autoclean* on the selected clusters or children runs the stage on the selection and replaces each selected unit with its kept part and its pieces (one undo step, in the layer the selection came from). Parameters in the run dialog and in Preferences > Plugins: `q-dirty` (0 = every selected unit), `min-n`, `core-cuts`, `strips`, `strip-k`, `kk-out`, `kk-features`, `zero-run`, `flat-k`. It needs no config file
+- `fiber-autoclean --final-clu PATH`: the plugin mode. The input is the sub-session's seed `.clu`, the pieces are clusters, and the result is also written to PATH with the spikes with a zero channel as one cluster of their own instead of cluster 0, as Klusters gives every id it reads back a new cluster
+- Not run in Klusters itself: the descriptor is checked against Klusters' argv rules and the stage is run on a synthetic sub-session (`test_klusters_contract.py`)
+- Test: `test_klusters_contract.py` (parameters are flags of the stage; the argv runs and delivers `%final`; no id 0 or 1; NEGATIVE CONTROL: a clean selected cluster comes back whole)
+
 ## [0.110.0] — `fiber-autoclean`: the curator's clean-up of messy children, as a stage
 
 - New stage `fiber-autoclean` (`fiber_autoclean.py`). A child of a sorted cluster that is one unit with other spikes mixed in is cleaned in Klusters with "Split Off Spurious Spikes" and "Strip Residual Outliers"; the stage does that to every unit whose quality value is red (`--q-dirty` 0.52, at least `--min-n` 100 spikes): `--core-cuts` (1) core cuts on the raw `.spk.standard`, then `--strips` (1) residual-outlier strips (`--strip-k` 3 MAD, `--strip-chunk-min` 12). Units are the stage's children when it has a `.clc/.clp` hierarchy, else its clusters

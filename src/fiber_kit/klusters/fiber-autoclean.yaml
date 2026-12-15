@@ -1,0 +1,101 @@
+#  fiber-autoclean  -  a Klusters plugin descriptor (neurosuite-3 Klusters, src/klusters/docs/PLUGIN_API.md).
+#
+#  Kind `recluster`: Klusters writes the selected clusters' (or children's) spikes as a SUB-SESSION,
+#  runs the command on it and reads the .clu named by %final back by spike order; its clusters replace
+#  the selection as a recluster does (one undo step, in the layer the selection came from).
+#
+#  What it runs: fiber-kit's fiber-autoclean stage on the selection -- the clean-up a curator does by
+#  hand on a messy cluster: spikes with a zero channel apart, then "Split Off Spurious Spikes" (core
+#  cut) and "Strip Residual Outliers".  Each selected cluster comes back as its kept part plus one
+#  cluster per kind of spike taken out (spurious, outlier); the spikes with a zero channel come back as
+#  one cluster of their own (move it to the artifact cluster).  No spike is dropped or sent to the noise.
+#
+#  Install:   fk install klusters-plugin        (copies this file into Klusters' plugin directory)
+#  Then:      select the messy cluster(s) or child(ren), Klusters > Plugins > fiber-autoclean.
+#
+#  No config file: the parameters below are the stage's flags (docs/stages.md, `fiber-autoclean`).
+program:
+  name: fiber-autoclean
+  parameters:
+    - name: q-dirty
+      value: 0
+      status: Optional
+      type: real
+      min: 0
+      max: 10
+      step: 0.01
+      help: "Clean only the selected clusters whose quality value is at or above this (0.52 = the red quality dot). 0 = every selected cluster."
+    - name: min-n
+      value: 100
+      status: Optional
+      type: int
+      min: 1
+      max: 1000000
+      help: Smallest cluster that is cleaned; a smaller one comes back as it was.
+    - name: core-cuts
+      value: 1
+      status: Optional
+      type: int
+      min: 0
+      max: 5
+      help: "Split Off Spurious Spikes this many times on what is left (0 = none)."
+    - name: strips
+      value: 1
+      status: Optional
+      type: int
+      min: 0
+      max: 30
+      help: "Strip Residual Outliers this many times on what is left (0 = none); it stops by itself when a pass takes nothing."
+    - name: strip-k
+      value: 3
+      status: Optional
+      type: real
+      min: 1
+      max: 10
+      step: 0.5
+      help: "The strip's tails: median + k x 1.4826 MAD (Klusters' default 3)."
+    - name: kk-out
+      value: 0
+      status: Optional
+      type: int
+      min: 0
+      max: 1
+      help: "1 = also sort the taken-out spikes with the classic KlustaKwik (no time chunks) on their median-waveform residual, as Shift+M does; its clusters come back as clusters of their own."
+    - name: kk-features
+      value: 5
+      status: Optional
+      type: int
+      min: 1
+      max: 24
+      help: "kk-out: number of median-residual components."
+    - name: zero-run
+      value: 8
+      status: Optional
+      type: int
+      min: 0
+      max: 512
+      help: "A spike with a channel at exactly zero for this many samples in a row comes back in a cluster of its own (0 = off)."
+    - name: flat-k
+      value: 0
+      status: Optional
+      type: real
+      min: 0
+      max: 20
+      step: 0.5
+      help: "A spike whose largest peak-to-peak is under this many times the channel noise joins the zero-channel cluster (0 = off)."
+    - name: clu-method
+      value: "%variant"
+      status: Optional
+      help: "Waveform variant of the run (%variant = the open clustering's): the quality value is taken on its .spk; the cuts are made on the raw .spk.standard."
+  help: |-
+    Clean the selected messy cluster(s) or child(ren) as by hand: Split Off Spurious Spikes, then
+    Strip Residual Outliers.  Each comes back as its kept part plus one cluster per kind of spike
+    taken out; spikes with a zero channel come back as one cluster of their own.  Nothing is dropped
+    and nothing goes to the noise cluster.  One undo step.
+klusters:
+  kind: recluster
+  input: subsession
+  produces: clu
+  integration: recluster-integrate
+  selection: clusters
+  command: "fiber-autoclean %base %group --final-clu %final %params"

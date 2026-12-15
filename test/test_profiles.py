@@ -168,8 +168,9 @@ def main():
         check(os.path.isfile(cfg) and f"value: {json.dumps(cfg)}" in x and "@KLUSTERS_CONFIG@" not in x,
               "the klusters profile is installed in fiber-kit-configs beside the descriptor folder and the "
               "descriptor's config default points at that copy")
-        check(sorted(os.listdir(os.path.join(tmp, "plug"))) == ["fiber-kit-manifold.yaml", "fiber-kit-recluster.yaml"],
-              "the descriptor folder holds the two descriptors only (Klusters reads every *.yaml there)")
+        check(sorted(os.listdir(os.path.join(tmp, "plug"))) == sorted(ps.KLUSTERS_PLUGIN_FILES)
+              and "fiber-autoclean.yaml" in ps.KLUSTERS_PLUGIN_FILES,
+              "the descriptor folder holds the three descriptors only (Klusters reads every *.yaml there)")
         with open(cfg) as fh:
             ky = fh.read()
         check("fiber-rdr" not in [ln.strip()[:30] for ln in ky.splitlines() if ln.strip().startswith("- {stage")]
@@ -215,7 +216,7 @@ def main():
             fh.write("program:\n  name: mine\n")
         r = fk("install", "klusters-plugin", "--dir", old, cwd=tmp)
         ncfg = os.path.join(tmp, "old", "fiber-kit-configs", "fiber-kit-klusters.yaml")
-        check(r.returncode == 0 and sorted(os.listdir(old)) == ["fiber-kit-manifold.yaml", "fiber-kit-recluster.yaml", "my-plugin.yaml"],
+        check(r.returncode == 0 and sorted(os.listdir(old)) == sorted(ps.KLUSTERS_PLUGIN_FILES + ("my-plugin.yaml",)),
               f"upgrade: the profiles leave the descriptor folder without --force; NEGATIVE CONTROL: another descriptor stays ({sorted(os.listdir(old))}; {r.stderr.strip()})")
         with open(ncfg) as fh:
             moved = fh.read()

@@ -427,7 +427,7 @@ def _cmd_completion(a):
     return 0
 
 
-KLUSTERS_PLUGIN_FILES = ("fiber-kit-recluster.yaml", "fiber-kit-manifold.yaml")
+KLUSTERS_PLUGIN_FILES = ("fiber-kit-recluster.yaml", "fiber-kit-manifold.yaml", "fiber-autoclean.yaml")
 # The XML descriptors fiber-kit installed before 0.80.0; Klusters reads YAML ones only (neurosuite-3,
 # 2026-11-30), so `fk install` removes these copies when it writes the YAML ones.
 KLUSTERS_OLD_XML_FILES = ("fiber-kit-recluster.xml", "fiber-kit-manifold.xml")
