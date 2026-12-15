@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.111.0] — `fiber-cluster`: artifacts out before the sort, messy components cleaned before the joins, CNN on in the profile
+
+- **Artifacts before the sort**: a spike with a channel at or near zero for `--zero-run` (8) samples in a row (`--zero-eps` 0.05 × the channel noise; `fiber_autoclean.artifact_rows`) is in no band, no template and no CNN training set, and ends in cluster 0 as one child of cluster 0. The band edges and the lock's energy quantile are taken on the spikes that remain. `--zero-run 0` = off
+- **Clean before the joins** (`--clean 1`, default): in each band, a mixture component of at least `--clean-min-n` (100) spikes whose quality value on the method `.spk` is at or above `--clean-q` (0.52) gets one core cut and one residual-outlier strip on the raw windows (`fiber_autoclean.clean_unit`). The spikes taken out are components of their own, leaves `clean-spurious` / `clean-outlier` in the tree, joined and attached like the others. Without a method `.spk` the value is taken on the raw windows, where it reads lower (on the test group it found 10 of 46 messy children at 0.2); the log says so
+- **The cluster profile turns the CNN reassignment on** (`FK_CLUSTER_REASSIGN: cnn`); it needs `fiber-kit[cnn]`. The stage's own default stays `none`
+- Knobs `FK_CLUSTER_ZERO_RUN`, `FK_CLUSTER_ZERO_EPS`, `FK_CLUSTER_CLEAN`, `FK_CLUSTER_CLEAN_Q`, `FK_CLUSTER_CLEAN_MIN_N` (519 knobs)
+- Measured on sirotaA-jg-000005-20120316-e group 7, seed 0, against the old curated file (a reference, not the truth), before → after with the CNN on in both: purity 0.936 → 0.934, completeness 0.626 → 0.658, purity inside round 1's 23 mixed clusters 0.518 → 0.563, clusters 47 → 65, ARI 0.947 → 0.924. The 18 added clusters are taken-out spikes that joined nothing. 3,652 artifacts; 37 components cleaned, 13,155 spikes taken out. One session, one group, one seed. The table is in `docs/stages.md`
+- Test: `test_cluster_clean.py` (16 checks; negative controls: `--zero-eps 0`, a 6-sample run, a quiet channel, a clean component, a component under `--clean-min-n`, the cut above the quality value, `--zero-run 0`, `--clean 0`); `test_profiles.py` checks the profile's two knobs; `test_cluster.py` passes unchanged
+
 ## [0.110.2] — `fiber-autoclean`: a channel near zero is an artifact too
 
 - The artifact rule was a channel at exactly zero for `--zero-run` samples in a row. It now counts a sample as zero when its magnitude is at most `--zero-eps` (0.05) times the channel's noise; `--zero-eps 0` is the old rule. On sirotaA-jg-000005-20120316-e group 7 (noise 185–280 ADC units, so within 9–14 units): 3,652 spikes instead of 3,125; three quarters of the added ones lie in the same 90 seconds as the exact zeros (390 of 520, counted at a fixed 12 units)

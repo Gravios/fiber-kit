@@ -1873,6 +1873,13 @@ FK_CLUSTER_DUMP_COH:     0.6      # 0.6 | 0 = off.  Unlocked leaves whose spikes
                                   #   below this go to the noise cluster -- the last band's assigned sets included
                                   #   (the dump is that band's quality gate).  Purer, fewer clusters for ~0.01 ARI.
 FK_CLUSTER_DUMP_MIN_N:   20       # 20 | 0.  With the dump on, unlocked leaves under this many spikes go too.
+FK_CLUSTER_ZERO_RUN:     8        # 8 | 0 = off.  Before the sort: a spike with a channel at or near zero for this many
+                                  #   samples in a row is an artifact -- out of the sort, into cluster 0.
+FK_CLUSTER_ZERO_EPS:     0.05     # 0.05 | 0 = exactly zero.  A sample is near zero at this fraction of the channel noise.
+FK_CLUSTER_CLEAN:        1        # 1 | 0.  Clean each band's messy components before the joins: one core cut, one
+                                  #   residual-outlier strip; the spikes taken out are components of their own.
+FK_CLUSTER_CLEAN_Q:      0.52     # 0.52.  A component is messy at this quality value or above (on the method .spk).
+FK_CLUSTER_CLEAN_MIN_N:  100      # 100.  Smallest component that is cleaned.
 FK_CLUSTER_REASSIGN:     none     # none | cnn.  cnn: a window CNN on the kept clusters gives noise-cluster spikes back
                                   #   (fiber-kit[cnn]); its effect on g8 was inside the seed spread.
 FK_CLUSTER_REASSIGN_P:   0.9      # 0.9.  CNN probability to reassign.

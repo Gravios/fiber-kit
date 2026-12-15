@@ -952,6 +952,31 @@ id).  Measurements on 0316 group 8 against its curated ground truth are in CHANG
 claude/fiber-cluster-proto-2026-12-07.  Not chunk-aware: fiber-pipeline refuses it while `FK_CHUNKS` is set.  The
 same seed on another machine or scikit-learn version can give other clusters.
 
+**Artifacts out first, and a clean-up before the joins (0.111.0).**  Before the sort, a spike with a
+channel at or near zero for `--zero-run` samples in a row (`--zero-eps` x the channel noise; the rule of
+`fiber-autoclean`) is taken out: it is in no band, no template and no CNN training set, and ends in cluster
+0, as one child of cluster 0.  In each band, between the over-split and the joins (`--clean 1`, the
+default), a component of at least `--clean-min-n` spikes whose quality value on the method `.spk` is at or
+above `--clean-q` (0.52) gets the curator's clean-up: one core cut and one residual-outlier strip on the
+raw windows.  The spikes taken out are components of their own (`clean-spurious` / `clean-outlier` in the
+tree), joined and attached like any other; small ones go with the dump and the CNN can give them back.
+The quality value needs the method `.spk` (stderiv): on the raw windows it reads lower and few components
+are found messy; the log says which it used.
+
+On sirotaA-jg-000005-20120316-e group 7 (289,991 spikes, seed 0, against the old curated file, which is a
+reference and not the truth):
+
+| run | clusters | children | purity | completeness | purity in round 1's 23 mixed clusters | spikes in the noise |
+|---|---|---|---|---|---|---|
+| `--clean 0 --zero-run 0` (as before) | 47 | 204 | 0.929 | 0.608 | 0.516 | 45,163 |
+| the same `--reassign cnn` | 47 | 231 | 0.936 | 0.626 | 0.518 | 35,759 |
+| artifacts + clean | 65 | 283 | 0.929 | 0.642 | 0.560 | 42,495 |
+| artifacts + clean `--reassign cnn` | 65 | 316 | 0.934 | 0.658 | 0.563 | 36,538 |
+
+3,652 artifacts; 37 components cleaned over three bands, 13,155 spikes taken out.  The clean-up adds 18
+clusters -- the taken-out spikes that join nothing -- so the ARI falls from 0.947 to 0.924 while the mixed
+clusters get purer.  One session, one group, one seed; the seed alone moved the ARI by about 0.02 on group 8.
+
 Positional: `base`, `elec`
 
 | flag | default | description |
@@ -983,6 +1008,11 @@ Positional: `base`, `elec`
 | `--shift` | `6` | cosine shift, samples (FK_CLUSTER_SHIFT; default 6) |
 | `--dump-coh` | `0.6` | send unlocked leaves whose spikes' median cosine to the leaf template is below this to the noise cluster -- the last band's assigned sets included (0 = off) (FK_CLUSTER_DUMP_COH; default 0.6) |
 | `--dump-min-n` | `20` | with the dump on, unlocked leaves of fewer spikes go to the noise cluster too (0 = only the cosine decides) (FK_CLUSTER_DUMP_MIN_N; default 20) |
+| `--zero-run` | `8` | before the sort, a spike with a channel at or near zero for this many samples in a row is an artifact: out of the sort, into cluster 0 (0 = off) (FK_CLUSTER_ZERO_RUN; default 8) |
+| `--zero-eps` | `0.05` | a sample is near zero when its magnitude is at most this fraction of the channel noise (0 = exactly zero) (FK_CLUSTER_ZERO_EPS; default 0.05) |
+| `--clean` | `1` | 1 = clean each band's messy components before they are joined: one core cut, one residual-outlier strip, the spikes taken out as components of their own (0 = off) (FK_CLUSTER_CLEAN; default 1) |
+| `--clean-q` | `0.52` | a component is messy at this quality value or above, on the method .spk (FK_CLUSTER_CLEAN_Q; default 0.52) |
+| `--clean-min-n` | `100` | smallest component that is cleaned (FK_CLUSTER_CLEAN_MIN_N; default 100) |
 | `--reassign` | `none` | cnn: a window CNN trained on the clusters gives noise-cluster spikes back (needs fiber-kit[cnn]) (FK_CLUSTER_REASSIGN; default none) — choices: `none`, `cnn` |
 | `--reassign-p` | `0.9` | CNN probability to reassign (FK_CLUSTER_REASSIGN_P; default 0.9) |
 | `--reassign-core` | `1.0` | train the CNN on each cluster's core: this fraction of its spikes closest to its template (1 = every spike, up to 1500 at random) (FK_CLUSTER_REASSIGN_CORE; default 1) |

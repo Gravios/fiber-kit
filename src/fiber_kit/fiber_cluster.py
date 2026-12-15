@@ -7,12 +7,21 @@ bands, --overlap of each band shared with the next; 4 bands at 0.5 = quantiles 0
 0.2-0.6, 0-0.4) and the bands are sorted from the top down, each seeded by what the bands above
 it found:
 
+  0. ARTIFACTS before the sort, a spike with a channel at or near zero (magnitude <= --zero-eps x
+               the channel's noise) for --zero-run samples in a row is taken out: it is in no band,
+               no template and no training set, and ends in cluster 0 (fiber_autoclean.artifact_rows).
   1. CLUSTER   the band's spikes that are not locked are over-split by a full-covariance Gaussian
                mixture on the features (about one component per --k-per spikes); the components
                are joined greedily, best pair first, while their templates' windowed cosine
                (Klusters' Hamming correlation window, fiber_lib.wcos) is >= --x-open, their norms
                differ by no more than --amp-ratio and the join does not add more than --isi-merge
                of refractory violations.  Each component is a LEAF of the merge history.
+               CLEAN (--clean 1), between the over-split and the joins: a component of at least
+               --clean-min-n spikes whose quality value (fiber_corecut.residual_variance on the
+               method .spk) is at or above --clean-q gets the curator's clean-up -- one core cut,
+               one residual-outlier strip (fiber_autoclean.clean_unit, on the raw windows).  The
+               spikes taken out are components of their own (leaves `clean-spurious`,
+               `clean-outlier`), joined and attached like any other.
   2. ATTACH    each joined cluster goes, in this order, to
                * a LOCKED unit of a band above whose template it matches at >= --x-locked (one value
                  per band, the last for every later band), unless the refractory cross-correlogram
@@ -67,13 +76,17 @@ import numpy as np
 
 try:
     from . import config as cfgmod
+    from . import fiber_autoclean as fac
     from . import fiber_ccg as fcg
+    from . import fiber_corecut as fcc
     from . import fiber_lib as fl
     from . import neuro_io as nio
     from . import session_yaml as sy
 except ImportError:
     import config as cfgmod
+    import fiber_autoclean as fac
     import fiber_ccg as fcg
+    import fiber_corecut as fcc
     import fiber_lib as fl
     import neuro_io as nio
     import session_yaml as sy
@@ -118,6 +131,14 @@ OPTIONS = (
                              "this to the noise cluster -- the last band's assigned sets included (0 = off)"),
     ("dump_min_n", int, 20, "with the dump on, unlocked leaves of fewer spikes go to the noise cluster too "
                             "(0 = only the cosine decides)"),
+    ("zero_run", int, 8, "before the sort, a spike with a channel at or near zero for this many samples in a row "
+                         "is an artifact: out of the sort, into cluster 0 (0 = off)"),
+    ("zero_eps", float, 0.05, "a sample is near zero when its magnitude is at most this fraction of the channel "
+                              "noise (0 = exactly zero)"),
+    ("clean", int, 1, "1 = clean each band's messy components before they are joined: one core cut, one "
+                      "residual-outlier strip, the spikes taken out as components of their own (0 = off)"),
+    ("clean_q", float, 0.52, "a component is messy at this quality value or above, on the method .spk"),
+    ("clean_min_n", int, 100, "smallest component that is cleaned"),
     ("reassign", ("none", "cnn"), "none", "cnn: a window CNN trained on the clusters gives noise-cluster spikes "
                                           "back (needs fiber-kit[cnn])"),
     ("reassign_p", float, 0.9, "CNN probability to reassign"),
@@ -127,7 +148,7 @@ OPTIONS = (
 )
 SORT_KEYS = ("bands", "overlap", "k_per", "k_min", "k_max", "gmm_fit_cap", "x_open", "amp_ratio", "isi_merge",
              "x_locked", "lock_n", "lock_rv", "lock_isi", "lock_energy_q", "lock_iso", "last_band", "assign_chi2",
-             "assign_margin", "refrac_ms", "window_ms", "shift", "seed")
+             "assign_margin", "refrac_ms", "window_ms", "shift", "seed", "clean", "clean_q", "clean_min_n")
 DEFAULTS = {k: d for k, _, d, _ in OPTIONS if k in SORT_KEYS}
 DEFAULTS.update(gmm_reg=1e-3, refrac_thr=0.3, refrac_min_exp=5.0)
 
@@ -278,7 +299,9 @@ class BandSorter:
     each spike's leaf, the units, the history -- is on the object, so each step can be run and tested
     alone.  W (n, nsamp, nchan) windows, F (n, d) features, res (n,) sample times."""
 
-    def __init__(self, W, F, res, sr, peak, log=None, **kw):
+    def __init__(self, W, F, res, sr, peak, log=None, exclude=None, Wq=None, **kw):
+        """exclude: (n,) bool, spikes kept out of the sort (artifacts); they end with label 0.
+        Wq: the windows the clean step's quality value is taken on (the method .spk); None = W."""
         unknown = set(kw) - set(DEFAULTS)
         if unknown:
             raise TypeError(f"unknown parameters: {sorted(unknown)}")
@@ -289,13 +312,17 @@ class BandSorter:
         self.n = n = len(W)
         self.res = np.asarray(res, np.int64)
         self.F = np.asarray(F, np.float64)
+        self.excl = np.zeros(n, bool) if exclude is None else np.asarray(exclude, bool)
+        self.Wq = W if Wq is None else Wq
+        self.sr = float(sr)
         self.logE = log_energy(W)
-        self.E_lock = float(np.quantile(self.logE, p["lock_energy_q"]))
+        inE = self.logE[~self.excl] if (~self.excl).any() else self.logE
+        self.E_lock = float(np.quantile(inE, p["lock_energy_q"]))
         self.wx = (int(peak), max(1, int(round(float(p["window_ms"]) * float(sr) / 1000.0))), int(p["shift"]))
         self.refrac = fcg.refrac_samples(p["refrac_ms"], sr)
         self.dur = float(self.res.max() - self.res.min()) if n > 1 else 1.0
         self.xl = [float(x) for x in p["x_locked"]]
-        self.edges = band_edges(self.logE, p["bands"], p["overlap"])
+        self.edges = band_edges(inE, p["bands"], p["overlap"])
         self.H = History()
         self.lab = np.zeros(n, np.int64)
         self.locked = np.zeros(n, bool)
@@ -348,6 +375,36 @@ class BandSorter:
         for c_, i_ in zip(comps, ids):
             self.cnode[c_] = i_
         return comps, ids, Fz
+
+    def clean(self, comps, ids, band, rec):
+        """CLEAN, between the over-split and the joins: each messy component (>= clean_min_n spikes, quality
+        value >= clean_q on Wq) gets one core cut and one residual-outlier strip on the raw windows; what is
+        taken out becomes components of its own (leaves how=clean-spurious / clean-outlier)."""
+        p, W, res = self.p, self.W, self.res
+        comps, ids = list(comps), list(ids)
+        chunk = int(round(12 * 60 * self.sr))
+        for i in range(len(comps)):
+            c = comps[i]
+            if len(c) < p["clean_min_n"]:
+                continue
+            sub = c if len(c) <= 1000 else c[np.linspace(0, len(c) - 1, 1000).astype(np.int64)]
+            q = fcc.residual_variance(np.asarray(self.Wq[sub], np.float32))
+            if not (q >= p["clean_q"]):                 # NaN (too few spikes) is not messy
+                continue
+            rec["messy"] += 1
+            code, _ = fac.clean_unit(np.asarray(W[c], np.float32), res[c], self.sr, strip_chunk=chunk)
+            if not (code > 0).any() or not (code == 0).any():
+                continue
+            comps[i] = c[code == 0]
+            self.H.set(ids[i], cleaned=1)
+            for kind, how in ((fac.KIND_SPURIOUS, "clean-spurious"), (fac.KIND_OUTLIER, "clean-outlier")):
+                r = c[code == kind]
+                if len(r):
+                    node = self.H.add("leaf", band, how=how, cut_from=ids[i])
+                    self.cnode[r] = node
+                    comps.append(r); ids.append(node)
+                    rec["cleaned_out"] += len(r)
+        return comps, ids
 
     def join_open(self, groups, ids, band):
         """CLUSTER, second half: join components best pair first (cosine, norm ratio, ISI)."""
@@ -516,13 +573,16 @@ class BandSorter:
         lo, hi = self.edges[b]
         band = b + 1
         inb = (self.logE >= lo) & (self.logE < hi)
+        inb &= ~self.excl
         pool = np.flatnonzero(inb & ~self.locked)
-        rec = dict(band=band, lo=round(lo, 3), hi=round(hi, 3), n_band=int(inb.sum()), pool=len(pool), clusters=0,
+        rec = dict(messy=0, cleaned_out=0, band=band, lo=round(lo, 3), hi=round(hi, 3), n_band=int(inb.sum()), pool=len(pool), clusters=0,
                    locked_new=0, locked_joined=0, to_locked=0, to_open=0, open_new=0, assigned=0)
         if b == len(self.edges) - 1 and p["last_band"] == "assign" and b > 0:
             rec.update(self.assign_last(pool))
         elif len(pool) >= 2:
             comps, ids, Fz = self.split(pool, band)
+            if p["clean"]:
+                comps, ids = self.clean(comps, ids, band, rec)
             groups, gids = self.join_open(comps, ids, band)
             rec["clusters"] = len(groups)
             thr_l = self.attach(groups, gids, band, pool, Fz, rec)
@@ -540,17 +600,20 @@ class BandSorter:
                      f"pool {rec['pool']:,} | {rec['clusters']} clusters: {rec['locked_new']} locked "
                      f"({rec['locked_joined']} joined), {rec['to_locked']} to locked units, "
                      f"{rec['to_open']} to open labels, {rec['open_new']} new"
+                     + (f" | cleaned {rec['messy']} messy components, {rec['cleaned_out']:,} spikes taken out"
+                        if rec["messy"] else "")
                      + (f" | assigned {rec['assigned']:,}" if rec["assigned"] else "")
                      + f" | labelled {rec['labelled']:,} ({rec['seconds']} s)")
         self.lab[self.lab == 0] = 1
+        self.lab[self.excl] = 0
         return self
 
 
-def sort_bands(W, F, res, sr, peak, log=None, **kw):
+def sort_bands(W, F, res, sr, peak, log=None, exclude=None, Wq=None, **kw):
     """The band-by-band sort (BandSorter.run).  Returns dict(lab (n,) labels -- 1 = never labelled --,
     locked (n,) bool, leaf (n,) history node of the leaf each spike's label came from (-1 none), history,
     units {label: dict(locked, band)}, unode, bands, report [per band], logE)."""
-    s = BandSorter(W, F, res, sr, peak, log=log, **kw).run()
+    s = BandSorter(W, F, res, sr, peak, log=log, exclude=exclude, Wq=Wq, **kw).run()
     return dict(lab=s.lab, locked=s.locked, leaf=s.leaf, history=s.H, units=s.units, unode=s.unode, bands=s.edges,
                 report=s.report, logE=s.logE)
 
@@ -679,6 +742,9 @@ def hierarchy(lab, leaf, noise_id=1):
     """(clc, clp): each spike's child id -- its leaf + 2, or 1 for a spike with no leaf -- and the
     child -> cluster table (entry i = the cluster of child i + 1; child 1 under the noise)."""
     clc = np.where(leaf >= 0, leaf + 2, 1).astype(np.int64)
+    art = (lab == 0) & (leaf < 0)                     # the artifacts: one child of cluster 0, the last id
+    if art.any():
+        clc[art] = int(clc.max()) + 1
     clp = np.zeros(int(clc.max()), np.int64)
     clp[0] = noise_id
     for a, r in groups_of(clc).items():
@@ -824,7 +890,9 @@ def main(argv=None):
         (0.0 < a.reassign_core <= 1.0, f"--reassign-core {a.reassign_core:g}: a fraction above 0, at most 1"),
         (0.0 < a.reassign_p <= 1.0, f"--reassign-p {a.reassign_p:g}: a probability above 0"),
         (a.k_per >= 1 and 1 <= a.k_min <= a.k_max, "--k-per >= 1 and 1 <= --k-min <= --k-max"),
-        (a.dump_min_n >= 0 and a.lock_n >= 1, "--dump-min-n >= 0 and --lock-n >= 1")) if not ok]
+        (a.dump_min_n >= 0 and a.lock_n >= 1, "--dump-min-n >= 0 and --lock-n >= 1"),
+        (a.zero_run >= 0 and a.zero_eps >= 0 and a.clean_min_n >= 1 and a.clean in (0, 1),
+         "--zero-run and --zero-eps >= 0, --clean-min-n >= 1, --clean 0 or 1")) if not ok]
     if bad:
         raise SystemExit("fiber-cluster: " + "; ".join(bad))
     log(f"[cluster] {os.path.basename(base)} group {a.elec}: {n:,} spikes | {a.bands} bands, overlap {a.overlap:g} | "
@@ -832,8 +900,24 @@ def main(argv=None):
         f"iso>={a.lock_iso * F.shape[1] / 24.0:g} ({F.shape[1]} features) | cosine open {a.x_open:g}, locked {','.join(f'{x:g}' for x in xl)}")
     kw = {k: getattr(a, k) for k in SORT_KEYS}
     kw["x_locked"] = xl
+    art = np.zeros(n, bool)
+    if a.zero_run > 0:
+        art, _ = fac.artifact_rows(W, zero_run=a.zero_run, zero_eps=a.zero_eps)
+        log(f"[cluster] artifacts: {int(art.sum()):,} spikes with a channel at or near zero (<= {a.zero_eps:g} x "
+            f"noise) for >= {a.zero_run} samples: out of the sort, into cluster 0")
+    Wq = None
+    if a.clean:
+        mpath, _ = nio.method_spk_path(base, a.elec, a.clu_method)
+        if mpath and os.path.abspath(mpath) != os.path.abspath(rs.path):
+            Wq = nio.open_spk_file(mpath, NS, NC)
+            if Wq.shape[0] != n:
+                raise SystemExit(f"{os.path.basename(mpath)} holds {Wq.shape[0]:,} spikes, the .res {n:,}")
+        log(f"[cluster] clean: components >= {a.clean_min_n} spikes at quality >= {a.clean_q:g} on "
+            + (os.path.basename(mpath) if Wq is not None else f"the raw windows (no .spk of method {a.clu_method}: "
+               "the value reads lower there and few components will be found messy)")
+            + " get one core cut and one residual strip before the joins")
     try:
-        out = sort_bands(W, F, res, sr, peak, log=log, **kw)
+        out = sort_bands(W, F, res, sr, peak, log=log, exclude=art, Wq=Wq, **kw)
     except ValueError as e:
         raise SystemExit(f"fiber-cluster: {e}") from None
     lab, leaf, locked, H = out["lab"], out["leaf"], out["locked"], out["history"]
