@@ -996,6 +996,35 @@ band, in the RAW windows; `all` also does the bands above it, in the STDERIV win
 in a higher band keeps that band's alignment.  The shifts are in memory only: no `.res` or `.spk` is
 rewritten.
 
+**The post-operation realign (0.113.0, the default).**  `--realign postop` is Klusters' automatic
+realign after an edit, inside the sort: every cluster an operation made or changed is realigned whole on
+its largest channels, in the stderiv windows -- the components after the over-split and the clean's
+cuts, the joined clusters after the joins, the units that changed after the attach and, in the last
+band, after the assignment.  A cluster above `--realign-max-n` (64,000, Klusters' limit) is left alone.
+With `--hybrid-space standard`, now the default too, the mixture runs on the standard features of the
+realigned raw windows: align in stderiv, sort in standard.
+
+The reference of this group has one unit at 24.7 Hz with 60 % of its unit spikes, so the scores are
+given without it (its own completeness in the last column).  Artifacts + clean + CNN in every row:
+
+| filter | features | realign | clusters | ARI, other units | completeness, other units | fast unit kept |
+|---|---|---|---|---|---|---|
+| 800 Hz | standard | none (`--hybrid 0`) | 65 | 0.926 | 0.651 | 0.956 |
+| 800 Hz | standard | `postop` (default) | 66 | 0.930 | 0.617 | 0.975 |
+| 800 Hz | both | `low` (0.112.0's default) | 59 | 0.910 | 0.637 | 0.989 |
+| 800 Hz | both | `postop` | 54 | 0.923 | 0.614 | 0.978 |
+| 1200 Hz | standard | none (`--hybrid 0`) | 57 | 0.864 | 0.599 | 0.912 |
+| 1200 Hz | standard | `postop` (default) | 54 | 0.903 | 0.539 | 0.972 |
+| 1200 Hz | both | `low` | 55 | 0.902 | 0.577 | 0.929 |
+| 1200 Hz | both | `postop` | 52 | 0.862 | 0.548 | 0.860 |
+
+The post-operation realign with standard features has the highest ARI on the other units at both
+filter corners and keeps the fast unit whole, but the other units are LESS complete (0.651 -> 0.617,
+0.599 -> 0.539).  The differences in ARI are 0.004 to 0.04: one group and one seed do not rank these.
+The reference was curated on 800 Hz data.
+
+The table below is 0.112.0's, with the fast unit in the ARI; read it with that in mind.
+
 The same group and reference, artifacts + clean + `--reassign cnn` in every row:
 
 | run | clusters | ARI | purity | completeness | units >= 1000 spikes | purity in the 23 mixed clusters | spikes in the noise |
@@ -1044,9 +1073,10 @@ Positional: `base`, `elec`
 | `--dump-coh` | `0.6` | send unlocked leaves whose spikes' median cosine to the leaf template is below this to the noise cluster -- the last band's assigned sets included (0 = off) (FK_CLUSTER_DUMP_COH; default 0.6) |
 | `--dump-min-n` | `20` | with the dump on, unlocked leaves of fewer spikes go to the noise cluster too (0 = only the cosine decides) (FK_CLUSTER_DUMP_MIN_N; default 20) |
 | `--hybrid` | `1` | 1 = run the mixture on hybrid features: standard features of the raw windows and stderivex features of the stderiv windows, projected on the session's .pca; needs the stderiv .spk and both .pca, else the stage says so and sorts on --fet as before (0 = off) (FK_CLUSTER_HYBRID; default 1) |
-| `--hybrid-space` | `both` | hybrid: the features the mixture runs on -- both: the --hybrid-n best of standard + stderivex; standard: the standard features alone, projected from the (realigned) raw windows (FK_CLUSTER_HYBRID_SPACE; default both) — choices: `both`, `standard` |
+| `--hybrid-space` | `standard` | hybrid: the features the mixture runs on -- both: the --hybrid-n best of standard + stderivex; standard: the standard features alone, projected from the (realigned) raw windows (FK_CLUSTER_HYBRID_SPACE; default standard) — choices: `both`, `standard` |
 | `--hybrid-n` | `24` | hybrid: the number of features kept, those with the highest median residual variance (FK_CLUSTER_HYBRID_N; default 24) |
-| `--realign` | `low` | hybrid: realign each band's components on their largest channels and project the features again -- low: the last (lowest) band only, in the raw windows; all: the bands above it too, in the stderiv windows (FK_CLUSTER_REALIGN; default low) — choices: `off`, `low`, `all` |
+| `--realign` | `postop` | hybrid: realign clusters on their largest channels and project the features again -- low: the components of the last (lowest) band, in the raw windows, before it is sorted; all: the bands above it too, in the stderiv windows; postop: Klusters' automatic realign after an edit -- every cluster an operation made or changed (over-split and clean, join, attach, assign) is realigned whole, in the stderiv windows (FK_CLUSTER_REALIGN; default postop) — choices: `off`, `low`, `all`, `postop` |
+| `--realign-max-n` | `64000` | realign postop: a cluster above this many spikes is left as it is (Klusters' auto-realign size limit) (FK_CLUSTER_REALIGN_MAX_N; default 64000) |
 | `--realign-topch` | `2` | realign: channels that vote (the largest of the component's median; 0 = all) (FK_CLUSTER_REALIGN_TOPCH; default 2) |
 | `--realign-maxlag` | `3` | realign: largest shift, samples (FK_CLUSTER_REALIGN_MAXLAG; default 3) |
 | `--zero-run` | `8` | before the sort, a spike with a channel at or near zero for this many samples in a row is an artifact: out of the sort, into cluster 0 (0 = off) (FK_CLUSTER_ZERO_RUN; default 8) |

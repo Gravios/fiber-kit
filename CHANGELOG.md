@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.113.0] — `fiber-cluster`: Klusters' post-operation realign, inside the sort
+
+- **`--realign postop`** (`FK_CLUSTER_REALIGN`, now the default): Klusters realigns the clusters an edit made or changed; `fiber-cluster` now does the same after each of its operations. The components after the over-split and the clean's cuts, the joined clusters after the joins, and the units that changed after the attach (in the last band, after the assignment) are realigned whole on their `--realign-topch` largest channels, in the stderiv windows. Raw and stderiv window get the shift and the features are projected again; the isolation gate of the lock sees the new features
+- `--realign-max-n` (`FK_CLUSTER_REALIGN_MAX_N`, 64000): a cluster above it is left as it is, as Klusters' auto-realign size limit does
+- **Defaults changed**: `--realign postop` (was `low`) and `--hybrid-space standard` (was `both`): align in stderiv, sort in standard. `low` and `all` remain: they realign the components of a provisional over-split before a band is sorted
+- Measured on sirotaA-jg-000005-20120316-e group 7, seed 0, artifacts + clean + CNN, scored WITHOUT the 24.7 Hz unit that holds 60 % of the reference's unit spikes. 800 Hz: standard features without realign ARI 0.926, completeness 0.651; the new default 0.930, 0.617. 1200 Hz: 0.864, 0.599 → 0.903, 0.539. The fast unit stays whole (0.975, 0.972). So: the same or a higher ARI, fewer or as many clusters, and **less complete units** (3 to 6 points). One group, one seed; the reference was curated on 800 Hz data. The table is in `docs/stages.md`
+- 526 knobs
+- Test: `test_cluster_hybrid.py` (29 checks; negative controls: a cluster above `--realign-max-n`, the other realign modes); `test_profiles.py` checks the profile's knobs
+
 ## [0.112.1] — `fiber-cluster --hybrid-space standard`: align in stderiv, sort in standard
 
 - `--hybrid-space both | standard` (`FK_CLUSTER_HYBRID_SPACE`, default `both`): with `standard` the mixture runs on the 24 standard features alone. They are still projected from the windows, so a realign changes them; before, the realign was only available together with the stderivex features

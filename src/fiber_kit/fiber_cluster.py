@@ -16,16 +16,20 @@ it found:
                the two .pca give them (the .fet's numbers), cut to the --hybrid-n (24) with the
                highest median residual variance over a provisional over-split of the group, each in
                units of its own floor.  Chosen once for the group.
-  R. REALIGN   (--realign low | all, with the hybrid) the components of a provisional over-split of
-               a band are realigned on their --realign-topch (2) largest channels (Klusters'
-               "Realign top-ch", fiber_polish.cluster_shifts; +- --realign-maxlag samples): the last
-               (lowest) band in the RAW windows, where the derivative of a low, broad spike is
-               mostly noise; with `all` the bands above it too, in the STDERIV windows.  A spike's
-               shift is applied to its raw and its stderiv window alike, its features are projected
-               again, and the band is over-split anew.  A spike labelled in a higher band keeps
-               that band's alignment.  The shifts live in memory: no .res or .spk is rewritten.
-               `low` is the default because `all` scored lower on the one group it was tried on
-               (CHANGELOG 0.112.0).
+  R. REALIGN   (--realign postop | low | all | off, with the hybrid) clusters are realigned on their
+               --realign-topch (2) largest channels (Klusters' "Realign top-ch",
+               fiber_polish.cluster_shifts; +- --realign-maxlag samples).  A spike's shift is applied
+               to its raw and its stderiv window alike and its features are projected again.  The
+               shifts live in memory: no .res or .spk is rewritten.
+               postop (default): Klusters' automatic realign after an edit.  Every cluster an
+               operation made or changed is realigned WHOLE, in the STDERIV windows: the components
+               after the over-split and the clean's cuts, the joined clusters after the joins, and
+               the units that changed after the attach (or, in the last band, the assignment).  A
+               cluster above --realign-max-n spikes (64,000, Klusters' limit) is left as it is.
+               With --hybrid-space standard (default) this is "align in stderiv, sort in standard".
+               low / all: the older scheme -- the components of a provisional over-split are
+               realigned BEFORE the band is sorted, the last band in the raw windows (low), the
+               bands above it in the stderiv windows too (all); labelled spikes keep their shift.
   1. CLUSTER   the band's spikes that are not locked are over-split by a full-covariance Gaussian
                mixture on the features (about one component per --k-per spikes); the components
                are joined greedily, best pair first, while their templates' windowed cosine
@@ -154,13 +158,17 @@ OPTIONS = (
     ("hybrid", int, 1, "1 = run the mixture on hybrid features: standard features of the raw windows and stderivex "
                        "features of the stderiv windows, projected on the session's .pca; needs the stderiv .spk and "
                        "both .pca, else the stage says so and sorts on --fet as before (0 = off)"),
-    ("hybrid_space", ("both", "standard"), "both",
+    ("hybrid_space", ("both", "standard"), "standard",
      "hybrid: the features the mixture runs on -- both: the --hybrid-n best of standard + stderivex; standard: "
      "the standard features alone, projected from the (realigned) raw windows"),
     ("hybrid_n", int, 24, "hybrid: the number of features kept, those with the highest median residual variance"),
-    ("realign", ("off", "low", "all"), "low",
-     "hybrid: realign each band's components on their largest channels and project the features again -- low: "
-     "the last (lowest) band only, in the raw windows; all: the bands above it too, in the stderiv windows"),
+    ("realign", ("off", "low", "all", "postop"), "postop",
+     "hybrid: realign clusters on their largest channels and project the features again -- low: the components of "
+     "the last (lowest) band, in the raw windows, before it is sorted; all: the bands above it too, in the stderiv "
+     "windows; postop: Klusters' automatic realign after an edit -- every cluster an operation made or changed "
+     "(over-split and clean, join, attach, assign) is realigned whole, in the stderiv windows"),
+    ("realign_max_n", int, 64000, "realign postop: a cluster above this many spikes is left as it is (Klusters' "
+                                  "auto-realign size limit)"),
     ("realign_topch", int, 2, "realign: channels that vote (the largest of the component's median; 0 = all)"),
     ("realign_maxlag", int, 3, "realign: largest shift, samples"),
     ("zero_run", int, 8, "before the sort, a spike with a channel at or near zero for this many samples in a row "
@@ -181,7 +189,7 @@ OPTIONS = (
 SORT_KEYS = ("bands", "overlap", "k_per", "k_min", "k_max", "gmm_fit_cap", "x_open", "amp_ratio", "isi_merge",
              "x_locked", "lock_n", "lock_rv", "lock_isi", "lock_energy_q", "lock_iso", "last_band", "assign_chi2",
              "assign_margin", "refrac_ms", "window_ms", "shift", "seed", "clean", "clean_q", "clean_min_n",
-             "realign", "realign_topch", "realign_maxlag")
+             "realign", "realign_topch", "realign_maxlag", "realign_max_n")
 DEFAULTS = {k: d for k, _, d, _ in OPTIONS if k in SORT_KEYS}
 DEFAULTS.update(gmm_reg=1e-3, refrac_thr=0.3, refrac_min_exp=5.0)
 
@@ -406,6 +414,8 @@ class BandSorter:
         self.sr = float(sr)
         self.hyb = hybrid
         self.do_realign = p["realign"] != "off" and hybrid is not None and Wq is not None
+        self.postop_on = self.do_realign and p["realign"] == "postop"
+        self.moved = np.zeros(n, bool)                 # spikes realigned in the band being sorted
         self.tshift = np.zeros(n)                      # each spike's realign shift, samples (0 = as stored)
         if self.do_realign:                            # the stored windows stay; shifted rows go to copies
             self.W0, self.Wq0 = W, Wq
@@ -453,7 +463,20 @@ class BandSorter:
         return isolation_distance(Fz, rows, pool) >= p["lock_iso"] * Fz.shape[1] / 24.0
 
     # ── steps ──
-    def realign_band(self, comps, band, raw_space, rec):
+    def postop(self, groups, rec):
+        """Klusters' automatic realign after an edit (KlustersApp::autoPostClusterEdit): every cluster in
+        `groups` -- one an operation just made or changed -- is realigned WHOLE on its largest channels in the
+        stderiv windows; a cluster above realign_max_n spikes is left as it is.  Returns the spikes moved."""
+        if not self.postop_on:
+            return 0
+        mx = self.p["realign_max_n"]
+        return self.realign_band([g for g in groups if len(g) <= mx], 0, False, rec, whole=True)
+
+    def zscore(self, pool):
+        """The features standardized on `pool` (as split does), from the features as they are now."""
+        return (self.F - self.F[pool].mean(0)) / (self.F[pool].std(0) + 1e-9)
+
+    def realign_band(self, comps, band, raw_space, rec, whole=False):
         """REALIGN: each component's spikes that have no label yet get the shift that aligns the component
         on its largest channels -- found in the raw windows (raw_space) or the stderiv ones, always from
         the STORED windows -- and their raw window, stderiv window and features are replaced by the shifted
@@ -462,7 +485,7 @@ class BandSorter:
         src = self.W0 if raw_space else self.Wq0
         moved = []
         for c in comps:
-            fresh = self.lab[c] == 0
+            fresh = np.ones(len(c), bool) if whole else self.lab[c] == 0
             if len(c) < 20 or not fresh.any():
                 continue
             sh, _ = fpol.cluster_shifts(np.asarray(src[c], np.float32), topch=p["realign_topch"],
@@ -480,9 +503,11 @@ class BandSorter:
             self.W[q] = np.clip(np.rint(wr), -32768, 32767).astype(self.W.dtype)
             self.Wq[q] = np.clip(np.rint(ws), -32768, 32767).astype(self.Wq.dtype)
             self.F[q] = self.hyb.features(self.W[q], self.Wq[q])
-        rec["realigned"] = len(r)
+        self.moved[r] = True
+        mv = np.flatnonzero(self.moved)
+        rec["realigned"] = len(mv)                    # distinct spikes realigned in this band so far
         rec["realign_space"] = "raw" if raw_space else "stderiv"
-        rec["realign_rms"] = round(float(np.sqrt(np.mean(self.tshift[r] ** 2))), 2)
+        rec["realign_rms"] = round(float(np.sqrt(np.mean(self.tshift[mv] ** 2))), 2)
         return len(r)
 
     def split(self, pool, band, record=True):
@@ -708,20 +733,30 @@ class BandSorter:
         last = b == len(self.edges) - 1 and b > 0
         rec = dict(messy=0, cleaned_out=0, realigned=0, realign_space="", realign_rms=0.0, band=band, lo=round(lo, 3), hi=round(hi, 3), n_band=int(inb.sum()), pool=len(pool), clusters=0,
                    locked_new=0, locked_joined=0, to_locked=0, to_open=0, open_new=0, assigned=0)
-        if self.do_realign:                         # the lowest band in the raw windows, the others in stderiv
+        self.moved[:] = False
+        if self.do_realign and not self.postop_on:  # the lowest band in the raw windows, the others in stderiv
             todo = pool[self.lab[pool] == 0] if (last and p["last_band"] == "assign") else pool
             if len(todo) >= 40 and (last or p["realign"] == "all"):
                 self.realign_band(self.split(todo, band, record=False)[0], band, last, rec)
+        before = self.lab.copy() if self.postop_on else None
         if last and p["last_band"] == "assign":
             rec.update(self.assign_last(pool))
         elif len(pool) >= 2:
             comps, ids, Fz = self.split(pool, band)
             if p["clean"]:
                 comps, ids = self.clean(comps, ids, band, rec)
+            if self.postop(comps, rec):             # after the over-split and the clean's cuts
+                Fz = self.zscore(pool)
             groups, gids = self.join_open(comps, ids, band)
+            one = {(int(c.min()), len(c), int(c.max())) for c in comps if len(c)}
+            if self.postop([g for g in groups if (int(g.min()), len(g), int(g.max())) not in one], rec):   # the joins
+                Fz = self.zscore(pool)
             rec["clusters"] = len(groups)
             thr_l = self.attach(groups, gids, band, pool, Fz, rec)
             rec["locked_joined"] = self.merge_locked(band, thr_l)
+        if self.postop_on:                          # after the attach / the assignment: the units that changed
+            ch = np.unique(self.lab[(self.lab != before) & (self.lab > 0)])
+            self.postop([np.flatnonzero(self.lab == u) for u in ch], rec)
         return rec
 
     def run(self):
@@ -1056,7 +1091,9 @@ def main(argv=None):
                "low": f" | realign on {a.realign_topch} channels, +-{a.realign_maxlag} samples: the last band, in the "
                       "raw windows",
                "all": f" | realign on {a.realign_topch} channels, +-{a.realign_maxlag} samples: stderiv windows, the "
-                      "last band in the raw windows"}[a.realign])
+                      "last band in the raw windows",
+               "postop": f" | realign on {a.realign_topch} channels, +-{a.realign_maxlag} samples after every "
+                         f"operation, in the stderiv windows (clusters <= {a.realign_max_n:,} spikes)"}[a.realign])
     elif a.fet:
         try:
             fet = nio.read_fet_at(base, a.elec, variant=a.fet)
@@ -1083,7 +1120,8 @@ def main(argv=None):
         (a.zero_run >= 0 and a.zero_eps >= 0 and a.clean_min_n >= 1 and a.clean in (0, 1),
          "--zero-run and --zero-eps >= 0, --clean-min-n >= 1, --clean 0 or 1"),
         (a.hybrid in (0, 1) and a.hybrid_n >= 2 and a.realign_topch >= 0 and a.realign_maxlag >= 1,
-         "--hybrid 0 or 1, --hybrid-n >= 2, --realign-topch >= 0, --realign-maxlag >= 1")) if not ok]
+         "--hybrid 0 or 1, --hybrid-n >= 2, --realign-topch >= 0, --realign-maxlag >= 1"),
+        (a.realign_max_n >= 20, "--realign-max-n >= 20")) if not ok]
     if bad:
         raise SystemExit("fiber-cluster: " + "; ".join(bad))
     log(f"[cluster] {os.path.basename(base)} group {a.elec}: {n:,} spikes | {a.bands} bands, overlap {a.overlap:g} | "

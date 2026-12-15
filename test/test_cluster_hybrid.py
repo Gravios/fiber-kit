@@ -19,13 +19,19 @@ Realign (BandSorter.realign_band), on components with a known per-spike jitter:
   * NEGATIVE CONTROL  spikes that already have a label keep their windows and their shift (0);
     without a jitter the shifts stay small.
 
+Post-operation realign (BandSorter.postop, --realign postop):
+  * every cluster handed over is realigned whole, spikes that already have a label included, in the
+    stderiv windows;  NEGATIVE CONTROL  a cluster above --realign-max-n is left as it is; in the other
+    realign modes postop does nothing;
+  * through the stage every band reports realigned spikes and the result nests.
+
 Through the stage:
   * with the stderiv .spk and both .pca and --realign all: the log names the hybrid and each band's
-    realign space, the last band's being raw; the result nests; the default (low) realigns the last
+    realign space, the last band's being raw; the result nests; --realign low realigns the last
     band only;
   * NEGATIVE CONTROL  without the .pca the stage says "hybrid OFF" and sorts as before; --hybrid 0
     says nothing of it; --realign off realigns nothing;
-  * --hybrid-space standard: the standard features alone (NEGATIVE CONTROL: the default has both).
+  * --hybrid-space standard: the standard features alone (NEGATIVE CONTROL: both).
 """
 import os
 import subprocess
@@ -98,7 +104,7 @@ def main():
     # ── realign ──
     def sorter(lab=None):
         h = fc.Hybrid(b_std, b_ex); h.sel = sel
-        s = fc.BandSorter(W, h.all_features(W, Ws), T, SR, 26, Wq=Ws, hybrid=h, realign="all")
+        s = fc.BandSorter(W, h.all_features(W, Ws), T, SR, 26, Wq=Ws, hybrid=h, realign="all")   # not postop
         if lab is not None:
             s.lab[:] = lab
         return s
@@ -132,6 +138,27 @@ def main():
     check("NEGATIVE CONTROL: without a jitter the shifts stay small (rms < 0.3 samples)", s.tshift.std() < 0.3,
           f"{s.tshift.std():.2f}")
 
+    # ── post-operation realign (--realign postop) ──
+    def psorter(**kw):
+        h = fc.Hybrid(b_std, b_ex); h.sel = sel
+        return fc.BandSorter(W, h.all_features(W, Ws), T, SR, 26, Wq=Ws, hybrid=h, realign="postop", **kw)
+    s = psorter(); rec = {}
+    lab0 = np.zeros(n, np.int64); lab0[comps[0]] = 7; s.lab[:] = lab0          # a cluster that already has a label
+    moved = s.postop(comps, rec)
+    resid = np.concatenate([(s.tshift[c] - jit[c]) - np.median(s.tshift[c] - jit[c]) for c in comps])
+    check("postop realigns every given cluster WHOLE, labelled spikes included, in the stderiv windows",
+          moved == n and s.tshift[comps[0]].any() and rec["realign_space"] == "stderiv" and resid.std() < jit.std() / 3)
+    s = psorter(realign_max_n=per - 1); rec = {}
+    check("NEGATIVE CONTROL --realign-max-n: a cluster above the limit is left as it is",
+          s.postop(comps, rec) == 0 and not s.tshift.any() and np.array_equal(s.W, W))
+    s = sorter(); rec = {}
+    check("NEGATIVE CONTROL: postop does nothing in the other realign modes", s.postop(comps, rec) == 0 and not s.tshift.any())
+    s = psorter(); s.postop(comps, {})
+    Fz = s.zscore(np.arange(n))
+    check("zscore gives the standardized features as they are after the realign",
+          np.allclose(Fz.mean(0), 0, atol=1e-6) and np.allclose(Fz.std(0), 1, atol=1e-3)
+          and np.allclose(Fz * (s.F.std(0) + 1e-9) + s.F.mean(0), s.F))
+
     # ── through the stage ──
     with tempfile.TemporaryDirectory() as td:
         base = os.path.join(td, "syn")
@@ -153,16 +180,16 @@ def main():
               r.returncode == 0 and "hybrid OFF" in r.stderr and "| realigned " not in r.stderr, r.stderr[-500:])
         fpca.write_pcad(f"{base}.pca.standard.1", b_std["means"], b_std["evec"], RS)
         fpca.write_pcad(f"{base}.pca.stderivex.1", b_ex["means"], b_ex["evec"], RS)
-        r, out = stage("hyb", "--realign", "all")
+        r, out = stage("hyb", "--realign", "all", "--hybrid-space", "both")
         lines = [ln for ln in r.stderr.splitlines() if "| realigned " in ln]
         check("with the stderiv .spk and both .pca, --realign all: the hybrid runs and each band is realigned",
               r.returncode == 0 and "hybrid: " in r.stderr and "hybrid OFF" not in r.stderr and len(lines) == 2,
               r.stderr[-700:])
         check("... the first band in the stderiv windows, the last in the raw windows",
               "in the stderiv windows" in lines[0] and "in the raw windows" in lines[1])
-        r2, _ = stage("low")
+        r2, _ = stage("low", "--realign", "low", "--hybrid-space", "both")
         l2 = [ln for ln in r2.stderr.splitlines() if "| realigned " in ln]
-        check("the default (--realign low): only the last band is realigned, in the raw windows",
+        check("--realign low: only the last band is realigned, in the raw windows",
               r2.returncode == 0 and len(l2) == 1 and "in the raw windows" in l2[0] and "band 2" in l2[0], r2.stderr[-500:])
         clu, clc, clp = out
         check("... the result nests", all(len(np.unique(clu[clc == k])) == 1 and clp[k - 1] == clu[clc == k][0]
@@ -177,7 +204,16 @@ def main():
         check("--hybrid-space standard: the mixture runs on the 24 standard features alone, and still realigns",
               r.returncode == 0 and "24 standard + 0 " in r.stderr and "the standard features alone" in r.stderr
               and len([ln for ln in r.stderr.splitlines() if "| realigned " in ln]) == 2, r.stderr[-500:])
-        check("NEGATIVE CONTROL: the default space has features of both", " + 0 " not in r2.stderr and "hybrid: " in r2.stderr)
+        check("NEGATIVE CONTROL --hybrid-space both: features of both spaces", " + 0 " not in r2.stderr and "hybrid: " in r2.stderr)
+        r, outp = stage("po")                                  # the defaults: postop, the standard features
+        lp = [ln for ln in r.stderr.splitlines() if "| realigned " in ln]
+        check("the defaults (--realign postop, --hybrid-space standard): every band reports spikes realigned in "
+              "the stderiv windows; the result nests",
+              r.returncode == 0 and "after every operation" in r.stderr and "24 standard + 0 " in r.stderr and len(lp) == 2
+              and all("in the stderiv windows" in ln for ln in lp)
+              and all(len(np.unique(outp[0][outp[1] == k])) == 1 for k in np.unique(outp[1])), r.stderr[-600:])
+        r, _ = stage("bad2", "--realign-max-n", "5")
+        check("--realign-max-n 5 is refused by name", r.returncode != 0 and "--realign-max-n" in r.stderr)
         r, _ = stage("bad", "--hybrid-n", "1")
         check("--hybrid-n 1 is refused by name", r.returncode != 0 and "--hybrid-n" in r.stderr)
     print(f"test_cluster_hybrid: {ok} checks passed")
