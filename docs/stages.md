@@ -1725,8 +1725,10 @@ sorted cluster is often one unit with other spikes mixed in; in Klusters it is c
 Spurious Spikes", then "Strip Residual Outliers", once or twice each.  The stage does that to every
 messy unit and does nothing to the others.
 
-0. **Artifacts.**  A spike whose raw window has a channel at exactly zero for `--zero-run` samples in a
-   row (a blanked or dropped channel) goes to cluster 0, whatever cluster it was in.  `--flat-k K`
+0. **Artifacts.**  A spike whose raw window has a channel at or near zero for `--zero-run` samples in a
+   row (a blanked or dropped channel) goes to cluster 0, whatever cluster it was in.  Near zero is a
+   magnitude of at most `--zero-eps` (0.05) times the channel's noise; `--zero-eps 0` is exactly zero
+   (the rule before 0.110.2).  `--flat-k K`
    sends there, too, the spikes with no signal: largest peak-to-peak on any channel under K times that
    channel's noise (1.4826 x MAD of the window edges).  Off by default, as K has not been settled.
 1. **Messy** = a unit of at least `--min-n` spikes whose quality value (`fiber_corecut.residual_variance`,
@@ -1752,8 +1754,9 @@ examined its parent, spikes in, quality value, messy, spikes taken by the cut / 
 KlustaKwik, spikes kept, the kept part's quality value and the pieces (`id:kind:n`).
 
 On sirotaA-jg-000005-20120316-e group 7 (the low-mix children of fc_cluster, 289,991 spikes): 3,125
-spikes with a zero channel to cluster 0 (all between minutes 69.9 and 71.4 and at the end of the
-recording); 30 of 187 children messy; 5,467 spikes (37.7 % of those children) taken out.  For the eight
+spikes with a channel at exactly zero to cluster 0 (all between minutes 69.9 and 71.4 and at the end of
+the recording; 3,652 with the near-zero rule of 0.110.2, three quarters of the added ones in the same
+stretch); 30 of 187 children messy; 5,467 spikes (37.7 % of those children) taken out.  For the eight
 children the curator cleaned by hand, the spikes taken out agree with the curator's at
 0.90, 0.85, 0.77, 0.74, 0.63, 0.60, 0.55 and 0.53 (measured without the artifact step).  It does not sort the kept part further, and the
 curator sometimes does.
@@ -1776,6 +1779,7 @@ Positional: `base`, `elec`
 | `--res-variant` | `""` | pin the .res variant ('' = the shared .res) |
 | `--noise-id` | `1` | the noise cluster (default 1) |
 | `--zero-run` | `8` | a spike with a channel reading exactly zero for this many samples in a row (RAW window) goes to the artifact cluster 0 (default 8; 0 = off) |
+| `--zero-eps` | `0.05` | --zero-run counts a sample as zero when its magnitude is at most this fraction of the channel noise (default 0.05; 0 = exactly zero) |
 | `--flat-k` | `0.0` | a spike whose largest peak-to-peak over the channels is under this many times the channel noise goes to the artifact cluster 0 too (default 0 = off) |
 | `--q-dirty` | `0.52` | a unit whose quality value is at or above this is messy and is cleaned (default 0.52, the red of Klusters' quality dot; 0 = every unit of at least --min-n spikes) |
 | `--q-spikes` | `1000` | spikes per unit the quality value is taken on |

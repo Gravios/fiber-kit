@@ -74,7 +74,15 @@ program:
       type: int
       min: 0
       max: 512
-      help: "A spike with a channel at exactly zero for this many samples in a row comes back in a cluster of its own (0 = off)."
+      help: "A spike with a channel at or near zero for this many samples in a row comes back in a cluster of its own (0 = off)."
+    - name: zero-eps
+      value: 0.05
+      status: Optional
+      type: real
+      min: 0
+      max: 1
+      step: 0.01
+      help: "zero-run counts a sample as zero when its magnitude is at most this fraction of the channel noise (0 = exactly zero)."
     - name: flat-k
       value: 0
       status: Optional

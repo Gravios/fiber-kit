@@ -7,11 +7,12 @@
 #  left.  This stage does those two steps on every messy unit of a stage:
 #
 #    0. ARTIFACTS   first, over every spike of the group: a spike with a channel that reads
-#               exactly zero for --zero-run samples in a row (8) in the RAW window -- a blanked
-#               stretch of the recording -- goes to the artifact cluster 0, whatever cluster it
-#               was in.  --flat-k K (0 = off) sends there too every spike whose largest
-#               peak-to-peak over the channels is under K x the channel's noise (the sd of the
-#               windows' first four samples): a detection with no signal on it.
+#               zero or near zero (magnitude <= --zero-eps x the channel's noise, 0.05) for
+#               --zero-run samples in a row (8) in the RAW window -- a blanked stretch of the
+#               recording -- goes to the artifact cluster 0, whatever cluster it was in.
+#               --flat-k K (0 = off) sends there too every spike whose largest peak-to-peak over
+#               the channels is under K x the channel's noise (1.4826 x MAD of the windows'
+#               first four samples): a detection with no signal on it.
 #    1. MESSY   a unit of at least --min-n spikes whose quality value
 #               (fiber_corecut.residual_variance, the waveform view's quality dot, on the
 #               session's method .spk) is at or above --q-dirty (0.52, the red of the dot);
@@ -88,10 +89,11 @@ def median_residual_features(W, k):
     return P / np.where(span > 1e-12, span, 1.0)
 
 
-def artifact_rows(rawmm, *, zero_run=8, flat_k=0.0, block=50000):
-    """(zero (n,) bool, flat (n,) bool): spikes with a channel reading exactly zero for `zero_run` samples
-    in a row, and (flat_k > 0) spikes whose largest peak-to-peak over the channels is under flat_k x the
-    channel noise -- the sd of the first four samples of up to 20,000 evenly spaced windows.
+def artifact_rows(rawmm, *, zero_run=8, zero_eps=0.05, flat_k=0.0, block=50000):
+    """(zero (n,) bool, flat (n,) bool): spikes with a channel at or near zero -- |x| <= zero_eps x the
+    channel noise; zero_eps 0 = exactly zero -- for `zero_run` samples in a row, and (flat_k > 0) spikes
+    whose largest peak-to-peak over the channels is under flat_k x the channel noise.  The channel noise
+    is 1.4826 x the MAD of the first four samples of up to 20,000 evenly spaced windows.
     rawmm: (n, nSamp, nCh), read in blocks."""
     n = rawmm.shape[0]
     zero = np.zeros(n, bool)
@@ -99,14 +101,15 @@ def artifact_rows(rawmm, *, zero_run=8, flat_k=0.0, block=50000):
     if n == 0 or (zero_run <= 0 and flat_k <= 0):
         return zero, flat
     nsd = None
-    if flat_k > 0:
-        take = _even(np.arange(n), 20000)
-        nsd = np.asarray(rawmm[take][:, :4, :], np.float64).std(axis=(0, 1))
-        nsd = np.where(nsd > 0, nsd, np.inf)
+    if flat_k > 0 or zero_eps > 0:
+        e = np.asarray(rawmm[_even(np.arange(n), 20000)][:, :4, :], np.float64).reshape(-1, rawmm.shape[2])
+        nsd = 1.4826 * np.median(np.abs(e - np.median(e, 0)), 0)
+    eps = np.floor(zero_eps * nsd) if zero_eps > 0 else np.zeros(rawmm.shape[2])     # per channel, in ADC units
+    fsd = np.where(nsd > 0, nsd, np.inf) if nsd is not None else None
     for s0 in range(0, n, block):
         W = np.asarray(rawmm[s0:s0 + block])
         if zero_run > 0:
-            z = W == 0
+            z = np.abs(W.astype(np.int32)) <= eps
             run = np.zeros((W.shape[0], W.shape[2]), np.int32)
             best = np.zeros_like(run)
             for t in range(W.shape[1]):
@@ -114,7 +117,7 @@ def artifact_rows(rawmm, *, zero_run=8, flat_k=0.0, block=50000):
                 np.maximum(best, run, out=best)
             zero[s0:s0 + block] = best.max(1) >= zero_run
         if flat_k > 0:
-            ptp = (W.max(1).astype(np.float64) - W.min(1)) / nsd
+            ptp = (W.max(1).astype(np.float64) - W.min(1)) / fsd
             flat[s0:s0 + block] = ptp.max(1) < flat_k
     return zero, flat & ~zero
 
@@ -285,6 +288,9 @@ def main(argv=None):
     ap.add_argument("--zero-run", type=int, default=8,
                     help="a spike with a channel reading exactly zero for this many samples in a row (RAW window) "
                          "goes to the artifact cluster 0 (default 8; 0 = off)")
+    ap.add_argument("--zero-eps", type=float, default=0.05,
+                    help="--zero-run counts a sample as zero when its magnitude is at most this fraction of the "
+                         "channel noise (default 0.05; 0 = exactly zero)")
     ap.add_argument("--flat-k", type=float, default=0.0,
                     help="a spike whose largest peak-to-peak over the channels is under this many times the "
                          "channel noise goes to the artifact cluster 0 too (default 0 = off)")
@@ -327,8 +333,8 @@ def main(argv=None):
     _stages.add_io_aliases(ap, "fiber-autoclean")
     a = ap.parse_args(argv)
     log = lambda s: print(s, file=sys.stderr, flush=True)  # noqa: E731
-    bad = [m for ok, m in ((a.min_n >= 1, "--min-n >= 1"), (a.zero_run >= 0 and a.flat_k >= 0, "--zero-run and "
-                           "--flat-k >= 0"), (a.core_cuts >= 0 and a.strips >= 0, "--core-cuts and "
+    bad = [m for ok, m in ((a.min_n >= 1, "--min-n >= 1"), (a.zero_run >= 0 and a.flat_k >= 0 and a.zero_eps >= 0, "--zero-run, "
+                           "--zero-eps and --flat-k >= 0"), (a.core_cuts >= 0 and a.strips >= 0, "--core-cuts and "
                            "--strips >= 0"), (a.strip_k > 0, "--strip-k > 0"), (a.q_dirty >= 0, "--q-dirty >= 0"),
                            (a.kk_features >= 1 and a.kk_min_n >= 1, "--kk-features and --kk-min-n >= 1")) if not ok]
     if bad:
@@ -363,10 +369,10 @@ def main(argv=None):
     raw = lambda ix: np.asarray(rawmm[np.asarray(ix)], np.float32)   # noqa: E731
     qual = lambda ix: np.asarray(qmm[np.asarray(ix)], np.float32)    # noqa: E731
     clc, clp = read_hierarchy(base, a.elec, a.clu_method, a.clu_stage, n) if a.clu_stage else (None, None)
-    zero, flat = artifact_rows(rawmm, zero_run=a.zero_run, flat_k=a.flat_k)
+    zero, flat = artifact_rows(rawmm, zero_run=a.zero_run, zero_eps=a.zero_eps, flat_k=a.flat_k)
     art = (zero | flat) & (clu != 0) & ~fch.is_reserved(clu)
     if a.zero_run > 0 or a.flat_k > 0:
-        log(f"[autoclean] artifacts -> cluster 0: {int((zero & art).sum()):,} spikes with a channel at zero for "
+        log(f"[autoclean] artifacts -> cluster 0: {int((zero & art).sum()):,} spikes with a channel at or near zero for "
             f">= {a.zero_run} samples" + (f", {int((flat & art).sum()):,} with no signal (peak-to-peak < "
             f"{a.flat_k:g} x noise on every channel)" if a.flat_k > 0 else "")
             + f" ({int((art & (clu > 1)).sum()):,} of them were in a cluster, {int((art & (clu == 1)).sum()):,} in the noise)")

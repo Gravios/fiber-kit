@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.110.2] — `fiber-autoclean`: a channel near zero is an artifact too
+
+- The artifact rule was a channel at exactly zero for `--zero-run` samples in a row. It now counts a sample as zero when its magnitude is at most `--zero-eps` (0.05) times the channel's noise; `--zero-eps 0` is the old rule. On sirotaA-jg-000005-20120316-e group 7 (noise 185–280 ADC units, so within 9–14 units): 3,652 spikes instead of 3,125; three quarters of the added ones lie in the same 90 seconds as the exact zeros (390 of 520, counted at a fixed 12 units)
+- The channel noise of this rule and of `--flat-k` is 1.4826 × the MAD of the windows' first four samples (it was their standard deviation, which spikes at the window edge inflate)
+- The Klusters descriptor has the `zero-eps` parameter
+- Test: `test_autoclean.py` (a near-zero channel is found; NEGATIVE CONTROL `--zero-eps 0`)
+
 ## [0.110.1] — `fiber-autoclean` as a Klusters plugin
 
 - New descriptor `klusters/fiber-autoclean.yaml`, installed by `fk install klusters-plugin`: *Plugins > fiber-autoclean* on the selected clusters or children runs the stage on the selection and replaces each selected unit with its kept part and its pieces (one undo step, in the layer the selection came from). Parameters in the run dialog and in Preferences > Plugins: `q-dirty` (0 = every selected unit), `min-n`, `core-cuts`, `strips`, `strip-k`, `kk-out`, `kk-features`, `zero-run`, `flat-k`. It needs no config file

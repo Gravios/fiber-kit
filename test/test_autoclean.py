@@ -14,6 +14,7 @@ the runs here set --q-dirty 0.15; the clean children read about -0.1.
 Checked:
   * the blanked spikes go to cluster 0 whatever cluster they were in, as ONE new child of cluster 0;
     no other spike changes cluster;  NEGATIVE CONTROL  --zero-run 0: the .clu is the input's;
+  * a channel near zero (--zero-eps) is an artifact too;  NEGATIVE CONTROL  --zero-eps 0;
   * --flat-k: a spike with no signal goes to cluster 0 too;  NEGATIVE CONTROL  off by default;
   * the messy child is cleaned: most of the intruder leaves it, most of the unit stays, its quality
     value falls below the threshold; the pieces are new children of cluster 5;
@@ -156,6 +157,14 @@ def main():
         check("the report has a row per child of at least --min-n spikes", sorted(rows) == [2, 3, 4, 5])
         print(f"      child 5: quality {float(rows[5]['quality']):.2f}, messy {rows[5]['messy']}, spurious {rows[5]['n_spurious']}, outlier {rows[5]['n_outlier']}")
         check("child 5 (160 spikes, under --cc-min): no core cut is made on it", rows[5]["n_spurious"] == "0")
+        # near zero (0.110.2): 1 ADC unit on a channel for the whole window; the synthetic noise is 18
+        wn = wav.copy()
+        nearz = np.flatnonzero(~blank & (clu == 6))[:15]
+        wn[nearz, :, 5] = np.random.default_rng(5).integers(-1, 2, (15, NS))
+        zn, _ = fac.artifact_rows(wn, zero_eps=0.12)
+        ze, _ = fac.artifact_rows(wn, zero_eps=0.0)
+        check("a channel NEAR zero (--zero-eps) is an artifact too", zn[nearz].all() and np.array_equal(zn, blank | np.isin(np.arange(n), nearz)))
+        check("NEGATIVE CONTROL --zero-eps 0: the exact zeros only", np.array_equal(ze, blank))
         # --flat-k
         os.makedirs(td + "/f")
         base2, wav2, clu2, clc2, _, blank2, _ = build(td + "/f")
