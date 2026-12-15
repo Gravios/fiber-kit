@@ -17,7 +17,7 @@ the package:
                                  the .fet.manifold feature space); the fiber-kit-manifold plugin's config
     rounds  fiber-kit-rounds.yaml  the cleaning-rounds profile: fiber-rounds alone (round 2's spikes given to
                                  round 1's curated units, FK_ROUNDS_DO=assign; both rounds merged, =merge)
-    cluster  fiber-kit-cluster.yaml  the energy-band profile: fiber-cluster alone (a sort with no input clu,
+    cluster  fiber-kit-cluster.yaml  the energy-band profile: fiber-cluster, then fiber-autoclean (a sort with no input clu,
                                  in overlapping log-energy bands from the top down; the whole group at once)
 
 `fk set config --profile best` (or `fiber-kit-init --profile best`) copies one into the current directory

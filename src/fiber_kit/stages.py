@@ -100,6 +100,10 @@ STAGES = (
     Stage("fiber-clean", "fiber_clean", "post",
           "core cut per cluster + quality value: cut-off spikes, dirty and too-small clusters -> noise -> "
           ".<in>_clean"),
+    Stage("fiber-autoclean", "fiber_autoclean", "post",
+          "the curator's clean-up of messy children: one core cut then one residual-outlier strip on every child "
+          "(or cluster) with a red quality value; the pieces stay as children of the same cluster -> "
+          ".<in>_autoclean (+ .clc/.clp)"),
     Stage("fiber-recluster", "fiber_recluster", "post",
           "Klusters' Recluster Against References per cluster, in rounds: pooled with random overlapping good "
           "clusters (unchanged by the sort), the new clusters checked by a windowed waveform xcorr and folded -> .<in>_recluster"),
@@ -129,7 +133,7 @@ for _n in ("fiber-peel", "fiber-cpos", "fiber-intrachunk", "fiber-link", "fiber-
            "fiber-anchor-link", "fiber-xcorr-merge", "fiber-residual-merge", "fiber-psame-merge"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-stage", "--method": "--clu-method"}
 for _n in ("fiber-consensus", "fiber-lowmix", "fiber-manifold", "fiber-polish", "fiber-polish-pca", "fiber-unmix",
-           "fiber-cnn", "fiber-clean", "fiber-recluster"):
+           "fiber-cnn", "fiber-clean", "fiber-autoclean", "fiber-recluster"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-tag", "--method": "--clu-method"}
 del _n
 

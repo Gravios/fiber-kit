@@ -1,5 +1,5 @@
 # ============================================================================
-#  fiber-kit-cluster.yaml  —  the ENERGY-BAND profile: fiber-cluster alone.
+#  fiber-kit-cluster.yaml  —  the ENERGY-BAND profile: fiber-cluster, then fiber-autoclean.
 #
 #  A sort from the waveforms, with no input clu: the spikes are cut into overlapping log-energy bands
 #  and sorted from the top band down.  Per band a Gaussian mixture over-splits the spikes and the
@@ -7,6 +7,11 @@
 #  lower bands are attached to the units above, the last band is assigned only, and incoherent
 #  leaves go to the noise cluster.  Writes .clu.<method>.<g>.fc_cluster, the merge history as
 #  .clc/.clp children (for curation in Klusters) and a cluster_tree table.
+#
+#  fiber-autoclean then cleans the messy children (0.110.0): spikes with a zero channel go to cluster
+#  0, and each child with a red quality value gets one core cut and one residual-outlier strip, the
+#  pieces as new children of the same cluster -> .fc_cluster_autoclean (.clu/.clc/.clp).  The scores
+#  below are of fc_cluster; the clean-up moves no spike between clusters but the artifacts.
 #
 #  Against the curated ground truth of 0316 group 8 (37 units; CHANGELOG.md 0.103.x): ARI 0.76-0.79
 #  over three seeds, 13-15 units with >= 90 % of their spikes in one cluster, 45-47 clusters --
@@ -21,6 +26,7 @@
 # ============================================================================
 pipeline:
   - {stage: fiber-cluster, name: cluster, out: fc_cluster}
+  - {stage: fiber-autoclean, name: autoclean, in: fc_cluster, out: fc_cluster_autoclean}
 
 FK_AUTO_TUNE:            off      # off | on | report (fiber-kit-exp.yaml has the full comment)
 FK_CHUNKS:               ""       # must stay empty: fiber-cluster sorts the whole group at once

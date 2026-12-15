@@ -1718,6 +1718,72 @@ Positional: `base`, `elec`
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_clean) |
 | `--readmit` | `0.0` | after the core cut, return the cut spikes that fit their source's median as well as the kept spikes' Nth percentile does (e.g. 90; default 0 = off) |
 | `--jobs` | `0` | worker processes for the core cuts (default 0 = one per core; 1 = in this process). The labels do not depend on it |
+### `fiber-autoclean`
+
+The curator's clean-up of messy children, as one pass over a sorted stage (0.110.0).  A child of a
+sorted cluster is often one unit with other spikes mixed in; in Klusters it is cleaned with "Split Off
+Spurious Spikes", then "Strip Residual Outliers", once or twice each.  The stage does that to every
+messy unit and does nothing to the others.
+
+0. **Artifacts.**  A spike whose raw window has a channel at exactly zero for `--zero-run` samples in a
+   row (a blanked or dropped channel) goes to cluster 0, whatever cluster it was in.  `--flat-k K`
+   sends there, too, the spikes with no signal: largest peak-to-peak on any channel under K times that
+   channel's noise (1.4826 x MAD of the window edges).  Off by default, as K has not been settled.
+1. **Messy** = a unit of at least `--min-n` spikes whose quality value (`fiber_corecut.residual_variance`,
+   the waveform view's dot, on the method `.spk`) is at or above `--q-dirty` (0.52, where the dot turns
+   red).  `--q-dirty 0` treats every unit as messy.
+2. `--core-cuts` times the **core cut** (`fiber_corecut.analyse`, Klusters' `corecut.h`) on the RAW
+   `.spk.standard`, on units of at least `--cc-min` spikes.
+3. `--strips` times the **residual-outlier strip** (`fiber_corecut.residual_outliers`: `--strip-k` MAD,
+   `--strip-chunk-min` minute chunks).
+4. `--kk-out 1` (off by default): the taken-out spikes are sorted with the classic KlustaKwik
+   (`klustakwik.py`, no time chunks) on `--kk-features` median-waveform-residual components -- what
+   Shift+M does in Klusters; pieces of at least `--kk-min-n` spikes become units of their own.
+
+The units are the stage's **children** when it has a `.clc/.clp` hierarchy (fiber-cluster), else its
+clusters.  With `--pieces children` (default) no spike but the artifacts changes cluster: the kept part
+keeps its child id and the pieces are new children of the same cluster, so the result opens in Klusters
+with the pieces next to what they were cut from.  With `--pieces clusters` the pieces are new clusters,
+listed as doubtful (kind `cut`, the source cluster) for the stages that read that list, and no hierarchy
+is written.  Cluster 0, the noise cluster and reserved clusters are not examined.
+
+Writes `.clu` (+ `.clc/.clp`) at `--out-tag` and `<base>.autoclean.<method>.<g>.<out>.tsv`: per unit
+examined its parent, spikes in, quality value, messy, spikes taken by the cut / the strip / sorted by
+KlustaKwik, spikes kept, the kept part's quality value and the pieces (`id:kind:n`).
+
+On sirotaA-jg-000005-20120316-e group 7 (the low-mix children of fc_cluster, 289,991 spikes): 3,125
+spikes with a zero channel to cluster 0 (all between minutes 69.9 and 71.4 and at the end of the
+recording); 30 of 187 children messy; 5,467 spikes (37.7 % of those children) taken out.  For the eight
+children the curator cleaned by hand, the spikes taken out agree with the curator's at
+0.90, 0.85, 0.77, 0.74, 0.63, 0.60, 0.55 and 0.53 (measured without the artifact step).  It does not sort the kept part further, and the
+curator sometimes does.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from: standard \| stderiv \| stderiv_C5 |
+| `--clu-stage` (`--in`) | `fc_cluster` | post-fiber stage tag at the end of the .clu name |
+| `--in-clu` | — | explicit .clu path, overriding --clu-method/--clu-stage |
+| `--res-variant` | `""` | pin the .res variant ('' = the shared .res) |
+| `--noise-id` | `1` | the noise cluster (default 1) |
+| `--zero-run` | `8` | a spike with a channel reading exactly zero for this many samples in a row (RAW window) goes to the artifact cluster 0 (default 8; 0 = off) |
+| `--flat-k` | `0.0` | a spike whose largest peak-to-peak over the channels is under this many times the channel noise goes to the artifact cluster 0 too (default 0 = off) |
+| `--q-dirty` | `0.52` | a unit whose quality value is at or above this is messy and is cleaned (default 0.52, the red of Klusters' quality dot; 0 = every unit of at least --min-n spikes) |
+| `--q-spikes` | `1000` | spikes per unit the quality value is taken on |
+| `--min-n` | `100` | smallest unit examined (default 100) |
+| `--core-cuts` | `1` | Split Off Spurious Spikes this many times on what is left (default 1; 0 = none) |
+| `--strips` | `1` | Strip Residual Outliers this many times on what is left (default 1; 0 = none) |
+| `--cc-min` | `200` | smallest unit the core cut runs on (default 200) |
+| `--cc-max` | `40000` | most spikes of a unit that are ordered; above it an evenly spaced subset (default 40000) |
+| `--strip-k` | `3.0` | the strip's tails: median + k x 1.4826 MAD (Klusters' default 3) |
+| `--strip-chunk-min` | `12.0` | the strip scores a unit per this many minutes (Klusters' 12; 0 = the whole session) |
+| `--kk-out` | `0` | 1 = sort the taken-out spikes of a unit with the classic KlustaKwik (no time chunks) on their median-waveform residual; its clusters become pieces of their own (default 0) |
+| `--kk-features` | `5` | --kk-out: residual components (default 5) |
+| `--kk-min-n` | `20` | --kk-out: smallest piece kept apart (default 20) |
+| `--pieces` | `children` | children (default): the flat .clu is unchanged and every piece is a new child of the cluster it came out of; clusters: every piece is a new cluster of the flat .clu, listed as doubtful, and no hierarchy is written — choices: `children`, `clusters` |
+| `--seed` | `0` | random seed of --kk-out |
+| `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_autoclean) |
 ### `fiber-recluster`
 
 Klusters' **Recluster Against References** (Actions ▸ Recluster; neurosuite-3

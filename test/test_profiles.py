@@ -228,8 +228,11 @@ def main():
               "fk run --profile klusters-manifold: the manifold stage alone")
         r = fk("run", "6", "--profile", "cluster", "--dry-run", cwd=tmp)
         check(r.returncode == 0 and "fiber-cluster" in r.stdout and "fc_cluster" in r.stdout
+              and "fiber-autoclean" in r.stdout and "fc_cluster_autoclean" in r.stdout
+              and r.stdout.index("fiber-cluster") < r.stdout.index("fiber-autoclean")
               and "fiber-session" not in r.stdout,
-              "fk run --profile cluster: fiber-cluster alone, into fc_cluster (NEGATIVE CONTROL: no fiber-session)")
+              "fk run --profile cluster: fiber-cluster into fc_cluster, then fiber-autoclean into "
+              "fc_cluster_autoclean (NEGATIVE CONTROL: no fiber-session)")
         # --FK_NAME value / --FK_NAME=value are exported to the run (they win over the config)
         r = fk("run", "6", "--profile", "klusters-manifold", "--FK_MANIFOLD_WINDOW_MIN", "30", "--FK_MANIFOLD_JOBS=1", "--dry-run", cwd=tmp)
         check(r.returncode == 0 and "FK_MANIFOLD_WINDOW_MIN=30 FK_MANIFOLD_JOBS=1" in r.stderr and "fiber-manifold" in r.stdout,

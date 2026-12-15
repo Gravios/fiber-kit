@@ -4,6 +4,18 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.110.0] — `fiber-autoclean`: the curator's clean-up of messy children, as a stage
+
+- New stage `fiber-autoclean` (`fiber_autoclean.py`). A child of a sorted cluster that is one unit with other spikes mixed in is cleaned in Klusters with "Split Off Spurious Spikes" and "Strip Residual Outliers"; the stage does that to every unit whose quality value is red (`--q-dirty` 0.52, at least `--min-n` 100 spikes): `--core-cuts` (1) core cuts on the raw `.spk.standard`, then `--strips` (1) residual-outlier strips (`--strip-k` 3 MAD, `--strip-chunk-min` 12). Units are the stage's children when it has a `.clc/.clp` hierarchy, else its clusters
+- **Artifacts first**: a spike with a channel at exactly zero for `--zero-run` (8) samples in a row goes to cluster 0, whatever cluster it was in. `--flat-k K` (off) also sends the spikes with no signal there (largest peak-to-peak under K × the channel's noise)
+- `--pieces children` (default): no spike but the artifacts changes cluster; the kept part keeps its child id and the pieces are new children of the same cluster. `--pieces clusters`: the pieces are new clusters, listed as doubtful (`cut`), and no hierarchy is written
+- `--kk-out 1` (off): the taken-out spikes are sorted with the classic KlustaKwik on `--kk-features` (5) median-waveform-residual components, as Shift+M does in Klusters
+- Report `<base>.autoclean.<method>.<g>.<out>.tsv`: per unit its parent, spikes in, quality value, messy, spikes taken by the cut and the strip, spikes kept, the kept part's quality value, the pieces
+- **The cluster profile now ends in `fc_cluster_autoclean`**: `fiber-kit-cluster.yaml` runs fiber-autoclean after fiber-cluster. `fc_cluster` is written as before
+- Measured on sirotaA-jg-000005-20120316-e group 7 (low-mix children of fc_cluster): 3,125 spikes with a zero channel to cluster 0; 30 of 187 children messy; 5,467 spikes taken out (37.7 % of those children). On the eight children the curator cleaned by hand the taken-out spikes agree with the curator's at 0.53–0.90. One session, one group; the kept part is not sorted further
+- Runner, plan editor, stage registry and console script know the stage; `docs/stages.md`, `docs/pipeline.md`, README
+- Test: `test_autoclean.py` (30 checks; negative controls: clean children untouched, `--zero-run 0`, `--flat-k` off, `--core-cuts 0 --strips 0`); `test_profiles.py` checks the profile's two steps
+
 ## [0.109.5] — the stage formats' reference files, shared
 
 - neurosuite-3's new reference files for the stage formats — `golden.spkx.standard.1`, `golden.spkr.standard.1`, `golden.fetr.standard.1` and `golden.addrows.1.rs`, made by its C++ writers — are copied to `test/golden/` and recorded in `contract.yaml`, as both contracts must record the same files (neurosuite-3 ns-0441). fiber-kit does not read these formats.

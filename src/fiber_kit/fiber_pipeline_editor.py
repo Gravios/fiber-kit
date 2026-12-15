@@ -182,6 +182,13 @@ CATALOG = {
         _p("q-dirty", "float", 0.52, "a cluster at or above this quality value is dirty (0 = off)"),
         _p("min-keep", "int", 50, "a cluster left with fewer spikes goes to the noise"),
         _p("noise-id", "int", 1, "cluster the removed spikes go to")]),
+    "fiber-autoclean": dict(input=True, tags=["in", "out"], params=[  # core cut + strip on messy children; not in `all`
+        _p("q-dirty", "float", 0.52, "a child at or above this quality value is messy and is cleaned (0 = every child)"),
+        _p("min-n", "int", 100, "smallest child examined"),
+        _p("core-cuts", "int", 1, "Split Off Spurious Spikes this many times"),
+        _p("strips", "int", 1, "Strip Residual Outliers this many times"),
+        _p("kk-out", "int", 0, "1 = sort the taken-out spikes with KlustaKwik (median-waveform residual)"),
+        _p("pieces", "str", "children", "children (flat .clu unchanged) | clusters")]),
     "fiber-recluster": dict(input=True, tags=["in", "out"], params=[  # Recluster Against References in rounds; not in `all`
         _p("clusters", "str", "", "only these clusters (empty = every cluster)"),
         _p("doubtful", "str", "", "a switch (tick, no value): only the input stage's doubtful clusters"),
