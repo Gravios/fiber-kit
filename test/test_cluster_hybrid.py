@@ -24,7 +24,8 @@ Through the stage:
     realign space, the last band's being raw; the result nests; the default (low) realigns the last
     band only;
   * NEGATIVE CONTROL  without the .pca the stage says "hybrid OFF" and sorts as before; --hybrid 0
-    says nothing of it; --realign off realigns nothing.
+    says nothing of it; --realign off realigns nothing;
+  * --hybrid-space standard: the standard features alone (NEGATIVE CONTROL: the default has both).
 """
 import os
 import subprocess
@@ -172,6 +173,11 @@ def main():
         r, _ = stage("r0", "--realign", "off")
         check("NEGATIVE CONTROL --realign off: the hybrid runs, nothing is realigned",
               r.returncode == 0 and "hybrid: " in r.stderr and "| realigned " not in r.stderr)
+        r, _ = stage("std", "--hybrid-space", "standard", "--realign", "all")
+        check("--hybrid-space standard: the mixture runs on the 24 standard features alone, and still realigns",
+              r.returncode == 0 and "24 standard + 0 " in r.stderr and "the standard features alone" in r.stderr
+              and len([ln for ln in r.stderr.splitlines() if "| realigned " in ln]) == 2, r.stderr[-500:])
+        check("NEGATIVE CONTROL: the default space has features of both", " + 0 " not in r2.stderr and "hybrid: " in r2.stderr)
         r, _ = stage("bad", "--hybrid-n", "1")
         check("--hybrid-n 1 is refused by name", r.returncode != 0 and "--hybrid-n" in r.stderr)
     print(f"test_cluster_hybrid: {ok} checks passed")

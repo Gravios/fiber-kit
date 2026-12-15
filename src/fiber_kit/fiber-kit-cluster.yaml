@@ -77,6 +77,8 @@ FK_CLUSTER_DUMP_MIN_N:   20       # 20 | 0.  With the dump on, unlocked leaves u
 FK_CLUSTER_HYBRID:       1        # 1 | 0.  The mixture on hybrid features: standard features of the raw windows and
                                   #   stderivex features of the stderiv windows (the session's .pca); needs the stderiv
                                   #   .spk and both .pca, else the stage says so and sorts on the .fet as before.
+FK_CLUSTER_HYBRID_SPACE: both     # both | standard.  Hybrid: the mixture's features -- both spaces, or the standard
+                                  #   features alone (projected from the realigned raw windows).
 FK_CLUSTER_HYBRID_N:     24       # 24.  Hybrid: features kept, those with the highest median residual variance.
 FK_CLUSTER_REALIGN:      low      # low | all | off.  Hybrid: realign each band's components and project again -- low:
                                   #   the last band, in the raw windows; all: the bands above too, in the stderiv

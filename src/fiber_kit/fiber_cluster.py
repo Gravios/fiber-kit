@@ -154,6 +154,9 @@ OPTIONS = (
     ("hybrid", int, 1, "1 = run the mixture on hybrid features: standard features of the raw windows and stderivex "
                        "features of the stderiv windows, projected on the session's .pca; needs the stderiv .spk and "
                        "both .pca, else the stage says so and sorts on --fet as before (0 = off)"),
+    ("hybrid_space", ("both", "standard"), "both",
+     "hybrid: the features the mixture runs on -- both: the --hybrid-n best of standard + stderivex; standard: "
+     "the standard features alone, projected from the (realigned) raw windows"),
     ("hybrid_n", int, 24, "hybrid: the number of features kept, those with the highest median residual variance"),
     ("realign", ("off", "low", "all"), "low",
      "hybrid: realign each band's components on their largest channels and project the features again -- low: "
@@ -1033,16 +1036,22 @@ def main(argv=None):
             hyb = Hybrid(b_std, b_ex)
     if hyb is not None:
         try:
-            sel, score = hyb.select(W, Wq, np.flatnonzero(~art), a.hybrid_n, seed=a.seed)
+            nstd = len(hyb.b_std["evec"]) * hyb.b_std["evec"].shape[1]
+            if a.hybrid_space == "standard":             # the standard block alone; nothing to choose
+                sel = hyb.sel = np.arange(nstd)
+                score = np.ones(len(hyb.names))
+            else:
+                sel, score = hyb.select(W, Wq, np.flatnonzero(~art), a.hybrid_n, seed=a.seed)
             F = hyb.all_features(W, Wq)
         except ValueError as e:
             raise SystemExit(f"fiber-cluster: hybrid: {e}") from None
-        nstd = len(hyb.b_std["evec"]) * hyb.b_std["evec"].shape[1]
         fname = (f"hybrid: {int((sel < nstd).sum())} standard + {int((sel >= nstd).sum())} "
                  f"{os.path.basename(hyb.b_ex['_path']).split('.pca.')[-1].rsplit('.', 1)[0]} features of {len(score)} "
                  f"({F.shape[1]} features)")
         top = np.argsort(-score)[:4]
-        log("[cluster] hybrid: highest residual variance: " + ", ".join(f"{hyb.names[j]} {score[j]:.1f}" for j in top)
+        log(("[cluster] hybrid: the standard features alone (--hybrid-space standard)" if a.hybrid_space == "standard"
+             else "[cluster] hybrid: highest residual variance: "
+             + ", ".join(f"{hyb.names[j]} {score[j]:.1f}" for j in top))
             + {"off": " | no realign",
                "low": f" | realign on {a.realign_topch} channels, +-{a.realign_maxlag} samples: the last band, in the "
                       "raw windows",

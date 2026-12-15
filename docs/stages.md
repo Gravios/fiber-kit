@@ -984,6 +984,10 @@ windows, projected on the two `.pca` (the `.fet`'s own numbers), cut to the `--h
 highest median residual variance over a provisional over-split of the group -- each feature in units of
 its floor, chosen once.  Without those files the stage logs `hybrid OFF` and sorts on `--fet` as before.
 
+`--hybrid-space standard` (0.112.1) keeps the hybrid's machinery -- the features projected from the
+windows, so that a realign changes them -- but runs the mixture on the 24 standard features alone:
+"align in stderiv, sort in standard".
+
 `--realign low | all | off` realigns a band's components on their `--realign-topch` (2) largest channels
 (Klusters' "Realign top-ch", +- `--realign-maxlag` samples) before the band is sorted: a provisional
 over-split gives the components, each spike's shift is applied to its raw and its stderiv window, its
@@ -1040,6 +1044,7 @@ Positional: `base`, `elec`
 | `--dump-coh` | `0.6` | send unlocked leaves whose spikes' median cosine to the leaf template is below this to the noise cluster -- the last band's assigned sets included (0 = off) (FK_CLUSTER_DUMP_COH; default 0.6) |
 | `--dump-min-n` | `20` | with the dump on, unlocked leaves of fewer spikes go to the noise cluster too (0 = only the cosine decides) (FK_CLUSTER_DUMP_MIN_N; default 20) |
 | `--hybrid` | `1` | 1 = run the mixture on hybrid features: standard features of the raw windows and stderivex features of the stderiv windows, projected on the session's .pca; needs the stderiv .spk and both .pca, else the stage says so and sorts on --fet as before (0 = off) (FK_CLUSTER_HYBRID; default 1) |
+| `--hybrid-space` | `both` | hybrid: the features the mixture runs on -- both: the --hybrid-n best of standard + stderivex; standard: the standard features alone, projected from the (realigned) raw windows (FK_CLUSTER_HYBRID_SPACE; default both) — choices: `both`, `standard` |
 | `--hybrid-n` | `24` | hybrid: the number of features kept, those with the highest median residual variance (FK_CLUSTER_HYBRID_N; default 24) |
 | `--realign` | `low` | hybrid: realign each band's components on their largest channels and project the features again -- low: the last (lowest) band only, in the raw windows; all: the bands above it too, in the stderiv windows (FK_CLUSTER_REALIGN; default low) — choices: `off`, `low`, `all` |
 | `--realign-topch` | `2` | realign: channels that vote (the largest of the component's median; 0 = all) (FK_CLUSTER_REALIGN_TOPCH; default 2) |

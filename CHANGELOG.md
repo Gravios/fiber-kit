@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.112.1] — `fiber-cluster --hybrid-space standard`: align in stderiv, sort in standard
+
+- `--hybrid-space both | standard` (`FK_CLUSTER_HYBRID_SPACE`, default `both`): with `standard` the mixture runs on the 24 standard features alone. They are still projected from the windows, so a realign changes them; before, the realign was only available together with the stderivex features
+- Why: on sirotaA-jg-000005-20120316-e group 7 the stderiv realign lowered the scores only when stderivex features were in the mixture
+- **The ARI of 0.112.0's table is dominated by one unit.** The reference has one unit at 24.7 Hz with 60 % of its unit spikes, and the spike-weighted ARI mostly follows whether that unit stays whole. Without it, at 800 Hz: standard features 0.926, hybrid 0.910 (0.924 and 0.975 with it). The hybrid's gain reported in 0.112.0 was that unit. At 1200 Hz without it: standard 0.864, hybrid 0.902. The default stays `both`; one group and one seed do not decide it
+- Test: `test_cluster_hybrid.py` (23 checks; NEGATIVE CONTROL: the default space has features of both)
+
 ## [0.112.0] — `fiber-cluster`: hybrid features (standard + stderivex) and a per-band realign
 
 - **Hybrid features** (`--hybrid 1`, default): the mixture runs on the standard features of the raw windows and the stderivex features of the stderiv windows, projected on the session's two `.pca` (they reproduce the `.fet` exactly), cut to the `--hybrid-n` (24) with the highest median residual variance over a provisional over-split of the group, each in units of its own floor. Needs the method (stderiv) `.spk` and the `.pca` of the standard and the stderivex space; without them the stage logs `hybrid OFF` and sorts on `--fet` as before
