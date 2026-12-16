@@ -306,12 +306,21 @@ unit whose position is known.
 | `--nsamp` | that group's `nSamples` |
 | `--sr` | `acquisitionSystem.samplingRate` |
 | `--probe` | the probe file(s) the session names (`probes:` and the other places `session_yaml.probe_files` looks) |
-| `--lo`, `--hi` (`pack`) | `programs: ndm_hipass` — `highPassHz`, `lowPassHz` |
+| `--lo`, `--hi` (`pack`) | `ndm_hipass`'s `highPassHz`, `lowPassHz` — **the pipeline's values before the session file's** (below) |
 
 - The file of the base itself is used when there is one (`<root>-e.yaml` for a derived
   session), else the root session's.
 - A flag on the command line always wins. The run prints one line: which file, and
   what it took from it.
+- **The pipeline overrides the plugin's entry.** The filter is another step's
+  parameter, and what that step ran with is the pipeline's to say. In rising order:
+  the session file's `programs:` entry of `ndm_hipass`; the nodes of that type in
+  the pipeline file (`<session>.ndm.<name>.pipeline`, `$NDM_PIPELINE` or `default`,
+  the root session's for a derived base) — a value counts when every enabled node
+  that sets it agrees, and an empty one does not count; under `ndm_start`, the step
+  of that type before this one (`$NDM_UPSTREAM_PARAMS`); and the command line. The
+  `session:` line names the source — `high-pass 1200 Hz (pipeline …pipeline)` — and
+  nodes that disagree are said, with the session file's value used.
 - Without a file nothing changes: give the flags, as before (fallbacks 42 / 32 samples,
   32552 Hz, 800 Hz).
 - **Not in the file:** which way the apical dendrites point (`--apical`, below), the

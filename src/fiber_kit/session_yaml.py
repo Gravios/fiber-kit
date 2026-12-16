@@ -308,6 +308,123 @@ def program_parameters(session, program):
     return out
 
 
+def _params_sections(path):
+    """{program: {name: value}} of a parameters file of ndm_start: sections "program: <name>", then
+    "<name><TAB><value>" lines (NDM_NODE_PARAMS has one section, NDM_UPSTREAM_PARAMS one per step type).
+    Empty values are not kept: an empty value does not override."""
+    out, cur = {}, None
+    if not path or not os.path.isfile(path):
+        return out
+    with open(path, encoding="utf-8") as fh:
+        for ln in fh.read().split("\n"):
+            if ln.startswith("program: "):
+                cur = out.setdefault(ln[len("program: "):].strip(), {})
+                continue
+            name, tab, value = ln.partition("\t")
+            if cur is not None and tab and name and value != "":
+                cur[name] = value
+    return out
+
+
+def upstream_parameters(program):
+    """What the step of type `program` BEFORE this one in the running pipeline was given
+    ($NDM_UPSTREAM_PARAMS, written by ndm_start).  {} outside a pipeline run."""
+    return dict(_params_sections(os.environ.get("NDM_UPSTREAM_PARAMS", "")).get(program, {}))
+
+
+def find_pipeline_file(session, name=None):
+    """The session's pipeline file <session>.ndm.<name>.pipeline (name: $NDM_PIPELINE, else default):
+    beside the parameter file, then in the directory named like the session -- ndm_start's order.  For
+    a derived session (<root>-e) without one of its own, the root session's.  None when there is none."""
+    yp = find_session_yaml(session)
+    name = name or os.environ.get("NDM_PIPELINE") or "default"
+    stems = []
+    if yp is not None:
+        stems.append(yp[:-5] if yp.endswith(".yaml") else yp[:-4])
+    s = session.rstrip("/")
+    for ext in (".yaml", ".yml"):
+        if s.endswith(ext):
+            s = s[:-len(ext)]
+    stems.append(s)
+    for st in list(stems):                      # the root of a derived base: <root>-<codes>
+        d, b = os.path.split(st)
+        if "-" in b:
+            stems.append(os.path.join(d, b.rsplit("-", 1)[0]))
+    seen = set()
+    for st in stems:
+        d, b = os.path.split(st)
+        for c in (f"{st}.ndm.{name}.pipeline", os.path.join(d, b, f"{b}.ndm.{name}.pipeline")):
+            if c not in seen and os.path.isfile(c):
+                return c
+            seen.add(c)
+    return None
+
+
+def pipeline_parameters(session, program, name=None):
+    """What the pipeline's nodes of type `program` are given, read from the pipeline FILE -- for a run
+    by hand, outside ndm_start.  Returns (params, conflicts, path):
+
+      params     {name: value} over the enabled nodes of that type; a parameter counts only when every
+                 node that sets it sets the same value (ndm_start's rule for two equally near steps),
+                 and an empty value does not count;
+      conflicts  {name: [values]} of the parameters the nodes disagree on -- not in params;
+      path       the pipeline file, or None.
+    """
+    path = find_pipeline_file(session, name)
+    if path is None:
+        return {}, {}, None
+    doc = _safe_load(path) or {}
+    seen = {}
+    for n in (doc.get("nodes") or []):
+        if not isinstance(n, dict) or n.get("type") != program or not n.get("enabled", True):
+            continue
+        sets = [n.get("params") or {}] + [r for r in (n.get("rows") or []) if isinstance(r, dict)]
+        for ps in sets:
+            for k, v in (ps.items() if isinstance(ps, dict) else []):
+                if v is None or str(v) == "":
+                    continue
+                seen.setdefault(str(k), [])
+                if str(v) not in seen[str(k)]:
+                    seen[str(k)].append(str(v))
+    params = {k: v[0] for k, v in seen.items() if len(v) == 1}
+    conflicts = {k: v for k, v in seen.items() if len(v) > 1}
+    return params, conflicts, path
+
+
+def effective_parameters(session, program):
+    """The parameters of ANOTHER step, `program`, as that step ran or will run: the pipeline's values
+    override the session file's.  Lowest to highest:
+
+      1. the session file's `programs:` entry (the plugin's parameters);
+      2. the pipeline file's nodes of that type (pipeline_parameters; a run by hand);
+      3. $NDM_UPSTREAM_PARAMS, the step of that type before this one (a run under ndm_start);
+      4. $NDM_NODE_PARAMS when it names `program` (the step's own node).
+
+    Returns (params, source, conflicts): source[name] says where each value came from ("session file",
+    "pipeline <file>", "pipeline, the step before", "this node"); conflicts as pipeline_parameters.
+    """
+    out, src = {}, {}
+    path = find_session_yaml(session)
+    if path:
+        doc = _safe_load(path) or {}
+        for entry in (doc.get("programs") or []):
+            if isinstance(entry, dict) and entry.get("name") == program:
+                for p in (entry.get("parameters") or []):
+                    if isinstance(p, dict) and "name" in p and p.get("value") not in (None, ""):
+                        out[p["name"]] = p.get("value"); src[p["name"]] = "session file"
+                break
+    pp, conflicts, pfile = pipeline_parameters(session, program)
+    for k, v in pp.items():
+        out[k] = v; src[k] = f"pipeline {os.path.basename(pfile)}"
+    for k, v in upstream_parameters(program).items():
+        out[k] = v; src[k] = "pipeline, the step before"
+        conflicts.pop(k, None)
+    for k, v in node_parameters(program).items():
+        out[k] = v; src[k] = "this node"
+        conflicts.pop(k, None)
+    return out, src, conflicts
+
+
 def pipeline_section(session, stage, program="ndm_fiber-kit"):
     """The <stage>.* slice of programs[program] (stage prefix stripped) -- one pipeline stage's per-session
     knobs.  e.g. programs[ndm_fiber-kit] {intrachunk.gate: cfiber} -> {gate: cfiber}.  {} if absent."""

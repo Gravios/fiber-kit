@@ -816,14 +816,24 @@ def _session_fill(args, who, nsamp_default, filt=False):
                     args.probe = list(info["probe"])
                     took.append("probe " + ", ".join(os.path.basename(q) for q in args.probe))
             if filt:
-                hp = sy.program_parameters(yp, "ndm_hipass")
+                # The filter is ndm_hipass's: what the PIPELINE gave that step, and only then the
+                # plugin's entry in the session file (session_yaml.effective_parameters).
+                hp, hsrc, hconf = sy.effective_parameters(yp, "ndm_hipass")
+                for k in ("highPassHz", "lowPassHz"):
+                    if k in hconf:
+                        print(f"  [{who}] the pipeline's ndm_hipass nodes disagree on {k} "
+                              f"({', '.join(hconf[k])}); the "
+                              + ("session file's value is used" if k in hp else "fallback is used")
+                              + f" -- give --{'lo' if k == 'highPassHz' else 'hi'} to say which")
                 try:
                     if args.lo is None and hp.get("highPassHz") not in (None, ""):
-                        args.lo = float(hp["highPassHz"]); took.append(f"high-pass {args.lo:g} Hz")
+                        args.lo = float(hp["highPassHz"])
+                        took.append(f"high-pass {args.lo:g} Hz ({hsrc['highPassHz']})")
                     if args.hi is None and float(hp.get("lowPassHz") or 0) > 0:
-                        args.hi = float(hp["lowPassHz"]); took.append(f"low-pass {args.hi:g} Hz")
+                        args.hi = float(hp["lowPassHz"])
+                        took.append(f"low-pass {args.hi:g} Hz ({hsrc['lowPassHz']})")
                 except (TypeError, ValueError):
-                    print(f"  [{who}] ndm_hipass parameters in {yp} are not numbers; not used")
+                    print(f"  [{who}] ndm_hipass parameters of {yp} are not numbers; not used")
     if yp is not None:
         print(f"session: {yp}: " + ("; ".join(took) if took else "nothing taken, all given on the command line"))
     elif getattr(args, "base", None):

@@ -4,6 +4,14 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.125.1] — the pipeline's parameters override the session file's plugin parameters
+
+- `fiber-morpho pack` read the recording's filter from the `ndm_hipass` entry of the session file's `programs:` list. That entry is the plugin's parameter set, not what the step ran with: a pipeline node with its own `highPassHz` was not seen (a session filtered at 1200 Hz by its pipeline was modelled at the entry's 800 Hz).
+- New in `session_yaml`: `effective_parameters(session, program)` — the session file's entry, then the pipeline file's enabled nodes of that type (`pipeline_parameters`; a value counts when all nodes that set it agree, an empty one does not), then `$NDM_UPSTREAM_PARAMS` (`upstream_parameters`: the step before, under `ndm_start`), then the step's own node; with the source of each value. `find_pipeline_file` follows `ndm_start`'s order and takes the root session's file for a derived base.
+- The `session:` line names the source of the filter; nodes that disagree are said and the session file's value is used. The command line still wins.
+- Other readers of `programs:` (`program_parameters`) are unchanged: they read their OWN step's parameters, where the node already wins.
+- Test: `test_morpho_session_args.py` (20 checks; new negative control: a disabled node does not count)
+
 ## [0.125.0] — morphology packages are held to a contract
 
 - New module `morpho_package`: a package is a directory of reconstructions with its `morphologies.tsv`; a contract (`ca1-pyramidal`, `ca1-interneurons`) says which cell class it holds, which diameters are accepted (traced or estimated) and how many usable cells it needs. `check()` reports, `require()` refuses, warns or stays silent.
