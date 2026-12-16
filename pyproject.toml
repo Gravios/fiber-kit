@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fiber-kit"
-version = "0.125.1"
+version = "0.126.0"
 description = "Drift-stable 'fiber' reorganization of spike sorts (neurosuite-3)"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -80,6 +80,8 @@ fiber-clean = "fiber_kit.fiber_clean:main"
 fiber-autoclean = "fiber_kit.fiber_autoclean:main"
 fiber-sparse = "fiber_kit.fiber_sparse:main"
 fiber-recluster = "fiber_kit.fiber_recluster:main"
+fiber-morpho-localize = "fiber_kit.fiber_morpho_localize:main"
+fiber-morpho-pack = "fiber_kit.fiber_morpho_pack:main"
 fiber-spkc = "fiber_kit.fiber_spkc:main"
 fiber-flag-collisions = "fiber_kit.fiber_flag_collisions:main"
 fiber-manifold = "fiber_kit.fiber_manifold:main"
@@ -135,7 +137,7 @@ ndm_fiber-kit = "fiber_kit.ndm_fiber_kit:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-fiber_kit = ["WORKFLOW.md", "fiber-kit.yaml", "fiber-kit-exp.yaml", "fiber-kit-best.yaml", "fiber-kit-klusters.yaml", "fiber-kit-klusters-manifold.yaml", "fiber-kit-rounds.yaml", "fiber-kit-cluster.yaml", "hippocampal_pathways.tsv", "klusters/*.yaml"]
+fiber_kit = ["WORKFLOW.md", "fiber-kit.yaml", "fiber-kit-exp.yaml", "fiber-kit-best.yaml", "fiber-kit-klusters.yaml", "fiber-kit-klusters-manifold.yaml", "fiber-kit-rounds.yaml", "fiber-kit-cluster.yaml", "fiber-kit-morpho.yaml", "hippocampal_pathways.tsv", "klusters/*.yaml"]
 
 [tool.ruff]
 line-length = 110

@@ -21,6 +21,9 @@ the package:
                                  fiber-lowmix (a sort with no input clu, in overlapping log-energy bands from the top
                                  down, the whole group at once; then the swallowed sparse units and the low-amplitude
                                  mixtures; fiber-lowmix needs the .fil)
+    morpho  fiber-kit-morpho.yaml  the morphology profile: fiber-morpho-localize, then fiber-morpho-pack, on a
+                                 finished sort (where the cells sit, from packages of reconstructions held to
+                                 their contracts, and how many cells are missing at each noise level; no .clu)
 
 `fk set config --profile best` (or `fiber-kit-init --profile best`) copies one into the current directory
 as fiber-kit.yaml, to edit there; `fk list config` lists them and says which one ./fiber-kit.yaml is.
@@ -51,9 +54,11 @@ KLUSTERS_TEMPLATE = "fiber-kit-klusters.yaml"
 KLUSTERS_MANIFOLD_TEMPLATE = "fiber-kit-klusters-manifold.yaml"
 ROUNDS_TEMPLATE = "fiber-kit-rounds.yaml"
 CLUSTER_TEMPLATE = "fiber-kit-cluster.yaml"
+MORPHO_TEMPLATE = "fiber-kit-morpho.yaml"
 PROFILES = {"base": TEMPLATE, "exp": EXP_TEMPLATE, "best": BEST_TEMPLATE,
             "klusters": KLUSTERS_TEMPLATE, "klusters-manifold": KLUSTERS_MANIFOLD_TEMPLATE,
-            "rounds": ROUNDS_TEMPLATE, "cluster": CLUSTER_TEMPLATE}   # short name -> packaged file
+            "rounds": ROUNDS_TEMPLATE, "cluster": CLUSTER_TEMPLATE,
+            "morpho": MORPHO_TEMPLATE}   # short name -> packaged file
 TARGET = "fiber-kit.yaml"                                                      # what a session folder reads
 
 

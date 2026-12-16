@@ -111,6 +111,12 @@ STAGES = (
     Stage("fiber-recluster", "fiber_recluster", "post",
           "Klusters' Recluster Against References per cluster, in rounds: pooled with random overlapping good "
           "clusters (unchanged by the sort), the new clusters checked by a windowed waveform xcorr and folded -> .<in>_recluster"),
+    Stage("fiber-morpho-localize", "fiber_morpho_localize", "post",
+          "where the cells of a sort sit: a position per cluster and atom fitted from a package of reconstructions "
+          "held to its contract (shape and size) -> .fk-cpos.<method>.<g>.<in> + .morpho-audit (no .clu)"),
+    Stage("fiber-morpho-pack", "fiber_morpho_pack", "post",
+          "the layer around the shank packed with cells around the sorted units of fiber-morpho-localize: how many "
+          "cells are missing at each noise level -> .morpho-pack.<method>.<g>.<in>.tsv (no .clu)"),
 )
 _BY_NAME = {s.name: s for s in STAGES}
 
@@ -137,7 +143,8 @@ for _n in ("fiber-peel", "fiber-cpos", "fiber-intrachunk", "fiber-link", "fiber-
            "fiber-anchor-link", "fiber-xcorr-merge", "fiber-residual-merge", "fiber-psame-merge"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-stage", "--method": "--clu-method"}
 for _n in ("fiber-consensus", "fiber-lowmix", "fiber-manifold", "fiber-polish", "fiber-polish-pca", "fiber-unmix",
-           "fiber-cnn", "fiber-clean", "fiber-autoclean", "fiber-sparse", "fiber-recluster"):
+           "fiber-cnn", "fiber-clean", "fiber-autoclean", "fiber-sparse", "fiber-recluster",
+           "fiber-morpho-localize", "fiber-morpho-pack"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-tag", "--method": "--clu-method"}
 del _n
 

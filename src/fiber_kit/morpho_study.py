@@ -1426,6 +1426,17 @@ def _layer_from_sidecar(path):
     return float(np.median(d)), len(d)
 
 
+def _pack_out(args, kind):
+    """Where pack writes `kind` (table | cells | npz), or None: the explicit --out-<kind> path, else
+    the --out prefix with the suffix of before (table: .seeded.tsv / .summary.tsv, given as `suffix`)."""
+    explicit = getattr(args, "out_" + kind, None)
+    if explicit:
+        return explicit
+    if not args.out:
+        return None
+    return args.out + {"cells": ".cells.tsv", "npz": ".npz"}.get(kind, getattr(args, "_table_suffix", ".tsv"))
+
+
 def _pack_sources(paths, kinds, default_kind, jobs, cache, what):
     """Simulate, or read the cache when it holds exactly this set."""
     import os
@@ -1565,8 +1576,10 @@ def _pack_seeded(args, xy, xc, depth, layer, src, isrc, ilayer, ks):
         out_rows.append((lab, r0["known"], f.mean(), np.nanmean(e), np.nanmean(m), np.nanstd(m)))
     print("  the firing cells below %g sds give %.0f %% of the measured background variance"
           % (args.k_detect, 100 * np.mean([b for _, b in acc])))
-    if args.out:
-        with open(args.out + ".seeded.tsv", "w") as fh:
+    args._table_suffix = ".seeded.tsv"
+    o_tab, o_cells, o_npz = (_pack_out(args, k) for k in ("table", "cells", "npz"))
+    if o_tab:
+        with open(o_tab, "w") as fh:
             fh.write("# sorted: units of the clu; packed: cells placed around them, as if all fired; "
                      "expected: firing share x (sorted + packed); missing: expected - sorted\n")
             fh.write("# scale %.4g recording units per model uV, spread factor %.3g; firing share "
@@ -1576,7 +1589,7 @@ def _pack_seeded(args, xy, xc, depth, layer, src, isrc, ilayer, ks):
             for r in out_rows:
                 fh.write("%s\t%d\t%.2f\t%.2f\t%.2f\t%.2f\n" % r)
         p, fill_snr, seed = first
-        with open(args.out + ".cells.tsv", "w") as fh:
+        with open(o_cells or (o_tab + ".cells"), "w") as fh:
             fh.write("# x, depth: from the first site; lateral: from the probe face; snr: trough in "
                      "measured noise sds; amp in recording units.  population known = a sorted "
                      "unit at its fitted place (cluster in the morphology column's neighbour)\n")
@@ -1590,10 +1603,10 @@ def _pack_seeded(args, xy, xc, depth, layer, src, isrc, ilayer, ks):
                 fh.write("%s\t-1\t%s\t%.1f\t%.1f\t%.1f\t%.1f\t%.2f\n"
                          % (p["population"][i], p["morphology"][i], p["pos"][i, 0], p["pos"][i, 1],
                             p["pos"][i, 2], p["amp"][i] * kn["scale"], fill_snr[i]))
-        np.savez_compressed(args.out + ".npz", W=(p["W"] * kn["scale"]).astype(np.float32),
+        np.savez_compressed(o_npz or (o_tab + ".npz"), W=(p["W"] * kn["scale"]).astype(np.float32),
                             pos=p["pos"], snr=fill_snr, known_pos=kpos, known_cluster=kn["cluster"],
                             scale=kn["scale"], noise_sd=sd, site_xy=xy)
-        print(f"  wrote {args.out}.seeded.tsv, {args.out}.cells.tsv and {args.out}.npz "
+        print(f"  wrote {o_tab}, {o_cells or (o_tab + '.cells')} and {o_npz or (o_tab + '.npz')} "
               f"(cells of seed {seed}; W in recording units)")
     return 0
 
@@ -1759,19 +1772,21 @@ def cmd_pack(args):
         if it == 0:
             for ln in mpk.summarize(p, cen, sd, C, args.sr, args.d_min):
                 print("  seed %d: %s" % (seed, ln))
-            if args.out:
-                mpk.write_cells(args.out + ".cells.tsv", p, cen)
-                np.savez_compressed(args.out + ".npz", W=p["W"], pos=p["pos"], rate=p["rate"],
+            if _pack_out(args, "cells"):
+                mpk.write_cells(_pack_out(args, "cells"), p, cen)
+            if _pack_out(args, "npz"):
+                np.savez_compressed(_pack_out(args, "npz"), W=p["W"], pos=p["pos"], rate=p["rate"],
                                     snr=cen["snr"], cov=C, site_xy=xy)
-                print(f"  wrote {args.out}.cells.tsv and {args.out}.npz (seed {seed})")
+                print(f"  wrote {_pack_out(args, 'cells')} and {_pack_out(args, 'npz')} (seed {seed})")
     if not rows:
         return 1
     print("over %d packings (mean +- sd):" % len(rows))
     for c in cols[2:]:
         v = np.array([r[c] for r in rows], float)
         print("  %-16s %8.2f +- %.2f" % (c, np.nanmean(v), np.nanstd(v)))
-    if args.out:
-        with open(args.out + ".summary.tsv", "w") as fh:
+    args._table_suffix = ".summary.tsv"
+    if _pack_out(args, "table"):
+        with open(_pack_out(args, "table"), "w") as fh:
             fh.write("# extra_sd, bg_cell_sd: uV of the MODEL; n_ge_K: cells whose trough is at "
                      "least K background sds (inter_ge_K: the interneurons among them); "
                      "lookalike: detectable cells with d' < %g to another\n" % args.d_min)
@@ -1781,7 +1796,7 @@ def cmd_pack(args):
             for r in rows:
                 fh.write("\t".join(("%.4g" % r[c]) if isinstance(r[c], float) else str(r[c])
                                    for c in cols) + "\n")
-        print(f"  wrote {args.out}.summary.tsv")
+        print(f"  wrote {_pack_out(args, 'table')}")
     return 0
 
 
@@ -2123,6 +2138,10 @@ def main(argv=None):
                     help="prefix: keep the simulated cells in PREFIX.pyr.npz / PREFIX.inter.npz "
                          "and read them on the next run (simulating them is most of the time)")
     pk.add_argument("--out", default=None, help="prefix for .cells.tsv, .npz, .summary.tsv")
+    pk.add_argument("--out-table", default=None, dest="out_table",
+                    help="the table (summary, or the seeded census) at this path instead of <out>.…tsv")
+    pk.add_argument("--out-cells", default=None, dest="out_cells", help="the cell list at this path")
+    pk.add_argument("--out-npz", default=None, dest="out_npz", help="the waveforms at this path")
     pk.set_defaults(func=cmd_pack)
 
     a = ap.parse_args(argv)

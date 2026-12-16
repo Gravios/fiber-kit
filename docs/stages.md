@@ -3063,7 +3063,7 @@ Write a shipped config profile (`--profile base|exp|best`, or a path) into the c
 
 | flag | default | description |
 |---|---|---|
-| `-p` (`--profile`) | — | profile: base (fiber-kit.yaml), exp (fiber-kit-exp.yaml), best (fiber-kit-best.yaml), klusters (fiber-kit-klusters.yaml), klusters-manifold (fiber-kit-klusters-manifold.yaml), rounds (fiber-kit-rounds.yaml), cluster (fiber-kit-cluster.yaml), or a path to a yaml (default: base; --exp = exp) |
+| `-p` (`--profile`) | — | profile: base (fiber-kit.yaml), exp (fiber-kit-exp.yaml), best (fiber-kit-best.yaml), klusters (fiber-kit-klusters.yaml), klusters-manifold (fiber-kit-klusters-manifold.yaml), rounds (fiber-kit-rounds.yaml), cluster (fiber-kit-cluster.yaml), morpho (fiber-kit-morpho.yaml), or a path to a yaml (default: base; --exp = exp) |
 | `-o` (`--output`) | `fiber-kit.yaml` | destination path (default: ./fiber-kit.yaml) |
 | `-f` (`--force`) | flag (off) | overwrite the destination if it already exists |
 | `--exp` | flag (off) | the same as --profile exp (kept from earlier versions) |
@@ -3405,6 +3405,79 @@ Positional: `session`, `group`
 
 Forward modelling, apart from the sort.  [morphology.md](morphology.md) is the manual.
 
+### `fiber-morpho-localize`
+
+The pipeline stage of `fiber-morpho localize` (0.126.0): the same fit ([morphology.md](morphology.md)),
+called as every stage is and writing files named by the session convention.  Reads the clu at `--in`
+(with its `.clc`), the raw `.spk.standard`, the session's parameter file (channels, samples, rate, probe)
+and the pyramidal package `--pyr`, held to its contract.  Writes `<base>.fk-cpos.<method>.<g>.<out>`, the
+audit `<base>.morpho-audit.<method>.<g>.<out>.tsv` and the group's table `<base>.morpho-table.<g>.npz`,
+which carries no method and no tag because it depends on the sites, the package and the grid and not on
+the sort; it is built again when one of those changed, and the run says which.  No `.clu`; `<out>`
+defaults to `<in>`.  Every flag below is an `FK_MORPHO_*` knob.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from: standard \| stderiv \| stderiv_C5 |
+| `--clu-stage` (`--in`) | `fc_cluster` | post-fiber stage tag at the end of the .clu name |
+| `--out-tag` (`--out`) | — | tag of the files written (default: the clu stage) |
+| `--pyr` | `morph_pyr_est` | the pyramidal package: a directory with its morphologies.tsv (relative to the session's directory) [FK_MORPHO_PYR; default morph_pyr_est] |
+| `--pyr-contract` | `ca1-pyramidal` | the contract that package is held to [FK_MORPHO_PYR_CONTRACT; default ca1-pyramidal] |
+| `--contract-mode` | `strict` | strict \| warn \| off: a broken contract stops the stage, warns, or is not checked [FK_MORPHO_CONTRACT_MODE; default strict] |
+| `--apical` | `tip` | tip \| surface \| file: the apical dendrites point towards the probe tip (dorsal CA1 from above), towards the top site (neocortex), or as FIBER_PROBE_FLIP_Y leaves the probe file [FK_MORPHO_APICAL; default tip] |
+| `--jobs` | `-1` | worker processes for simulating the cells (-1 = all cores) [FK_MORPHO_JOBS; default -1] |
+| `--step` | `5.0` | grid step along the shank and away from it, um [FK_MORPHO_STEP; default 5.0] |
+| `--depth-min` | `-60.0` | soma depth from the first site, low end (um; negative = beyond the first site, away from where the apical dendrites point) [FK_MORPHO_DEPTH_MIN; default -60.0] |
+| `--depth-max` | `200.0` | soma depth, high end (um) [FK_MORPHO_DEPTH_MAX; default 200.0] |
+| `--lat-min` | `5.0` | distance from the probe face, low end (um) [FK_MORPHO_LAT_MIN; default 5.0] |
+| `--lat-max` | `100.0` | distance from the probe face, high end (um) [FK_MORPHO_LAT_MAX; default 100.0] |
+| `--x-min` | `-40.0` | offset across the shank from the first site, low end (um) [FK_MORPHO_X_MIN; default -40.0] |
+| `--x-max` | `80.0` | offset across the shank, high end (um) [FK_MORPHO_X_MAX; default 80.0] |
+| `--x-step` | `10.0` | step of that offset (um) [FK_MORPHO_X_STEP; default 10.0] |
+| `--rotations` | `0,90,180,270` | angles about the apical axis tried (degrees) [FK_MORPHO_ROTATIONS; default 0,90,180,270] |
+| `--amp-fit` | `1` | 1 = fit the size of each unit with its shape, on one scale for the group; 0 = the normalised profile alone [FK_MORPHO_AMP_FIT; default 1] |
+| `--amp-tol` | `1.5` | amp-fit: a size off by this factor weighs as much as ... [FK_MORPHO_AMP_TOL; default 1.5] |
+| `--amp-rmse-tol` | `0.03` | amp-fit: ... a shape error of this RMSE [FK_MORPHO_AMP_RMSE_TOL; default 0.03] |
+| `--min-spikes` | `150` | smallest cluster localised [FK_MORPHO_MIN_SPIKES; default 150] |
+| `--atoms` | `1` | 1 = the .clc children are localised too; 0 = clusters only [FK_MORPHO_ATOMS; default 1] |
+| `--audit` | `1` | 1 = write the audit table of the fits [FK_MORPHO_AUDIT; default 1] |
+| `--rebuild` | flag (off) | build the position table again |
+### `fiber-morpho-pack`
+
+The pipeline stage of `fiber-morpho pack` (0.126.0).  Seeded (the default), the units of the sort at
+`--in` are put where `fiber-morpho-localize` fitted them (`<base>.fk-cpos.<method>.<g>.<in>`) and the
+rest of the layer is packed around them; the table `<base>.morpho-pack.<method>.<g>.<out>.tsv` says how
+many cells are missing at each noise level.  Also written: `<base>.morpho-cells.<method>.<g>.<out>.tsv`,
+`<base>.morpho-pack.<method>.<g>.<out>.npz` and the simulated cells `<base>.morpho-src.<g>.pyr.npz` /
+`.inter.npz`.  The packages (`--pyr`, `--inter`) are held to their contracts; the filter is the
+pipeline's `ndm_hipass` value.  No `.clu`.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from: standard \| stderiv \| stderiv_C5 |
+| `--clu-stage` (`--in`) | `fc_cluster` | post-fiber stage tag at the end of the .clu name |
+| `--out-tag` (`--out`) | — | tag of the files written (default: the clu stage) |
+| `--cpos-tag` | — | tag of the fk-cpos file of fiber-morpho-localize (default: the clu stage) |
+| `--pyr` | `morph_pyr_est` | the pyramidal package: a directory with its morphologies.tsv (relative to the session's directory) [FK_MORPHO_PYR; default morph_pyr_est] |
+| `--pyr-contract` | `ca1-pyramidal` | the contract that package is held to [FK_MORPHO_PYR_CONTRACT; default ca1-pyramidal] |
+| `--contract-mode` | `strict` | strict \| warn \| off: a broken contract stops the stage, warns, or is not checked [FK_MORPHO_CONTRACT_MODE; default strict] |
+| `--apical` | `tip` | tip \| surface \| file: the apical dendrites point towards the probe tip (dorsal CA1 from above), towards the top site (neocortex), or as FIBER_PROBE_FLIP_Y leaves the probe file [FK_MORPHO_APICAL; default tip] |
+| `--jobs` | `-1` | worker processes for simulating the cells (-1 = all cores) [FK_MORPHO_JOBS; default -1] |
+| `--inter` | `""` | the interneuron package (a directory with its morphologies.tsv); empty = pyramidal cells only [FK_MORPHO_INTER; default ] |
+| `--inter-contract` | `ca1-interneurons` | the contract that package is held to [FK_MORPHO_INTER_CONTRACT; default ca1-interneurons] |
+| `--seeded` | `1` | 1 = the sorted units are put at the places fiber-morpho-localize fitted and the rest is packed around them; 0 = a random volume (needs FK_MORPHO_PACK_MATCH) [FK_MORPHO_PACK_SEEDED; default 1] |
+| `--layer` | `ca1-pyramidale` | density, thickness and rates of the pyramidal layer [FK_MORPHO_PACK_LAYER; default ca1-pyramidale] |
+| `--radius` | `200.0` | radius of the packed cylinder around the shank, um [FK_MORPHO_PACK_RADIUS; default 200.0] |
+| `--seeds` | `6` | random packings [FK_MORPHO_PACK_SEEDS; default 6] |
+| `--k-ref` | `10.0` | seeded: every cell at or above this many noise sds is taken as sorted [FK_MORPHO_PACK_K_REF; default 10.0] |
+| `--active` | `0.15` | share of the pyramidal cells firing at any one moment [FK_MORPHO_PACK_ACTIVE; default 0.15] |
+| `--ever` | `1.0` | share of the pyramidal cells that fire at all in the session (not seeded; seeded, the share is found) [FK_MORPHO_PACK_EVER; default 1.0] |
+| `--inter-density` | `10000.0` | interneuron somata per mm3 (assumed) [FK_MORPHO_PACK_INTER_DENSITY; default 10000.0] |
+| `--match` | `""` | not seeded: N@K, the noise is set so that N cells reach K sds [FK_MORPHO_PACK_MATCH; default ] |
 ### `fiber-morpho`
 
 Morphology modelling experiments, as sub-commands; each writes an `.npz` beside its report.  Sub-commands and their

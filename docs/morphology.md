@@ -334,6 +334,43 @@ fiber-morpho localize --base sirotaA-jg-000005-20120316-e --group 7 \
     --amp-fit --jobs -1 --table g7.table.npz --out g7.cpos.tsv --audit g7.audit.tsv
 ```
 
+### As pipeline stages, and the `morpho` profile (0.126.0)
+
+`fiber-morpho localize` and `pack` are the explicit tools. The same two steps are
+also **stages**, called and named as every stage of the pipeline is:
+
+```
+fiber-morpho-localize <session> <group> --in <clu tag>
+fiber-morpho-pack     <session> <group> --in <clu tag>
+fk run <group> --profile morpho          # both, from fiber-kit-morpho.yaml
+```
+
+| written | name |
+|---|---|
+| positions per cluster and atom | `<base>.fk-cpos.<method>.<g>.<tag>` |
+| audit of the fits | `<base>.morpho-audit.<method>.<g>.<tag>.tsv` |
+| the group's position table | `<base>.morpho-table.<g>.npz` |
+| missing cells per noise level | `<base>.morpho-pack.<method>.<g>.<tag>.tsv` |
+| the cells of the first packing | `<base>.morpho-cells.<method>.<g>.<tag>.tsv` |
+| their waveforms | `<base>.morpho-pack.<method>.<g>.<tag>.npz` |
+| the simulated cells | `<base>.morpho-src.<g>.pyr.npz`, `.inter.npz` |
+
+- `<base>.<type>.<method>.<group>.<tag>` is the session convention (neurosuite-3
+  `formats/naming.md`); in a `units` session the files are in the group's directory.
+  The table and the simulated cells carry **no method and no tag**: they depend on the
+  sites, the packages and the grid, not on the sort. The table is kept from run to
+  run and built again when one of those changed, with the reason printed.
+- Neither stage writes a `.clu`; `<out>` defaults to `<in>`.
+- Everything else is a knob, `FK_MORPHO_*` (docs/config.md, section L): the packages
+  (`FK_MORPHO_PYR`, `FK_MORPHO_INTER`) and their contracts (strict by default), the
+  orientation (`FK_MORPHO_APICAL: tip`), the grid, the amplitude fit, and the
+  packing. Flag > environment > `$FK_CONFIG` > default, as for every stage.
+- The **`morpho` profile** (`fiber-kit-morpho.yaml`; `fk set config --profile morpho`
+  copies it into a session folder) runs both on one `in:` tag — change the two `in:`
+  lines to the tag of your sort — with every knob listed.
+- Channels, samples, rate and probe come from the session file, the filter from the
+  pipeline (above).
+
 ### Morphology packages and their contracts (`--contract`, 0.125.0)
 
 A **package** is a directory of reconstructions with its manifest (`morphologies.tsv`).

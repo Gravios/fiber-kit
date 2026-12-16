@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""fiber-morpho-localize -- where the cells of a sort sit, from a package of reconstructions.
+
+The pipeline stage of `fiber-morpho localize` (docs/morphology.md): the same fit, called the way
+every stage is called and writing files named the way every stage names them.
+
+    fiber-morpho-localize <session> <group> [--clu-method stderiv] [--clu-stage <tag>] [--out-tag <tag>]
+
+Reads   <base>.clu.<method>.<g>.<in>  (+ .clc when it has one), the raw <base>.spk.standard.<g>,
+        the session's parameter file (channels, samples, rate, probe) and the pyramidal package
+        (FK_MORPHO_PYR), held to its contract (FK_MORPHO_PYR_CONTRACT).
+Writes  <base>.fk-cpos.<method>.<g>.<out>          a position per cluster and per atom
+        <base>.morpho-audit.<method>.<g>.<out>.tsv what each fit rests on (FK_MORPHO_AUDIT)
+        <base>.morpho-table.<g>.npz                the position table of the group: it depends on the
+                                                   sites, the package and the grid, not on the sort, so
+                                                   it has no method and no tag; rebuilt when one of
+                                                   those changed.
+No .clu is written: the stage labels nothing.  <out> defaults to <in>.
+
+Every FK_MORPHO_* knob is a flag here; precedence: flag > environment > $FK_CONFIG > default.
+"""
+import argparse
+import os
+import sys
+
+import numpy as np
+
+try:
+    from . import config as cfgmod, neuro_io as nio, stages as _stages
+    from . import morpho_study, morpho_audit as mau, session_yaml as sy
+except ImportError:                                   # pragma: no cover - script use
+    import config as cfgmod, neuro_io as nio, stages as _stages
+    import morpho_study, morpho_audit as mau, session_yaml as sy
+
+STAGE = "fiber-morpho-localize"
+
+# name: (dest, type, default, help).  COMMON is shared with fiber-morpho-pack.
+COMMON = {
+    "FK_MORPHO_PYR": ("pyr", str, "morph_pyr_est",
+                      "the pyramidal package: a directory with its morphologies.tsv (relative to the "
+                      "session's directory)"),
+    "FK_MORPHO_PYR_CONTRACT": ("pyr_contract", str, "ca1-pyramidal", "the contract that package is held to"),
+    "FK_MORPHO_CONTRACT_MODE": ("contract_mode", str, "strict", "strict | warn | off: a broken contract "
+                                "stops the stage, warns, or is not checked"),
+    "FK_MORPHO_APICAL": ("apical", str, "tip", "tip | surface | file: the apical dendrites point towards the "
+                         "probe tip (dorsal CA1 from above), towards the top site (neocortex), or as "
+                         "FIBER_PROBE_FLIP_Y leaves the probe file"),
+    "FK_MORPHO_JOBS": ("jobs", int, -1, "worker processes for simulating the cells (-1 = all cores)"),
+}
+KNOBS = {
+    "FK_MORPHO_STEP": ("step", float, 5.0, "grid step along the shank and away from it, um"),
+    "FK_MORPHO_DEPTH_MIN": ("depth_min", float, -60.0, "soma depth from the first site, low end (um; negative = "
+                            "beyond the first site, away from where the apical dendrites point)"),
+    "FK_MORPHO_DEPTH_MAX": ("depth_max", float, 200.0, "soma depth, high end (um)"),
+    "FK_MORPHO_LAT_MIN": ("lat_min", float, 5.0, "distance from the probe face, low end (um)"),
+    "FK_MORPHO_LAT_MAX": ("lat_max", float, 100.0, "distance from the probe face, high end (um)"),
+    "FK_MORPHO_X_MIN": ("x_min", float, -40.0, "offset across the shank from the first site, low end (um)"),
+    "FK_MORPHO_X_MAX": ("x_max", float, 80.0, "offset across the shank, high end (um)"),
+    "FK_MORPHO_X_STEP": ("x_step", float, 10.0, "step of that offset (um)"),
+    "FK_MORPHO_ROTATIONS": ("rotations", str, "0,90,180,270", "angles about the apical axis tried (degrees)"),
+    "FK_MORPHO_AMP_FIT": ("amp_fit", int, 1, "1 = fit the size of each unit with its shape, on one scale for the "
+                          "group; 0 = the normalised profile alone"),
+    "FK_MORPHO_AMP_TOL": ("amp_tol", float, 1.5, "amp-fit: a size off by this factor weighs as much as ..."),
+    "FK_MORPHO_AMP_RMSE_TOL": ("amp_rmse_tol", float, 0.03, "amp-fit: ... a shape error of this RMSE"),
+    "FK_MORPHO_MIN_SPIKES": ("min_spikes", int, 150, "smallest cluster localised"),
+    "FK_MORPHO_ATOMS": ("atoms", int, 1, "1 = the .clc children are localised too; 0 = clusters only"),
+    "FK_MORPHO_AUDIT": ("audit", int, 1, "1 = write the audit table of the fits"),
+}
+APICAL = ("tip", "surface", "file")
+
+
+def add_knobs(ap, knobs, gcfg):
+    for name, (dest, typ, fb, hlp) in knobs.items():
+        d = cfgmod.knob_value(name, typ, fb, gcfg)
+        ap.add_argument("--" + dest.replace("_", "-"), dest=dest, type=typ, default=d,
+                        help=f"{hlp} [{name}; default {d}]")
+
+
+def session_dir(base):
+    """The directory a session's own files are named from: the parameter file's, else the base's."""
+    yp = sy.find_session_yaml(base)
+    if yp is None:
+        root, codes = nio.parse_signal_base(base)
+        yp = sy.find_session_yaml(root) if codes else None
+    return os.path.dirname(os.path.abspath(yp)) if yp else (os.path.dirname(os.path.abspath(base)) or ".")
+
+
+def package_dir(path, base):
+    """A package path as given when it exists, else relative to the session's directory."""
+    if not path:
+        return path
+    if os.path.isabs(path) or os.path.isdir(path):
+        return path
+    return os.path.join(session_dir(base), path)
+
+
+def names(base, elec, method, tag):
+    """The files the two morpho stages write, by the session naming convention."""
+    return dict(
+        cpos=nio.session_path(base, "fk-cpos", elec, variant=method, tag=tag),
+        audit=nio.session_path(base, "morpho-audit", elec, variant=method, tag=tag) + ".tsv",
+        table=nio.session_path(base, "morpho-table", elec) + ".npz",
+        pack=nio.session_path(base, "morpho-pack", elec, variant=method, tag=tag) + ".tsv",
+        cells=nio.session_path(base, "morpho-cells", elec, variant=method, tag=tag) + ".tsv",
+        waves=nio.session_path(base, "morpho-pack", elec, variant=method, tag=tag) + ".npz",
+        cache=nio.session_path(base, "morpho-src", elec),
+    )
+
+
+def common_args(a):
+    """The flags both stages hand to fiber-morpho for the package and the orientation."""
+    if a.apical not in APICAL:
+        raise SystemExit(f"[{a.stage}] FK_MORPHO_APICAL is one of {', '.join(APICAL)}, not {a.apical!r}")
+    out = ["--morphologies", package_dir(a.pyr, a.base), "--kind", "pyramidal", "--jobs", str(a.jobs),
+           "--contract-mode", a.contract_mode]
+    if a.pyr_contract and a.contract_mode != "off":
+        out += ["--contract", a.pyr_contract]
+    if a.apical != "file":
+        out += ["--apical", a.apical]
+    return out
+
+
+def table_stale(path, want_meta):
+    """Why the cached table cannot serve this run ('' = it can).  Reads its record only."""
+    if not os.path.exists(path):
+        return ""
+    try:
+        z = np.load(path, allow_pickle=True)
+        meta = dict(z["meta"].tolist()) if "meta" in z.files else {}
+        has_amp = "amp" in z.files
+    except Exception as e:                            # noqa: BLE001 - an unreadable cache is rebuilt
+        return f"it cannot be read ({e})"
+    why = []
+    for k in ("geometry", "rotations", "depth", "lateral", "x", "n_morph"):
+        if k in want_meta and meta.get(k) != want_meta[k]:
+            why.append(f"{k} {meta.get(k, '-')} -> {want_meta[k]}")
+    if want_meta.get("amp") and not has_amp:
+        why.append("no amplitudes")
+    return "; ".join(why)
+
+
+def main(argv=None):
+    gcfg = cfgmod.load_global_config()
+    ap = argparse.ArgumentParser(prog=STAGE, description="Fit a position to every cluster and atom of a sort "
+                                 "from a package of reconstructions (the stage of fiber-morpho localize).")
+    ap.add_argument("base"); ap.add_argument("elec", type=int)
+    nio.add_clu_args(ap, method_default="stderiv", stage_default="fc_cluster", stage_dest="clu_stage",
+                     stage_alias=None, in_clu=False)
+    ap.add_argument("--out-tag", default=None, help="tag of the files written (default: the clu stage)")
+    add_knobs(ap, COMMON, gcfg); add_knobs(ap, KNOBS, gcfg)
+    ap.add_argument("--rebuild", action="store_true", help="build the position table again")
+    cfgmod.check_choice_defaults(ap)
+    _stages.add_io_aliases(ap, STAGE)
+    a = ap.parse_args(argv)
+    a.stage = STAGE
+    tag = a.out_tag or a.clu_stage
+    nm = names(a.base, a.elec, a.clu_method, tag)
+    cmd = ["localize", "--base", a.base, "--group", str(a.elec), "--variant", a.clu_method, "--tag", a.clu_stage,
+           "--spk-variant", "standard"] + common_args(a)
+    cmd += ["--step", f"{a.step:g}", "--depth-min", f"{a.depth_min:g}", "--depth-max", f"{a.depth_max:g}",
+            "--lat-min", f"{a.lat_min:g}", "--lat-max", f"{a.lat_max:g}", "--x-min", f"{a.x_min:g}",
+            "--x-max", f"{a.x_max:g}", "--x-step", f"{a.x_step:g}", "--rotations", a.rotations,
+            "--min-spikes", str(a.min_spikes), "--atoms", str(int(bool(a.atoms))),
+            "--table", nm["table"], "--out", nm["cpos"]]
+    if a.amp_fit:
+        cmd += ["--amp-fit", "--amp-tol", f"{a.amp_tol:g}", "--amp-rmse-tol", f"{a.amp_rmse_tol:g}"]
+    if a.audit:
+        cmd += ["--audit", nm["audit"]]
+    # The table is the group's, not the sort's: keep it while the grid, the sites and the package
+    # are the ones it was built on, and say why when it is built again.
+    if os.path.exists(nm["table"]):
+        why = "asked for (--rebuild)" if a.rebuild else _stale(a, nm["table"])
+        if why:
+            print(f"[{STAGE}] the position table {nm['table']} is built again: {why}")
+            os.remove(nm["table"])
+    print(f"[{STAGE}] {nm['cpos']}" + (f" + {nm['audit']}" if a.audit else "") + f"; table {nm['table']}")
+    return morpho_study.main(cmd)
+
+
+def _stale(a, path):
+    """table_stale() for this run's grid; a geometry that cannot be read here is left to localize."""
+    try:
+        ns = argparse.Namespace(base=a.base, group=a.elec, channels=None, nsamp=None, sr=None, probe=None,
+                                nchan=None, apical=None if a.apical == "file" else a.apical, flip_y=None)
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            morpho_study._session_fill(ns, STAGE, 42)
+            xy, _ = morpho_study._orientation(ns, STAGE)
+    except SystemExit:
+        return ""
+    rot = [float(v) for v in a.rotations.split(",")]
+    dep = np.arange(a.depth_min, a.depth_max + 1e-9, a.step)
+    lat = np.arange(a.lat_min, a.lat_max + 1e-9, a.step)
+    xs = np.arange(a.x_min, a.x_max + 1e-9, a.x_step) if a.x_max > a.x_min else np.array([float(a.x_min)])
+    want = mau.table_meta(xy, rot, dep, lat, {}, xs=xs)
+    want = {k: want[k] for k in ("geometry", "rotations", "depth", "lateral", "x")}
+    want["amp"] = bool(a.amp_fit)
+    return table_stale(path, want)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

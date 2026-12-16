@@ -4,6 +4,16 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.126.0] — `fiber-morpho-localize` and `fiber-morpho-pack` as pipeline stages; the `morpho` profile
+
+- **Two stages** (group `post`; `fiber-pipeline`, the plan editor, `fk`): `fiber-morpho-localize <session> <group> --in <tag>` and `fiber-morpho-pack <session> <group> --in <tag>`, with `--in` / `--out` / `--method` as on every stage. They run `fiber-morpho localize` / `pack` (which stay as the explicit tools) and write nothing but files named by the session convention: `<base>.fk-cpos.<method>.<g>.<tag>`, `<base>.morpho-audit.<method>.<g>.<tag>.tsv`, `<base>.morpho-pack.<method>.<g>.<tag>.tsv` / `.npz`, `<base>.morpho-cells.<method>.<g>.<tag>.tsv`, and — without method or tag, since they do not depend on the sort — `<base>.morpho-table.<g>.npz` and `<base>.morpho-src.<g>.pyr.npz` / `.inter.npz`. No `.clu`; the runner records no PCA tree for them and they are not the run's final clu.
+- **The table is kept and rebuilt by itself**: when the grid, the sites or the package changed (or the table has no amplitudes for an amplitude fit) it is built again and the run says why.
+- **31 knobs `FK_MORPHO_*`** (`fiber-kit-exp.yaml` section L; `docs/config.md`): the packages and their contracts (`FK_MORPHO_PYR`, `FK_MORPHO_INTER`, `…_CONTRACT`, `FK_MORPHO_CONTRACT_MODE: strict`), `FK_MORPHO_APICAL: tip`, the grid, the amplitude fit, the packing. The stages hold the packages to their contracts by default.
+- **Profile `morpho`** (`fiber-kit-morpho.yaml`): `fiber-morpho-localize` then `fiber-morpho-pack` on one `in:` tag, every knob listed. `fk run <group> --profile morpho`.
+- `fiber-morpho pack`: `--out-table`, `--out-cells`, `--out-npz` (explicit paths, what the stage uses).
+- Not run here: the two stages under `fiber-pipeline` on a real session (run directly on group 7's reference sort: same positions as the explicit command; a dry run of the profile).
+- Test: `test_morpho_stages.py` (20 checks; negative controls: an unchanged grid does not rebuild the table, the wrong package runs only with the contract off); `test_profiles.py` lists the profile
+
 ## [0.125.1] — the pipeline's parameters override the session file's plugin parameters
 
 - `fiber-morpho pack` read the recording's filter from the `ndm_hipass` entry of the session file's `programs:` list. That entry is the plugin's parameter set, not what the step ran with: a pipeline node with its own `highPassHz` was not seen (a session filtered at 1200 Hz by its pipeline was modelled at the entry's 800 Hz).

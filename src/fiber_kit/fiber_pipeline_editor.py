@@ -291,6 +291,21 @@ CATALOG = {
     "fiber-peel": dict(input=True, tags=["in", "out"], params=[]),    # in-place relabel of the refine fragments
     "fiber-manifold": dict(input=True, tags=["in", "out"], params=[]),   # children + .fet.manifold, no spike moves
     "fiber-stochastic": dict(input=False, tags=[], params=[]),        # diagnostic: writes .fiberens, no .clu
+    "fiber-morpho-localize": dict(input=True, tags=["in", "out"], params=[  # positions from a morphology package; no .clu; not in `all`
+        _p("pyr", "str", "morph_pyr_est", "the pyramidal package (a directory with its morphologies.tsv)"),
+        _p("apical", "choice", "tip", "where the apical dendrites point along the shank", ["tip", "surface", "file"]),
+        _p("amp-fit", "int", 1, "1 = fit the size of each unit with its shape"),
+        _p("step", "float", 5.0, "grid step, um"),
+        _p("x-min", "float", -40.0, "offset across the shank, low end (um)"),
+        _p("x-max", "float", 80.0, "offset across the shank, high end (um)"),
+        _p("min-spikes", "int", 150, "smallest cluster localised")]),
+    "fiber-morpho-pack": dict(input=True, tags=["in", "out"], params=[  # the layer packed around the sorted units; no .clu; not in `all`
+        _p("pyr", "str", "morph_pyr_est", "the pyramidal package"),
+        _p("inter", "str", "", "the interneuron package (empty = none)"),
+        _p("seeded", "int", 1, "1 = around the units fiber-morpho-localize placed"),
+        _p("radius", "float", 200.0, "radius of the packed cylinder, um"),
+        _p("seeds", "int", 6, "random packings"),
+        _p("k-ref", "float", 10.0, "every cell at or above this many noise sds is taken as sorted")]),
 }
 STAGES = list(CATALOG)
 

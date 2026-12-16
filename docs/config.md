@@ -684,6 +684,42 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_ROUNDS_KEEP_RESIDUES` | `off` | `off` | — | off \| on.  merge: on = the residue cluster is merged as a cluster of its own. |
 | `FK_ROUNDS_SEED` | `0` | `0` | — | 0. |
 
+## [L] FIBER-MORPHO -- where the cells sit and how many are missing  (fiber-morpho-localize, fiber-morpho-pack;
+
+| knob | fiber-kit-exp.yaml | fiber-kit-best.yaml | fiber-kit.yaml | meaning |
+|---|---|---|---|---|
+| `FK_MORPHO_PYR` | `morph_pyr_est` | `morph_pyr_est` | — | The pyramidal package: a directory with its morphologies.tsv (relative to the session's directory). |
+| `FK_MORPHO_PYR_CONTRACT` | `ca1-pyramidal` | `ca1-pyramidal` | — | The contract that package is held to. |
+| `FK_MORPHO_CONTRACT_MODE` | `strict` | `strict` | — | Strict \| warn \| off: a broken contract stops the stage, warns, or is not checked. |
+| `FK_MORPHO_APICAL` | `tip` | `tip` | — | Tip \| surface \| file: the apical dendrites point towards the probe tip (dorsal CA1 from above), towards the top site (neocortex), or as FIBER_PROBE_FLIP_Y leaves the probe file. |
+| `FK_MORPHO_JOBS` | `-1` | `-1` | — | Worker processes for simulating the cells (-1 = all cores). |
+| `FK_MORPHO_STEP` | `5` | `5` | — | Grid step along the shank and away from it, um. |
+| `FK_MORPHO_DEPTH_MIN` | `-60` | `-60` | — | Soma depth from the first site, low end (um; negative = beyond the first site, away from where the apical dendrites point). |
+| `FK_MORPHO_DEPTH_MAX` | `200` | `200` | — | Soma depth, high end (um). |
+| `FK_MORPHO_LAT_MIN` | `5` | `5` | — | Distance from the probe face, low end (um). |
+| `FK_MORPHO_LAT_MAX` | `100` | `100` | — | Distance from the probe face, high end (um). |
+| `FK_MORPHO_X_MIN` | `-40` | `-40` | — | Offset across the shank from the first site, low end (um). |
+| `FK_MORPHO_X_MAX` | `80` | `80` | — | Offset across the shank, high end (um). |
+| `FK_MORPHO_X_STEP` | `10` | `10` | — | Step of that offset (um). |
+| `FK_MORPHO_ROTATIONS` | `0,90,180,270` | `0,90,180,270` | — | Angles about the apical axis tried (degrees). |
+| `FK_MORPHO_AMP_FIT` | `1` | `1` | — | 1 = fit the size of each unit with its shape, on one scale for the group; 0 = the normalised profile alone. |
+| `FK_MORPHO_AMP_TOL` | `1.5` | `1.5` | — | Amp-fit: a size off by this factor weighs as much as .... |
+| `FK_MORPHO_AMP_RMSE_TOL` | `0.03` | `0.03` | — | Amp-fit: ... a shape error of this RMSE. |
+| `FK_MORPHO_MIN_SPIKES` | `150` | `150` | — | Smallest cluster localised. |
+| `FK_MORPHO_ATOMS` | `1` | `1` | — | 1 = the .clc children are localised too; 0 = clusters only. |
+| `FK_MORPHO_AUDIT` | `1` | `1` | — | 1 = write the audit table of the fits. |
+| `FK_MORPHO_INTER` | `""` | `""` | — | The interneuron package (a directory with its morphologies.tsv); empty = pyramidal cells only. |
+| `FK_MORPHO_INTER_CONTRACT` | `ca1-interneurons` | `ca1-interneurons` | — | The contract that package is held to. |
+| `FK_MORPHO_PACK_SEEDED` | `1` | `1` | — | 1 = the sorted units are put at the places fiber-morpho-localize fitted and the rest is packed around them; 0 = a random volume (needs FK_MORPHO_PACK_MATCH). |
+| `FK_MORPHO_PACK_LAYER` | `ca1-pyramidale` | `ca1-pyramidale` | — | Density, thickness and rates of the pyramidal layer. |
+| `FK_MORPHO_PACK_RADIUS` | `200` | `200` | — | Radius of the packed cylinder around the shank, um. |
+| `FK_MORPHO_PACK_SEEDS` | `6` | `6` | — | Random packings. |
+| `FK_MORPHO_PACK_K_REF` | `10` | `10` | — | Seeded: every cell at or above this many noise sds is taken as sorted. |
+| `FK_MORPHO_PACK_ACTIVE` | `0.15` | `0.15` | — | Share of the pyramidal cells firing at any one moment. |
+| `FK_MORPHO_PACK_EVER` | `1` | `1` | — | Share of the pyramidal cells that fire at all in the session (not seeded; seeded, the share is found). |
+| `FK_MORPHO_PACK_INTER_DENSITY` | `10000` | `10000` | — | Interneuron somata per mm3 (assumed). |
+| `FK_MORPHO_PACK_MATCH` | `""` | `""` | — | Not seeded: N@K, the noise is set so that N cells reach K sds. |
+
 ## Legacy names
 
 Still honoured for old configs; use the replacement.
