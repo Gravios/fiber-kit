@@ -97,6 +97,14 @@ def load_swc(path):
             nchild[p] += 1
     root = int(np.flatnonzero(parent < 0)[0])
 
+    # The first child of every point, found once.  (Until 0.121.1 each step along a
+    # section searched all the points for it, which made loading quadratic: a
+    # 20,000-point interneuron with its axon took longer to read than to simulate.)
+    first_child = np.full(len(idx), -1, int)
+    for i in range(len(idx) - 1, -1, -1):
+        if parent[i] >= 0:
+            first_child[parent[i]] = i
+
     secs, sec_of_point, order = [], {}, []
     # A new section starts at the root, at any child of a branch point, and at
     # any type change (so the soma never fuses with the dendrite it feeds).
@@ -106,7 +114,7 @@ def load_swc(path):
         sec = Section(f"{TYPE_NAME.get(int(typ[s]), 'dend')}[{len(secs)}]", int(typ[s]))
         chain, cur = [s], s
         while nchild[cur] == 1:
-            nxt = next(i for i in range(len(idx)) if parent[i] == cur)
+            nxt = int(first_child[cur])
             if typ[nxt] != typ[s]:
                 break
             chain.append(nxt); cur = nxt

@@ -4,6 +4,11 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.121.1] — reading an SWC file is linear in its points
+
+- `morpho_geom.load_swc` searched all points for the next one at every step along a section, so reading was quadratic: interneurons with their axons (10,000–30,000 points) took longer to read than to simulate, and that was most of `fiber-morpho pack --inter` and of a `localize` table over interneurons. The first child of every point is now found once. The sections are the same: 33 real reconstructions compared entry for entry (75 s → 0.8 s for reading them).
+- Test: `test_morpho_swc_load.py` (4 checks against the old search kept as reference, records out of order included; negative control: a tree with one branch moved does not compare equal)
+
 ## [0.121.0] — the `cluster` profile runs `fiber-sparse` and `fiber-lowmix` after the clean-up
 
 - `fiber-kit-cluster.yaml`: the pipeline is now `fiber-cluster` → `fiber-autoclean` → **`fiber-sparse`** (`fc_cluster_autoclean` → `fc_cluster_sparse`) → **`fiber-lowmix`** (`fc_cluster_sparse` → `fc_cluster_lowmix`). Each stage reads the one before and carries the `.clc/.clp` children, so the result opens in Klusters with its hierarchy. **The profile's output tag changes from `fc_cluster_autoclean` to `fc_cluster_lowmix`**; the Klusters plugin and `ndm_fiber-kit` read the last `out:` of the profile and follow.
