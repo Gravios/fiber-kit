@@ -242,10 +242,17 @@ def main():
               "fc_cluster_lowmix, in that order (NEGATIVE CONTROL: no other post stage)")
         import yaml as _yaml
         pl = _yaml.safe_load(ic.profile_text("cluster")[2])["pipeline"]
-        chain = [(st["stage"], st.get("in"), st["out"]) for st in pl]
+        chain = [(st["stage"], st.get("in"), st["out"]) for st in pl if "out" in st]
         check(all(chain[i][1] == chain[i - 1][2] for i in range(1, len(chain))) and chain[-1][2] == "fc_cluster_lowmix"
               and len(chain) == 4,
-              f"the cluster profile's stages are chained, each on the one before; the last out is fc_cluster_lowmix ({chain})")
+              f"the cluster profile's sorting stages are chained, each on the one before; the last out is fc_cluster_lowmix ({chain})")
+        extra = [(st["stage"], st.get("in")) for st in pl if "out" not in st]
+        check(extra == [("fiber-morpho-localize", "fc_cluster"), ("fiber-morpho-pack", "fc_cluster")]
+              and [st["stage"] for st in pl].index("fiber-morpho-localize") == 1,
+              f"the cluster profile runs the morphology steps on fc_cluster right after the sort, writing no .clu stage ({extra})")
+        check(re.search(r"^FK_MORPHO_MISSING:\s+skip\b", ic.profile_text("cluster")[2], re.M)
+              and re.search(r"^FK_MORPHO_MISSING:\s+error\b", ic.profile_text("morpho")[2], re.M),
+              "the cluster profile skips them without a morphology package (NEGATIVE CONTROL: the morpho profile stops)")
         cy = ic.profile_text("cluster")[2]
         check(re.search(r"^FK_CLUSTER_REASSIGN:\s+cnn\b", cy, re.M) and re.search(r"^FK_CLUSTER_CLEAN:\s+1\b", cy, re.M)
               and re.search(r"^FK_CLUSTER_REASSIGN:\s+none\b", ic.profile_text("exp")[2], re.M),

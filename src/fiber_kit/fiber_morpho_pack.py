@@ -69,6 +69,9 @@ def main(argv=None):
     tag = a.out_tag or a.clu_stage
     nm = fml.names(a.base, a.elec, a.clu_method, tag)
     cpos = nio.session_path(a.base, "fk-cpos", a.elec, variant=a.clu_method, tag=a.cpos_tag or a.clu_stage)
+    a._extra_pkgs = (a.inter,) if a.inter else ()
+    if fml.skip_missing(a, [cpos]):
+        return 0
     cmd = ["pack", "--base", a.base, "--group", str(a.elec), "--variant", a.clu_method, "--tag", a.clu_stage] \
         + fml.common_args(a)
     cmd += ["--layer", a.layer, "--radius", f"{a.radius:g}", "--seeds", str(a.seeds), "--active", f"{a.active:g}",

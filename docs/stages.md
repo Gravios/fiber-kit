@@ -3430,6 +3430,7 @@ Positional: `base`, `elec`
 | `--pyr-contract` | `ca1-pyramidal` | the contract that package is held to [FK_MORPHO_PYR_CONTRACT; default ca1-pyramidal] |
 | `--contract-mode` | `strict` | strict \| warn \| off: a broken contract stops the stage, warns, or is not checked [FK_MORPHO_CONTRACT_MODE; default strict] |
 | `--apical` | `tip` | tip \| surface \| file: the apical dendrites point towards the probe tip (dorsal CA1 from above), towards the top site (neocortex), or as FIBER_PROBE_FLIP_Y leaves the probe file [FK_MORPHO_APICAL; default tip] |
+| `--missing` | `error` | error \| skip: a morphology package that is not there (or, for fiber-morpho-pack, no positions from fiber-morpho-localize) stops the stage, or the stage writes nothing and succeeds -- for profiles where the morphology steps are extras (cluster) [FK_MORPHO_MISSING; default error] |
 | `--jobs` | `-1` | worker processes for simulating the cells (-1 = all cores) [FK_MORPHO_JOBS; default -1] |
 | `--lineage` | `""` | the cleaning codes of the recording the sort was made on, as the ndm pipeline names it: e = <session>-e (EMG removed), es1 = <session>-es1 (and the round-1 units subtracted); empty = the session as given [FK_MORPHO_LINEAGE; default ] |
 | `--step` | `5.0` | grid step along the shank and away from it, um [FK_MORPHO_STEP; default 5.0] |
@@ -3474,6 +3475,7 @@ Positional: `base`, `elec`
 | `--pyr-contract` | `ca1-pyramidal` | the contract that package is held to [FK_MORPHO_PYR_CONTRACT; default ca1-pyramidal] |
 | `--contract-mode` | `strict` | strict \| warn \| off: a broken contract stops the stage, warns, or is not checked [FK_MORPHO_CONTRACT_MODE; default strict] |
 | `--apical` | `tip` | tip \| surface \| file: the apical dendrites point towards the probe tip (dorsal CA1 from above), towards the top site (neocortex), or as FIBER_PROBE_FLIP_Y leaves the probe file [FK_MORPHO_APICAL; default tip] |
+| `--missing` | `error` | error \| skip: a morphology package that is not there (or, for fiber-morpho-pack, no positions from fiber-morpho-localize) stops the stage, or the stage writes nothing and succeeds -- for profiles where the morphology steps are extras (cluster) [FK_MORPHO_MISSING; default error] |
 | `--jobs` | `-1` | worker processes for simulating the cells (-1 = all cores) [FK_MORPHO_JOBS; default -1] |
 | `--lineage` | `""` | the cleaning codes of the recording the sort was made on, as the ndm pipeline names it: e = <session>-e (EMG removed), es1 = <session>-es1 (and the round-1 units subtracted); empty = the session as given [FK_MORPHO_LINEAGE; default ] |
 | `--inter` | `""` | the interneuron package (a directory with its morphologies.tsv); empty = pyramidal cells only [FK_MORPHO_INTER; default ] |

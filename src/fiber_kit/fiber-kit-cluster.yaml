@@ -35,6 +35,15 @@
 #  covariance).  Without one the run stops at that stage; the three stages before it are done and
 #  .fc_cluster_sparse is then the last sort.  The scores below are of fc_cluster alone.
 #
+#  Since 0.130.0 the morphology steps follow the sort, on .fc_cluster (the sort curated and stripped):
+#    fiber-morpho-localize  a position for every cluster and .clc child, and the sort by place,
+#                           .clu.<method>.<g>.morpho, with its intersection .morpho-fc_cluster;
+#    fiber-morpho-pack      the cells the sort is missing, by noise level (.morpho-pack ... .tsv).
+#  They need the morphology package beside the session file (FK_MORPHO_PYR: morph_pyr_est); without
+#  it they are skipped (FK_MORPHO_MISSING: skip) and the sort goes on.  The table and the simulated
+#  cells are cached per session, so only the first run simulates.  They come before autoclean,
+#  sparse and lowmix, so a missing .fil (lowmix) does not stop them.
+#
 #  Against the curated ground truth of 0316 group 8 (37 units; CHANGELOG.md 0.103.x): ARI 0.76-0.79
 #  over three seeds, 13-15 units with >= 90 % of their spikes in one cluster, 45-47 clusters --
 #  where the klusters profile's first sort had 0.72, 7 and 200.  Weaker than it in the lowest-energy
@@ -49,6 +58,8 @@
 # ============================================================================
 pipeline:
   - {stage: fiber-cluster, name: cluster, out: fc_cluster}
+  - {stage: fiber-morpho-localize, name: morpho, in: fc_cluster}
+  - {stage: fiber-morpho-pack, name: pack, in: fc_cluster}
   - {stage: fiber-autoclean, name: autoclean, in: fc_cluster, out: fc_cluster_autoclean}
   - {stage: fiber-sparse, name: sparse, in: fc_cluster_autoclean, out: fc_cluster_sparse}
   - {stage: fiber-lowmix, name: lowmix, in: fc_cluster_sparse, out: fc_cluster_lowmix}
@@ -121,3 +132,6 @@ FK_CLUSTER_SEED:         0        # 0.
 FK_LOWMIX_SIGNAL:        ""       # "" = <session>.fil | path.  The continuous filtered int16 file; the stage needs it.
 FK_LOWMIX_AMP_QUANTILE:  0.3333   # 0.3333 | 0.2-1.  Units at/below this ptp quantile are examined (1 = all units).
 FK_LOWMIX_NOVEL:         noise    # noise | keep.  noise = novel groups to cluster 1, each a reviewable .clc child.
+
+FK_MORPHO_MISSING:       skip     # error | skip.  skip: no morphology package (or no positions for pack) -> the
+                                  #   morpho steps write nothing and the sort goes on.

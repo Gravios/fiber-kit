@@ -4,6 +4,32 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.130.0] — the `cluster` profile runs the morphology steps after the sort; `FK_MORPHO_MISSING`
+
+### Changed
+- **The `cluster` profile** (the one `ndm_fiber-kit` runs in the 0316 pipeline) now runs
+  `fiber-morpho-localize` and `fiber-morpho-pack` on `.fc_cluster` right after `fiber-cluster`,
+  before autoclean, sparse and lowmix (so a missing `.fil`, which stops lowmix, does not stop
+  them).  Each round therefore leaves, beside the sort: the positions
+  (`<base>.fk-cpos.<method>.<g>.fc_cluster`), the sort by place and its intersection
+  (`.clu.<method>.<g>.morpho`, `.morpho-fc_cluster`, each with `.clc/.clp`, for the Klusters
+  gate), and the census of missing cells (`.morpho-pack ... .tsv`).  The table and the simulated
+  cells are cached per session (the root base), so only the first round simulates.
+- An `ndm_fiber-kit` node with `profileUpdate: auto` rewrites its managed config from the new
+  profile on its next run (an edited config is kept, and the step says so).
+
+### Added
+- **`FK_MORPHO_MISSING`** (`error` | `skip`, both morpho stages): with `skip` a morphology package
+  that is not there (or, for pack, no positions from localize) makes the stage write nothing and
+  succeed.  The `cluster` profile sets `skip`, so a session without `morph_pyr_est` sorts as
+  before; the `morpho` profile keeps `error`.
+
+### Tests
+- `test_profiles`: the morphology steps sit right after the sort on `fc_cluster` and write no
+  `.clu` stage; the sorting chain is unchanged; `skip` in cluster, `error` in morpho.
+- `test_morpho_stages`: `skip` without a package or positions writes nothing and succeeds;
+  with `error` the stage is not skipped.
+
 ## [0.129.0] — the sort by place: `<base>.clu.<method>.<g>.morpho` and its intersection `.morpho-<stage>`
 
 ### Added

@@ -150,6 +150,15 @@ def main():
         check(r9.returncode == 0 and os.path.exists(fml.names(os.path.join(ses, "r"), 1, "stderiv", "noclu")["cpos"])
               and not os.path.exists(nio_.session_path(os.path.join(ses, "r"), "clu", 1, variant="stderiv", tag="morpho-noclu")),
               "--clu 0: the positions, and no sort by place (negative control)")
+        # FK_MORPHO_MISSING: skip writes nothing and succeeds without the package; error stops
+        s1 = stage("fiber_morpho_localize", ["--pyr", "no_such_package", "--missing", "skip", "--out-tag", "skipped"])
+        s2 = stage("fiber_morpho_localize", ["--pyr", "no_such_package", "--missing", "error", "--out-tag", "ran"])
+        s3 = stage("fiber_morpho_pack", ["--missing", "skip", "--cpos-tag", "no_such_stage"])
+        check(s1.returncode == 0 and "skipped (FK_MORPHO_MISSING: skip)" in s1.stdout
+              and not os.path.exists(fml.names(os.path.join(ses, "r"), 1, "stderiv", "skipped")["cpos"])
+              and "(FK_MORPHO_MISSING: skip)" not in s2.stdout and s3.returncode == 0 and "skipped" in s3.stdout,
+              "FK_MORPHO_MISSING: skip -> no package (or no positions for pack): nothing written, success; "
+              "error -> the stage is not skipped (negative control)")
         # the wrong package
         r7 = stage("fiber_morpho_localize", ["--pyr", "morph", "--contract-mode", "strict", "--rebuild"])
         check(r7.returncode != 0 and "3 of 3 listed cells are not pyramidal cells" in (r7.stderr + r7.stdout) and "building" not in r7.stdout,

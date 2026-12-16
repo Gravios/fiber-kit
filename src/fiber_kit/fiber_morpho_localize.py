@@ -49,6 +49,10 @@ COMMON = {
     "FK_MORPHO_APICAL": ("apical", str, "tip", "tip | surface | file: the apical dendrites point towards the "
                          "probe tip (dorsal CA1 from above), towards the top site (neocortex), or as "
                          "FIBER_PROBE_FLIP_Y leaves the probe file"),
+    "FK_MORPHO_MISSING": ("missing", str, "error", "error | skip: a morphology package that is not there (or, "
+                          "for fiber-morpho-pack, no positions from fiber-morpho-localize) stops the stage, or "
+                          "the stage writes nothing and succeeds -- for profiles where the morphology steps "
+                          "are extras (cluster)"),
     "FK_MORPHO_JOBS": ("jobs", int, -1, "worker processes for simulating the cells (-1 = all cores)"),
     "FK_MORPHO_LINEAGE": ("lineage", str, "", "the cleaning codes of the recording the sort was made on, as the "
                           "ndm pipeline names it: e = <session>-e (EMG removed), es1 = <session>-es1 (and the "
@@ -139,6 +143,21 @@ def apply_lineage(a):
     a.base = new
 
 
+def skip_missing(a, files=()):
+    """FK_MORPHO_MISSING: True when the stage is to be skipped -- a package directory (or one of `files`)
+    is not there and the setting is skip.  With error, the stage goes on and fails where it fails."""
+    if a.missing not in ("error", "skip"):
+        raise SystemExit(f"[{a.stage}] FK_MORPHO_MISSING is error or skip, not {a.missing!r}")
+    if a.missing != "skip":
+        return False
+    gone = [p for p in [package_dir(a.pyr, a.base)] + [package_dir(x, a.base) for x in getattr(a, "_extra_pkgs", ())]
+            if p and not os.path.isdir(p)] + [f for f in files if not os.path.exists(f)]
+    if gone:
+        print(f"[{a.stage}] skipped (FK_MORPHO_MISSING: skip): no {', '.join(gone)}")
+        return True
+    return False
+
+
 def common_args(a):
     """The flags both stages hand to fiber-morpho for the package and the orientation."""
     if a.apical not in APICAL:
@@ -186,6 +205,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     a.stage = STAGE
     apply_lineage(a)
+    if skip_missing(a):
+        return 0
     tag = a.out_tag or a.clu_stage
     nm = names(a.base, a.elec, a.clu_method, tag)
     cmd = ["localize", "--base", a.base, "--group", str(a.elec), "--variant", a.clu_method, "--tag", a.clu_stage,
