@@ -3064,7 +3064,10 @@ Write a shipped config profile (`--profile base|exp|best`, or a path) into the c
 | flag | default | description |
 |---|---|---|
 | `-p` (`--profile`) | — | profile: base (fiber-kit.yaml), exp (fiber-kit-exp.yaml), best (fiber-kit-best.yaml), klusters (fiber-kit-klusters.yaml), klusters-manifold (fiber-kit-klusters-manifold.yaml), rounds (fiber-kit-rounds.yaml), cluster (fiber-kit-cluster.yaml), morpho (fiber-kit-morpho.yaml), or a path to a yaml (default: base; --exp = exp) |
-| `-o` (`--output`) | `fiber-kit.yaml` | destination path (default: ./fiber-kit.yaml) |
+| `-o` (`--output`) | — | destination path (default: <session>[-<lineage>].fk.<profile>.yaml in a session folder, else ./fiber-kit.yaml) |
+| `--session` | — | the session by its base path (default: this folder's) |
+| `--lineage` | `""` | cleaning codes of the recording the config is for: e, es1, ... |
+| `--name` | — | the config's name in its file name (default: the profile's) |
 | `-f` (`--force`) | flag (off) | overwrite the destination if it already exists |
 | `--exp` | flag (off) | the same as --profile exp (kept from earlier versions) |
 | `--list` | flag (off) | list the profiles (as `fk list config`) and exit |

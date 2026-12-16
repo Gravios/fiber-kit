@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.127.0-orange)
+![version](https://img.shields.io/badge/version-0.128.0-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -496,13 +496,13 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-refiberize` | Edit the fiber<-microfiber hierarchy and regenerate the aligned .clu/.clc/.clp from the child->parent map. |
 | `fiber-qc` | Per-group QC report (rate, ISI violation, SNR, amplitude, presence) rendered as an interactive HoloViz/Bokeh HTML, with a metrics CSV. |
 | `fiber-plan-lint` | Statically check plans: stage names, tag wiring, cycles, unknown or mistyped param flags. |
-| `fk` | Plan steps by name (`fk list`, `fk run <elec> <step>...`, `fk run --profile best`), the config profiles (`fk list profiles`, `fk set config --profile best`), sub-sessions of chosen clusters for a plan to run on (`fk subsession`, `fk run --session --final-clu`), the Klusters plugin descriptor (`fk install klusters-plugin`), the GPU builds that match the machine's NVIDIA driver (`fk install gpu`) and shell completion (`fk completion bash`). |
+| `fk` | Plan steps by name (`fk list`, `fk run <elec> <step>...`, `fk run --profile best`), a session's named configs (`fk run <elec> <profile>` reads `<session>[-<lineage>].fk.<profile>.yaml`, since 0.128.0), the config profiles (`fk list profiles`, `fk set config --profile best`), sub-sessions of chosen clusters for a plan to run on (`fk subsession`, `fk run --session --final-clu`), the Klusters plugin descriptor (`fk install klusters-plugin`), the GPU builds that match the machine's NVIDIA driver (`fk install gpu`) and shell completion (`fk completion bash`). |
 | `fiber-view` | Visualise fibers: template montages, a 3-D manifold of local fiber curves, and ISI/geometry panels. |
 | `fiber-view-gui` | A standalone, rotatable bundle viewer. |
 | `fiber-view-tour` | Interesting-projection tour video of the fibers. |
 | `fiber-plan-edit` | Qt editor for pipeline plans. |
 | `fiber-config-edit` | Qt form editor for a fiber-kit.yaml: the file's sections as drop-downs, typed fields, off knobs greyed, each knob's comment in a help pane on hover; saves losslessly (only the edited values change). |
-| `fiber-kit-init` | Write a shipped config profile (`--profile base\|exp\|best`) into the current directory as fiber-kit.yaml; the same as `fk set config`. |
+| `fiber-kit-init` | Write a shipped config profile (`--profile base\|exp\|best`) as `<session>[-<lineage>].fk.<profile>.yaml` in a session folder, else as fiber-kit.yaml; the same as `fk set config`. |
 | `fiber-clu-header` | Check or repair the header of .clu/.clc/.clp files (the number of distinct ids); repairs the chunk-run files of 0.56.0-0.57.2 that Klusters refuses. |
 | `fiber-pcatree` | The tree of local PCA spaces of a clustering (`.pct`): `record` adds a plan step's nodes (fiber-pipeline runs it after every step), `show` lists a tree's nodes. Klusters moves through the same tree. See docs/pipeline.md. |
 | `fiber-morpho` | Morphology modelling experiments (sub-commands; each writes an .npz beside its report), including `identify`: what a probe geometry (Buzsaki64, Neuropixels 2.0 four-shank) can resolve about a cell. |

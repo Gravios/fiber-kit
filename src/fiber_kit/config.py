@@ -373,11 +373,20 @@ def apply_profile_knobs(ap, stage, gcfg=None, env=None):
 
 def load_global_config(path=None):
     """Load the global fiber-kit.yaml (a FLAT FK_* mapping) that OVERRIDES per-session
-    tuning when present.  Search order: explicit `path`, then $FK_CONFIG, then
-    ./fiber-kit.yaml in the working directory (the same file scripts/fiber-pipeline reads).
+    tuning when present.  Search order: explicit `path`, then $FK_CONFIG, then the config named for
+    the recording the stage was called on (<session>[-<lineage>].fk.yaml, then <session>.fk.yaml;
+    config_file), then ./fiber-kit.yaml in the working directory -- the files scripts/fiber-pipeline reads.
     Returns {} when there is no file.  A file that exists but cannot be parsed is an error
     (KnobError): ignoring it would run every stage on built-in defaults without a word."""
-    p = path or os.environ.get("FK_CONFIG") or os.path.join(os.getcwd(), "fiber-kit.yaml")
+    p = path or os.environ.get("FK_CONFIG")
+    if not p:
+        # The config of the recording the stage was called on: <session>[-<lineage>].fk.yaml, else
+        # ./fiber-kit.yaml (config_file.resolve; the session is the stage's first argument).
+        try:
+            from . import config_file as _cf
+        except ImportError:
+            import config_file as _cf
+        p = _cf.for_stage() or os.path.join(os.getcwd(), "fiber-kit.yaml")
     if not (p and os.path.isfile(p)):
         return {}
     try:

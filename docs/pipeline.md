@@ -507,6 +507,27 @@ part plus the spikes the core cut and the residual strip took out, as clusters o
 
 ## Configuration
 
+### Which config a run reads (0.128.0)
+
+A config is named for the recording and for what it runs, and lives beside the session's parameter
+file: `<session>[-<lineage>].fk.<profile>.yaml`.
+
+```
+rat01.fk.cluster.yaml        # the cluster plan, on the raw recording
+rat01-e.fk.morpho.yaml       # the morpho plan, on the EMG-cleaned recording rat01-e
+fk set config --profile morpho --lineage e     # writes the second one (--name N for a name of your own)
+fk run 7 morpho                                # runs it, on rat01-e
+fk run 7 cluster --lineage es1                 # the session's cluster config, on rat01-es1
+fk run 7                                       # the recording's one config; several -> fk asks which
+```
+
+The order, for `fk`, `fiber-pipeline` and a stage called by hand alike: `$FK_CONFIG`; with a profile
+named, the signal base's file, then the session's, then the one cleaned recording that has it (its
+lineage is then implied); with none named, the recording's single config, and `./fiber-kit.yaml` when
+there is no named config at all.  A folder holding only `./fiber-kit.yaml` runs as it always did.
+`ndm_fiber-kit` still reads `fiber-kit.yaml` (its `profileFile` parameter).
+
+
 Point `$FK_CONFIG` at a `fiber-kit.yaml` (or use the shipped `fiber-kit-exp.yaml`).  It holds flat
 `FK_*` knobs (see [config.md](config.md)) and optionally an embedded `pipeline:` plan.  Knob precedence
 is **CLI/plan-param > `FK_*` env > `$FK_CONFIG` > default**; stages print their resolved knobs at

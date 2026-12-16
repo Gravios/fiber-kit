@@ -146,13 +146,21 @@ def current_profile(target=TARGET):
     return None, None
 
 
-def list_profiles(names_only=False, target=TARGET, out=sys.stdout):
+def _shown(target):
+    return target if os.path.isabs(target) else "./" + target
+
+
+def list_profiles(names_only=False, target=None, out=sys.stdout):
     """`fk list profiles` (= `fk list config`): the shipped profiles with their descriptions, and which one
     the target file is."""
     if names_only:
         for short in PROFILES:
             out.write(short + "\n")
         return 0
+    named = []
+    if target is None:                        # ./fiber-kit.yaml, and the configs named for this folder's session
+        target = TARGET
+        named = session_configs()
     cur, how = current_profile(target)
     rows = []
     for short, fn in PROFILES.items():
@@ -168,26 +176,88 @@ def list_profiles(names_only=False, target=TARGET, out=sys.stdout):
     for r in rows:
         out.write(f"{r[0].ljust(w0)}  {r[1].ljust(w1)}  {r[2]}\n")
         out.write(f"{' ' * w0}  {' ' * w1}  {r[3]}, {r[4]}\n")
+    for path in named:                        # <session>[-<lineage>].fk.<profile>.yaml
+        c, h = current_profile(path)
+        what = {"exact": f"the {c} profile", "managed": f"the {c} profile with ndm_fiber-kit's overrides"}
+        out.write(f"\n{_shown(os.path.relpath(path))}: "
+                  + (what.get(h, f"an edited copy of the {c} profile") if c else "matches no shipped profile"))
+    if named:
+        out.write("\n")
+    if cur is None and named and not os.path.isfile(target):
+        return 0
     if cur is None:
-        out.write(f"\n./{target}: " + ("not present -- `fk set config --profile <name>` writes one\n"
+        out.write(f"\n{_shown(target)}: " + ("not present -- `fk set config --profile <name>` writes one\n"
                                       if not os.path.isfile(target) else "present, matches no shipped profile\n"))
     else:
         got = read_managed(target) if how == "managed" else None
         what = {"exact": f"the {cur} profile",
                 "managed": f"the {cur} profile with ndm_fiber-kit's overrides ({got[1] if got else ''})"}
-        out.write(f"\n./{target}: {what.get(how, 'an edited copy of the ' + cur + ' profile')}"
+        out.write(f"\n{_shown(target)}: {what.get(how, 'an edited copy of the ' + cur + ' profile')}"
                   "  (* exact, + overrides, ~ edited)\n")
     return 0
 
 
-def set_profile(profile, output=TARGET, force=False, err=sys.stderr, out=sys.stdout):
-    """`fk set config --profile P`: write the profile as `output` (default ./fiber-kit.yaml)."""
+def session_configs(session=None, cwd=None):
+    """The configs named for a session and its signal bases (config_file), the session's own first."""
+    try:
+        from . import config_file as cf
+    except ImportError:
+        import config_file as cf
+    cwd = os.path.abspath(cwd or os.getcwd())
+    root = cf.split_base(session or os.path.join(cwd, os.path.basename(cwd)))[0]
+    return list(cf.configs(root).values()) + list(cf.signal_configs(root).values())
+
+
+def config_name(profile, short):
+    """The name a config written from `profile` takes in its file name: the shipped profile's short
+    name; for a yaml of your own, its file name without .yaml and a leading fiber-kit-."""
+    if short in PROFILES and not os.path.isfile(str(profile)):
+        return short
+    n = os.path.basename(str(profile))
+    n = n[:-5] if n.endswith(".yaml") else n
+    n = n[len("fiber-kit-"):] if n.startswith("fiber-kit-") else n
+    n = re.sub(r"[^A-Za-z0-9_-]+", "-", n.split(".fk.")[-1]).strip("-")
+    return n or "config"
+
+
+def default_target(profile_name, session=None, lineage="", cwd=None):
+    """Where `fk set config` writes when no -o is given: the config named for the recording and the
+    profile, <session>[-<lineage>].fk.<profile>.yaml beside the session's parameter file
+    (config_file).  The session is the one given, else the folder's own (<dir>/<dir name>, when its
+    parameter file is there).  A folder that is no session folder, with no session and no lineage
+    named, gets ./fiber-kit.yaml as before.  ValueError for a lineage or a name that is none."""
+    try:
+        from . import config_file as cf
+    except ImportError:
+        import config_file as cf
+    cwd = os.path.abspath(cwd or os.getcwd())
+    if session is None:
+        here = os.path.join(cwd, os.path.basename(cwd))
+        if not lineage and not any(os.path.isfile(here + e) for e in (".yaml", ".yml")):
+            return TARGET
+        session = here
+    root, lin = cf.split_base(session, lineage)
+    dst = cf.name_for(f"{root}-{lin}" if lin else root, profile_name)
+    rel = os.path.relpath(dst, cwd)
+    return rel if not rel.startswith("..") else dst
+
+
+def set_profile(profile, output=None, force=False, err=sys.stderr, out=sys.stdout, session=None, lineage="",
+                name=None):
+    """`fk set config --profile P [--session S] [--lineage L] [--name N]`: write the profile as `output`
+    (default: default_target -- <session>[-<lineage>].fk.<N or P>.yaml, or ./fiber-kit.yaml outside a
+    session folder)."""
     try:
         short, fn, text = profile_text(profile)
     except ValueError as e:
         err.write(f"fk set config: {e}\n")
         return 2
-    dst = output
+    try:
+        cname = name or config_name(profile, short)
+        dst = output or default_target(cname, session, lineage)
+    except ValueError as e:
+        err.write(f"fk set config: {e}\n")
+        return 2
     if os.path.exists(dst) and not force:
         cur, how = current_profile(dst)
         what = (f"the {cur} profile" if how == "exact" else f"the {cur} profile with overrides" if how == "managed"
@@ -197,8 +267,10 @@ def set_profile(profile, output=TARGET, force=False, err=sys.stderr, out=sys.std
     with open(dst, "w", encoding="utf-8") as fh:
         fh.write(text)
     knobs, steps = summarize(text)
+    run = ("fiber-pipeline <elec> or fk run <elec>" if os.path.basename(dst) == TARGET
+           else f"fk run <elec> {cname}")
     out.write(f"fk set config: wrote {dst} from {fn} ({short}: {knobs} knobs, {len(steps)} plan steps). "
-              f"Edit it, then run fiber-pipeline <elec> or fk run <elec> from this directory.\n")
+              f"Edit it, then run {run} from this directory.\n")
     return 0
 
 
@@ -323,7 +395,12 @@ def main(argv=None):
     ap.add_argument("-p", "--profile", default=None,
                     help="profile: " + ", ".join(f"{k} ({v})" for k, v in PROFILES.items())
                          + ", or a path to a yaml (default: base; --exp = exp)")
-    ap.add_argument("-o", "--output", default=TARGET, help="destination path (default: ./fiber-kit.yaml)")
+    ap.add_argument("-o", "--output", default=None,
+                    help="destination path (default: <session>[-<lineage>].fk.<profile>.yaml in a session folder, else "
+                         "./fiber-kit.yaml)")
+    ap.add_argument("--session", default=None, help="the session by its base path (default: this folder's)")
+    ap.add_argument("--lineage", default="", help="cleaning codes of the recording the config is for: e, es1, ...")
+    ap.add_argument("--name", default=None, help="the config's name in its file name (default: the profile's)")
     ap.add_argument("-f", "--force", action="store_true", help="overwrite the destination if it already exists")
     ap.add_argument("--exp", action="store_true", help="the same as --profile exp (kept from earlier versions)")
     ap.add_argument("--list", action="store_true", help="list the profiles (as `fk list config`) and exit")
@@ -331,7 +408,7 @@ def main(argv=None):
     if a.list:
         return list_profiles()
     profile = a.profile or ("exp" if a.exp else "base")
-    return set_profile(profile, a.output, a.force)
+    return set_profile(profile, a.output, a.force, session=a.session, lineage=a.lineage, name=a.name)
 
 
 if __name__ == "__main__":

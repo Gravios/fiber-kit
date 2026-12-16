@@ -175,12 +175,40 @@ def resolve(steps, selectors):
     return sorted(picked)
 
 
-def default_plan(plan=None):
-    """The plan fiber-pipeline would run: an explicit file, else the `pipeline:` section of
-    $FK_CONFIG (default ./fiber-kit.yaml).  None when there is none."""
+def run_config(session=None, lineage="", profile=""):
+    """The config a run reads and the recording it is on (config_file.resolve, a lineage implied by a
+    config's name allowed): dict(path, source, base, lineage, profile, implied).  PlanError when it
+    cannot be chosen."""
+    try:
+        from . import config_file as cf
+    except ImportError:
+        import config_file as cf
+    try:
+        return cf.resolve(session, lineage, profile, allow_implied=True)
+    except ValueError as e:
+        raise PlanError(str(e)) from None
+
+
+def take_profile(tokens, session=None, lineage=""):
+    """`fk run <group> <profile> [steps]`: the first word after the group is a profile when the
+    recording has a config of that name (<session>[-<lineage>].fk.<word>.yaml); otherwise every word
+    is a plan step, as before.  Returns (profile or '', the remaining words)."""
+    if tokens and not os.environ.get("FK_CONFIG") and re.match(r"^[A-Za-z0-9][A-Za-z0-9_-]*$", tokens[0]):
+        try:
+            if run_config(session, lineage, tokens[0])["path"]:
+                return tokens[0], list(tokens[1:])
+        except PlanError:
+            raise
+    return "", list(tokens)
+
+
+def default_plan(plan=None, session=None, lineage="", profile=""):
+    """The plan fiber-pipeline would run: an explicit file, else the `pipeline:` section of the run's
+    config -- $FK_CONFIG, else <session>[-<lineage>].fk.<profile>.yaml, else ./fiber-kit.yaml
+    (run_config).  None when there is none."""
     if plan:
         return plan
-    cfg = os.environ.get("FK_CONFIG") or os.path.join(os.getcwd(), "fiber-kit.yaml")
+    cfg = run_config(session, lineage, profile)["path"] or os.path.join(os.getcwd(), "fiber-kit.yaml")
     if os.path.isfile(cfg):
         with open(cfg) as fh:
             if any(re.match(r"^pipeline:\s*$", ln) for ln in fh):
@@ -269,10 +297,12 @@ def _cmd_list(a):
         if len(a.select) > 1:
             raise PlanError(f"`fk list {a.select[0]}` takes no further arguments")
         return _profiles.list_profiles(names_only=a.names)
-    path = default_plan(a.plan)
+    prof, a.select = take_profile(a.select, a.session, a.lineage)
+    rc = run_config(a.session, a.lineage, prof)
+    path = default_plan(a.plan, rc["base"], "", rc["profile"] or prof)
     if not path:
-        raise PlanError("no plan: give --plan <file>, or run where fiber-kit.yaml (or $FK_CONFIG) has a "
-                        "'pipeline:' section")
+        raise PlanError("no plan: give --plan <file>, or run where <session>.fk.<profile>.yaml, fiber-kit.yaml "
+                        "(or $FK_CONFIG) has a 'pipeline:' section")
     steps = apply_prefix(load_steps(path), getattr(a, "prefix", "") or "")
     selected = set(resolve(steps, a.select)) if a.select else None
     if a.names:
@@ -306,7 +336,17 @@ def _cmd_run(a):
     # fiber-pipeline, and the plan default_plan reads.
     if a.profile and a.config:
         raise PlanError("give --profile or --config, not both")
-    if a.profile:
+    # fk run <group> <profile>: the recording's config of that name.  --profile says the same and,
+    # when the recording has no such config, falls back to the SHIPPED profile of that name.
+    prof = ""
+    if not a.config:
+        if a.profile:
+            if re.match(r"^[A-Za-z0-9][A-Za-z0-9_-]*$", a.profile) and not os.environ.get("FK_CONFIG") \
+                    and run_config(a.session, a.lineage, a.profile)["path"]:
+                prof = a.profile
+        else:
+            prof, a.steps = take_profile(a.steps, a.session, a.lineage)
+    if a.profile and not prof:
         try:
             os.environ["FK_CONFIG"] = _profiles.profile_path(a.profile)
         except ValueError as e:
@@ -315,7 +355,18 @@ def _cmd_run(a):
         if not os.path.isfile(a.config):
             raise PlanError(f"--config {a.config}: no such file")
         os.environ["FK_CONFIG"] = os.path.abspath(a.config)
-    path = default_plan(a.plan)
+    # The config of the recording: <session>[-<lineage>].fk.yaml (config_file).  It is exported, so the
+    # runner and every stage read the same file, and a signal base -- named by --lineage, or implied
+    # by the name of the only config there is -- is what the run is on.
+    rc = run_config(a.session, a.lineage, prof)
+    if rc["path"] and rc["source"] not in ("FK_CONFIG", "legacy"):
+        os.environ["FK_CONFIG"] = os.path.abspath(rc["path"])
+        print(f"fk run: config {rc['path']} ({rc['source']})", file=sys.stderr, flush=True)
+    if rc["lineage"] and (a.lineage or rc["implied"]):
+        a.session = rc["base"]
+        print(f"fk run: signal base {os.path.basename(rc['base'])}"
+              + (" (from the config's name)" if rc["implied"] else ""), file=sys.stderr, flush=True)
+    path = default_plan(a.plan, a.session, "", prof)
     sel = list(a.steps)
     if a.from_ or a.to:
         sel.append(f"{a.from_ or ''}..{a.to or ''}")
@@ -349,10 +400,11 @@ def _cmd_run(a):
 
 
 def _cmd_set(a):
-    """`fk set config --profile P [-o FILE] [--force]`: write a shipped profile as ./fiber-kit.yaml."""
+    """`fk set config --profile P [--session S] [--lineage L] [-o FILE] [--force]`: write a shipped profile
+    as the config of a recording -- <session>[-<lineage>].fk.yaml -- or as -o FILE."""
     if a.what != "config":
         raise PlanError(f"`fk set` knows `config` only, not {a.what!r}")
-    return _profiles.set_profile(a.profile, a.output, a.force)
+    return _profiles.set_profile(a.profile, a.output, a.force, session=a.session, lineage=a.lineage, name=a.name)
 
 
 COMPLETION_BASH = r"""# bash completion for fk (fiber-kit).  Install:  eval "$(fk completion bash)"   (e.g. in ~/.bashrc)
@@ -389,7 +441,7 @@ _fk_complete() {
                     else opts="$(_fk_steps) --plan --names"; fi ;;
                 run)
                     if (( cword == 2 )); then opts="1 2 3 4 5 6 7 8 9 10 11 12"
-                    else opts="$(_fk_steps) --from --to --plan --method --profile --config --session --final-clu --prefix --dry-run -n"; fi ;;
+                    else opts="$(_fk_steps) --from --to --plan --method --profile --config --session --lineage --final-clu --prefix --dry-run -n"; fi ;;
                 set)
                     if (( cword == 2 )); then opts="config"; else opts="--profile --output --force"; fi ;;
                 completion)
@@ -574,6 +626,8 @@ def main(argv=None):
                                               "(= `config`)")
     pl.add_argument("--plan", help="plan file (default: the 'pipeline:' section of $FK_CONFIG or "
                                    "./fiber-kit.yaml, as fiber-pipeline)")
+    pl.add_argument("--session", default=None, metavar="BASE", help="the session by its base path")
+    pl.add_argument("--lineage", default="", metavar="CODES", help="the cleaned recording <session>-<CODES>")
     pl.add_argument("--names", action="store_true", help="print only the step names, one per line")
     pl.add_argument("--prefix", default="", metavar="P", help="show the tags as `fk run --prefix P` would use them")
     pr = sub.add_parser("run", help="run the plan, or chosen steps of it (fk run 6 | fk run 6 fiber-realign-2)")
@@ -590,19 +644,31 @@ def main(argv=None):
     pr.add_argument("--config", metavar="PATH", help="run with this fiber-kit.yaml (knobs and plan)")
     pr.add_argument("--session", metavar="BASE", help="the session by its base path (= FK_DIR/FK_SESS), e.g. a "
                                                        "Klusters recluster sub-session (fk subsession)")
+    pr.add_argument("--lineage", default="", metavar="CODES",
+                    help="run on the cleaned recording <session>-<CODES> (e, es1, ...: the ndm pipeline's "
+                         "cleaning codes) with its config <session>-<CODES>.fk.<profile>.yaml; implied when "
+                         "that is the only such config beside the session")
     pr.add_argument("--final-clu", metavar="PATH", help="copy the run's final .clu (and .clc/.clp) to PATH when it ends")
     pr.add_argument("--prefix", default="", metavar="P",
                     help="put P before every stage tag the plan writes (fc_session -> P fc_session ...), so runs of "
                          "one plan keep their .clu/.clc/.clp, reports and lists apart; a tag no step writes keeps its "
                          "name.  Shared still: the .res/.spk/.fet fiber-session's realign rewrites, the artifact mask")
     pr.add_argument("-n", "--dry-run", action="store_true", help="print the stage commands only")
-    st = sub.add_parser("set", help="fk set config --profile <name>: write a shipped config profile as "
-                                    "./fiber-kit.yaml (the file fiber-pipeline reads here)")
+    st = sub.add_parser("set", help="fk set config --profile <name> [--lineage e]: write a shipped config profile "
+                                    "as the config of a recording, <session>[-<lineage>].fk.<profile>.yaml (./fiber-kit.yaml "
+                                    "outside a session folder)")
     st.add_argument("what", help="`config`")
     st.add_argument("-p", "--profile", required=True,
                     help="profile: " + ", ".join(f"{k} ({v})" for k, v in _profiles.PROFILES.items())
                          + "; a short name, a file name, or a path to a yaml of your own")
-    st.add_argument("-o", "--output", default=_profiles.TARGET, help="destination (default: ./fiber-kit.yaml)")
+    st.add_argument("-o", "--output", default=None,
+                    help="destination (default: <session>[-<lineage>].fk.<profile>.yaml in a session folder, else "
+                         "./fiber-kit.yaml)")
+    st.add_argument("--session", default=None, metavar="BASE", help="the session by its base path (default: this folder's)")
+    st.add_argument("--lineage", default="", metavar="CODES",
+                    help="the config is for the cleaned recording <session>-<CODES> (e, es1, ...)")
+    st.add_argument("--name", default=None, help="the config's name in its file name (default: the profile's), "
+                                                 "what `fk run <group> <name>` then takes")
     st.add_argument("-f", "--force", action="store_true", help="overwrite an existing destination")
     cp = sub.add_parser("completion", help="print the shell completion script: eval \"$(fk completion bash)\"")
     cp.add_argument("shell", nargs="?", default="bash", choices=["bash", "zsh"])

@@ -4,6 +4,40 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.128.0] — configs named for the recording and the profile: `<session>[-<lineage>].fk.<profile>.yaml`, `fk run <group> <profile>`
+
+A config was `./fiber-kit.yaml`: one per folder, so one plan per session, and nothing in its name said
+which recording (raw, or a cleaned `-e`, `-es1`, ...) it was written for.
+
+### Added
+- **The name.**  A config lives beside the session's parameter file as
+  `<session>[-<lineage>].fk.<profile>.yaml` -- `rat01.fk.cluster.yaml`, `rat01-e.fk.morpho.yaml` -- so a
+  session holds as many as it needs.  `fiber_kit.config_file.resolve` is the one rule, used by `fk`, by
+  `fiber-pipeline` and by every stage (`config.load_global_config`): `$FK_CONFIG`; a named profile ->
+  the signal base's file, else the session's, else the one cleaned recording that has it; no profile ->
+  the recording's one config (several: an error that names them), else `./fiber-kit.yaml` as before.
+- **`fk run <group> <profile> [steps]`** runs that config; the word is a profile only when the recording
+  has a config of that name, otherwise it is a plan step as before.  A config named for a cleaned
+  recording runs on that recording without `--lineage` (`fk run 7 morpho` with `rat01-e.fk.morpho.yaml`
+  runs on `rat01-e`).  `fk run <group>` needs no name while there is one config.  `--profile NAME` takes
+  the session's config of that name and, when there is none, the shipped profile as before.
+  `fk list <profile>`, and `fiber-pipeline <group> --profile <name> [--lineage <codes>]`, follow the
+  same rule; `fk run --lineage <codes>` names the cleaned recording.
+- **`fk set config --profile P [--session S] [--lineage L] [--name N]`** writes
+  `<session>[-<L>].fk.<N or P>.yaml` in a session folder (a folder holding `<dir>/<dir>.yaml`, or
+  `--session`); elsewhere `./fiber-kit.yaml`, as before.  `fk list profiles` names the session's configs.
+
+### Unchanged
+- A folder with `./fiber-kit.yaml` alone runs exactly as before, and `$FK_CONFIG` still wins.
+- `ndm_fiber-kit` (neurosuite-3) still installs and reads `fiber-kit.yaml` through its `profileFile`
+  parameter and `$FK_CONFIG`; changing its default name is a neurosuite-3 change.
+
+### Tests
+- `test/test_config_file.py` (46 checks): the rule with its negative controls (a named profile never
+  falls back to `./fiber-kit.yaml`; no lineage is implied for a stage called by hand; ambiguity is an
+  error), `fk set config` / `fk run` / `fk list` / `fiber-pipeline` end to end on dry runs, stage knob
+  loading per recording, and the legacy folder.
+
 ## [0.127.0] — the morpho stages on a cleaned recording: `--lineage`, and one table per session
 
 - **`--lineage CODES`** / **`FK_MORPHO_LINEAGE`** on `fiber-morpho-localize`, `fiber-morpho-pack` and on `fiber-morpho localize|pack`: the cleaning codes of the recording the sort was made on, as the ndm pipeline writes them (`e`, `es1`, `es1s2`; neurosuite-3's lineage). The stage then runs on the signal base `<session>-<codes>`. A session that already is that signal base is taken as it is; another lineage on it, or codes that are none, are refused (`neuro_io.with_lineage`).

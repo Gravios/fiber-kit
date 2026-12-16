@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.127.0"
+FK_RUNNER_VERSION="0.128.0"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -67,6 +67,53 @@ fi
 # Absent file => built-in defaults (identical to the pre-config behaviour).  An empty YAML value
 # ("") means "use the built-in default".  $FK_CONFIG defaults to fiber-kit.yaml in the current
 # working directory (where the pipeline is run); set FK_CONFIG to point elsewhere.
+# Since 0.128.0 a config is named for the recording it belongs to and for what it runs:
+# <session>[-<lineage>].fk.<profile>.yaml beside the session's parameter file (<session>.fk.cluster.yaml,
+# <session>-e.fk.morpho.yaml, ...), found by fiber_kit.config_file.resolve -- the one rule, for fk,
+# this runner and the stages.  --profile <name> says which config, --lineage <codes> which cleaned
+# recording; with one config there is nothing to say, and a lineage is IMPLIED when the only such
+# config is a cleaned recording's.  ./fiber-kit.yaml is still read when there is no such file.
+_FK_LINEAGE_BASE=""
+if [ -z "${FK_CONFIG:-}" ]; then
+    _cs=""; _cl=""; _cq=""; _cprev=""
+    for _ca in "$@"; do
+        case "$_cprev" in --session) _cs="$_ca" ;; --lineage) _cl="$_ca" ;; --profile) _cq="$_ca" ;; esac
+        case "$_ca" in --session=*) _cs="${_ca#--session=}" ;; --lineage=*) _cl="${_ca#--lineage=}" ;; --profile=*) _cq="${_ca#--profile=}" ;; esac
+        _cprev="$_ca"
+    done
+    [ -n "$_cs" ] || { [ -n "${FK_DIR:-}${FK_SESS:-}" ] && _cs="${FK_DIR:-$PWD}/${FK_SESS:-$(basename "${FK_DIR:-$PWD}")}"; }
+    _cr="$("${FK_PYTHON:-python3}" - "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" "$_cs" "$_cl" "$_cq" <<'PYCF'
+import os, sys
+try:
+    from fiber_kit import config_file as cf
+except ImportError:
+    sys.path.insert(0, os.path.join(sys.argv[1], "..", "src"))
+    try:
+        from fiber_kit import config_file as cf
+    except ImportError:
+        sys.exit(0)                      # no package to ask: ./fiber-kit.yaml, as before
+try:
+    r = cf.resolve(sys.argv[2] or None, sys.argv[3], sys.argv[4], allow_implied=True)
+except cf.ConfigFileError as e:
+    print(f"fiber-pipeline: {e}", file=sys.stderr); sys.exit(2)
+if sys.argv[4] and not r["path"]:
+    print(f"fiber-pipeline: no config {os.path.basename(cf.name_for(r['base'], sys.argv[4]))} for this "
+          "recording (fk set config --profile <name> writes one)", file=sys.stderr); sys.exit(2)
+changed = bool(r["lineage"]) and (bool(sys.argv[3]) or r["implied"])
+print(r["path"] or ""); print(r["base"] if changed else ""); print(r["source"])
+PYCF
+)" || exit 2
+    _cp="$(printf '%s\n' "$_cr" | sed -n 1p)"; _cb="$(printf '%s\n' "$_cr" | sed -n 2p)"; _csrc="$(printf '%s\n' "$_cr" | sed -n 3p)"
+    if [ -n "$_cp" ] && [ "$_csrc" != legacy ]; then
+        FK_CONFIG="$_cp"; export FK_CONFIG          # the stages read the same file
+        echo "fiber-pipeline: config $FK_CONFIG ($_csrc)" >&2
+    fi
+    if [ -n "$_cb" ]; then
+        _FK_LINEAGE_BASE="$_cb"
+        echo "fiber-pipeline: signal base $(basename "$_cb")$([ "$_csrc" = implied ] && echo " (from the config's name)")" >&2
+    fi
+    unset _cs _cl _cq _cprev _ca _cr _cp _cb _csrc
+fi
 FK_CONFIG="${FK_CONFIG:-$PWD/fiber-kit.yaml}"
 if [ -f "$FK_CONFIG" ]; then
     _cfg="$(python3 - "$FK_CONFIG" <<'PYCFG'
@@ -791,6 +838,9 @@ usage() {
     echo "override example: $(basename "$0") 5 fiber-intrachunk --gate cosine --amp-gate 1.3"
     echo "config via env: FK_DIR (default \$PWD), FK_SESS (default basename); <elec> is the first arg (or FK_ELEC)"
     echo "         --session <base>  the session by path (= FK_DIR/FK_SESS), e.g. a Klusters recluster sub-session"
+    echo "         --lineage <codes> run on the cleaned recording <session>-<codes> (e, es1, ...), with its config"
+    echo "         --profile <name>  the recording's config of that name (fk run <elec> <name>)"
+    echo "config: \$FK_CONFIG, else <session>[-<lineage>].fk.<profile>.yaml, else <session>.fk.<profile>.yaml, else ./fiber-kit.yaml"
     echo "         --final-clu <path>  copy the plan's final .clu (and its .clc/.clp) to <path> when the run ends"
     echo "         --prefix <P>    put P before every stage tag the plan writes (fc_session -> P""fc_session), to keep runs apart"
 }
@@ -1431,6 +1481,14 @@ main() {
             --session)     [ -n "${2:-}" ] || { echo "error: --session needs a session base path" >&2; exit 2; }
                            FK_DIR="$(cd "$(dirname "$2")" && pwd)"; FK_SESS="$(basename "$2")"; export FK_DIR FK_SESS; shift 2 ;;
             --session=*)   _sb="${1#--session=}"; FK_DIR="$(cd "$(dirname "$_sb")" && pwd)"; FK_SESS="$(basename "$_sb")"; export FK_DIR FK_SESS; shift ;;
+            # --lineage <codes>: run on the cleaned recording <session>-<codes> (e, es1, ...).  Resolved
+            # with the config at the top of this script (_FK_LINEAGE_BASE); here it is only consumed.
+            --lineage)     [ -n "${2:-}" ] || { echo "error: --lineage needs the cleaning codes (e, es1, ...)" >&2; exit 2; }; shift 2 ;;
+            --lineage=*)   shift ;;
+            # --profile <name>: the recording's config of that name, <session>[-<lineage>].fk.<name>.yaml
+            # (resolved at the top as well; consumed here).
+            --profile)     [ -n "${2:-}" ] || { echo "error: --profile needs a config name" >&2; exit 2; }; shift 2 ;;
+            --profile=*)   shift ;;
             # --final-clu <path>: when the run ends, copy the last .clu it wrote (the plan's last step
             # with an `out:`, or the last canonical stage) to <path>, with its .clc/.clp siblings when
             # the stage wrote a hierarchy -- the file a caller that does not know the plan's tags (Klusters'
@@ -1537,6 +1595,9 @@ main() {
 
     # resolve session config
     local DIR SESS GSESS
+    if [ -n "$_FK_LINEAGE_BASE" ]; then         # the cleaned recording named by --lineage or by the config
+        FK_DIR="$(cd "$(dirname "$_FK_LINEAGE_BASE")" && pwd)"; FK_SESS="$(basename "$_FK_LINEAGE_BASE")"; export FK_DIR FK_SESS
+    fi
     DIR="${FK_DIR:-$PWD}"
     SESS="${FK_SESS:-$(basename "$DIR")}"
     [ -d "$DIR" ]  || { echo "error: session dir not found: $DIR (set FK_DIR)" >&2; exit 2; }
