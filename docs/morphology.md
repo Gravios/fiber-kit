@@ -349,11 +349,11 @@ fk run <group> --profile morpho          # both, from fiber-kit-morpho.yaml
 |---|---|
 | positions per cluster and atom | `<base>.fk-cpos.<method>.<g>.<tag>` |
 | audit of the fits | `<base>.morpho-audit.<method>.<g>.<tag>.tsv` |
-| the group's position table | `<base>.morpho-table.<g>.npz` |
+| the group's position table | `<root>.morpho-table.<g>.npz` |
 | missing cells per noise level | `<base>.morpho-pack.<method>.<g>.<tag>.tsv` |
 | the cells of the first packing | `<base>.morpho-cells.<method>.<g>.<tag>.tsv` |
 | their waveforms | `<base>.morpho-pack.<method>.<g>.<tag>.npz` |
-| the simulated cells | `<base>.morpho-src.<g>.pyr.npz`, `.inter.npz` |
+| the simulated cells | `<root>.morpho-src.<g>.pyr.npz`, `.inter.npz` |
 
 - `<base>.<type>.<method>.<group>.<tag>` is the session convention (neurosuite-3
   `formats/naming.md`); in a `units` session the files are in the group's directory.
@@ -361,6 +361,17 @@ fk run <group> --profile morpho          # both, from fiber-kit-morpho.yaml
   sites, the packages and the grid, not on the sort. The table is kept from run to
   run and built again when one of those changed, with the reason printed.
 - Neither stage writes a `.clu`; `<out>` defaults to `<in>`.
+- **A cleaned recording** (0.127.0). The ndm pipeline names a cleaned recording by
+  its lineage, one code per cleaning step: `<session>-e` (EMG removed),
+  `<session>-es1` (and the round-1 units subtracted). A sort made on it is under that
+  signal base. `--lineage e` (`FK_MORPHO_LINEAGE: e`; also on `fiber-morpho
+  localize` and `pack`) says which, with the session given as usual; giving the
+  signal base as the session (`fk run 7 --session <session>-e`) does the same.
+  What is fitted takes the signal base (`<session>-e.fk-cpos.…`); the position
+  table and the simulated cells do not depend on the signal and are the **root
+  session's** (`<session>.morpho-table.<g>.npz`), so one table serves the raw
+  session and every cleaned version of it. The parameter file is the signal base's
+  when it has one, else the root's; the pipeline file is the root's.
 - Everything else is a knob, `FK_MORPHO_*` (docs/config.md, section L): the packages
   (`FK_MORPHO_PYR`, `FK_MORPHO_INTER`) and their contracts (strict by default), the
   orientation (`FK_MORPHO_APICAL: tip`), the grid, the amplitude fit, and the

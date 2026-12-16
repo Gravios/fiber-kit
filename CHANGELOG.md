@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.127.0] — the morpho stages on a cleaned recording: `--lineage`, and one table per session
+
+- **`--lineage CODES`** / **`FK_MORPHO_LINEAGE`** on `fiber-morpho-localize`, `fiber-morpho-pack` and on `fiber-morpho localize|pack`: the cleaning codes of the recording the sort was made on, as the ndm pipeline writes them (`e`, `es1`, `es1s2`; neurosuite-3's lineage). The stage then runs on the signal base `<session>-<codes>`. A session that already is that signal base is taken as it is; another lineage on it, or codes that are none, are refused (`neuro_io.with_lineage`).
+- **What takes which base.** The fits take the signal base, like every product of it (`<session>-e.fk-cpos.<method>.<g>.<tag>`, `…morpho-audit…`, `…morpho-pack…`, `…morpho-cells…`). The position table and the simulated cells do not come from the signal and are now the **root session's** (`<session>.morpho-table.<g>.npz`, `<session>.morpho-src.<g>.*.npz`): one table for the raw session and every cleaned version. (0.126.0 wrote them under the base given; such a file of a signal base is no longer read and can be deleted.)
+- The `morpho` profile lists the knob and says both ways of running on a cleaned recording (the knob, or `--session <session>-e`).
+- Test: `test_morpho_stages.py` (32 checks; negative controls: another lineage on a signal base, a code that is none, a lineage without a sort); `test_morpho_session_args.py` (21)
+
 ## [0.126.0] — `fiber-morpho-localize` and `fiber-morpho-pack` as pipeline stages; the `morpho` profile
 
 - **Two stages** (group `post`; `fiber-pipeline`, the plan editor, `fk`): `fiber-morpho-localize <session> <group> --in <tag>` and `fiber-morpho-pack <session> <group> --in <tag>`, with `--in` / `--out` / `--method` as on every stage. They run `fiber-morpho localize` / `pack` (which stay as the explicit tools) and write nothing but files named by the session convention: `<base>.fk-cpos.<method>.<g>.<tag>`, `<base>.morpho-audit.<method>.<g>.<tag>.tsv`, `<base>.morpho-pack.<method>.<g>.<tag>.tsv` / `.npz`, `<base>.morpho-cells.<method>.<g>.<tag>.tsv`, and — without method or tag, since they do not depend on the sort — `<base>.morpho-table.<g>.npz` and `<base>.morpho-src.<g>.pyr.npz` / `.inter.npz`. No `.clu`; the runner records no PCA tree for them and they are not the run's final clu.

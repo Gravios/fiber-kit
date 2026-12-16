@@ -12,7 +12,9 @@
     refused before anything is simulated; FK_MORPHO_CONTRACT_MODE: off runs it (negative control);
   * fiber-morpho-pack without the localize output is refused with what to run;
   * the `morpho` profile is shipped, lists both stages on one `in:` tag, and `fk run --profile
-    morpho --dry-run` plans them in order with no PCA-tree step and no other stage.
+    morpho --dry-run` plans them in order with no PCA-tree step and no other stage;
+  * a cleaned recording (0.127.0): --lineage e / FK_MORPHO_LINEAGE: e runs on <session>-e, whose fits
+    take that base while the table and the simulated cells stay the root session's.
 """
 import os
 import re
@@ -161,6 +163,38 @@ def main():
             check("[ca1-interneurons]: 3 of 3" in p1.stdout and "high-pass 800 Hz (session file)" in p1.stdout and "seeded: 4 sorted units, 4 of them placed" in p1.stdout,
                   "both packages are checked, the filter is the session's, the four units are placed")
             check(body(nm["pack"])[0].split("\t")[:3] == ["sds", "sorted", "packed"], "the pack table is the seeded census")
+
+        # ── a cleaned recording: the signal base <session>-<lineage> ──
+        from fiber_kit import neuro_io as nio
+        rb = os.path.join(ses, "r")
+        check(nio.with_lineage(rb, "e") == rb + "-e" and nio.with_lineage(rb, "es1") == rb + "-es1" and nio.with_lineage(rb, "") == rb and nio.with_lineage(rb, "-e") == rb + "-e",
+              "with_lineage: <session> + e -> <session>-e, + es1 -> <session>-es1; empty leaves it")
+        check(nio.with_lineage(rb + "-e", "e") == rb + "-e", "a base that already is that signal base is not given the codes twice")
+        for bad, why in (((rb + "-e", "es1"), "another lineage on a signal base"), ((rb, "x"), "a code that is none"), ((rb, "s0"), "round 0")):
+            try:
+                nio.with_lineage(*bad); ok = False
+            except ValueError:
+                ok = True
+            check(ok, f"with_lineage refuses {why} (negative control)")
+        for f in ("spk.standard.1", "res.1", "clu.stderiv.1.sorted"):
+            os.symlink(os.path.join(ses, "r." + f), os.path.join(ses, "r-e." + f))
+        ne = fml.names(rb + "-e", 1, "stderiv", "sorted")
+        check(os.path.basename(ne["cpos"]) == "r-e.fk-cpos.stderiv.1.sorted" and ne["table"] == nm["table"] and ne["cache"] == nm["cache"],
+              "a signal base's fits take its base; the table and the simulated cells are the root session's")
+        m1 = os.path.getmtime(nm["table"])
+        l1 = stage("fiber_morpho_localize", ["--lineage", "e"])
+        check(l1.returncode == 0 and "signal base r-e (lineage -e)" in l1.stdout and os.path.exists(ne["cpos"]) and os.path.getmtime(nm["table"]) == m1 and "built again" not in l1.stdout,
+              "--lineage e: the sort of r-e is fitted, on the root session's table as it is" + ("" if l1.returncode == 0 else ": " + l1.stderr[-300:]))
+        check(l1.returncode == 0 and body(ne["cpos"]) == body(nm["cpos"]), "the same spikes under the two bases give the same positions")
+        os.remove(ne["cpos"])
+        l2 = stage("fiber_morpho_localize", env=dict(env, FK_MORPHO_LINEAGE="e"))
+        check(l2.returncode == 0 and os.path.exists(ne["cpos"]), "FK_MORPHO_LINEAGE: e does the same")
+        l3 = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_morpho_pack", "r-e", "1", "--in", "sorted"], cwd=ses, env=env, capture_output=True, text=True)
+        check(l3.returncode == 0 and os.path.exists(ne["pack"]) and "read from" in l3.stdout, "the signal base given as the session works too, and reuses the root's simulated cells")
+        l4 = stage("fiber_morpho_localize", ["--lineage", "es1"])
+        check(l4.returncode != 0 and "no .clu" in (l4.stderr + l4.stdout), "a lineage without a sort stops at the missing .clu of that base (negative control)")
+        l5 = stage("fiber_morpho_localize", ["--lineage", "q"])
+        check(l5.returncode != 0 and "not a sequence of cleaning codes" in (l5.stderr + l5.stdout), "codes that are no lineage are refused")
 
         # the profile
         name, fn, txt = ic.profile_text("morpho")

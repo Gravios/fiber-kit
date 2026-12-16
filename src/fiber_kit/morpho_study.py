@@ -790,6 +790,11 @@ def _session_fill(args, who, nsamp_default, filt=False):
     """
     import os
     took, yp = [], None
+    if getattr(args, "base", None) and getattr(args, "lineage", None):
+        try:
+            args.base = nio.with_lineage(args.base, args.lineage)
+        except ValueError as e:
+            raise SystemExit(f"[{who}] {e}") from None
     if getattr(args, "base", None) and getattr(args, "group", None) is not None:
         yp = sy.find_session_yaml(args.base)
         if yp is None:
@@ -1972,6 +1977,9 @@ def main(argv=None):
                     help="refuse rather than fall back to --kind for unmapped cells")
     lz.add_argument("--spk-variant", default="standard", dest="spk_variant",
                     help="waveform variant to localise on; MUST be untransformed")
+    lz.add_argument("--lineage", default=None,
+                    help="cleaning codes of the recording, as the ndm pipeline names it: e = <base>-e "
+                         "(EMG removed), es1 = <base>-es1; --base is then the root session")
     lz.add_argument("--contract", default=None,
                     help="hold --morphologies (one package directory with its morphologies.tsv) to a "
                          "contract, e.g. ca1-pyramidal: the manifest's cells and presets are used, a "
@@ -2050,6 +2058,9 @@ def main(argv=None):
     pk.add_argument("--probe", default=None,
                     help="probe file; default: the one(s) <base>.yaml names (needs --base, --group)")
     pk.add_argument("--channels", default=None, help="default: the group's, from <base>.yaml")
+    pk.add_argument("--lineage", default=None,
+                    help="cleaning codes of the recording, as the ndm pipeline names it: e = <base>-e "
+                         "(EMG removed), es1 = <base>-es1; --base is then the root session")
     pk.add_argument("--contract", default=None,
                     help="hold --morphologies (one package directory with its morphologies.tsv) to a "
                          "contract, e.g. ca1-pyramidal: the manifest's cells and presets are used, a "

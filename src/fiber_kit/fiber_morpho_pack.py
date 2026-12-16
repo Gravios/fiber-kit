@@ -13,7 +13,8 @@ Writes  <base>.morpho-pack.<method>.<g>.<out>.tsv   how many cells are missing a
                                                     (seeded), or the counts per packing
         <base>.morpho-cells.<method>.<g>.<out>.tsv  the cells of the first packing
         <base>.morpho-pack.<method>.<g>.<out>.npz   their waveforms
-        <base>.morpho-src.<g>.pyr.npz / .inter.npz  the simulated cells, kept for the next run
+        <root>.morpho-src.<g>.pyr.npz / .inter.npz  the simulated cells, kept for the next run (the root
+                                                    session's: the same for every cleaned signal base)
 No .clu is written.  <out> defaults to <in>.
 """
 import argparse
@@ -64,6 +65,7 @@ def main(argv=None):
     _stages.add_io_aliases(ap, STAGE)
     a = ap.parse_args(argv)
     a.stage = STAGE
+    fml.apply_lineage(a)
     tag = a.out_tag or a.clu_stage
     nm = fml.names(a.base, a.elec, a.clu_method, tag)
     cpos = nio.session_path(a.base, "fk-cpos", a.elec, variant=a.clu_method, tag=a.cpos_tag or a.clu_stage)

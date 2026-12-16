@@ -3428,6 +3428,7 @@ Positional: `base`, `elec`
 | `--contract-mode` | `strict` | strict \| warn \| off: a broken contract stops the stage, warns, or is not checked [FK_MORPHO_CONTRACT_MODE; default strict] |
 | `--apical` | `tip` | tip \| surface \| file: the apical dendrites point towards the probe tip (dorsal CA1 from above), towards the top site (neocortex), or as FIBER_PROBE_FLIP_Y leaves the probe file [FK_MORPHO_APICAL; default tip] |
 | `--jobs` | `-1` | worker processes for simulating the cells (-1 = all cores) [FK_MORPHO_JOBS; default -1] |
+| `--lineage` | `""` | the cleaning codes of the recording the sort was made on, as the ndm pipeline names it: e = <session>-e (EMG removed), es1 = <session>-es1 (and the round-1 units subtracted); empty = the session as given [FK_MORPHO_LINEAGE; default ] |
 | `--step` | `5.0` | grid step along the shank and away from it, um [FK_MORPHO_STEP; default 5.0] |
 | `--depth-min` | `-60.0` | soma depth from the first site, low end (um; negative = beyond the first site, away from where the apical dendrites point) [FK_MORPHO_DEPTH_MIN; default -60.0] |
 | `--depth-max` | `200.0` | soma depth, high end (um) [FK_MORPHO_DEPTH_MAX; default 200.0] |
@@ -3467,6 +3468,7 @@ Positional: `base`, `elec`
 | `--contract-mode` | `strict` | strict \| warn \| off: a broken contract stops the stage, warns, or is not checked [FK_MORPHO_CONTRACT_MODE; default strict] |
 | `--apical` | `tip` | tip \| surface \| file: the apical dendrites point towards the probe tip (dorsal CA1 from above), towards the top site (neocortex), or as FIBER_PROBE_FLIP_Y leaves the probe file [FK_MORPHO_APICAL; default tip] |
 | `--jobs` | `-1` | worker processes for simulating the cells (-1 = all cores) [FK_MORPHO_JOBS; default -1] |
+| `--lineage` | `""` | the cleaning codes of the recording the sort was made on, as the ndm pipeline names it: e = <session>-e (EMG removed), es1 = <session>-es1 (and the round-1 units subtracted); empty = the session as given [FK_MORPHO_LINEAGE; default ] |
 | `--inter` | `""` | the interneuron package (a directory with its morphologies.tsv); empty = pyramidal cells only [FK_MORPHO_INTER; default ] |
 | `--inter-contract` | `ca1-interneurons` | the contract that package is held to [FK_MORPHO_INTER_CONTRACT; default ca1-interneurons] |
 | `--seeded` | `1` | 1 = the sorted units are put at the places fiber-morpho-localize fitted and the rest is packed around them; 0 = a random volume (needs FK_MORPHO_PACK_MATCH) [FK_MORPHO_PACK_SEEDED; default 1] |

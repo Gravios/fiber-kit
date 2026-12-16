@@ -100,6 +100,9 @@ def main():
         r3 = loc("r-e", [], "derived.tsv")
         check(r3.returncode == 0 and "r.yaml" in r3.stdout and body(os.path.join(tmp, "derived.tsv")) == body(os.path.join(tmp, "explicit.tsv")),
               "a derived session without a file of its own uses the root's" + ("" if r3.returncode == 0 else ": " + r3.stderr[-300:]))
+        r3b = loc("r", ["--lineage", "e"], "lineage.tsv")
+        check(r3b.returncode == 0 and body(os.path.join(tmp, "lineage.tsv")) == body(os.path.join(tmp, "explicit.tsv")) and "waveforms: r-e.spk.standard.2" in r3b.stdout,
+              "--base r --lineage e reads the signal base r-e" + ("" if r3b.returncode == 0 else ": " + r3b.stderr[-300:]))
         r4 = loc("r", ["--nsamp", "16"], "wrong.tsv")
         check(r4.returncode != 0 or body(os.path.join(tmp, "wrong.tsv")) != body(os.path.join(tmp, "explicit.tsv")), "a flag on the command line wins over the file (a wrong --nsamp is used, and shows)")
         bare = os.path.join(tmp, "bare"); os.makedirs(bare)

@@ -5,16 +5,18 @@ The pipeline stage of `fiber-morpho localize` (docs/morphology.md): the same fit
 every stage is called and writing files named the way every stage names them.
 
     fiber-morpho-localize <session> <group> [--clu-method stderiv] [--clu-stage <tag>] [--out-tag <tag>]
+                          [--lineage <codes>]      e.g. e: the sort of <session>-e
 
 Reads   <base>.clu.<method>.<g>.<in>  (+ .clc when it has one), the raw <base>.spk.standard.<g>,
         the session's parameter file (channels, samples, rate, probe) and the pyramidal package
         (FK_MORPHO_PYR), held to its contract (FK_MORPHO_PYR_CONTRACT).
 Writes  <base>.fk-cpos.<method>.<g>.<out>          a position per cluster and per atom
         <base>.morpho-audit.<method>.<g>.<out>.tsv what each fit rests on (FK_MORPHO_AUDIT)
-        <base>.morpho-table.<g>.npz                the position table of the group: it depends on the
-                                                   sites, the package and the grid, not on the sort, so
-                                                   it has no method and no tag; rebuilt when one of
-                                                   those changed.
+        <root>.morpho-table.<g>.npz                the position table of the group: it depends on the
+                                                   sites, the package and the grid, not on the sort or
+                                                   the signal, so it has no method and no tag and is
+                                                   the ROOT session's (<session> for <session>-e);
+                                                   rebuilt when one of those changed.
 No .clu is written: the stage labels nothing.  <out> defaults to <in>.
 
 Every FK_MORPHO_* knob is a flag here; precedence: flag > environment > $FK_CONFIG > default.
@@ -46,6 +48,9 @@ COMMON = {
                          "probe tip (dorsal CA1 from above), towards the top site (neocortex), or as "
                          "FIBER_PROBE_FLIP_Y leaves the probe file"),
     "FK_MORPHO_JOBS": ("jobs", int, -1, "worker processes for simulating the cells (-1 = all cores)"),
+    "FK_MORPHO_LINEAGE": ("lineage", str, "", "the cleaning codes of the recording the sort was made on, as the "
+                          "ndm pipeline names it: e = <session>-e (EMG removed), es1 = <session>-es1 (and the "
+                          "round-1 units subtracted); empty = the session as given"),
 }
 KNOBS = {
     "FK_MORPHO_STEP": ("step", float, 5.0, "grid step along the shank and away from it, um"),
@@ -95,16 +100,35 @@ def package_dir(path, base):
 
 
 def names(base, elec, method, tag):
-    """The files the two morpho stages write, by the session naming convention."""
+    """The files the two morpho stages write, by the session naming convention.
+
+    A cleaned recording is its own signal base (<session>-e, <session>-es1: neurosuite-3's
+    lineage codes), and what is fitted on its spikes takes that base, like every product of it.
+    The position table and the simulated cells do not come from the signal -- they depend on the
+    sites, the packages and the grid -- so they are the ROOT session's: one table serves the raw
+    session and every cleaned version of it.
+    """
+    root = nio.parse_signal_base(base)[0]
     return dict(
         cpos=nio.session_path(base, "fk-cpos", elec, variant=method, tag=tag),
         audit=nio.session_path(base, "morpho-audit", elec, variant=method, tag=tag) + ".tsv",
-        table=nio.session_path(base, "morpho-table", elec) + ".npz",
+        table=nio.session_path(root, "morpho-table", elec) + ".npz",
         pack=nio.session_path(base, "morpho-pack", elec, variant=method, tag=tag) + ".tsv",
         cells=nio.session_path(base, "morpho-cells", elec, variant=method, tag=tag) + ".tsv",
         waves=nio.session_path(base, "morpho-pack", elec, variant=method, tag=tag) + ".npz",
-        cache=nio.session_path(base, "morpho-src", elec),
+        cache=nio.session_path(root, "morpho-src", elec),
     )
+
+
+def apply_lineage(a):
+    """a.base as the signal base FK_MORPHO_LINEAGE / --lineage names (neuro_io.with_lineage)."""
+    try:
+        new = nio.with_lineage(a.base, a.lineage)
+    except ValueError as e:
+        raise SystemExit(f"[{a.stage}] {e}") from None
+    if new != a.base:
+        print(f"[{a.stage}] signal base {new} (lineage -{str(a.lineage).lstrip('-')})")
+    a.base = new
 
 
 def common_args(a):
@@ -153,6 +177,7 @@ def main(argv=None):
     _stages.add_io_aliases(ap, STAGE)
     a = ap.parse_args(argv)
     a.stage = STAGE
+    apply_lineage(a)
     tag = a.out_tag or a.clu_stage
     nm = names(a.base, a.elec, a.clu_method, tag)
     cmd = ["localize", "--base", a.base, "--group", str(a.elec), "--variant", a.clu_method, "--tag", a.clu_stage,

@@ -436,6 +436,33 @@ def parse_signal_base(base):
     return base, []
 
 
+def with_lineage(base, lineage):
+    """The signal base <base>-<lineage> for a root session `base` and a sequence of cleaning codes
+    (neurosuite-3's lineage: e = EMG removed, s<r> = the units of round r subtracted, c, a, w), e.g.
+    ("rat01", "es1") -> "rat01-es1".  An empty lineage returns `base` as it is.
+
+    A base that already carries a lineage is accepted when it is this one (the codes are then not
+    added twice) and refused when it is another: two answers to which recording is meant.  Codes
+    that are not a lineage are refused.  ValueError in both cases.
+    """
+    lin = str(lineage or "").strip().lstrip("-")
+    if not lin:
+        return base
+    if not _LINEAGE_RE.match(lin):
+        raise ValueError(f"'{lineage}' is not a sequence of cleaning codes (e, s<round>, c, a, w; e.g. e, es1)")
+    b = base.rstrip("/")
+    for ext in (".yaml", ".yml"):
+        if b.endswith(ext):
+            b = b[:-len(ext)]
+    root, codes = parse_signal_base(b)
+    if codes:
+        if "".join(codes) == lin:
+            return b
+        raise ValueError(f"{os.path.basename(b)} is already the signal base -{''.join(codes)}; "
+                         f"the lineage asked for is -{lin}")
+    return f"{root}-{lin}"
+
+
 def session_path(base, type_, group, variant="", tag=""):
     """Canonical neurosuite-3 path:  <base>.<type>[.<variant>].<group>[.<tag>].
 
