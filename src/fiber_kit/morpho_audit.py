@@ -46,6 +46,9 @@ import numpy as np
 # what any hippocampal neuron does, so that a flagged cell is a broken input
 # and not a matter of opinion.  The pyramidal and interneuron entries differ
 # where the two classes differ by construction (spike width, membrane area).
+# Sites spread by twice this across the shank count as staggered.
+STAGGER_UM = 5.0
+
 BOUNDS = dict(
     soma_diam_um=(8.0, 40.0),          # CA1 somata are roughly 10-25 um across
     dend_diam_um=(0.3, None),          # below this a "diameter" is a tracing placeholder
@@ -58,7 +61,7 @@ BOUNDS = dict(
 
 
 # ── geometry ────────────────────────────────────────────────────────────────
-def geometry_report(site_xy, depths):
+def geometry_report(site_xy, depths, xs=None):
     """What the position grid can reach on this site geometry.
 
     The table places the soma at (0, depth) in the frame where the group's first
@@ -71,7 +74,14 @@ def geometry_report(site_xy, depths):
                    outermost sites along y
       apical_side  share of the sites that lie on the apical (+y) side of the
                    soma at the middle depth of the grid
+      stagger      half the spread of the sites across the shank (um)
+      x_centre     the shank's centre across the shank, measured from the first site (um)
       warnings     list of strings, empty when there is nothing to say
+
+    xs: the grid's offsets across the shank, if the caller has them.  With sites
+    staggered across the shank and a grid that holds one offset alone, a cell
+    anywhere else across the shank cannot be represented, and that is said.  (Without xs nothing is
+    said about it: the function is then only asked about depth.)
     """
     xy = np.asarray(site_xy, float)
     y = xy[:, 1] - xy[0, 1]
@@ -94,8 +104,20 @@ def geometry_report(site_xy, depths):
     if direction < 0 and strictly:
         warn.append("site y falls with the channel order; the model's apical axis (+y) "
                     "points to the FIRST site's side of the shank")
+    stagger = 0.5 * float(xy[:, 0].max() - xy[:, 0].min()) if len(xy) else 0.0
+    # x, like depth, is measured from the first site
+    centre = 0.5 * float(xy[:, 0].max() + xy[:, 0].min()) - float(xy[0, 0]) if len(xy) else 0.0
+    if xs is not None:
+        xv = np.atleast_1d(np.asarray(xs, float))
+        if stagger >= STAGGER_UM and float(xv.max() - xv.min()) < 1e-9:
+            warn.append(
+                f"the sites are staggered +-{stagger:.0f} um across the shank and the grid keeps "
+                "every cell in the column of the FIRST site: a cell elsewhere across the shank "
+                "gives a profile that alternates between neighbouring sites, which no entry can "
+                f"reproduce.  Give the grid an offset across the shank (the shank's centre is at "
+                f"x = {centre:+.0f} um; e.g. --x-min {centre - 40:.0f} --x-max {centre + 40:.0f})")
     return dict(y_rel=y, direction=direction, span=span, soma_inside=strictly,
-                apical_side=apical, warnings=warn)
+                apical_side=apical, stagger=stagger, x_centre=centre, warnings=warn)
 
 
 def geometry_signature(site_xy):
@@ -105,7 +127,30 @@ def geometry_signature(site_xy):
     return hashlib.sha1(xy.astype("<f8").tobytes()).hexdigest()[:12]
 
 
-def table_meta(site_xy, rotations, depths, laterals, kinds, sim=None, version=""):
+def _span(v):
+    v = np.atleast_1d(np.asarray(v, float))
+    return "%g:%g:%d" % (v.min(), v.max(), len(v))
+
+
+def grid_differences(meta, rotations, depths, laterals, xs):
+    """Where a cached table's recorded grid differs from the one asked for.
+
+    A list of strings, empty if they agree or the table records no grid.  A
+    cached table is used as it is; this only says that the options had no effect.
+    """
+    want = dict(rotations=",".join("%g" % r for r in rotations), depth=_span(depths),
+                lateral=_span(laterals), x=_span(xs))
+    out = []
+    for k, w in want.items():
+        have = (meta or {}).get(k)
+        if have is None and k == "x" and (meta or {}).get("geometry"):
+            have = "0:0:1"                    # a recorded table from before the x dimension
+        if have is not None and have != w:
+            out.append(f"{k}: table {have}, asked {w}")
+    return out
+
+
+def table_meta(site_xy, rotations, depths, laterals, kinds, sim=None, version="", xs=(0.0,)):
     """What a cached table must be able to say about itself."""
     d = np.asarray(depths, float); la = np.asarray(laterals, float)
     kn = sorted(set((kinds or {}).values()))
@@ -113,7 +158,7 @@ def table_meta(site_xy, rotations, depths, laterals, kinds, sim=None, version=""
                 n_sites=str(len(np.asarray(site_xy))),
                 rotations=",".join("%g" % r for r in rotations),
                 depth="%g:%g:%d" % (d.min(), d.max(), len(d)),
-                lateral="%g:%g:%d" % (la.min(), la.max(), len(la)),
+                lateral="%g:%g:%d" % (la.min(), la.max(), len(la)), x=_span(xs),
                 kinds=",".join(kn), sim=str(sim or ""), built_with=str(version))
 
 
@@ -327,7 +372,10 @@ def fit_detail(table, prof, tol=1e-9):
     """The best entry, where it sits on the grid, and the best OTHER morphology.
 
     Returns the dict PositionTable.fit returns, extended by:
-      depth_edge / lateral_edge   -1 at the low end of the grid, +1 at the high end, 0 inside
+      depth_edge / lateral_edge / x_edge
+                                  -1 at the low end of the grid, +1 at the high end, 0 inside
+                                  (x_edge is 0 for a table that holds one offset alone)
+      x                           offset across the shank from the first site (0 for a table without it)
       runner_up, runner_up_rmse   the best entry among the other morphologies
       margin                      runner_up_rmse - rmse (0 when the table has one morphology)
       model                       the table's profile at the best entry
@@ -335,9 +383,10 @@ def fit_detail(table, prof, tol=1e-9):
     q = np.asarray(prof, float)
     e = np.sqrt(((table.profiles - q) ** 2).mean(1))
     j = int(np.argmin(e))
-    rot, dy, lat = table.grid[j]
-    names = np.asarray(table.names)
     g = table.grid
+    rot, dy, lat = g[j][:3]
+    xo = float(g[j][3]) if g.shape[1] > 3 else 0.0
+    names = np.asarray(table.names)
 
     def edge(v, col):
         lo, hi = float(g[:, col].min()), float(g[:, col].max())
@@ -352,6 +401,7 @@ def fit_detail(table, prof, tol=1e-9):
     else:
         ru, ru_e = "", float(e[j])
     return dict(morphology=str(names[j]), rot=float(rot), depth=float(dy), lateral=float(lat),
+                x=xo, x_edge=edge(xo, 3) if g.shape[1] > 3 else 0,
                 rmse=float(e[j]), index=j, depth_edge=edge(dy, 1), lateral_edge=edge(lat, 2),
                 runner_up=ru, runner_up_rmse=ru_e, margin=ru_e - float(e[j]),
                 model=np.asarray(table.profiles[j], float))
@@ -373,7 +423,7 @@ def point_source_rmse(prof, site_xy):
         return float("nan")
 
 
-REPORT_COLS = ["cluster", "atom", "n", "rmse", "depth_edge", "lateral_edge", "runner_up",
+REPORT_COLS = ["cluster", "atom", "n", "rmse", "depth_edge", "lateral_edge", "x_edge", "runner_up",
                "runner_up_rmse", "margin", "point_rmse", "profile", "model"]
 
 
@@ -382,7 +432,8 @@ def write_report(path, rows, header=()):
         fh.write("# audit of a fiber-morpho localize run; one row per row of the sidecar\n")
         for h in header:
             fh.write("# " + h + "\n")
-        fh.write("# depth_edge / lateral_edge: -1 low end of the grid, +1 high end, 0 inside\n")
+        fh.write("# depth_edge / lateral_edge / x_edge: -1 low end of the grid, +1 high end, "
+                 "0 inside\n")
         fh.write("# margin: rmse of the best OTHER morphology minus rmse; point_rmse: "
                  "monopole + dipole on the same profile\n")
         fh.write("\t".join(REPORT_COLS) + "\n")
@@ -400,8 +451,9 @@ def summarize_fits(rows, max_rmse=0.06):
         return []
     rm = np.array([r["rmse"] for r in c]); pr = np.array([r["point_rmse"] for r in c])
     de = sum(1 for r in c if r["depth_edge"]); le = sum(1 for r in c if r["lateral_edge"])
+    xe = sum(1 for r in c if r.get("x_edge", 0))
     lines = [f"audit: {len(c)} clusters; {int(np.sum(rm > max_rmse))} above --max-rmse "
-             f"{max_rmse:g}; on the grid edge: depth {de}, lateral {le}"]
+             f"{max_rmse:g}; on the grid edge: depth {de}, lateral {le}, x {xe}"]
     if np.isfinite(pr).any():
         lines.append(f"  point source on the same profiles: median RMSE {np.nanmedian(pr):.4f} "
                      f"(morphology table {np.median(rm):.4f}); the table is better in "
@@ -415,4 +467,7 @@ def summarize_fits(rows, max_rmse=0.06):
     if le > 0.2 * len(c):
         lines.append("  [warn] more than a fifth of the fits sit on the lateral edge: widen "
                      "--lat-min / --lat-max")
+    if xe > 0.2 * len(c):
+        lines.append("  [warn] more than a fifth of the fits sit on the x edge: widen "
+                     "--x-min / --x-max")
     return lines

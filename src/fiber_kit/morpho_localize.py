@@ -53,18 +53,23 @@ def profile(waves):
 
 
 class PositionTable:
-    """Precomputed (morphology, rotation, depth, lateral) -> profile lookup.
+    """Precomputed (morphology, rotation, depth, lateral, x) -> profile lookup.
 
     Built once per probe geometry and reused for every cluster in the session.
     Entries carry their generating parameters so a fit is reportable, not just
     a number.
+
+    grid columns: rotation, depth, lateral (distance from the probe face), and
+    -- since 0.117.0 -- x, the offset across the shank within the probe plane,
+    measured from the first site as depth is.  A table from before has three
+    columns and reads as x = 0 everywhere.
     """
 
     __slots__ = ("profiles", "grid", "names", "meta")
 
     def __init__(self, profiles, grid, names, meta=None):
         self.profiles = np.asarray(profiles, float)   # (N, nchan)
-        self.grid = np.asarray(grid, float)           # (N, 3) rot, dy, lat
+        self.grid = np.asarray(grid, float)           # (N, 3|4) rot, dy, lat[, x]
         self.names = list(names)                      # (N,) morphology per row
         self.meta = meta or {}
 
@@ -72,9 +77,10 @@ class PositionTable:
         return len(self.profiles)
 
     def _row(self, j, err):
-        rot, dy, lat = self.grid[j]
-        return dict(morphology=self.names[j], rot=float(rot), depth=float(dy),
-                    lateral=float(lat), rmse=float(err), index=int(j))
+        g = self.grid[j]
+        return dict(morphology=self.names[j], rot=float(g[0]), depth=float(g[1]),
+                    lateral=float(g[2]), x=float(g[3]) if len(g) > 3 else 0.0,
+                    rmse=float(err), index=int(j))
 
     def fit(self, prof):
         """Nearest entry to a profile.  Returns dict with position and RMSE."""
@@ -130,7 +136,7 @@ def _one_morphology(args):
     is what lets this run in a worker process.
     """
     (path, kind, xy, rotations, depths, laterals, d_lambda, max_comp,
-     dt, t_stop, stim_amp, sigma) = args
+     dt, t_stop, stim_amp, sigma, xs) = args
     try:
         from . import morpho_geom as mg, morpho_cable as mc, morpho_eap as me
         from . import morpho_chan_ca1 as mca
@@ -144,28 +150,44 @@ def _one_morphology(args):
                      stim_amp=stim_amp, record_v=False)["im"]
     label = str(path).split("/")[-1].replace(".CNG.swc", "").replace(".swc", "")
     P, G = [], []
+    nch = len(xy)
     for rot in rotations:
         cr = mg.rotate_z(c, rot)
         for dy in depths:
-            for lat in laterals:
-                sites = me.sites_3d(xy - np.array([0.0, dy]), z=lat)
-                p = np.ptp(im @ me.transfer_matrix(cr, sites, **kw), 0)
+            # Every (lateral, x) of one depth in ONE transfer matrix: the sites of
+            # different entries are independent columns, so this is the same
+            # arithmetic as one call per entry, without the per-call overhead that
+            # an x dimension multiplies by its length.
+            combos = [(lat, x) for lat in laterals for x in xs]
+            sites = np.concatenate([me.sites_3d(xy - np.array([x, dy]), z=lat)
+                                    for lat, x in combos])
+            pp = np.ptp(im @ me.transfer_matrix(cr, sites, **kw), 0).reshape(len(combos), nch)
+            for (lat, x), p in zip(combos, pp):
                 if p.max() <= 0:
                     continue
-                P.append(p / p.max()); G.append((rot, dy, lat))
+                P.append(p / p.max()); G.append((rot, dy, lat, x))
     return label, P, G
 
 
 def build_table(morphologies, site_xy, kinds=None, rotations=(0, 90, 180, 270),
                 depths=None, laterals=None, d_lambda=0.5, max_comp=550,
                 dt=0.02, t_stop=9.0, stim_amp=8.0, sigma=None, progress=None,
-                jobs=1, meta=None):
+                jobs=1, meta=None, xs=None):
     """Simulate each morphology once, then sweep positions with matmuls.
 
     site_xy must be the group's own geometry RE-REFERENCED to its first site.
     A .probe file gives absolute array coordinates -- group 5 of a Buzsaki64L
     sits near x = 1000 um -- and using them unshifted puts the electrode a
     millimetre from a cell simulated at the origin.
+
+    xs: offsets of the soma ACROSS the shank within the probe plane (um),
+    measured -- as depth is -- from the first site.  The default is (0,), the
+    column of the first site, which is what every table before 0.117.0 was.  On
+    a probe whose sites are staggered left and right -- up to +-20.7 um on a
+    Buzsaki64L -- a cell elsewhere across the shank gives a profile that
+    alternates between neighbouring sites, and no entry at x = 0 can reproduce
+    it.  One traced CA1 pyramidal cell on sirotaA-jg-000005-20120316 group 7:
+    median RMSE 0.154 at x = 0 alone, 0.064 with xs = -40..40 um.
 
     meta: extra entries for the table's own record (morpho_audit.table_meta
     supplies the site geometry, the grid and the presets), so that a cached
@@ -175,12 +197,13 @@ def build_table(morphologies, site_xy, kinds=None, rotations=(0, 90, 180, 270),
     laterals = np.arange(5, 71, 5.0) if laterals is None else np.asarray(laterals, float)
     xy = np.asarray(site_xy, float)
     xy = xy - xy[0]
+    xs = (0.0,) if xs is None else tuple(float(v) for v in np.atleast_1d(xs))
     # One task per morphology.  Loading dominates the per-cell cost (3.2 s of
     # 3.7 s excluding the sweep), and every stage -- load, simulate, sweep -- is
     # independent between cells, so this parallelises without any shared state.
     tasks = [(q, (kinds or {}).get(q, "pvbasket"), xy, tuple(rotations),
               np.asarray(depths, float), np.asarray(laterals, float),
-              d_lambda, max_comp, dt, t_stop, stim_amp, sigma)
+              d_lambda, max_comp, dt, t_stop, stim_amp, sigma, xs)
              for q in morphologies]
     P, Gd, nm = [], [], []
     jobs = max(1, int(jobs))
@@ -253,15 +276,18 @@ def split_half_floor(table, waves, n_rep=8, rng=None):
         q = rng.permutation(len(w)); h = len(q) // 2
         profs.append(profile(w[q[:h]])); profs.append(profile(w[q[h:]]))
     f = table.fit_many(profs)
-    d = [np.hypot(f[2 * k]["depth"] - f[2 * k + 1]["depth"],
-                  f[2 * k]["lateral"] - f[2 * k + 1]["lateral"])
-         for k in range(int(n_rep))]
+    d = [separation(f[2 * k], f[2 * k + 1]) for k in range(int(n_rep))]
     return float(np.median(d))
 
 
 def separation(a, b):
-    """Distance between two fits, in the probe's own micrometres."""
-    return float(np.hypot(a["depth"] - b["depth"], a["lateral"] - b["lateral"]))
+    """Distance between two fits, in the probe's own micrometres.
+
+    Depth, distance from the probe face, and the offset across the shank; a fit
+    from a table without the last is at x = 0.
+    """
+    return float(np.sqrt((a["depth"] - b["depth"]) ** 2 + (a["lateral"] - b["lateral"]) ** 2
+                         + (a.get("x", 0.0) - b.get("x", 0.0)) ** 2))
 
 
 # ── the two tests ───────────────────────────────────────────────────────────

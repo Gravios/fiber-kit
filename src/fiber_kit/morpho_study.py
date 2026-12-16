@@ -784,7 +784,7 @@ def _fk_version():
 def _audit_row(tab, prof, xy, cluster, atom, n):
     d = mau.fit_detail(tab, prof)
     return dict(cluster=cluster, atom=atom, n=n, rmse=d["rmse"], depth_edge=d["depth_edge"],
-                lateral_edge=d["lateral_edge"], runner_up=d["runner_up"],
+                lateral_edge=d["lateral_edge"], x_edge=d["x_edge"], runner_up=d["runner_up"],
                 runner_up_rmse=d["runner_up_rmse"], margin=d["margin"],
                 point_rmse=mau.point_source_rmse(prof, xy), profile=prof, model=d["model"])
 
@@ -805,15 +805,22 @@ def cmd_localize(args):
     _depths = np.arange(args.depth_min, args.depth_max + 1e-9, args.step)
     _laterals = np.arange(args.lat_min, args.lat_max + 1e-9, args.step)
     _rot = [float(v) for v in args.rotations.split(",")]
+    if args.x_max < args.x_min:
+        raise SystemExit("[localize] --x-max is below --x-min")
+    _xs = (np.arange(args.x_min, args.x_max + 1e-9, args.x_step)
+           if args.x_max > args.x_min else np.array([float(args.x_min)]))
     # The geometry is said out loud on every run: which way the shank runs
     # relative to the model's apical axis decides whether the grid can hold the
     # cells at all, and the only symptom of getting it wrong is a worse RMSE.
-    geo = mau.geometry_report(xy, _depths)
+    geo = mau.geometry_report(xy, _depths, xs=_xs)
     print("geometry: site y from the first site %s um (%s with the channel order); "
-          "apical axis +y; soma depths %g..%g um; signature %s"
+          "apical axis +y; soma depths %g..%g um; sites staggered +-%.0f um across the shank "
+          "(centre at x = %+.0f um from the first site), soma offsets x %s um; signature %s"
           % (", ".join("%.0f" % v for v in geo["y_rel"]),
              {1: "rising", -1: "falling", 0: "flat"}[geo["direction"]],
-             _depths.min(), _depths.max(), mau.geometry_signature(xy)))
+             _depths.min(), _depths.max(), geo["stagger"], geo["x_centre"],
+             ("%g..%g" % (_xs.min(), _xs.max())) if len(_xs) > 1 else ("%g only" % _xs[0]),
+             mau.geometry_signature(xy)))
     for w_ in geo["warnings"]:
         print("  [warn] " + w_)
 
@@ -969,6 +976,8 @@ def cmd_localize(args):
             raise SystemExit("[localize] " + msg + ".  Rebuild it (another --table path) "
                              "or pass --force-table to fit against it anyway")
         print(("  [warn] " if verdict != "ok" else "  ") + msg)
+        for d_ in mau.grid_differences(tab.meta, _rot, _depths, _laterals, _xs):
+            print("  [warn] the cached table is used as it was built — " + d_)
     else:
         if args.jobs < 0:
             args.jobs = os.cpu_count() or 1
@@ -977,10 +986,10 @@ def cmd_localize(args):
         t0 = time.time()
         tab = mlz.build_table(paths, xy,
                               rotations=_rot, depths=_depths, laterals=_laterals,
-                              kinds=kinds, jobs=args.jobs,
+                              kinds=kinds, jobs=args.jobs, xs=_xs,
                               meta=mau.table_meta(xy, _rot, _depths, _laterals, kinds,
                                                   sim="dt=0.02 t_stop=9 stim=8nA/1ms",
-                                                  version=_fk_version()),
+                                                  version=_fk_version(), xs=_xs),
                               progress=lambda k, n, lab: print(f"  [{k}/{n}] {lab}"))
         print(f"table: {len(tab)} positions from {len(paths)} morphologies "
               f"in {time.time()-t0:.0f}s")
@@ -1049,8 +1058,9 @@ def cmd_localize(args):
                              n=len(j), **fa,
                              floor=mlz.split_half_floor(tab, wa, n_rep=args.n_rep)))
 
+    # x is LAST: a reader that takes the first ten columns by position keeps working.
     cols = ["cluster", "atom", "chunk", "n", "morphology", "rot", "depth",
-            "lateral", "rmse", "floor"]
+            "lateral", "rmse", "floor", "x"]
     # NOT `.pos`: in a hippocampus session that extension already means the
     # animal's tracked position, and a file called <session>.pos sitting beside
     # <session>.whl would be read as behaviour by anyone scanning the directory.
@@ -1064,6 +1074,8 @@ def cmd_localize(args):
                  f"table={len(tab)} morphologies\n")
         fh.write("# atom=-1 is the whole cluster; floor is that population's own "
                  "split-half resolution in um\n")
+        fh.write("# depth: along the shank from the first site; lateral: from the probe face; "
+                 "x: across the shank within the probe plane, from the first site\n")
         fh.write("\t".join(cols) + "\n")
         for r in rows:
             fh.write("\t".join(
@@ -1077,8 +1089,12 @@ def cmd_localize(args):
     # and a grid that does not contain the cells is the commonest silent failure.
     gd = tab.grid
     cl_rows = [r for r in rows if r["atom"] < 0]
-    for name, col, key in (("depth", 1, "depth"), ("lateral", 2, "lateral")):
+    for name, col, key in (("depth", 1, "depth"), ("lateral", 2, "lateral"), ("x", 3, "x")):
+        if col >= gd.shape[1]:
+            continue
         lo, hi = float(gd[:, col].min()), float(gd[:, col].max())
+        if hi - lo < 1e-9:
+            continue
         ne = sum(1 for r in cl_rows if abs(r[key] - lo) < 1e-9 or abs(r[key] - hi) < 1e-9)
         if ne:
             print(f"  {ne} of {len(cl_rows)} cluster fits sit on the {name} edge of the grid "
@@ -1107,8 +1123,7 @@ def cmd_localize(args):
             if len(v) < 2:
                 continue
             v = sorted(v, key=lambda r: -r["n"])[:2]
-            sep = float(np.hypot(v[0]["depth"] - v[1]["depth"],
-                                 v[0]["lateral"] - v[1]["lateral"]))
+            sep = mlz.separation(v[0], v[1])
             fl = max([r["floor"] for r in v if np.isfinite(r["floor"])] or [0.0])
             thr = max(3 * fl, args.split_floor)
             if max(v[0]["rmse"], v[1]["rmse"]) > args.max_rmse:
@@ -1389,6 +1404,15 @@ def main(argv=None):
     lz.add_argument("--lat-min", type=float, default=2.5, dest="lat_min")
     lz.add_argument("--lat-max", type=float, default=70.0, dest="lat_max")
     lz.add_argument("--step", type=float, default=2.5)
+    lz.add_argument("--x-min", type=float, default=0.0, dest="x_min",
+                    help="soma offset ACROSS the shank within the probe plane, measured from "
+                         "the first site like depth; low end (um)")
+    lz.add_argument("--x-max", type=float, default=0.0, dest="x_max",
+                    help="high end; default 0 = the first site's column only, as every table "
+                         "before 0.117.0.  On a probe with staggered sites give a range around "
+                         "the shank's centre (printed in the geometry line): the table grows by "
+                         "the number of offsets")
+    lz.add_argument("--x-step", type=float, default=10.0, dest="x_step")
     lz.add_argument("--nsamp", type=int, default=42); lz.add_argument("--nchan", type=int, default=8)
     lz.add_argument("--sr", type=float, default=32552.0)
     lz.add_argument("--min-spikes", type=int, default=150, dest="min_spikes")

@@ -4,6 +4,16 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.117.0] — `fiber-morpho localize`: the cell can sit anywhere across the shank
+
+- **What was missing.** The position table moved a cell along the shank (`depth`) and away from the probe face (`lateral`), never across the shank within the probe plane: every cell sat in the column of the group's first site. On staggered sites (Buzsaki64L, ±8.6 … ±20.7 µm) a cell elsewhere across the shank gives a profile that alternates between neighbouring sites; recorded profiles do, and no entry could.
+- New options `--x-min`, `--x-max`, `--x-step` (µm, measured from the first site like `depth`); `build_table(..., xs=)`; the grid gets a fourth column `x`. **Default unchanged** (`x = 0` only): the same entries in the same order as before, and cached three-column tables load as `x = 0`. With staggered sites and the default the run warns and names the shank's centre.
+- The sidecar gets a column `x`, **last**. `separation()`, the split-half floor and the split scan count the offset. Audit: `x_edge`, the x range in the table's record, and a message when a cached table's grid is not the one asked for.
+- The entries of one depth are computed in one transfer matrix (same arithmetic; 9 offsets cost about 6× one).
+- **Measured** on sirotaA-jg-000005-20120316 group 7 (800 Hz, 32 units, x = −20 … 60 µm): median RMSE 0.121 → 0.047 (8 traced cells), 0.104 → 0.040 (71 estimated-diameter cells), 0.056 → 0.029 (71 placeholder cells). Control with the channels of each profile permuted: 0.159 → 0.106, 0.148 → 0.099, 0.107 → 0.067 — a larger table also fits nonsense better by 0.04–0.05, so for the placeholder cells the gain is not above the control.
+- **Limits.** 6–9 of 32 fits on the x edge of that range; offset and rotation are partly exchangeable on eight sites; no unit of known position to check against.
+- Test: `test_morpho_xoffset.py` (30 checks; negative controls: a profile from x = 0 stays at x = 0, an interior offset is not an edge, sites in a line and a grid with offsets are not warned, a table without a record says nothing)
+
 ## [0.116.0] — reconstructions without diameters: a gate in `fiber-morpho-fetch`, and an estimate
 
 - New module `morpho_diam`. `status()` reads the diameters as stored: `placeholder` (at most two distinct dendrite diameters, or a median ≤ 0.3 µm), `traced`, `estimated`

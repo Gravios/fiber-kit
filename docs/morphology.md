@@ -243,6 +243,58 @@ omissions `morpho_chan_ca1.INCOMPLETE` already lists.
 
 Test: `test/test_morpho_audit.py`.
 
+### The offset across the shank (`--x-min`, `--x-max`, `--x-step`)
+
+Up to 0.116.0 the table moved the cell in two directions only: along the shank
+(`depth`) and away from the probe face (`lateral`). Across the shank, within the
+probe plane, every cell sat in the column of the group's first site. On a probe whose
+sites alternate left and right of the shank's centre (Buzsaki64L: ±8.6 … ±20.7 µm)
+a cell anywhere else across the shank is nearer to every second site, and its
+profile alternates between neighbours. Recorded profiles do that; no entry of the
+old table could.
+
+```
+fiber-morpho localize ... --x-min -20 --x-max 60 --x-step 10
+```
+
+- `x` is measured **from the first site**, like `depth`. The geometry line of every
+  run prints where the shank's centre is in that coordinate (`centre at x = +19 um`
+  for group 7 of a Buzsaki64L); put the range around it.
+- **The default is unchanged**: `--x-min 0 --x-max 0`, the table of before, entry
+  for entry (tested against one transfer matrix per entry). With staggered sites
+  and that default the run prints a warning. The default was left alone because the
+  table grows by the number of offsets (nine here) and because existing cached
+  tables stay valid.
+- The sidecar gets a column `x`, **last**, after `floor`. Distances between fits
+  (the split-half floor, the split scan, `separation`) count it. The audit gets
+  `x_edge`. A cached table records its x range; one built without offsets is used
+  as built, and the run says that the `--x-*` options had no effect.
+- Cost: the entries of one depth are computed in one transfer matrix, so nine
+  offsets cost about six times one, not nine.
+
+Measured on sirotaA-jg-000005-20120316 group 7 (800 Hz, 32 units of the 39-unit
+reference, 5 µm grid, x = −20 … 60 µm in steps of 10; median RMSE of the fit):
+
+| cells | x = 0 only | with x | channels permuted, x = 0 only | permuted, with x |
+|---|---|---|---|---|
+| 8 traced (Turner) | 0.121 | 0.047 | 0.159 | 0.106 |
+| 71 with estimated diameters | 0.104 | 0.040 | 0.148 | 0.099 |
+| 71 with placeholder diameters | 0.056 | 0.029 | 0.107 | 0.067 |
+
+The permuted columns are the control: the same profiles with their channels
+shuffled, which no cell at any position should fit. A table nine times larger fits
+them better as well (by 0.04–0.05), so that much of the gain is the table's
+size. For the traced and the estimated cells the real gain is larger (0.06–0.07)
+and the real profiles end at 0.4 of the permuted ones (0.7–0.76 before). For the
+placeholder cells the gain (0.027) is no larger than the control's (0.040): their
+low RMSE is in good part the flexibility of thin-dendrite cells, as the diameter
+section says.
+
+Limits: 6 to 9 of 32 fits sit on the x edge of that range, so it is not wide
+enough for every unit; with eight sites the offset and the rotation about the
+apical axis are partly exchangeable, and the fit has not been checked against a
+unit whose position is known.
+
 ## What a probe can resolve (`fiber-morpho identify`)
 
 A unit hops between morphologies when several (morphology, position, orientation) explain its
