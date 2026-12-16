@@ -4,6 +4,17 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.116.0] — reconstructions without diameters: a gate in `fiber-morpho-fetch`, and an estimate
+
+- New module `morpho_diam`. `status()` reads the diameters as stored: `placeholder` (at most two distinct dendrite diameters, or a median ≤ 0.3 µm), `traced`, `estimated`
+- **Gate.** `fiber-morpho-fetch fetch|adopt --diam gate|estimate|off`, **default `gate`: a placeholder file is now refused** (it was adopted before). `off` adopts it and records `placeholder` in the manifest's new `diam` column; `verify` fails a placeholder the manifest does not own up to. `adopt()` and `validate()` called from code keep their old behaviour unless given `diam=`. A manifest without the column still reads
+- **Estimate.** `log d = a + b·log(tips below) + c·(path distance / 100 µm)` per neurite type, soma at the calibration's median, fitted on reconstructions of the same class whose diameters were traced and follow the branching. `fiber-morpho-fetch diameters status|fit|estimate`; `--diam estimate --diam-cal C` adopts a copy `<name>.diam-est.CNG.swc` with the source's metadata. The copy says in its header that its diameters are not measurements; a source is never overwritten
+- Shipped calibration `ca1-pyramidal`: 82 rat CA1 pyramidal cells from NeuroMorpho.Org (4 archives); apical b = 0.36, basal 0.25 (Rall's law would be 0.67), tip 0.59 µm, soma 13.7 µm. No interneuron calibration
+- **Measured.** Leave-one-cell-out: diameters within a factor 1.43 (the placeholder: 2.7), membrane area 0.98 of the truth (10–90 %: 0.64–1.22); a whole archive held out: factor 1.28–1.54. On 12 held-out cells, starting from a 0.25 µm copy: somatic peak +53 mV (true +55, placeholder +76), field at 30 µm 46 µV (true 50, placeholder 11), 8-site profile RMSE against the true cell 0.070 (placeholder 0.212), better in 12 of 12
+- The reference pyramidal set (71 files): membrane 3,904 → 12,739 µm², somatic peak +213 → +58 mV
+- **Limits.** One rule per class: the cell-to-cell spread of calibre is gone, and 0.070 is the size of a localisation's fit error. And on sirotaA-jg-000005-20120316 group 7 (800 Hz, 30 units, shank mirrored) the estimated cells fit *worse* than the placeholder ones: median RMSE 0.112 against 0.048, level with 8 traced cells (0.117). The placeholder cells fit because a tiny cell is nearly a point source; the pyramidal forward model with a realistic calibre does not reproduce these footprints. Not resolved here
+- Test: `test_morpho_diam.py` (43 checks; negative controls: diameters unrelated to the branching, another class's rule, a traced file under the gate, `status` without a placeholder)
+
 ## [0.115.0] — `fiber-morpho localize`: an audit of the run (geometry, cells, table, fit)
 
 - New module `morpho_audit` and four options of `fiber-morpho localize`: `--audit FILE`, `--audit-cells FILE`, `--flip-y`, `--force-table`. The sidecar is unchanged, and the same file with and without an audit

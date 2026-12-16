@@ -44,7 +44,14 @@ UA = "fiber-kit/morpho_fetch (research use; contact via repository)"
 # remembered: region and species catch the dentate-for-CA1 substitution, and
 # the axonal length catches a dendrite-only reconstruction.
 FIELDS = ("neuron_name", "archive", "species", "brain_region", "cell_type",
-          "note", "axon_um", "dend_um", "n_sections", "n_points", "sha1", "url")
+          "note", "axon_um", "dend_um", "n_sections", "n_points", "sha1", "url", "diam")
+
+# What to do with a reconstruction whose diameters are not measurements
+# (morpho_diam.status == "placeholder"):
+#   gate      refuse it, as the axon gate refuses a dendrite-only cell (default)
+#   estimate  write a copy with estimated diameters and adopt THE COPY
+#   off       adopt it as it is and record `placeholder` in the manifest
+DIAM_MODES = ("gate", "estimate", "off")
 
 
 def _get(url, timeout=30, retries=3, pause=1.0):
@@ -138,19 +145,31 @@ def download(rec, dest, overwrite=False):
 
 
 # ── validation ──────────────────────────────────────────────────────────────
-def validate(path, min_axon_um=0.0, max_comp=4000, d_lambda=0.25):
+def validate(path, min_axon_um=0.0, max_comp=4000, d_lambda=0.25, diam="off"):
     """Load a reconstruction and report what it is; raise if unusable.
 
-    The two hard failures are the ones experience has produced: a morphology
-    that does not form a single tree (which morpho_geom refuses rather than
-    simulating as fragments), and one whose axon is missing when the caller
-    said the axon matters.  Everything else is reported for the manifest and
-    left to the caller's judgement.
+    The hard failures are the ones experience has produced: a morphology that
+    does not form a single tree (which morpho_geom refuses rather than
+    simulating as fragments), one whose axon is missing when the caller said
+    the axon matters, and -- with diam="gate" -- one whose diameters are a
+    placeholder: such a file loads and runs, as a cell with a tenth of a
+    neuron's membrane.  Everything else is reported for the manifest and left
+    to the caller's judgement.  The function itself defaults to diam="off" so
+    that a caller who only wants the measurements gets them; the command line
+    defaults to the gate.
     """
     try:
-        from . import morpho_geom as mg
+        from . import morpho_geom as mg, morpho_diam as mdm
     except ImportError:
         import morpho_geom as mg
+        import morpho_diam as mdm
+    dst = mdm.status(path) if str(path).lower().endswith(".swc") else dict(
+        status="traced", distinct=0, median_um=float("nan"), soma_um=float("nan"))
+    if diam == "gate" and dst["status"] == "placeholder":
+        raise ValueError(
+            f"{os.path.basename(path)}: placeholder diameters ({dst['distinct']} distinct "
+            f"value(s), median {dst['median_um']:.2f} um, soma {dst['soma_um']:.1f} um) — "
+            "traced without diameters; --diam estimate writes a copy with estimated ones")
     secs = mg.load(path)
     c = mg.compartmentalize(secs, d_lambda=d_lambda, max_comp=max_comp)
     axon = float(c.L[c.type == mg.AXON].sum())
@@ -162,6 +181,8 @@ def validate(path, min_axon_um=0.0, max_comp=4000, d_lambda=0.25):
     npts = sum(1 for ln in open(path, errors="ignore")
                if ln.strip() and not ln.lstrip().startswith("#"))
     return dict(n_sections=len(secs), n_comps=len(c), axon_um=axon, dend_um=dend,
+                diam=dst["status"], diam_distinct=dst["distinct"],
+                diam_median_um=dst["median_um"], soma_um=dst["soma_um"],
                 n_points=npts, total_um=float(c.L.sum()),
                 y_min=float(c.mid[:, 1].min()), y_max=float(c.mid[:, 1].max()),
                 roots=int((c.parent < 0).sum()))
@@ -209,32 +230,72 @@ def write_manifest(path, rows):
         fh.write("# morphologies used by fiber-morpho — written by morpho_fetch.\n")
         fh.write("# axon_um is the gate: a dendrite-only reconstruction cannot carry\n")
         fh.write("# the off-peak extracellular field and must not be used for one.\n")
+        fh.write("# diam: traced | placeholder (adopted with --diam off) | "
+                 "estimated:<calibration> (a copy written by morpho_diam).\n")
         fh.write("\t".join(FIELDS) + "\n")
         for k in sorted(by):
             fh.write("\t".join(str(by[k].get(c, "")) for c in FIELDS) + "\n")
     return len(by)
 
 
-def adopt(paths, manifest, meta=None, min_axon_um=0.0):
+def _name(path):
+    return os.path.basename(str(path)).replace(".CNG.swc", "").replace(".swc", "")
+
+
+def gate_diameters(path, diam="gate", cal=None, dest=None, min_axon_um=0.0):
+    """validate() with the diameter policy applied.  Returns (path_to_adopt, v, diam_field).
+
+    With diam="estimate" a placeholder file is not adopted: a copy with estimated
+    diameters is written beside it (or into `dest`) and validated in its place.
+    A file whose diameters were traced is adopted as it is under every policy.
+    """
+    if diam not in DIAM_MODES:
+        raise ValueError(f"diam must be one of {DIAM_MODES}, not {diam!r}")
+    try:
+        from . import morpho_diam as mdm
+    except ImportError:
+        import morpho_diam as mdm
+    if diam == "estimate" and str(path).lower().endswith(".swc") \
+            and mdm.status(path)["status"] == "placeholder":
+        if cal is None:
+            raise ValueError("--diam estimate needs --diam-cal: a shipped calibration "
+                             f"({', '.join(sorted(mdm.CALIBRATIONS))}) or a json from "
+                             "`fiber-morpho-fetch diameters fit`.  The calibration must be "
+                             "of the cell class being estimated")
+        c = mdm.load_calibration(cal) if isinstance(cal, str) else cal
+        out = os.path.join(dest or os.path.dirname(os.path.abspath(path)),
+                           mdm.estimated_name(path))
+        mdm.estimate_file(path, out, c)
+        v = validate(out, min_axon_um=min_axon_um, diam="off")
+        return out, v, "estimated:" + str(c.get("label", ""))
+    v = validate(path, min_axon_um=min_axon_um, diam=diam)
+    return path, v, v["diam"]
+
+
+def adopt(paths, manifest, meta=None, min_axon_um=0.0, diam="off", diam_cal=None):
     """Validate local files and add them to the manifest.
 
     This is the path that does not need the network, and the one to use for
     files fetched by hand.  Metadata that only the archive knows -- species,
     region, cell type -- is taken from `meta` if supplied and left blank
     otherwise, blank being honest rather than guessed.
+
+    diam: the diameter policy (DIAM_MODES).  With "estimate" the row describes
+    the estimated copy, named <name>.diam-est, and keeps the source's metadata.
     """
     rows = read_manifest(manifest)
     added, failed = [], []
     for p in paths:
         try:
-            v = validate(p, min_axon_um=min_axon_um)
+            src_name = _name(p)
+            p, v, dfield = gate_diameters(p, diam=diam, cal=diam_cal, min_axon_um=min_axon_um)
         except Exception as e:                        # noqa: BLE001
             failed.append((p, str(e))); continue
-        name = os.path.basename(p).replace(".CNG.swc", "").replace(".swc", "")
-        r = dict((meta or {}).get(name, {}))
+        name = _name(p)
+        r = dict((meta or {}).get(src_name, (meta or {}).get(name, {})))
         r.update(neuron_name=name, axon_um="%.0f" % v["axon_um"],
                  dend_um="%.0f" % v["dend_um"], n_sections=v["n_sections"],
-                 n_points=v["n_points"], sha1=sha1_of(p))
+                 n_points=v["n_points"], sha1=sha1_of(p), diam=dfield)
         r.setdefault("url", "local")
         rows.append(r); added.append((p, v))
     write_manifest(manifest, rows)
@@ -242,6 +303,94 @@ def adopt(paths, manifest, meta=None, min_axon_um=0.0):
 
 
 # ── CLI ─────────────────────────────────────────────────────────────────────
+def _diam_status(path):
+    try:
+        from . import morpho_diam as mdm
+    except ImportError:
+        import morpho_diam as mdm
+    try:
+        return mdm.status(path)["status"] if str(path).lower().endswith(".swc") else "traced"
+    except Exception:                                 # noqa: BLE001
+        return "unreadable"
+
+
+def _diam_args(p):
+    p.add_argument("--diam", choices=DIAM_MODES, default="gate",
+                   help="a reconstruction with placeholder diameters: refuse it (gate), "
+                        "adopt a copy with estimated diameters (estimate), or adopt it as "
+                        "it is (off)")
+    p.add_argument("--diam-cal", default=None, dest="diam_cal",
+                   help="calibration for --diam estimate: a shipped name or a json from "
+                        "`diameters fit`; must be of the cell class being estimated")
+
+
+def _cmd_diameters(args):
+    try:
+        from . import morpho_diam as mdm
+    except ImportError:
+        import morpho_diam as mdm
+    if args.action == "status":
+        cnt = {}
+        for p in args.files:
+            st = mdm.status(p)
+            cnt[st["status"]] = cnt.get(st["status"], 0) + 1
+            print("  %-12s %-30s %4d distinct  median %5.2f um  soma %5.1f um  rho %5.2f%s"
+                  % (st["status"], os.path.basename(p)[:30], st["distinct"], st["median_um"],
+                     st["soma_um"], st["rho"],
+                     "  can calibrate" if mdm.can_calibrate(st) else ""))
+        print("\n" + ", ".join(f"{v} {k}" for k, v in sorted(cnt.items())))
+        return 1 if cnt.get("placeholder") else 0
+    if args.action == "fit":
+        cal = mdm.fit(args.files, label=args.label)
+        with open(args.out, "w") as fh:
+            json.dump(cal, fh, indent=1)
+        print(f"{cal['n_cells']} of {len(args.files)} files can calibrate; soma "
+              f"{cal['soma_um']:.1f} um")
+        for k, q in cal["types"].items():
+            print("  %-6s log d = %+.3f %+.3f log(tips) %+.4f (dist/100 um);  sd %.2f,  "
+                  "%d points,  %.2f..%.2f um"
+                  % (k, q["a"], q["b"], q["c"], q["sd_log"], q["n"], q["d_min"], q["d_max"]))
+        for n_, why in cal["left_out"][:8]:
+            print(f"  left out {n_}: {why}")
+        if len(cal["left_out"]) > 8:
+            print(f"  ... and {len(cal['left_out']) - 8} more left out")
+        print(f"wrote {args.out}")
+        return 0
+    cal = mdm.load_calibration(args.cal)
+    os.makedirs(args.dest, exist_ok=True)
+    src_rows = {r.get("neuron_name", ""): r for r in read_manifest(args.manifest)} \
+        if args.manifest else {}
+    man = os.path.join(args.dest, MANIFEST)
+    rows = read_manifest(man)
+    done = skipped = bad = 0
+    for p in args.files:
+        try:
+            st = mdm.status(p)
+            if st["status"] != "placeholder" and not args.all:
+                print("  keep %-30s %s, not estimated" % (os.path.basename(p)[:30], st["status"]))
+                skipped += 1; continue
+            out = os.path.join(args.dest, mdm.estimated_name(p))
+            info = mdm.estimate_file(p, out, cal)
+            v_ = validate(out, min_axon_um=args.min_axon, diam="off")
+        except Exception as e:                        # noqa: BLE001
+            print("  FAIL %-30s %s" % (os.path.basename(p)[:30], str(e)[:70])); bad += 1; continue
+        r = dict(src_rows.get(_name(p), {}))
+        r.update(neuron_name=_name(out), axon_um="%.0f" % v_["axon_um"],
+                 dend_um="%.0f" % v_["dend_um"], n_sections=v_["n_sections"],
+                 n_points=v_["n_points"], sha1=sha1_of(out),
+                 diam="estimated:" + str(cal.get("label", "")))
+        r.setdefault("url", "local")
+        rows.append(r); done += 1
+        print("  ok   %-30s membrane %7.0f -> %7.0f um2, soma %.1f um"
+              % (os.path.basename(out)[:30], info["area_before_um2"], info["area_after_um2"],
+                 info["soma_um"]))
+    if done:
+        write_manifest(man, rows)
+    print(f"\n{done} estimated, {skipped} kept as traced, {bad} failed -> {args.dest}"
+          + (f" ({man})" if done else ""))
+    return 1 if bad and not done else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="fiber-morpho-fetch",
@@ -265,18 +414,43 @@ def main(argv=None):
     d.add_argument("--manifest", default=None)
     d.add_argument("--min-axon", type=float, default=0.0, dest="min_axon")
     d.add_argument("--limit", type=int, default=0)
+    _diam_args(d)
 
     a = sub.add_parser("adopt", help="validate local .swc files and record them")
     a.add_argument("files", nargs="+")
     a.add_argument("--manifest", required=True)
     a.add_argument("--min-axon", type=float, default=0.0, dest="min_axon")
     a.add_argument("--meta", default=None, help="json mapping neuron_name -> fields")
+    _diam_args(a)
 
     v = sub.add_parser("verify", help="re-validate everything in a manifest")
     v.add_argument("--manifest", required=True)
     v.add_argument("--dir", required=True)
 
+    g = sub.add_parser("diameters", help="are the diameters measurements; fit a calibre "
+                                         "rule on traced cells; estimate where they are not")
+    gs = g.add_subparsers(dest="action", required=True)
+    g1 = gs.add_parser("status", help="traced / placeholder / estimated, per file")
+    g1.add_argument("files", nargs="+")
+    g2 = gs.add_parser("fit", help="fit the rule on reconstructions with traced diameters")
+    g2.add_argument("files", nargs="+")
+    g2.add_argument("--out", required=True, help="calibration json")
+    g2.add_argument("--label", default="")
+    g3 = gs.add_parser("estimate", help="write copies with estimated diameters")
+    g3.add_argument("files", nargs="+")
+    g3.add_argument("--cal", required=True, help="shipped calibration name or a json from fit")
+    g3.add_argument("--dest", required=True, help="directory for the copies (not the source's)")
+    g3.add_argument("--manifest", default=None,
+                    help="the SOURCE manifest: its rows are carried over to "
+                         "<dest>/morphologies.tsv for the copies")
+    g3.add_argument("--all", action="store_true",
+                    help="also files whose diameters were traced (default: placeholders only)")
+    g3.add_argument("--min-axon", type=float, default=0.0, dest="min_axon")
+
     args = ap.parse_args(argv)
+
+    if args.cmd == "diameters":
+        return _cmd_diameters(args)
 
     if args.cmd in ("search", "fetch"):
         recs = search(args.q, args.fq, size=args.size, max_pages=args.max_pages)
@@ -300,20 +474,21 @@ def main(argv=None):
         for r in recs:
             try:
                 path, url = download(r, args.dest)
-                v_ = validate(path, min_axon_um=args.min_axon)
+                path, v_, dfield = gate_diameters(path, diam=args.diam, cal=args.diam_cal,
+                                                  min_axon_um=args.min_axon)
             except Exception as e:                    # noqa: BLE001
-                print("  SKIP %-26s %s" % (r.get("neuron_name", "?")[:26], str(e)[:70]))
+                print("  SKIP %-26s %s" % (r.get("neuron_name", "?")[:26], str(e)[:110]))
                 bad += 1; continue
-            rows.append(dict(neuron_name=r.get("neuron_name"), archive=r.get("archive"),
+            rows.append(dict(neuron_name=_name(path), diam=dfield, archive=r.get("archive"),
                              species=r.get("species"),
                              brain_region=",".join(r.get("brain_region") or []),
                              cell_type=",".join(r.get("cell_type") or []),
                              note=r.get("note", ""), axon_um="%.0f" % v_["axon_um"],
                              dend_um="%.0f" % v_["dend_um"], n_sections=v_["n_sections"],
                              n_points=v_["n_points"], sha1=sha1_of(path), url=url or ""))
-            print("  ok   %-26s axon %8.0f um  dend %8.0f um  %d sections"
-                  % (r.get("neuron_name", "?")[:26], v_["axon_um"], v_["dend_um"],
-                     v_["n_sections"]))
+            print("  ok   %-26s axon %8.0f um  dend %8.0f um  %d sections  diameters %s"
+                  % (_name(path)[:26], v_["axon_um"], v_["dend_um"],
+                     v_["n_sections"], dfield))
             okn += 1
         n = write_manifest(man, rows)
         print(f"\n{okn} added, {bad} skipped; manifest now lists {n} ({man})")
@@ -321,12 +496,13 @@ def main(argv=None):
 
     if args.cmd == "adopt":
         meta = json.load(open(args.meta)) if args.meta else None
-        added, failed = adopt(args.files, args.manifest, meta, args.min_axon)
+        added, failed = adopt(args.files, args.manifest, meta, args.min_axon,
+                              diam=args.diam, diam_cal=args.diam_cal)
         for p, v_ in added:
             print("  ok   %-30s %5d sections  axon %8.0f um  dend %8.0f um"
                   % (os.path.basename(p)[:30], v_["n_sections"], v_["axon_um"], v_["dend_um"]))
         for p, e in failed:
-            print("  FAIL %-30s %s" % (os.path.basename(p)[:30], e[:70]))
+            print("  FAIL %-30s %s" % (os.path.basename(p)[:30], e[:110]))
         print(f"\n{len(added)} adopted, {len(failed)} rejected -> {args.manifest}")
         return 1 if failed and not added else 0
 
@@ -342,7 +518,14 @@ def main(argv=None):
         if r.get("sha1") and h != r["sha1"]:
             print("  CHANGED %-28s manifest %s, file %s"
                   % (r["neuron_name"][:28], r["sha1"][:10], h[:10])); bad += 1; continue
-        print("  ok      %-28s axon %8s um" % (r["neuron_name"][:28], r.get("axon_um", "?")))
+        dst = _diam_status(p)
+        rec = r.get("diam", "")
+        if dst == "placeholder" and rec != "placeholder":
+            print("  PLACEHOLDER %-24s diameters are not measurements (manifest: %s); "
+                  "re-adopt with --diam estimate or --diam off"
+                  % (r["neuron_name"][:24], rec or "not recorded")); bad += 1; continue
+        print("  ok      %-28s axon %8s um  diameters %s"
+              % (r["neuron_name"][:28], r.get("axon_um", "?"), dst))
     print(f"\n{len(rows) - bad}/{len(rows)} verified")
     return 1 if bad else 0
 

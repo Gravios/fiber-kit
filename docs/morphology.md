@@ -57,6 +57,7 @@ provides.
 | `morpho_validate` | confronts the model with a curated sort (`fiber-morpho validate`) |
 | `morpho_envelope` | spike trains, per-spike footprints, and the **admissible merge envelope** |
 | `morpho_archetype` | parametric cells for one-factor-at-a-time sweeps |
+| `morpho_diam` | are a reconstruction's diameters measurements (the gate), and a calibre rule fitted on traced cells to estimate them where they are not |
 | `morpho_audit` | is a `localize` run trustworthy: geometry, the cells in the table, the table's own record, per-cluster fit diagnostics |
 | `morpho_study` | the `fiber-morpho` CLI |
 
@@ -1701,9 +1702,96 @@ fiber-morpho-fetch fetch --fq brain_region:CA1 --fq cell_type:interneuron \
 # files you fetched by hand — no network needed
 fiber-morpho-fetch adopt morph/*.swc --manifest morph/morphologies.tsv --min-axon 5000
 
+# a reconstruction with placeholder diameters is refused by default (--diam gate);
+# see "Diameters: a gate, and an estimate" below
+
 # re-check that files still match their recorded hashes
 fiber-morpho-fetch verify --manifest morph/morphologies.tsv --dir morph/
 ```
+
+### Diameters: a gate, and an estimate
+
+A reconstruction traced for its branching carries no diameters: the archive
+stores one placeholder radius on every dendrite point. The reference pyramidal
+set is such a set — all 71 files, 0.25 µm dendrites, somata 3.5 µm in the median
+(see [Auditing a localisation](#auditing-a-localisation-fiber-morpho-localize---audit)).
+The file forms one tree and passes the axon gate, and the cable model then runs a
+cell with a tenth of a neuron's membrane.
+
+**The gate.** `morpho_diam.status` reads the stored diameters: `placeholder` (at
+most two distinct dendrite diameters, or a median ≤ 0.3 µm), `traced`, or
+`estimated` (a file `morpho_diam` wrote). `fetch` and `adopt` take
+`--diam gate|estimate|off`, **default `gate`**: a placeholder file is refused,
+as a dendrite-only file is by `--min-axon`. `off` adopts it and records
+`placeholder` in the manifest's new `diam` column; `verify` fails a placeholder
+the manifest does not own up to. A manifest from before the column still reads.
+
+**The estimate.** For every dendrite point
+
+    log d = a + b·log(T) + c·(s / 100 µm)
+
+with T the terminal tips below the point and s the path distance from the soma;
+(a, b, c) per neurite type, the soma at the calibration's median. b = 2/3 would
+be Rall's 3/2 law with equal tips; the fit gives 0.36 (apical) and 0.25 (basal):
+real trunks are thinner than the power law makes them. The rule is fitted on
+reconstructions of the *same cell class* whose diameters were traced and follow
+the branching (≥ 4 distinct values, rank correlation with T ≥ 0.25).
+
+```bash
+fiber-morpho-fetch diameters status morph_pyr/*.swc          # traced / placeholder / estimated
+fiber-morpho-fetch diameters fit traced/*.swc --out cal.json --label my-class
+fiber-morpho-fetch diameters estimate morph_pyr/*.swc --cal ca1-pyramidal \
+    --dest morph_pyr_est --manifest morph_pyr/morphologies.tsv
+fiber-morpho-fetch adopt new/*.swc --manifest m.tsv --diam estimate --diam-cal ca1-pyramidal
+```
+
+The copy is `<name>.diam-est.CNG.swc`, says in its header that its diameters are
+not measurements, and is adopted under that name with the source's metadata. The
+source is never overwritten.
+
+Shipped calibration `ca1-pyramidal`: 82 rat CA1 pyramidal cells from
+NeuroMorpho.Org (Arnold_Johnston 18, Epsztein 25, Opitz 10, Turner 29; 38 of the
+first 120 records cannot calibrate). Tip 0.59 µm, apical trunk above 60 tips
+2.6 µm, soma 13.7 µm. There is **no interneuron calibration**; fit one before
+estimating interneurons.
+
+What the estimate is worth, measured on cells whose diameters are known:
+
+| | estimate | 0.25 µm placeholder |
+|---|---|---|
+| diameter error, leave-one-cell-out (82 cells) | factor 1.43 | factor 2.7 |
+| membrane area, estimated / true | 0.98 (10–90 %: 0.64–1.22) | about 0.4 |
+| with a whole archive held out | factor 1.28–1.54, area 0.90–1.05 | |
+| somatic peak, 12 held-out cells (true +55 mV) | +53 mV | +76 mV |
+| field 30 µm beside the soma (true 50 µV) | 46 µV | 11 µV |
+| 8-site profile RMSE against the true cell | 0.070 (max 0.128) | 0.212 (max 0.360) |
+
+The estimate starts from a copy with 0.25 µm dendrites and a 5.6 µm soma, so
+nothing of the true diameters is used. It is better than the placeholder in 12 of
+12 cells, and it is **not exact**: 0.070 is the size of a localisation's own fit
+error. It is a class's calibre rule; the cell-to-cell spread of calibre is gone.
+
+On the reference set (71 files → `morph_pyr_est`): membrane 3,904 → 12,739 µm²
+in the median, somatic peak +213 → +58 mV, field at 30 µm 9 → 44 µV.
+
+**And a result that has to be said with it.** On sirotaA-jg-000005-20120316
+group 7 (800 Hz, 30 curated units, shank mirrored) the table of estimated cells
+fits *worse* than the table of placeholder cells:
+
+| table | median RMSE | ≤ 0.06 |
+|---|---|---|
+| 71 placeholder cells | 0.048 | 17 of 30 |
+| the same 71, diameters estimated | 0.112 | 9 of 30 |
+| 8 cells with traced diameters (Turner) | 0.117 | |
+
+Estimated and traced cells agree with each other, so the estimate does what it
+should. The better fit of the placeholder cells is therefore not evidence for
+them: an electrically tiny cell is close to a point source, and a point source
+fits these eight numbers well. What the comparison shows is that **the pyramidal
+forward model with a realistic calibre does not reproduce the recorded
+footprints** — its field reaches further along the shank than the units' do. The
+trigger pulse that overlaps the spike, the uniform dendritic sodium density and
+the missing initial segment are the candidates; none is settled here.
 
 The manifest records `axon_um` and `dend_um` alongside archive, species, region
 and a SHA-1, so the region substitution and the dendrite-only case are
