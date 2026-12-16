@@ -296,6 +296,55 @@ enough for every unit; with eight sites the offset and the rotation about the
 apical axis are partly exchangeable, and the fit has not been checked against a
 unit whose position is known.
 
+### Fitting the size as well as the shape (`--amp-fit`, 0.122.0)
+
+`localize` fits the *normalised* profile: which sites are large relative to the
+largest. That fixes where along and across the shank a cell is. How far from the
+probe face it is, the normalised profile says only weakly — and the amplitude, which
+says it strongly, was divided out.
+
+The check that showed it: for each unit, real amplitude / the model's amplitude at
+the fitted place. The units of a group share one gain and one model, so the ratio
+should be one number. On group 7 of sirotaA-jg-000005-20120316 (40 units of an
+`fc_cluster` sort) it varied by a factor 1.7 and followed the fitted distance
+(r = 0.59): units put 5 µm from the probe were too small for that place, units put
+40–55 µm away two to four times too large.
+
+```
+fiber-morpho localize ... --amp-fit [--amp-tol 1.5] [--amp-rmse-tol 0.03]
+```
+
+- The table now records each entry's amplitude (µV of the model). **A table built
+  before 0.122.0 has none**: `--amp-fit` refuses it; delete the file.
+- All clusters are fitted together. Start from the shape-only fits and the median of
+  their ratios as the scale; refit every unit with cost
+  (RMSE / `--amp-rmse-tol`)² + (log ratio / log `--amp-tol`)²; take the new median
+  ratio as the scale; repeat until it moves by less than 1 %. A shape error of 0.03
+  weighs as much as a size off by a factor 1.5. Clusters 0 and 1 do not set the
+  scale (`--amp-min-cluster`).
+- Atoms and the split halves of the floor are fitted on the same scale.
+- Sidecar: one more column, `amp_ratio`, last (1 = the size the model gives at that
+  place), and the scale in a header line. The audit gets the column too and
+  describes the entry the fit chose.
+- **Default off**: without `--amp-fit` the sidecar is the one of before.
+
+Measured on those 40 units (profiles and amplitudes from the user's run, the 3.0
+million-entry table, 71 CA1 pyramidal cells with estimated diameters):
+
+| | shape alone | `--amp-fit` (1.5, 0.03) | `--amp-tol 1.25` |
+|---|---|---|---|
+| ratio between units, factor | 1.72 | 1.33 | 1.17 |
+| ratio against fitted distance, r | 0.59 | 0.43 | 0.20 |
+| median RMSE of the profile | 0.044 | 0.046 | 0.051 |
+| units moved by more than 10 µm from the probe face | — | 8 | 10 |
+| fits on a grid edge (depth / lateral / x) | 2 / 9 / 7 | 2 / 7 / 5 | 2 / 7 / 5 |
+
+The shape gets a little worse and the sizes much more consistent. What it cannot do:
+the real amplitudes are of the filtered recording and the table's of the unfiltered
+model, which the scale absorbs only as far as the filter takes the same share from
+every cell; cells differ in size by themselves (that is what `--amp-tol` stands
+for); and a unit that is not a pyramidal cell is still fitted as one.
+
 ## A packed volume (`fiber-morpho pack`)
 
 `localize` asks where one cell must sit to give one cluster's profile. `pack` fills

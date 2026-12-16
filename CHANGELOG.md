@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.122.0] — `fiber-morpho localize --amp-fit`: the size of a unit, not only its shape
+
+- **Why.** The fit used the normalised profile only, which constrains the distance from the probe weakly. On group 7 of sirotaA-jg-000005-20120316 (40 units) real / model amplitude at the fitted places varied by a factor 1.7 between units and followed the fitted distance (r = 0.59): units placed beside the probe too small for it, units placed 40–55 µm away two to four times too large.
+- **`--amp-fit`** (`--amp-tol` 1.5, `--amp-rmse-tol` 0.03, `--amp-min-cluster` 2): the clusters are fitted together with one scale between the model's microvolts and the file's units, found by iteration from the shape-only fits; cost = (RMSE / tol)² + (log ratio / log tol)². Atoms and split halves use the same scale. Sidecar: `amp_ratio` as the last column and the scale in the header; the audit has the column and describes the chosen entry. **Default off**, the sidecar is then unchanged.
+- The position table records an amplitude per entry (`PositionTable.amp`, saved and loaded); **a table from before has none and `--amp-fit` refuses it**. New: `amplitude()`, `PositionTable.fit_amp_many`, `fit_with_amplitude`, `split_half_floor(amp_fit=)`, `fit_detail(index=)`.
+- **Measured** on those 40 units: ratio between units 1.72 → 1.33 (1.17 at `--amp-tol 1.25`), its correlation with the fitted distance 0.59 → 0.43 (0.20), median profile RMSE 0.044 → 0.046 (0.051), 8 units moved by more than 10 µm, fits on a grid edge 18 → 14.
+- **Limits.** Real amplitudes are filtered, the table's are not; cells differ in size by themselves; a non-pyramidal unit is still fitted as pyramidal.
+- Test: `test_morpho_amp_fit.py` (21 checks; negative controls: sizes shuffled between units leave the spread, a unit five times too large keeps its place and reports its ratio, an old table is refused)
+
 ## [0.121.1] — reading an SWC file is linear in its points
 
 - `morpho_geom.load_swc` searched all points for the next one at every step along a section, so reading was quadratic: interneurons with their axons (10,000–30,000 points) took longer to read than to simulate, and that was most of `fiber-morpho pack --inter` and of a `localize` table over interneurons. The first child of every point is now found once. The sections are the same: 33 real reconstructions compared entry for entry (75 s → 0.8 s for reading them).

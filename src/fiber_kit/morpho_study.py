@@ -783,9 +783,11 @@ def _fk_version():
     return v
 
 
-def _audit_row(tab, prof, xy, cluster, atom, n):
-    d = mau.fit_detail(tab, prof)
-    return dict(cluster=cluster, atom=atom, n=n, rmse=d["rmse"], depth_edge=d["depth_edge"],
+def _audit_row(tab, prof, xy, cluster, atom, n, fit=None):
+    d = mau.fit_detail(tab, prof, index=None if fit is None else fit["index"])
+    return dict(cluster=cluster, atom=atom, n=n, rmse=d["rmse"],
+                amp_ratio=float("nan") if fit is None else fit.get("amp_ratio", float("nan")),
+                depth_edge=d["depth_edge"],
                 lateral_edge=d["lateral_edge"], x_edge=d["x_edge"], runner_up=d["runner_up"],
                 runner_up_rmse=d["runner_up_rmse"], margin=d["margin"],
                 point_rmse=mau.point_source_rmse(prof, xy), profile=prof, model=d["model"])
@@ -1035,16 +1037,45 @@ def cmd_localize(args):
     rows = []
     arows = []
     sizes = s.sizes()
+    # With --amp-fit the clusters are fitted TOGETHER first: the one scale between the
+    # model's microvolts and the file's units is theirs jointly, and every fit after
+    # that (atoms, split halves) is made on it.
+    ampfit = None
+    pre = {}
+    if args.amp_fit:
+        if tab.amp is None:
+            raise SystemExit("[localize] --amp-fit needs a table built with amplitudes "
+                             "(0.122.0): delete --table or give another path")
+        ks = [k for k in sorted(sizes) if sizes[k] >= args.min_spikes and k >= args.amp_min_cluster]
+        wk = [np.asarray(s.spk[s.idx(k)], np.float64).mean(0) for k in ks]
+        if len(ks) < 3:
+            raise SystemExit(f"[localize] --amp-fit needs at least 3 clusters, found {len(ks)}")
+        fits, info = mlz.fit_with_amplitude(tab, [mlz.profile(w_) for w_ in wk],
+                                            [mlz.amplitude(w_) for w_ in wk],
+                                            rmse_tol=args.amp_rmse_tol, amp_tol=args.amp_tol)
+        pre = dict(zip(ks, fits))
+        ampfit = dict(scale=info["scale"], rmse_tol=args.amp_rmse_tol, amp_tol=args.amp_tol)
+        print("amplitude fit: %d clusters, scale %.4g file units per model uV (shape alone: %.4g); "
+              "the ratio real / model varies between units by a factor %.2f, shape alone %.2f; "
+              "%d iteration(s)%s"
+              % (len(ks), info["scale"], info["scale_first"], info["spread"], info["spread_first"],
+                 info["n_iter"], "" if info["converged"] else "  [warn] the scale did not settle"))
     for k in sorted(sizes):
         if sizes[k] < args.min_spikes:
             continue
         i = s.idx(k)
         w = np.asarray(s.spk[i], np.float64)
-        f = tab.fit(mlz.profile(w))
-        fl = mlz.split_half_floor(tab, w, n_rep=args.n_rep)
+        if ampfit is None:
+            f = tab.fit(mlz.profile(w))
+        elif k in pre:
+            f = pre[k]
+        else:                                   # a cluster kept out of the scale (noise, MUA)
+            f = tab.fit_amp_many([mlz.profile(w)], [mlz.amplitude(w)], **ampfit)[0]
+        fl = mlz.split_half_floor(tab, w, n_rep=args.n_rep, amp_fit=ampfit)
         rows.append(dict(cluster=k, atom=-1, chunk=-1, n=len(i), **f, floor=fl))
         if args.audit:
-            arows.append(_audit_row(tab, mlz.profile(w), xy, k, -1, len(i)))
+            arows.append(_audit_row(tab, mlz.profile(w), xy, k, -1, len(i),
+                                    fit=None if ampfit is None else f))
         if clc is None:
             continue
         for a in np.unique(clc[i]):
@@ -1052,17 +1083,21 @@ def cmd_localize(args):
             if len(j) < args.min_spikes_atom:
                 continue
             wa = np.asarray(s.spk[j], np.float64)
-            fa = tab.fit(mlz.profile(wa))
+            fa = (tab.fit(mlz.profile(wa)) if ampfit is None else
+                  tab.fit_amp_many([mlz.profile(wa)], [mlz.amplitude(wa)], **ampfit)[0])
             if args.audit:
-                arows.append(_audit_row(tab, mlz.profile(wa), xy, k, int(a), len(j)))
+                arows.append(_audit_row(tab, mlz.profile(wa), xy, k, int(a), len(j),
+                                        fit=None if ampfit is None else fa))
             rows.append(dict(cluster=k, atom=int(a),
                              chunk=int(np.median(tmin[j]) // args.chunk_min),
                              n=len(j), **fa,
-                             floor=mlz.split_half_floor(tab, wa, n_rep=args.n_rep)))
+                             floor=mlz.split_half_floor(tab, wa, n_rep=args.n_rep, amp_fit=ampfit)))
 
     # x is LAST: a reader that takes the first ten columns by position keeps working.
     cols = ["cluster", "atom", "chunk", "n", "morphology", "rot", "depth",
             "lateral", "rmse", "floor", "x"]
+    if ampfit is not None:
+        cols.append("amp_ratio")            # after x, for the same reason
     # NOT `.pos`: in a hippocampus session that extension already means the
     # animal's tracked position, and a file called <session>.pos sitting beside
     # <session>.whl would be read as behaviour by anyone scanning the directory.
@@ -1078,6 +1113,11 @@ def cmd_localize(args):
                  "split-half resolution in um\n")
         fh.write("# depth: along the shank from the first site; lateral: from the probe face; "
                  "x: across the shank within the probe plane, from the first site\n")
+        if ampfit is not None:
+            fh.write("# fitted with the amplitude: scale=%.6g file units per model uV, "
+                     "rmse_tol=%g, amp_tol=%g; amp_ratio: real amplitude / (scale x the model's "
+                     "there), 1 = the size the model gives\n"
+                     % (ampfit["scale"], ampfit["rmse_tol"], ampfit["amp_tol"]))
         fh.write("\t".join(cols) + "\n")
         for r in rows:
             fh.write("\t".join(
@@ -1794,6 +1834,19 @@ def main(argv=None):
                          "the shank's centre (printed in the geometry line): the table grows by "
                          "the number of offsets")
     lz.add_argument("--x-step", type=float, default=10.0, dest="x_step")
+    lz.add_argument("--amp-fit", action="store_true", dest="amp_fit",
+                    help="fit the SIZE of each unit as well as its shape: one scale between "
+                         "the model's microvolts and the file's units is found over all "
+                         "clusters, and a position must then give the unit's amplitude too. "
+                         "Without it (default) only the normalised profile is fitted, and the "
+                         "distance from the probe is weakly constrained")
+    lz.add_argument("--amp-tol", type=float, default=1.5, dest="amp_tol",
+                    help="--amp-fit: a size off by this factor weighs as much as ...")
+    lz.add_argument("--amp-rmse-tol", type=float, default=0.03, dest="amp_rmse_tol",
+                    help="--amp-fit: ... a shape error of this RMSE")
+    lz.add_argument("--amp-min-cluster", type=int, default=2, dest="amp_min_cluster",
+                    help="--amp-fit: clusters below this number (0 artifacts, 1 noise) do not "
+                         "set the scale; they are still fitted on it")
     lz.add_argument("--nsamp", type=int, default=42); lz.add_argument("--nchan", type=int, default=8)
     lz.add_argument("--sr", type=float, default=32552.0)
     lz.add_argument("--min-spikes", type=int, default=150, dest="min_spikes")

@@ -52,6 +52,20 @@ def profile(waves):
     return p / m if m > 0 else p
 
 
+def amplitude(waves):
+    """Peak-to-peak of the mean waveform on its largest channel, in the file's units.
+
+    What `profile` divides out.  The shape says where along and across the shank a
+    cell is; how FAR from the probe it is, the shape says only weakly, and the size
+    says strongly -- once the sizes of all the units are read on one scale
+    (`fit_with_amplitude`).
+    """
+    w = np.asarray(waves, np.float64)
+    if w.ndim == 3:
+        w = w.mean(0)
+    return float(np.ptp(w, axis=0).max())
+
+
 class PositionTable:
     """Precomputed (morphology, rotation, depth, lateral, x) -> profile lookup.
 
@@ -65,13 +79,17 @@ class PositionTable:
     columns and reads as x = 0 everywhere.
     """
 
-    __slots__ = ("profiles", "grid", "names", "meta")
+    __slots__ = ("profiles", "grid", "names", "meta", "amp", "_logamp")
 
-    def __init__(self, profiles, grid, names, meta=None):
+    def __init__(self, profiles, grid, names, meta=None, amp=None):
         self.profiles = np.asarray(profiles, float)   # (N, nchan)
         self.grid = np.asarray(grid, float)           # (N, 3|4) rot, dy, lat[, x]
         self.names = list(names)                      # (N,) morphology per row
         self.meta = meta or {}
+        # (N,) the model's peak-to-peak on the largest site, uV, before the profile was
+        # normalised (0.122.0).  None in a table from before: such a table fits shapes only.
+        self.amp = None if amp is None else np.asarray(amp, float)
+        self._logamp = None
 
     def __len__(self):
         return len(self.profiles)
@@ -117,16 +135,109 @@ class PositionTable:
         j = int(np.argmin(e))
         return self._row(j, e[j])
 
+    def _one_amp(self, q, log_target, rmse_tol, log_tol):
+        """Nearest entry in shape AND size.  log_target = log(real amplitude / scale)."""
+        if self._logamp is None:
+            self._logamp = np.log(np.clip(self.amp, 1e-300, None))
+        e = np.sqrt(((self.profiles - q) ** 2).mean(1))
+        d = self._logamp - log_target
+        c = (e / rmse_tol) ** 2 + (d / log_tol) ** 2
+        j = int(np.argmin(c))
+        r = self._row(j, e[j])
+        r.update(amp_model=float(self.amp[j]), amp_ratio=float(np.exp(-d[j])), cost=float(c[j]))
+        return r
+
+    def fit_amp_many(self, profs, amps, scale, rmse_tol=0.03, amp_tol=1.5, jobs=0):
+        """Fit profiles with their amplitudes, on a given scale.
+
+        The cost of an entry is (rmse / rmse_tol)^2 + (log ratio / log amp_tol)^2,
+        where ratio = real amplitude / (scale * the entry's amplitude): a shape error
+        of rmse_tol weighs as much as a size error of the factor amp_tol.  Each fit
+        carries amp_model (uV), amp_ratio (1 = the size the model gives there) and
+        cost.  Needs a table built with amplitudes (0.122.0).
+        """
+        if self.amp is None:
+            raise ValueError("this table was built without amplitudes; rebuild it")
+        Q = np.atleast_2d(np.asarray(profs, float))
+        lt = np.log(np.clip(np.atleast_1d(np.asarray(amps, float)), 1e-300, None)) - np.log(float(scale))
+        ltol = float(np.log(amp_tol))
+        if not (ltol > 0 and rmse_tol > 0):
+            raise ValueError("rmse_tol must be positive and amp_tol above 1")
+        if self._logamp is None:
+            self._logamp = np.log(np.clip(self.amp, 1e-300, None))
+
+        def one(k):
+            return self._one_amp(Q[k], lt[k], float(rmse_tol), ltol)
+        n = int(jobs) or min(len(Q), os.cpu_count() or 1)
+        if n <= 1 or len(Q) == 1:
+            return [one(k) for k in range(len(Q))]
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=n) as ex:
+            return list(ex.map(one, range(len(Q))))
+
     def save(self, path):
+        extra = {} if self.amp is None else dict(amp=self.amp.astype(np.float32))
         np.savez_compressed(path, profiles=self.profiles, grid=self.grid,
                             names=np.array(self.names),
-                            meta=np.array(sorted(self.meta.items()), dtype=object))
+                            meta=np.array(sorted(self.meta.items()), dtype=object), **extra)
 
     @staticmethod
     def load(path):
         z = np.load(path, allow_pickle=True)
         return PositionTable(z["profiles"], z["grid"], [str(s) for s in z["names"]],
-                             dict(z["meta"].tolist()) if "meta" in z else {})
+                             dict(z["meta"].tolist()) if "meta" in z else {},
+                             amp=z["amp"] if "amp" in z.files else None)
+
+
+def fit_with_amplitude(table, profs, amps, rmse_tol=0.03, amp_tol=1.5, n_iter=20, jobs=0):
+    """Positions from shape and size together, and the one scale that links them.
+
+    The units of one group are recorded through one gain and simulated by one model,
+    so real amplitude = scale * model amplitude should hold for all of them with ONE
+    scale.  A shape-only fit does not give that: units it puts beside the probe come
+    out too small for that place and units it puts far away too large (g7 of
+    sirotaA-jg-000005-20120316: the ratio follows the fitted distance, r = 0.59).
+
+    Start from the shape-only fits and their median ratio; refit every unit with the
+    size as a second term (fit_amp_many); take the median ratio of the new fits as
+    the scale; repeat until the scale moves by less than 1 %.  The median keeps a few
+    units of another cell class from setting the scale.
+
+    Returns (fits, info): info has scale, scale_first (shape-only), spread_first and
+    spread (the factor by which the ratio varies between units, before and after),
+    n_iter and converged.
+    """
+    Q = np.atleast_2d(np.asarray(profs, float)); A = np.asarray(amps, float)
+    if table.amp is None:
+        raise ValueError("this table was built without amplitudes; rebuild it")
+    if len(Q) == 0:
+        return [], dict(scale=float("nan"), scale_first=float("nan"), spread_first=float("nan"),
+                        spread=float("nan"), n_iter=0, converged=False)
+
+    def spread(lr):
+        return float(np.exp(1.4826 * np.median(np.abs(lr - np.median(lr)))))
+
+    f0 = table.fit_many(Q, jobs=jobs)
+    lr = np.log(A) - np.log(np.array([table.amp[f["index"]] for f in f0]))
+    scale = float(np.exp(np.median(lr)))
+    info = dict(scale_first=scale, spread_first=spread(lr), converged=False)
+    fits = f0
+    done_it = 0
+    for _ in range(int(n_iter)):
+        done_it += 1
+        fits = table.fit_amp_many(Q, A, scale, rmse_tol, amp_tol, jobs=jobs)
+        lr = np.log(A) - np.log(np.array([f["amp_model"] for f in fits]))
+        new = float(np.exp(np.median(lr)))
+        done = abs(np.log(new / scale)) < 0.01
+        scale = new
+        if done:
+            info["converged"] = True
+            break
+    # the fits as they stand on the final scale
+    fits = table.fit_amp_many(Q, A, scale, rmse_tol, amp_tol, jobs=jobs)
+    lr = np.log(A) - np.log(np.array([f["amp_model"] for f in fits]))
+    info.update(scale=scale, spread=spread(lr), n_iter=done_it)
+    return fits, info
 
 
 def _one_morphology(args):
@@ -149,7 +260,7 @@ def _one_morphology(args):
     im = mc.simulate(mc.Cell(c, mca.biophys(kind)), dt=dt, t_stop=t_stop,
                      stim_amp=stim_amp, record_v=False)["im"]
     label = str(path).split("/")[-1].replace(".CNG.swc", "").replace(".swc", "")
-    P, G = [], []
+    P, G, A = [], [], []
     nch = len(xy)
     for rot in rotations:
         cr = mg.rotate_z(c, rot)
@@ -165,8 +276,8 @@ def _one_morphology(args):
             for (lat, x), p in zip(combos, pp):
                 if p.max() <= 0:
                     continue
-                P.append(p / p.max()); G.append((rot, dy, lat, x))
-    return label, P, G
+                P.append(p / p.max()); G.append((rot, dy, lat, x)); A.append(float(p.max()))
+    return label, P, G, A
 
 
 def build_table(morphologies, site_xy, kinds=None, rotations=(0, 90, 180, 270),
@@ -206,6 +317,7 @@ def build_table(morphologies, site_xy, kinds=None, rotations=(0, 90, 180, 270),
               d_lambda, max_comp, dt, t_stop, stim_amp, sigma, xs)
              for q in morphologies]
     P, Gd, nm = [], [], []
+    Am = []
     jobs = max(1, int(jobs))
     if jobs > 1 and len(tasks) > 1:
         import multiprocessing as _mp
@@ -230,9 +342,9 @@ def build_table(morphologies, site_xy, kinds=None, rotations=(0, 90, 180, 270),
             except ValueError:                        # not available (Windows)
                 _ctx = _mp.get_context("spawn")
             with _ctx.Pool(jobs) as pool:
-                for k, (label, p, g) in enumerate(
+                for k, (label, p, g, a_) in enumerate(
                         pool.imap(_one_morphology, tasks, chunksize=1)):
-                    P.extend(p); Gd.extend(g); nm.extend([label] * len(p))
+                    P.extend(p); Gd.extend(g); nm.extend([label] * len(p)); Am.extend(a_)
                     if progress:
                         progress(k + 1, len(tasks), label)
         finally:
@@ -243,19 +355,20 @@ def build_table(morphologies, site_xy, kinds=None, rotations=(0, 90, 180, 270),
                     _os.environ[v] = old_v
     else:
         for k, t in enumerate(tasks):
-            label, p, g = _one_morphology(t)
-            P.extend(p); Gd.extend(g); nm.extend([label] * len(p))
+            label, p, g, a_ = _one_morphology(t)
+            P.extend(p); Gd.extend(g); nm.extend([label] * len(p)); Am.extend(a_)
             if progress:
                 progress(k + 1, len(tasks), label)
     if not P:
         raise ValueError("no usable positions — check site_xy and the grid")
     rec = dict(n_morph=str(len(morphologies)), n_pos=str(len(P)))
     rec.update({str(k): str(v) for k, v in (meta or {}).items()})
-    return PositionTable(P, Gd, nm, meta=rec)
+    rec["amp"] = "1"
+    return PositionTable(P, Gd, nm, meta=rec, amp=Am)
 
 
 # ── uncertainty ─────────────────────────────────────────────────────────────
-def split_half_floor(table, waves, n_rep=8, rng=None):
+def split_half_floor(table, waves, n_rep=8, rng=None, amp_fit=None):
     """Position scatter from splitting one population in half.
 
     This is the resolution the data supports, and it is what every distance
@@ -263,6 +376,9 @@ def split_half_floor(table, waves, n_rep=8, rng=None):
     cluster of 400 spikes and one of 40,000 have very different floors, and a
     fixed micrometre threshold would be far too strict for one and useless for
     the other.
+
+    amp_fit: dict(scale, rmse_tol, amp_tol) -- fit the halves with their amplitudes
+    on that scale, as the units themselves were (fit_with_amplitude).
     """
     rng = rng or np.random.default_rng(0)
     w = np.asarray(waves, np.float64)
@@ -271,11 +387,13 @@ def split_half_floor(table, waves, n_rep=8, rng=None):
     # Build all 2*n_rep half-profiles first and fit them in ONE batch: the halves
     # are independent, so fitting them one at a time is 2*n_rep full scans of the
     # table for no reason.
-    profs = []
+    profs, amps = [], []
     for _ in range(int(n_rep)):
         q = rng.permutation(len(w)); h = len(q) // 2
-        profs.append(profile(w[q[:h]])); profs.append(profile(w[q[h:]]))
-    f = table.fit_many(profs)
+        for half in (w[q[:h]], w[q[h:]]):
+            profs.append(profile(half)); amps.append(amplitude(half))
+    f = (table.fit_many(profs) if amp_fit is None else
+         table.fit_amp_many(profs, amps, amp_fit["scale"], amp_fit["rmse_tol"], amp_fit["amp_tol"]))
     d = [separation(f[2 * k], f[2 * k + 1]) for k in range(int(n_rep))]
     return float(np.median(d))
 

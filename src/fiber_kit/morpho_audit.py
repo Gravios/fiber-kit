@@ -368,7 +368,7 @@ def summarize_cells(rows):
 
 
 # ── the fit ─────────────────────────────────────────────────────────────────
-def fit_detail(table, prof, tol=1e-9):
+def fit_detail(table, prof, tol=1e-9, index=None):
     """The best entry, where it sits on the grid, and the best OTHER morphology.
 
     Returns the dict PositionTable.fit returns, extended by:
@@ -379,10 +379,14 @@ def fit_detail(table, prof, tol=1e-9):
       runner_up, runner_up_rmse   the best entry among the other morphologies
       margin                      runner_up_rmse - rmse (0 when the table has one morphology)
       model                       the table's profile at the best entry
+
+    index: the entry a fit CHOSE, when that is not the nearest in shape (a fit with
+    the amplitude); everything is then reported for that entry, and the runner-up is
+    still the nearest shape among the other morphologies.
     """
     q = np.asarray(prof, float)
     e = np.sqrt(((table.profiles - q) ** 2).mean(1))
-    j = int(np.argmin(e))
+    j = int(np.argmin(e)) if index is None else int(index)
     g = table.grid
     rot, dy, lat = g[j][:3]
     xo = float(g[j][3]) if g.shape[1] > 3 else 0.0
@@ -423,7 +427,7 @@ def point_source_rmse(prof, site_xy):
         return float("nan")
 
 
-REPORT_COLS = ["cluster", "atom", "n", "rmse", "depth_edge", "lateral_edge", "x_edge", "runner_up",
+REPORT_COLS = ["cluster", "atom", "n", "rmse", "amp_ratio", "depth_edge", "lateral_edge", "x_edge", "runner_up",
                "runner_up_rmse", "margin", "point_rmse", "profile", "model"]
 
 
