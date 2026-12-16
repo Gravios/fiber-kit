@@ -58,7 +58,8 @@ def n_expected(density, radius, thickness):
 
 
 def place(density, radius, thickness, layer_depth, x_centre=0.0, min_dist=10.0,
-          shank_half_width=30.0, shank_clear=15.0, rng=None, max_tries=200):
+          shank_half_width=30.0, shank_clear=15.0, rng=None, max_tries=200, avoid=None,
+          n=None):
     """Soma positions (n, 3) = x, depth, lateral.
 
     A cylinder of `radius` around the shank axis (x = x_centre, lateral = 0), a band
@@ -68,16 +69,25 @@ def place(density, radius, thickness, layer_depth, x_centre=0.0, min_dist=10.0,
 
     n is density * volume, rounded; the shank's volume is NOT subtracted from it,
     the displaced cells go beside it.  Raises if the density cannot be packed.
+
+    avoid (m, 3): positions already taken (cells whose place is known); new centres
+    keep min_dist from them too.  n: place this many instead of density * volume.
     """
     rng = np.random.default_rng() if rng is None else rng
-    n = int(round(n_expected(density, radius, thickness)))
-    pos = np.empty((n, 3))
-    k = 0
+    n = int(round(n_expected(density, radius, thickness))) if n is None else max(int(n), 0)
+    avoid = np.zeros((0, 3)) if avoid is None else np.asarray(avoid, float).reshape(-1, 3)
+    m0 = len(avoid)
+    pos = np.empty((m0 + n, 3)); pos[:m0] = avoid
+    n = m0 + n
+    k = m0
     cell = max(float(min_dist), 1e-6)
     grid = {}
 
     def key(p):
         return (int(np.floor(p[0] / cell)), int(np.floor(p[1] / cell)), int(np.floor(p[2] / cell)))
+
+    for j in range(m0):
+        grid.setdefault(key(pos[j]), []).append(j)
 
     tries = 0
     while k < n:
@@ -105,9 +115,9 @@ def place(density, radius, thickness, layer_depth, x_centre=0.0, min_dist=10.0,
             pos[k] = p; grid.setdefault(g, []).append(k); k += 1; placed += 1
         tries = tries + 1 if placed == 0 else 0
         if tries > max_tries:
-            raise ValueError(f"cannot place {n} cells at min_dist {min_dist:g} um: "
-                             f"{k} placed; lower the density or the distance")
-    return pos
+            raise ValueError(f"cannot place {n - m0} cells at min_dist {min_dist:g} um: "
+                             f"{k - m0} placed; lower the density or the distance")
+    return pos[m0:]
 
 
 def rates(n, median=0.5, sigma=1.0, rng=None, ever=1.0):
@@ -413,8 +423,9 @@ def census(W, noise_sd, k_detect=4.0, d_min=4.0):
 
 def pack(sources, site_xy, layer, radius=150.0, layer_depth=50.0, x_centre=0.0, rng=None,
          population="pyramidal", sr=32552.0, lo=800.0, hi=1e9, sigma=None, nsamp=32, peak=13,
-         shank_half_width=30.0, shank_clear=15.0):
+         shank_half_width=30.0, shank_clear=15.0, avoid=None, n=None):
     """Place one population and compute what it records.  layer: a LAYERS entry.
+    avoid, n: as in place() -- room already taken, and a count instead of the density's.
 
     Returns a dict of per-cell arrays (pos, which, rot, rate, active, dist, V, W, G,
     amp, peak_chan, population, morphology).  rate is the session average; a cell
@@ -423,7 +434,8 @@ def pack(sources, site_xy, layer, radius=150.0, layer_depth=50.0, x_centre=0.0, 
     """
     rng = np.random.default_rng() if rng is None else rng
     pos = place(layer["density"], radius, layer["thickness"], layer_depth, x_centre,
-                layer.get("min_dist", 10.0), shank_half_width, shank_clear, rng)
+                layer.get("min_dist", 10.0), shank_half_width, shank_clear, rng,
+                avoid=avoid, n=n)
     n_placed = len(pos)
     rate = rates(n_placed, layer.get("rate_median", 0.5), layer.get("rate_sigma", 1.0), rng,
                  layer.get("ever", 1.0))
@@ -527,3 +539,89 @@ def summarize(p, cen, sd, C, sr, d_min=4.0, edges=(0, 25, 50, 75, 100, 150, 200,
     lines.append("variance by distance (um), all cells: " + ", ".join(f"{k} {100 * v:.0f}%" for k, v in zip(lab, sh)))
     lines.append("variance by distance (um), undetectable only: " + ", ".join(f"{k} {100 * v:.0f}%" for k, v in zip(lab, sh_bg)))
     return lines
+
+
+# ── seeded: the units a sort already has are put where they were fitted ──────
+def robust_sd(x):
+    """Per-column sd from the median absolute deviation."""
+    x = np.asarray(x, float)
+    return 1.4826 * np.median(np.abs(x - np.median(x, 0)), 0)
+
+
+def trough_snr(W, sd):
+    """(n,): deepest trough over the channels, in sds of that channel."""
+    if len(W) == 0:
+        return np.zeros(0)
+    return (-(np.asarray(W, float) / np.asarray(sd, float)).min(1)).max(1)
+
+
+def seed_units(rows, waves, sources, site_xy, sr=32552.0, lo=800.0, hi=1e9, sigma=None):
+    """The sorted units as cells of the volume, and the scale between model and recording.
+
+    rows: whole-cluster rows of a `localize` sidecar (dicts: cluster, morphology, rot,
+    depth, lateral, x, rmse).  waves: {cluster: mean waveform (nsamp, nchan)} in the
+    RECORDING's units.  sources: the simulated cells; a unit whose fitted morphology
+    is not among them is left out and counted.
+
+    For each unit the model cell at the fitted place gives a model amplitude; the
+    recording gives the real one.  Their ratio is the scale (recording units per
+    model uV), one per unit.  A model with the right amplitudes and a fit at the right
+    place gives the same ratio for every unit; `scale_spread` (sd of the log ratio,
+    as a factor) says how far from that it is.
+
+    Returns dict: cluster, pos (n, 3), amp_real, amp_model, ratio, scale (median),
+    scale_spread, W (the real waveforms), skipped.
+    """
+    by = {s["label"]: i for i, s in enumerate(sources)}
+    keep, which, rot, pos = [], [], [], []
+    skipped = 0
+    for r in rows:
+        k = int(r["cluster"])
+        if r["morphology"] not in by or k not in waves:
+            skipped += 1
+            continue
+        keep.append(k); which.append(by[r["morphology"]]); rot.append(float(r["rot"]))
+        pos.append([float(r.get("x", 0.0) or 0.0), float(r["depth"]), float(r["lateral"])])
+    pos = np.array(pos, float).reshape(-1, 3)
+    if not keep:
+        return dict(cluster=np.zeros(0, int), pos=pos, amp_real=np.zeros(0), amp_model=np.zeros(0),
+                    ratio=np.zeros(0), scale=float("nan"), scale_spread=float("nan"),
+                    W=np.zeros((0, 0, len(site_xy))), skipped=skipped)
+    Wr = np.stack([np.asarray(waves[k], float) for k in keep])
+    _, Wm = footprints(sources, np.array(which), np.array(rot), pos, site_xy, sr, lo, hi, sigma,
+                       Wr.shape[1], max(Wr.shape[1] // 2 - 3, 1))
+    a_real, _ = amplitude(Wr); a_model, _ = amplitude(Wm)
+    ok = a_model > 0
+    ratio = np.where(ok, a_real / np.where(ok, a_model, 1.0), np.nan)
+    lg = np.log(ratio[ok])
+    return dict(cluster=np.array(keep), pos=pos, amp_real=a_real, amp_model=a_model, ratio=ratio,
+                scale=float(np.exp(np.median(lg))) if ok.any() else float("nan"),
+                scale_spread=float(np.exp(1.4826 * np.median(np.abs(lg - np.median(lg))))) if ok.any() else float("nan"),
+                W=Wr, skipped=skipped)
+
+
+def seeded_census(known_snr, fill_snr, levels, k_ref=10.0):
+    """What is missing, given what is sorted.
+
+    known_snr: the sorted units; fill_snr: the cells packed around them, as if every
+    one fired.  Assumption, stated: every cell at or above k_ref sds HAS been sorted.
+    Then the packed cells at that level cannot be firing, and the share of the
+    population that fires is  known / (known + fill)  there.  Below k_ref the same
+    share of the population should fire; what the sort does not hold of it is missing.
+
+    Returns dict: share (the firing share), rows: one per band [level, next level)
+    with known, fill, expected (share * (known + fill)) and missing (expected -
+    known, not below 0).  share is nan when the model has no cell at k_ref at all.
+    """
+    known_snr = np.asarray(known_snr, float); fill_snr = np.asarray(fill_snr, float)
+    kr = int((known_snr >= k_ref).sum()); fr = int((fill_snr >= k_ref).sum())
+    share = kr / (kr + fr) if kr + fr > 0 else float("nan")
+    lev = sorted(float(v) for v in levels)
+    rows = []
+    for a, b in zip(lev, lev[1:] + [np.inf]):
+        kn = int(((known_snr >= a) & (known_snr < b)).sum())
+        fi = int(((fill_snr >= a) & (fill_snr < b)).sum())
+        ex = share * (kn + fi) if np.isfinite(share) else float("nan")
+        rows.append(dict(lo=a, hi=b, known=kn, fill=fi, expected=ex,
+                         missing=max(ex - kn, 0.0) if np.isfinite(ex) else float("nan")))
+    return dict(share=share, rows=rows, known_ref=kr, fill_ref=fr)

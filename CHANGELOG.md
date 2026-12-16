@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.120.0] — `fiber-morpho pack --seed-from`: the volume, given what is already sorted
+
+- **`--seed-from SIDECAR`** (with `--base`, `--group`, `--variant`, `--tag`): the sorted units are placed where `localize` fitted them, with their real waveforms, and the rest of the volume is packed around them. The scale between model and recording comes from the placed units (median of real / model amplitude; its unit-to-unit factor is printed, a warning above 2), the noise is measured (`--cov` or a robust sd of the spike windows' first sample), and `--match` is not needed.
+- **What is missing.** With every cell at or above `--k-ref` (10) sds taken as sorted, the share of cells that fire is sorted / (sorted + packed) at that level; below it, expected = share × (sorted + packed) and missing = expected − sorted. `--seed-max-rmse`, `--seed-min-spikes`. Output `.seeded.tsv`, `.cells.tsv`, `.npz` (packed waveforms in recording units).
+- `place(..., avoid=, n=)`: room already taken, and a count instead of the density's.
+- **Measured** on sirotaA-jg-000005-20120316 group 7 (800 Hz, 39-unit reference): scale 80 units per model µV (factor 1.9 between units); missing 18 ± 5 cells at 6–10 sds, 26 ± 6 at 4–6, 32 ± 6 at 3–4, 65 ± 6 at 2–3; with interneurons 16, 23, 29, 59. Firing share 83 % (64 %).
+- **Limits.** The counts rest on the fitted places, on the assumption at `--k-ref` and on the density; the ± are the spread over packings only.
+- Test: `test_morpho_pack.py` (70 checks; new negative controls: wrong fitted places show as a spread of the scale, no cell at the reference level gives no share, a unit of another morphology set is left out)
+
 ## [0.119.0] — `fiber-morpho pack`: interneurons, cells on and off, cells that never fire
 
 - **`--inter DIR`** (`--inter-manifest`, `--inter-kind`, `--inter-density`, `--inter-thickness`, `--inter-rate-median`, `--inter-rate-sigma`): a second population, layer `ca1-interneurons` (10,000 somata/mm³ over 150 µm, median 8 Hz — assumed). Summary: `inter_ge_K`, `bg_inter_share`.

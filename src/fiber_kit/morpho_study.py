@@ -1271,6 +1271,154 @@ def _pack_sources(paths, kinds, default_kind, jobs, cache, what):
     return src
 
 
+def _seed_inputs(args, nchan):
+    """Whole-cluster rows of the sidecar, mean waveforms and the measured noise sd."""
+    import os
+    for k in ("base", "group"):
+        if getattr(args, k) in (None, ""):
+            raise SystemExit("[pack] --seed-from needs --base, --group, --variant and --tag: "
+                             "the clu the sidecar was fitted on, and its spk")
+    with open(args.seed_from) as fh:
+        ln = [x.rstrip("\n").split("\t") for x in fh if not x.startswith("#")]
+    rows = [dict(zip(ln[0], x)) for x in ln[1:]]
+    rows = [r for r in rows if r.get("atom") == "-1" and r.get("chunk", "-1") == "-1"]
+    if args.seed_max_rmse is not None:
+        n0 = len(rows)
+        rows = [r for r in rows if float(r["rmse"]) <= args.seed_max_rmse]
+        print(f"  seed: {n0 - len(rows)} of {n0} units have a fit above --seed-max-rmse "
+              f"{args.seed_max_rmse:g} and are not placed (they are still counted as sorted)")
+    cp = nio.session_path(args.base, "clu", args.group, args.variant, args.tag)
+    if not os.path.exists(cp):
+        raise SystemExit(f"[pack] no .clu at {cp}")
+    pref = nio.prefer_standard() if args.spk_variant == "standard" else [args.spk_variant, ""]
+    rs = nio.resolve_input(args.base, "spk", args.group, pref)
+    if rs is None:
+        raise SystemExit(f"[pack] no .spk.{args.spk_variant} for group {args.group}")
+    clu = np.fromfile(cp, dtype=np.int32)[1:]
+    spk = np.memmap(rs.path, dtype=np.int16, mode="r").reshape(-1, args.nsamp, nchan)
+    if len(spk) != len(clu):
+        raise SystemExit(f"[pack] {rs.path} holds {len(spk)} spikes, the clu {len(clu)}")
+    waves = {}
+    for c in np.unique(clu):
+        if c < 2:
+            continue
+        i = np.flatnonzero(clu == c)
+        if len(i) < args.seed_min_spikes:
+            continue
+        if len(i) > 4000:
+            i = i[np.linspace(0, len(i) - 1, 4000).astype(int)]
+        waves[int(c)] = np.asarray(spk[i], np.float64).mean(0)
+    if args.cov:
+        sd = np.sqrt(np.diag(np.load(args.cov))); how = f"the diagonal of {args.cov}"
+    else:
+        j = np.linspace(0, len(spk) - 1, min(len(spk), 20000)).astype(int)
+        sd = mpk.robust_sd(np.asarray(spk[j, 0, :], np.float64))
+        how = "the first sample of the spike windows (robust; a little above the true background)"
+    return rows, waves, sd, how
+
+
+def _pack_seeded(args, xy, xc, depth, layer, src, isrc, ilayer, ks):
+    """The volume with the sorted units in their fitted places; see cmd_pack."""
+    rows, waves, sd, how = _seed_inputs(args, len(xy))
+    allsrc = list(src) + list(isrc or [])
+    inter_labels = {s_["label"] for s_ in (isrc or [])}
+    kn = mpk.seed_units(rows, waves, allsrc, xy, sr=args.sr, lo=args.lo, hi=args.hi)
+    if len(kn["cluster"]) == 0 or not np.isfinite(kn["scale"]):
+        raise SystemExit("[pack] no unit of the sidecar has a morphology of this set: give "
+                         "--morphologies (and --inter) as localize had them")
+    known_snr_all = mpk.trough_snr(np.stack([waves[k] for k in sorted(waves)]), sd)
+    print("seeded: %d sorted units, %d of them placed at their fitted position (the others "
+          "have no row in the sidecar, or a morphology that is not in this set; they are "
+          "counted, not placed); noise sd %.0f..%.0f recording units, from %s"
+          % (len(waves), len(kn["cluster"]), sd.min(), sd.max(), how))
+    print("  scale: %.1f recording units per model uV (median of real / model amplitude over the "
+          "placed units); unit to unit it varies by a factor %.2f"
+          % (kn["scale"], kn["scale_spread"]))
+    if kn["scale_spread"] > 2.0:
+        print("  [warn] the scale varies by more than a factor 2 between units: the fitted "
+              "places or the model's amplitudes are off, and every count below moves with it")
+    kpos = kn["pos"]
+    in_cyl = np.hypot(kpos[:, 0] - xc, kpos[:, 2]) <= args.radius
+    rowmorph = {int(r["cluster"]): r["morphology"] for r in rows}
+    is_int = np.array([rowmorph[int(c)] in inter_labels for c in kn["cluster"]], bool)
+    lay = dict(layer, ever=1.0)
+    n_pyr = int(round(mpk.n_expected(lay["density"], args.radius, lay["thickness"]))) - int((in_cyl & ~is_int).sum())
+    acc = []
+    first = None
+    for it in range(int(args.seeds)):
+        seed = int(args.seed) + it
+        p = mpk.pack(src, xy, lay, radius=args.radius, layer_depth=depth, x_centre=xc,
+                     rng=np.random.default_rng(seed), sr=args.sr, lo=args.lo, hi=args.hi,
+                     nsamp=args.nsamp, peak=args.nsamp // 2 - 3, shank_clear=args.shank_clear,
+                     avoid=kpos, n=n_pyr)
+        if isrc is not None:
+            n_int = int(round(mpk.n_expected(ilayer["density"], args.radius, ilayer["thickness"]))) - int((in_cyl & is_int).sum())
+            q = mpk.pack(isrc, xy, ilayer, radius=args.radius, layer_depth=depth, x_centre=xc,
+                         rng=np.random.default_rng(seed + 100003), population="interneuron",
+                         sr=args.sr, lo=args.lo, hi=args.hi, nsamp=args.nsamp,
+                         peak=args.nsamp // 2 - 3, shank_clear=args.shank_clear,
+                         avoid=np.r_[kpos, p["pos"]], n=n_int)
+            p = mpk.join([p, q])
+        fill_snr = mpk.trough_snr(p["W"] * kn["scale"], sd)
+        cen = mpk.seeded_census(known_snr_all, fill_snr, ks, args.k_ref)
+        # what the cells below the detection level add to the background, in the recording's units
+        low = fill_snr < args.k_detect
+        share = cen["share"] if np.isfinite(cen["share"]) else 1.0
+        bgv = share * np.trace(np.tensordot(p["rate"] * low, p["G"], 1)) * kn["scale"] ** 2
+        acc.append((cen, float(bgv / np.sum(sd ** 2))))
+        if first is None:
+            first = (p, fill_snr, seed)
+    sh = np.array([c["share"] for c, _ in acc], float)
+    print("over %d packings: with every cell at or above %g sds taken as sorted (%d units; the "
+          "packing puts %.1f more there), %.0f %% of the cells fire (+- %.0f)"
+          % (len(acc), args.k_ref, acc[0][0]["known_ref"],
+             np.mean([c["fill_ref"] for c, _ in acc]), 100 * np.nanmean(sh), 100 * np.nanstd(sh)))
+    print("  %-12s %8s %10s %10s %10s" % ("sds", "sorted", "packed", "expected", "missing"))
+    out_rows = []
+    for b in range(len(acc[0][0]["rows"])):
+        r0 = acc[0][0]["rows"][b]
+        f = np.array([c["rows"][b]["fill"] for c, _ in acc], float)
+        e = np.array([c["rows"][b]["expected"] for c, _ in acc], float)
+        m = np.array([c["rows"][b]["missing"] for c, _ in acc], float)
+        lab = "%g-%s" % (r0["lo"], "%g" % r0["hi"] if np.isfinite(r0["hi"]) else "")
+        print("  %-12s %8d %10.1f %10.1f %7.1f +- %.1f" % (lab, r0["known"], f.mean(), np.nanmean(e),
+                                                         np.nanmean(m), np.nanstd(m)))
+        out_rows.append((lab, r0["known"], f.mean(), np.nanmean(e), np.nanmean(m), np.nanstd(m)))
+    print("  the firing cells below %g sds give %.0f %% of the measured background variance"
+          % (args.k_detect, 100 * np.mean([b for _, b in acc])))
+    if args.out:
+        with open(args.out + ".seeded.tsv", "w") as fh:
+            fh.write("# sorted: units of the clu; packed: cells placed around them, as if all fired; "
+                     "expected: firing share x (sorted + packed); missing: expected - sorted\n")
+            fh.write("# scale %.4g recording units per model uV, spread factor %.3g; firing share "
+                     "%.4g; k_ref %g; %d packings\n"
+                     % (kn["scale"], kn["scale_spread"], np.nanmean(sh), args.k_ref, len(acc)))
+            fh.write("sds\tsorted\tpacked\texpected\tmissing\tmissing_sd\n")
+            for r in out_rows:
+                fh.write("%s\t%d\t%.2f\t%.2f\t%.2f\t%.2f\n" % r)
+        p, fill_snr, seed = first
+        with open(args.out + ".cells.tsv", "w") as fh:
+            fh.write("# x, depth: from the first site; lateral: from the probe face; snr: trough in "
+                     "measured noise sds; amp in recording units.  population known = a sorted "
+                     "unit at its fitted place (cluster in the morphology column's neighbour)\n")
+            fh.write("population\tcluster\tmorphology\tx\tdepth\tlateral\tamp\tsnr\n")
+            ks_ = mpk.trough_snr(kn["W"], sd)
+            for i, c in enumerate(kn["cluster"]):
+                fh.write("known\t%d\t%s\t%.1f\t%.1f\t%.1f\t%.1f\t%.2f\n"
+                         % (c, rowmorph[int(c)], kpos[i, 0], kpos[i, 1], kpos[i, 2],
+                            kn["amp_real"][i], ks_[i]))
+            for i in range(len(p["pos"])):
+                fh.write("%s\t-1\t%s\t%.1f\t%.1f\t%.1f\t%.1f\t%.2f\n"
+                         % (p["population"][i], p["morphology"][i], p["pos"][i, 0], p["pos"][i, 1],
+                            p["pos"][i, 2], p["amp"][i] * kn["scale"], fill_snr[i]))
+        np.savez_compressed(args.out + ".npz", W=(p["W"] * kn["scale"]).astype(np.float32),
+                            pos=p["pos"], snr=fill_snr, known_pos=kpos, known_cluster=kn["cluster"],
+                            scale=kn["scale"], noise_sd=sd, site_xy=xy)
+        print(f"  wrote {args.out}.seeded.tsv, {args.out}.cells.tsv and {args.out}.npz "
+              f"(cells of seed {seed}; W in recording units)")
+    return 0
+
+
 def cmd_pack(args):
     """Fill the layer around the shank with cells and say what the probe should record.
 
@@ -1343,6 +1491,9 @@ def cmd_pack(args):
                  ", ".join(f"{k} {v}" for k, v in kc.most_common())))
         isrc = _pack_sources(ipaths, ikinds, args.inter_kind, args.jobs,
                              args.cache + ".inter.npz" if args.cache else None, "interneurons")
+    if args.seed_from:
+        return _pack_seeded(args, xy, xc, depth, layer, src, isrc, ilayer,
+                            [float(v) for v in args.levels.split(",")])
     match = None
     if args.match:
         try:
@@ -1716,6 +1867,20 @@ def main(argv=None):
     pk.add_argument("--seeds", type=int, default=6, help="random packings")
     pk.add_argument("--seed", type=int, default=0)
     pk.add_argument("--jobs", type=int, default=1)
+    pk.add_argument("--seed-from", default=None, dest="seed_from",
+                    help="a localize sidecar: the sorted units are put at their fitted places "
+                         "with their real waveforms, the rest of the volume is packed around "
+                         "them, and the noise is measured -- no --match.  Needs --base, --group, "
+                         "--variant, --tag")
+    pk.add_argument("--base", default=None); pk.add_argument("--group", type=int, default=None)
+    pk.add_argument("--variant", default=""); pk.add_argument("--tag", default="")
+    pk.add_argument("--spk-variant", default="standard", dest="spk_variant")
+    pk.add_argument("--k-ref", type=float, default=10.0, dest="k_ref",
+                    help="seeded: every cell at or above this many sds is taken as sorted")
+    pk.add_argument("--seed-max-rmse", type=float, default=None, dest="seed_max_rmse",
+                    help="seeded: do not place units whose localize fit is worse than this")
+    pk.add_argument("--seed-min-spikes", type=int, default=20, dest="seed_min_spikes",
+                    help="seeded: clusters below this size are not units")
     pk.add_argument("--cache", default=None,
                     help="prefix: keep the simulated cells in PREFIX.pyr.npz / PREFIX.inter.npz "
                          "and read them on the next run (simulating them is most of the time)")

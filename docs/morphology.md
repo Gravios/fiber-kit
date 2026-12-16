@@ -402,6 +402,54 @@ among them in brackets):
   second to second (0.11 by a robust measure). Cells switching on and off
   independently do not make that; it takes cells doing so together.
 
+### Seeded with the sort (`--seed-from`, 0.120.0)
+
+```
+fiber-morpho pack ... --seed-from g7.cpos.tsv --layer-from g7.cpos.tsv \
+    --base BASE --group 7 --variant stderiv --tag TAG
+```
+
+The units a sort already holds are put into the volume where `localize` fitted them,
+and the rest is packed around them (same total count, same minimum distance). Three
+things then come from the recording instead of from assumptions:
+
+- **The scale.** Each placed unit has a real amplitude and, at its fitted place, a
+  model amplitude; the median ratio is the scale (recording units per model µV) by
+  which every packed cell is multiplied. The run prints by what factor the ratio
+  varies from unit to unit: 1 would be a model with the right amplitudes fitted at
+  the right places, and above 2 it warns.
+- **The noise.** Measured: the diagonal of `--cov`, or else a robust sd of the first
+  sample of the spike windows. `--match` and `--extra-sd` are not used.
+- **The share of cells that fire.** Assumption, stated: every cell at or above
+  `--k-ref` (10) sds *has* been sorted. The packed cells at that level then cannot be
+  firing, and the firing share is sorted / (sorted + packed) there. Below it the same
+  share of the population should fire: *expected* = share × (sorted + packed), and
+  *missing* = expected − sorted.
+
+Units without a row in the sidecar (too few spikes for `localize`) or with a
+morphology outside the set are counted as sorted but not placed. Output:
+`.seeded.tsv` (the table), `.cells.tsv` (known and packed cells of the first packing)
+and `.npz` (the packed cells' waveforms **in recording units**).
+
+On sirotaA-jg-000005-20120316 group 7 (800 Hz, the 39-unit reference, 38 units of
+20 spikes or more, 30 placed; scale 80 units per model µV, varying by a factor 1.9;
+six packings):
+
+| trough, noise sds | sorted | missing, pyramidal only | missing, with interneurons |
+|---|---|---|---|
+| 2–3 | 2 | 65 ± 6 | 59 ± 9 |
+| 3–4 | 3 | 32 ± 6 | 29 ± 5 |
+| 4–6 | 8 | 26 ± 6 | 23 ± 4 |
+| 6–10 | 11 | 18 ± 5 | 16 ± 7 |
+| ≥ 10 | 13 | (0, by construction) | (0) |
+
+Firing share 83 % (64 % with interneurons). The firing cells below 4 sds give 14 %
+of the measured background variance (35 % with interneurons).
+
+What this rests on: the fitted places (the offset across the shank is uncertain,
+and the scale's factor 1.9 is the size of that), the assumption at `--k-ref`, and
+the anatomical density. The ± are the spread over packings only.
+
 Limits, each of which moves the counts: the shank is not an insulating body; the
 largest units of the recording (≥ 20 sds) are absent from the model, so its
 amplitudes near the shank are too small or too uniform; rates are log-normal without

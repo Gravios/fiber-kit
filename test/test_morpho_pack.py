@@ -173,6 +173,31 @@ def main():
         Vb, Wb = mp.footprints(back, np.zeros(1, int), np.zeros(1), pos[:1], STAG, lo=800.0)
         check(np.allclose(Wb[0], W[0], atol=1e-2), "a cached cell gives the same waveform")
 
+        # ── seeded ──
+        av = np.array([[0.0, 60.0, 30.0], [10.0, 50.0, -25.0]])
+        pa = mp.place(100000.0, 60.0, 40.0, 60.0, min_dist=12.0, rng=np.random.default_rng(5), avoid=av, n=30)
+        da = np.sqrt(((pa[:, None] - av[None]) ** 2).sum(2)).min()
+        check(len(pa) == 30 and da >= 12.0, f"place: a given count, keeping its distance from places already taken (nearest {da:.1f} um)")
+        kp = np.array([[0.0, 60.0, 20.0], [20.0, 70.0, 35.0], [-10.0, 50.0, 45.0]])
+        _, Wk = mp.footprints(src, np.zeros(3, int), np.array([0.0, 90.0, 180.0]), kp, STAG, lo=800.0)
+        rows_k = [dict(cluster=10 + i, morphology="cell", rot=[0, 90, 180][i], depth=kp[i, 1], lateral=kp[i, 2], x=kp[i, 0], rmse=0.01) for i in range(3)]
+        waves = {10 + i: 50.0 * Wk[i] for i in range(3)}
+        kn = mp.seed_units(rows_k, waves, src, STAG, lo=800.0)
+        check(abs(kn["scale"] - 50.0) < 0.5 and kn["scale_spread"] < 1.01 and kn["skipped"] == 0, f"seed_units: units made by the model at 50 units per uV give that scale ({kn['scale']:.1f}) and no spread")
+        rows_w = [dict(r, lateral=[60.0, 20.0, 20.0][i]) for i, r in enumerate(rows_k)]
+        kw_ = mp.seed_units(rows_w, waves, src, STAG, lo=800.0)
+        check(kw_["scale_spread"] > 1.3, f"seed_units: fitted places that are wrong show as a spread of the scale ({kw_['scale_spread']:.2f}; negative control)")
+        check(mp.seed_units(rows_k + [dict(rows_k[0], cluster=99, morphology="nope")], waves, src, STAG, lo=800.0)["skipped"] == 1, "seed_units: a unit of another morphology set is left out and counted")
+        sc = mp.seeded_census(np.array([25, 12, 11, 7, 5, 3.0]), np.array([15, 8, 7, 6, 5, 4.5, 3, 3, 2.5, 2.2]), [2, 4, 10], k_ref=10.0)
+        check(abs(sc["share"] - 0.75) < 1e-12 and sc["known_ref"] == 3 and sc["fill_ref"] == 1, "seeded_census: 3 sorted and 1 packed at 10 sds -> 75 % of the cells fire")
+        b = {r["lo"]: r for r in sc["rows"]}
+        check(b[4.0]["known"] == 2 and b[4.0]["fill"] == 5 and abs(b[4.0]["expected"] - 5.25) < 1e-12 and abs(b[4.0]["missing"] - 3.25) < 1e-12, "seeded_census: expected = share x (sorted + packed), missing = expected - sorted")
+        check(abs(b[10.0]["missing"]) < 1e-12, "seeded_census: nothing is missing at the reference level, by construction")
+        s0 = mp.seeded_census(np.array([25, 12.0]), np.array([3, 2.5]), [2, 4, 10])
+        check(s0["share"] == 1.0 and abs(s0["rows"][0]["missing"] - 2.0) < 1e-12, "seeded_census: no packed cell at the reference level -> every cell fires, the small packed ones are all missing")
+        check(np.isnan(mp.seeded_census(np.array([3.0]), np.array([2.0]), [2, 10])["share"]), "seeded_census: no cell at the reference level at all -> no share (negative control)")
+        check(np.allclose(mp.robust_sd(np.random.default_rng(0).normal(0, 3, (20000, 2))), 3, atol=0.1) and abs(mp.trough_snr(-np.ones((1, 4, 2)) * [2, 6], np.array([1.0, 2.0]))[0] - 3) < 1e-12, "robust_sd and trough_snr")
+
         probe = os.path.join(tmp, "p.probe")
         with open(probe, "w") as fh:
             fh.write("probeFile:\n  sites:\n    count_per_shank: 8\n    geometry:\n" + "".join(f"    - [{x}, {y}]\n" for x, y in STAG))
@@ -204,6 +229,35 @@ def main():
             check("\tinterneuron\t" in txt and "\tpyramidal\t" in txt, "both populations are in the cell list")
             r5 = subprocess.run(base + ["--match", "3@10", "--inter", cell, "--inter-density", "30000", "--cache", os.path.join(tmp, "c")], capture_output=True, text=True, env=env)
             check(r5.returncode == 0 and "read from" in r5.stdout, "the second run reads the cache")
+        # a session: three units made by the model at 50 units per uV, noise sd 20
+        ses = os.path.join(tmp, "ses"); os.makedirs(ses)
+        rg = np.random.default_rng(1); clu = np.repeat([2, 3, 4], 150).astype(np.int32)
+        spk = np.stack([waves[8 + c] + rg.normal(0, 20, (32, 8)) for c in clu])
+        np.clip(spk, -32000, 32000).astype(np.int16).tofile(os.path.join(ses, "r.spk.standard.1"))
+        np.r_[np.int32(3), clu].astype(np.int32).tofile(os.path.join(ses, "r.clu.stderiv.1.t"))
+        np.sort(rg.integers(100, 10_000_000, len(clu))).astype(np.int64).tofile(os.path.join(ses, "r.res.1"))
+        side = os.path.join(tmp, "side.tsv")
+        with open(side, "w") as fh:
+            fh.write("# test\ncluster\tatom\tchunk\tn\tmorphology\trot\tdepth\tlateral\trmse\tfloor\tx\n")
+            for i in range(3):
+                fh.write(f"{2 + i}\t-1\t-1\t150\tcell\t{[0, 90, 180][i]}\t{kp[i, 1]}\t{kp[i, 2]}\t0.01\t0\t{kp[i, 0]}\n")
+        sb = [sys.executable, "-m", "fiber_kit.morpho_study", "pack", "--probe", probe, "--channels", "0,1,2,3,4,5,6,7",
+              "--morphologies", cell, "--density", "100000", "--thickness", "40", "--radius", "60", "--seeds", "2",
+              "--seed-from", side, "--layer-from", side, "--base", "r", "--group", "1", "--variant", "stderiv", "--tag", "t",
+              "--out", os.path.join(tmp, "sd")]
+        r6 = subprocess.run(sb, capture_output=True, text=True, env=env, cwd=ses)
+        check(r6.returncode == 0 and os.path.exists(os.path.join(tmp, "sd.seeded.tsv")), "seeded: the sub-command runs" + ("" if r6.returncode == 0 else ": " + r6.stderr[-400:]))
+        if r6.returncode == 0:
+            import re
+            m = re.search(r"scale: ([0-9.]+) recording units", r6.stdout)
+            check(m is not None and abs(float(m.group(1)) - 50.0) < 3.0, "seeded: the scale of the session is found (50 units per uV)")
+            with open(os.path.join(tmp, "sd.cells.tsv")) as fh:
+                cl = [x.split("\t") for x in fh if not x.startswith("#")][1:]
+            kn_ = np.array([[float(v) for v in x[3:6]] for x in cl if x[0] == "known"]); fi_ = np.array([[float(v) for v in x[3:6]] for x in cl if x[0] != "known"])
+            dmin = np.sqrt(((fi_[:, None] - kn_[None]) ** 2).sum(2)).min()
+            check(len(kn_) == 3 and len(fi_) == round(mp.n_expected(100000.0, 60.0, 40.0)) - 3 and dmin >= 10.0 - 0.15, f"seeded: three known cells, the rest packed around them (nearest {dmin:.1f} um)")
+        r7 = subprocess.run(sb[:-12] + ["--seed-from", side, "--layer-from", side], capture_output=True, text=True, env=env, cwd=ses)
+        check(r7.returncode != 0 and "--seed-from needs --base" in (r7.stderr + r7.stdout), "seeded without the session's files is refused")
         r2 = subprocess.run(base, capture_output=True, text=True, env=env)
         check("Independent cells alone do not make the background" in r2.stdout or r2.returncode == 0, "no floor: runs, or says that no background is left")
         r3 = subprocess.run(base[:-10] + ["--radius", "60"], capture_output=True, text=True, env=env)
