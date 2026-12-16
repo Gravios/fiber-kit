@@ -296,6 +296,35 @@ enough for every unit; with eight sites the offset and the rotation about the
 apical axis are partly exchangeable, and the fit has not been checked against a
 unit whose position is known.
 
+### What the session's parameter file supplies (0.123.0)
+
+`localize` and `pack` read `<base>.yaml` for what the command line leaves out:
+
+| flag | from the file |
+|---|---|
+| `--channels`, `--nchan` | `spikeDetection.channelGroups[group − 1].channels` |
+| `--nsamp` | that group's `nSamples` |
+| `--sr` | `acquisitionSystem.samplingRate` |
+| `--probe` | the probe file(s) the session names (`probes:` and the other places `session_yaml.probe_files` looks) |
+| `--lo`, `--hi` (`pack`) | `programs: ndm_hipass` — `highPassHz`, `lowPassHz` |
+
+- The file of the base itself is used when there is one (`<root>-e.yaml` for a derived
+  session), else the root session's.
+- A flag on the command line always wins. The run prints one line: which file, and
+  what it took from it.
+- Without a file nothing changes: give the flags, as before (fallbacks 42 / 32 samples,
+  32552 Hz, 800 Hz).
+- **Not in the file:** which way the apical dendrites point (`--flip-y`), the clu
+  (`--variant`, `--tag`), the morphologies and the grid.
+
+```
+fiber-morpho localize --base sirotaA-jg-000005-20120316-e --group 7 \
+    --variant stderiv --tag fc_cluster --flip-y 0 \
+    --morphologies morph_pyr_est --kind pyramidal --allow-unmanifested \
+    --x-min -40 --x-max 80 --step 5 --lat-min 5 --lat-max 100 --depth-min -60 \
+    --amp-fit --jobs -1 --table g7.table.npz --out g7.cpos.tsv --audit g7.audit.tsv
+```
+
 ### Fitting the size as well as the shape (`--amp-fit`, 0.122.0)
 
 `localize` fits the *normalised* profile: which sites are large relative to the

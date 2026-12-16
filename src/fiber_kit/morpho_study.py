@@ -42,6 +42,7 @@ try:
     from . import morpho_probes as mpr, morpho_identify as mid
     from . import morpho_audit as mau
     from . import morpho_pack as mpk
+    from . import session_yaml as sy
 except ImportError:
     import morpho_geom as mg, morpho_cable as mc, morpho_eap as me
     import morpho_input as mi, morpho_archetype as ma
@@ -55,6 +56,7 @@ except ImportError:
     import morpho_probes as mpr, morpho_identify as mid
     import morpho_audit as mau
     import morpho_pack as mpk
+    import session_yaml as sy
 
 
 # ── shared plumbing ─────────────────────────────────────────────────────────
@@ -771,6 +773,77 @@ def _load_cell_laminar(name, args):
     return _load_cell(name, args.d_lambda, args.max_comp)
 
 
+# ── what the session's parameter file already says ──────────────────────────
+def _probe_str(probe):
+    return ",".join(probe) if isinstance(probe, (list, tuple)) else str(probe)
+
+
+def _session_fill(args, who, nsamp_default, filt=False):
+    """Fill what the command line left out from <base>.yaml: channels of the group, nsamp, sr,
+    the probe file(s) and -- filt -- the recording's filter (programs: ndm_hipass).
+
+    <base>.yaml is looked for first (a derived session such as <root>-e has its own), then the
+    root session's.  A flag given on the command line always wins and is never checked against the
+    file.  Says in one line what it took and from where; without a file the old fallbacks apply.
+    """
+    import os
+    took, yp = [], None
+    if getattr(args, "base", None) and getattr(args, "group", None) is not None:
+        yp = sy.find_session_yaml(args.base)
+        if yp is None:
+            root, codes = nio.parse_signal_base(args.base)
+            if codes:
+                yp = sy.find_session_yaml(root)
+        if yp is not None:
+            try:
+                info = sy.load_session(args.base, int(args.group), path=yp)
+            except (ValueError, KeyError) as e:
+                raise SystemExit(f"[{who}] {e}") from None
+            if args.channels is None:
+                args.channels = ",".join(str(c) for c in info["channels"])
+                took.append("channels " + args.channels)
+            if args.nsamp is None and info.get("nsamp"):
+                args.nsamp = int(info["nsamp"]); took.append(f"nsamp {args.nsamp}")
+            if args.sr is None and info.get("sr"):
+                args.sr = float(info["sr"]); took.append(f"sr {args.sr:g}")
+            if args.probe is None and info.get("probe"):
+                missing = [q for q in info["probe"] if not os.path.exists(q)]
+                if missing:
+                    print(f"  [{who}] {yp} names a probe file that is not there: {missing[0]}")
+                else:
+                    args.probe = list(info["probe"])
+                    took.append("probe " + ", ".join(os.path.basename(q) for q in args.probe))
+            if filt:
+                hp = sy.program_parameters(yp, "ndm_hipass")
+                try:
+                    if args.lo is None and hp.get("highPassHz") not in (None, ""):
+                        args.lo = float(hp["highPassHz"]); took.append(f"high-pass {args.lo:g} Hz")
+                    if args.hi is None and float(hp.get("lowPassHz") or 0) > 0:
+                        args.hi = float(hp["lowPassHz"]); took.append(f"low-pass {args.hi:g} Hz")
+                except (TypeError, ValueError):
+                    print(f"  [{who}] ndm_hipass parameters in {yp} are not numbers; not used")
+    if yp is not None:
+        print(f"session: {yp}: " + ("; ".join(took) if took else "nothing taken, all given on the command line"))
+    elif getattr(args, "base", None):
+        print(f"session: no parameter file for {args.base}; using the command line and the fallbacks")
+    if args.probe is None or args.channels is None:
+        raise SystemExit(f"[{who}] no probe file / channels: the session's parameter file names none"
+                         if yp is not None else
+                         f"[{who}] give --probe and --channels, or --base and --group of a session "
+                         "with a parameter file")
+    if args.nsamp is None:
+        args.nsamp = int(nsamp_default)
+    if args.sr is None:
+        args.sr = 32552.0
+    if hasattr(args, "nchan") and args.nchan is None:
+        args.nchan = len(args.channels.split(","))
+    if filt:
+        if args.lo is None:
+            args.lo = 800.0
+        if args.hi is None:
+            args.hi = 1e9
+
+
 # ── localize ────────────────────────────────────────────────────────────────
 def _fk_version():
     try:
@@ -802,6 +875,7 @@ def cmd_localize(args):
     pipeline rather than be run by hand once.
     """
     import glob
+    _session_fill(args, "localize", 42)
     _flip = ([int(v) for v in args.flip_y.split(",") if v.strip()]
              if getattr(args, "flip_y", None) not in (None, "") else None)
     xy = me.group_geometry(args.probe, [int(v) for v in args.channels.split(",")],
@@ -1107,7 +1181,7 @@ def cmd_localize(args):
                                        variant=args.variant, tag=args.tag)
     with open(out, "w") as fh:
         fh.write("# positions fitted by fiber-morpho localize\n")
-        fh.write(f"# probe={args.probe} channels={args.channels} "
+        fh.write(f"# probe={_probe_str(args.probe)} channels={args.channels} "
                  f"table={len(tab)} morphologies\n")
         fh.write("# atom=-1 is the whole cluster; floor is that population's own "
                  "split-half resolution in um\n")
@@ -1144,7 +1218,7 @@ def cmd_localize(args):
                                            if ne > 0.2 * len(cl_rows) else ""))
     if args.audit:
         mau.write_report(args.audit, arows, header=[
-            f"probe={args.probe} channels={args.channels} flip_y={args.flip_y or '-'} "
+            f"probe={_probe_str(args.probe)} channels={args.channels} flip_y={args.flip_y or '-'} "
             f"geometry={mau.geometry_signature(xy)}",
             "table: " + " ".join(f"{k}={v}" for k, v in sorted(tab.meta.items())
                                  if k not in ("n_pos",))])
@@ -1467,6 +1541,7 @@ def cmd_pack(args):
     background comes from, and -- with --cov -- how the model's covariance across
     the sites compares with a measured one.  No verdict is printed.
     """
+    _session_fill(args, "pack", 32, filt=True)
     _flip = ([int(v) for v in args.flip_y.split(",") if v.strip()]
              if args.flip_y not in (None, "") else None)
     xy = me.group_geometry(args.probe, [int(v) for v in args.channels.split(",")], flip_y=_flip)
@@ -1784,7 +1859,10 @@ def main(argv=None):
     lz = sub.add_parser("localize", help="fit positions to clusters/atoms; write a sidecar")
     lz.add_argument("--base", required=True); lz.add_argument("--group", type=int, required=True)
     lz.add_argument("--variant", default=""); lz.add_argument("--tag", default="")
-    lz.add_argument("--probe", required=True); lz.add_argument("--channels", required=True)
+    lz.add_argument("--probe", default=None,
+                    help="probe file; default: the one(s) <base>.yaml names")
+    lz.add_argument("--channels", default=None,
+                    help="global channel ids of the group; default: from <base>.yaml")
     lz.add_argument("--morphologies", default=None,
                     help="directory, glob, or comma-separated list of .swc files")
     lz.add_argument("--table", default=None, help="cache the position table here (reused)")
@@ -1847,8 +1925,10 @@ def main(argv=None):
     lz.add_argument("--amp-min-cluster", type=int, default=2, dest="amp_min_cluster",
                     help="--amp-fit: clusters below this number (0 artifacts, 1 noise) do not "
                          "set the scale; they are still fitted on it")
-    lz.add_argument("--nsamp", type=int, default=42); lz.add_argument("--nchan", type=int, default=8)
-    lz.add_argument("--sr", type=float, default=32552.0)
+    lz.add_argument("--nsamp", type=int, default=None,
+                    help="samples per spike; default: from <base>.yaml, else 42")
+    lz.add_argument("--nchan", type=int, default=None, help="default: the number of --channels")
+    lz.add_argument("--sr", type=float, default=None, help="default: from <base>.yaml, else 32552")
     lz.add_argument("--min-spikes", type=int, default=150, dest="min_spikes")
     lz.add_argument("--min-spikes-atom", type=int, default=120, dest="min_spikes_atom")
     lz.add_argument("--n-rep", type=int, default=4, dest="n_rep")
@@ -1864,7 +1944,9 @@ def main(argv=None):
 
     pk = sub.add_parser("pack", help="fill the layer around the shank with cells: how many "
                                      "are detectable, and what the background is")
-    pk.add_argument("--probe", required=True); pk.add_argument("--channels", required=True)
+    pk.add_argument("--probe", default=None,
+                    help="probe file; default: the one(s) <base>.yaml names (needs --base, --group)")
+    pk.add_argument("--channels", default=None, help="default: the group's, from <base>.yaml")
     pk.add_argument("--flip-y", default=None, dest="flip_y", help="as in localize")
     pk.add_argument("--morphologies", required=True,
                     help="directory, glob, or comma-separated list of .swc files")
@@ -1901,10 +1983,13 @@ def main(argv=None):
     pk.add_argument("--radius", type=float, default=200.0, help="of the packed cylinder, um")
     pk.add_argument("--shank-clear", type=float, default=15.0, dest="shank_clear",
                     help="no soma centre nearer than this to the probe face or back, um")
-    pk.add_argument("--lo", type=float, default=800.0, help="the recording's high-pass, Hz")
-    pk.add_argument("--hi", type=float, default=1e9, help="low-pass, Hz (default: none)")
-    pk.add_argument("--sr", type=float, default=32552.0)
-    pk.add_argument("--nsamp", type=int, default=32)
+    pk.add_argument("--lo", type=float, default=None,
+                    help="the recording's high-pass, Hz; default: ndm_hipass highPassHz in "
+                         "<base>.yaml, else 800")
+    pk.add_argument("--hi", type=float, default=None,
+                    help="low-pass, Hz; default: ndm_hipass lowPassHz, else none")
+    pk.add_argument("--sr", type=float, default=None, help="default: from <base>.yaml, else 32552")
+    pk.add_argument("--nsamp", type=int, default=None, help="default: from <base>.yaml, else 32")
     pk.add_argument("--extra-sd", type=float, default=0.0, dest="extra_sd",
                     help="noise that is not these cells, uV of the model, per site")
     pk.add_argument("--match", default=None,

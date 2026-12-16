@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.123.0] — `fiber-morpho localize` / `pack` read the session's parameter file
+
+- With `--base` and `--group`, what the command line leaves out comes from `<base>.yaml`: the group's channels (`--channels`, `--nchan`), `--nsamp`, `--sr`, the probe file(s) (`--probe`) and, for `pack`, the recording's filter (`--lo`, `--hi` from `programs: ndm_hipass` `highPassHz` / `lowPassHz`). A derived session without a file of its own (`<root>-e`) uses the root's. `--probe` and `--channels` are no longer required flags.
+- A flag on the command line always wins; one line says which file was read and what was taken. Without a file the flags and the old fallbacks apply, and a run with neither is refused with what to give.
+- Not in the file, still to give: `--flip-y` (which way the apical dendrites point), the clu (`--variant`, `--tag`), the morphologies, the grid.
+- Test: `test_morpho_session_args.py` (13 checks: the sidecar from the file is the one of the explicit flags; negative controls: no file and no flags, a group the file does not have, a wrong flag wins and shows)
+
 ## [0.122.0] — `fiber-morpho localize --amp-fit`: the size of a unit, not only its shape
 
 - **Why.** The fit used the normalised profile only, which constrains the distance from the probe weakly. On group 7 of sirotaA-jg-000005-20120316 (40 units) real / model amplitude at the fitted places varied by a factor 1.7 between units and followed the fitted distance (r = 0.59): units placed beside the probe too small for it, units placed 40–55 µm away two to four times too large.
