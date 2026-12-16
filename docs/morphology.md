@@ -325,6 +325,41 @@ fiber-morpho localize --base sirotaA-jg-000005-20120316-e --group 7 \
     --amp-fit --jobs -1 --table g7.table.npz --out g7.cpos.tsv --audit g7.audit.tsv
 ```
 
+### Morphology packages and their contracts (`--contract`, 0.125.0)
+
+A **package** is a directory of reconstructions with its manifest (`morphologies.tsv`).
+A **contract** says what a package must be for a role, and `localize` and `pack` hold
+the package to it before they simulate anything:
+
+| contract | cells | diameters | at least |
+|---|---|---|---|
+| `ca1-pyramidal` | every listed cell maps to the `pyramidal` preset | traced or estimated | 20 usable |
+| `ca1-interneurons` | no listed cell is pyramidal; each on its own preset | traced or estimated | 10 usable |
+
+- The cells used are **the manifest's**, each with the preset its `cell_type` gives.
+  A file the manifest does not list is not part of the package, whatever lies in the
+  directory (it is counted and said).
+- **Refused** (`--contract-mode strict`, the default; `warn` prints and goes on, `off`
+  does not check): no manifest; cells of another class among the listed ones — a mixed
+  package is refused, not thinned; a listed file that is missing; fewer usable cells
+  than the contract asks for (`--min-cells`).
+- **Left out, and counted:** placeholder diameters, no dendrite, a cell type without a
+  preset.
+
+```
+fiber-morpho localize ... --morphologies morph_pyr_est --contract ca1-pyramidal
+fiber-morpho pack ... --morphologies morph_pyr_est --contract ca1-pyramidal \
+    --inter morph --inter-contract ca1-interneurons
+```
+
+Without `--contract` nothing changes: any files, on `--kind`. What it is for: on
+2026-12-16 the interneuron directory was run through the pyramidal diameter rule into
+the pyramidal directory, and a run on it would have simulated interneurons as
+pyramidal cells with plausible numbers. Under the contract that directory is refused
+("84 of 84 listed cells are not pyramidal cells"). And on the reference interneuron set
+it says what was not known: of 84 listed cells **41 are usable**, 40 have placeholder
+diameters and 3 no dendrite — the `pack` runs before 0.125.0 simulated all 84.
+
 ### Which way the apical dendrites point (`--apical`, 0.124.0)
 
 The model grows the apical dendrite along +y; which end of the shank that is has to be

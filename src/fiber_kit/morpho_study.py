@@ -43,6 +43,7 @@ try:
     from . import morpho_audit as mau
     from . import morpho_pack as mpk
     from . import session_yaml as sy
+    from . import morpho_package as mpkg
 except ImportError:
     import morpho_geom as mg, morpho_cable as mc, morpho_eap as me
     import morpho_input as mi, morpho_archetype as ma
@@ -57,6 +58,7 @@ except ImportError:
     import morpho_audit as mau
     import morpho_pack as mpk
     import session_yaml as sy
+    import morpho_package as mpkg
 
 
 # ── shared plumbing ─────────────────────────────────────────────────────────
@@ -977,6 +979,17 @@ def cmd_localize(args):
             "needs the UNTRANSFORMED waveform and will not fall back to a derived one.")
     cached = bool(args.table and os.path.exists(args.table))
     paths, kinds = [], {}
+    if getattr(args, "contract", None) and args.morphologies and (not cached or args.audit_cells):
+        # The package is held to its contract, and the run then uses the manifest's cells with
+        # the manifest's presets: nothing else that lies in the directory.
+        if not os.path.isdir(args.morphologies):
+            raise SystemExit("[localize] --contract takes a package: --morphologies must be ONE "
+                             "directory with its morphologies.tsv")
+        rep = mpkg.require(mpkg.check(args.morphologies, args.contract, min_cells=args.min_cells),
+                           args.contract_mode, "localize")
+        if rep["paths"]:
+            args.morphologies = ",".join(rep["paths"])
+            args.manifest = [rep["manifest"]]; args.allow_unmanifested = False; args.strict_kind = True
     if cached and not args.audit_cells:
         pass
     elif not args.morphologies:
@@ -1604,7 +1617,13 @@ def cmd_pack(args):
         depth = float(args.layer_depth)
     else:
         raise SystemExit("[pack] give --layer-depth or --layer-from")
-    paths = _pack_paths(args.morphologies)
+    pkinds = {}
+    if args.contract:
+        rep = mpkg.require(mpkg.check(args.morphologies, args.contract, min_cells=args.min_cells),
+                           args.contract_mode, "pack")
+        paths, pkinds = list(rep["paths"]), dict(rep["kinds"])
+    else:
+        paths = _pack_paths(args.morphologies)
     if not paths:
         raise SystemExit(f"[pack] no .swc under {args.morphologies}")
     n_exp = mpk.n_expected(layer["density"], args.radius, layer["thickness"])
@@ -1617,13 +1636,18 @@ def cmd_pack(args):
     for w in geo["warnings"]:
         if "upside" in w or "apical" in w:
             print("  [warn] " + w)
-    src = _pack_sources(paths, {}, args.kind, args.jobs,
+    src = _pack_sources(paths, pkinds, args.kind, args.jobs,
                         args.cache + ".pyr.npz" if args.cache else None, "pyramidal")
     isrc = ilayer = None
     if args.inter:
         ipaths = _pack_paths(args.inter)
         ikinds = {}
-        if args.inter_manifest:
+        if args.inter_contract:
+            rep = mpkg.require(mpkg.check(args.inter, args.inter_contract, manifest=args.inter_manifest,
+                                          min_cells=args.inter_min_cells),
+                               args.contract_mode, "pack")
+            ipaths, ikinds = list(rep["paths"]), dict(rep["kinds"])
+        elif args.inter_manifest:
             ikinds, unk = mfe.kinds_from_manifest(args.inter_manifest, ipaths, default=None)
             dropped = len(ipaths) - len(ikinds)
             ipaths = [q for q in ipaths if q in ikinds]
@@ -1923,6 +1947,14 @@ def main(argv=None):
                     help="refuse rather than fall back to --kind for unmapped cells")
     lz.add_argument("--spk-variant", default="standard", dest="spk_variant",
                     help="waveform variant to localise on; MUST be untransformed")
+    lz.add_argument("--contract", default=None,
+                    help="hold --morphologies (one package directory with its morphologies.tsv) to a "
+                         "contract, e.g. ca1-pyramidal: the manifest's cells and presets are used, a "
+                         "mixed or too small package is refused.  Default: none, any files on --kind")
+    lz.add_argument("--contract-mode", default="strict", choices=("strict", "warn", "off"),
+                    dest="contract_mode", help="a broken contract stops the run, warns, or is not checked")
+    lz.add_argument("--min-cells", type=int, default=None, dest="min_cells",
+                    help="usable cells the contract asks for (default: the contract's own)")
     lz.add_argument("--apical", choices=("tip", "surface"), default=None,
                     help="where the apical dendrites point along the shank: tip = towards the "
                          "probe tip (dorsal CA1 entered from above), surface = towards the top "
@@ -1993,6 +2025,17 @@ def main(argv=None):
     pk.add_argument("--probe", default=None,
                     help="probe file; default: the one(s) <base>.yaml names (needs --base, --group)")
     pk.add_argument("--channels", default=None, help="default: the group's, from <base>.yaml")
+    pk.add_argument("--contract", default=None,
+                    help="hold --morphologies (one package directory with its morphologies.tsv) to a "
+                         "contract, e.g. ca1-pyramidal: the manifest's cells and presets are used, a "
+                         "mixed or too small package is refused.  Default: none, any files on --kind")
+    pk.add_argument("--contract-mode", default="strict", choices=("strict", "warn", "off"),
+                    dest="contract_mode", help="a broken contract stops the run, warns, or is not checked")
+    pk.add_argument("--min-cells", type=int, default=None, dest="min_cells",
+                    help="usable cells the contract asks for (default: the contract's own)")
+    pk.add_argument("--inter-contract", default=None, dest="inter_contract",
+                    help="the same for --inter, e.g. ca1-interneurons")
+    pk.add_argument("--inter-min-cells", type=int, default=None, dest="inter_min_cells")
     pk.add_argument("--apical", choices=("tip", "surface"), default=None, help="as in localize")
     pk.add_argument("--flip-y", default=None, dest="flip_y", help="as in localize")
     pk.add_argument("--morphologies", required=True,

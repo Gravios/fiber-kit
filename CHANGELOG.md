@@ -4,6 +4,14 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.125.0] — morphology packages are held to a contract
+
+- New module `morpho_package`: a package is a directory of reconstructions with its `morphologies.tsv`; a contract (`ca1-pyramidal`, `ca1-interneurons`) says which cell class it holds, which diameters are accepted (traced or estimated) and how many usable cells it needs. `check()` reports, `require()` refuses, warns or stays silent.
+- `fiber-morpho localize` and `pack`: **`--contract NAME`** (`--contract-mode strict|warn|off`, `--min-cells`), and for `pack` **`--inter-contract`** (`--inter-min-cells`). The run then uses the manifest's cells with the manifest's presets. Refused: no manifest, cells of another class among the listed ones (a mixed package), a listed file missing, too few usable cells. Left out and counted: placeholder diameters, no dendrite, a type without a preset, files the manifest does not list.
+- Default unchanged: without `--contract`, any files on `--kind`.
+- **Found with it:** the reference interneuron set has 41 usable cells of 84 listed (40 placeholder diameters, 3 without a dendrite); `pack --inter` before this simulated all 84. The interneuron directory given as the pyramidal package is refused.
+- Test: `test_morpho_package.py` (19 checks; negative controls: the same wrong directory runs without `--contract`, a package that holds with 5 cells is broken at 6)
+
 ## [0.124.0] — `--apical tip|surface`: the orientation of the cells, said anatomically
 
 - `fiber-morpho localize` and `pack`: **`--apical tip`** (apical dendrites towards the probe tip: dorsal CA1 entered from above) or **`--apical surface`** (towards the top site: neocortex), for probe files with y as the height above the tip. It does what `--flip-y 0` did by naming a mirrored probe; the two together are refused; `FIBER_PROBE_FLIP_Y` applies when neither is given and `--apical` overrides it.
