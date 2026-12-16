@@ -4,6 +4,27 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.129.0] — the sort by place: `<base>.clu.<method>.<g>.morpho` and its intersection `.morpho-<stage>`
+
+### Added
+- **`fiber_kit.morpho_clu`, `fiber-morpho clu`**: from a fiber-morpho localize sidecar, two
+  Klusters triplets beside the sort.  `.morpho` has one cluster per PLACE: atoms fitted within
+  `--tol` (15 um) and a factor `--place-amp-tol` (1.5) in size are one place, across the sort's
+  clusters.  `.morpho-<stage>` is its intersection with the sort: one cluster per (place,
+  cluster) pair, so it splits a cluster whose atoms sit apart and merges nothing.  Atoms whose
+  fit is worse than `--place-max-rmse` (0.06), or that have no fit, stay together per cluster of
+  the sort as clusters after the places; 0 and 1 stay 0 and 1.  The `.clc` is the sort's, the
+  `.clp` maps it to the new clusters; `<base>.morpho-clu.<method>.<g>.<stage>.tsv` lists places,
+  unplaced clusters and cells, and the run names the places several clusters share and the
+  clusters that span several places.
+- **The `fiber-morpho-localize` stage writes them** after the positions: `FK_MORPHO_CLU` (1),
+  `FK_MORPHO_CLU_TOL`, `FK_MORPHO_CLU_AMP_TOL`, `FK_MORPHO_CLU_MAX_RMSE` (in the `morpho` profile).
+
+### Tests
+- `test/test_morpho_clu.py` (20 checks, negative controls: a tolerance of 1 um, a size factor of 5,
+  no rmse limit; malformed sidecar, `.clc` length, an atom over two clusters).
+- `test/test_morpho_stages.py`: the stage writes both sorts, and none with `--clu 0`.
+
 ## [0.128.0] — configs named for the recording and the profile: `<session>[-<lineage>].fk.<profile>.yaml`, `fk run <group> <profile>`
 
 A config was `./fiber-kit.yaml`: one per folder, so one plan per session, and nothing in its name said

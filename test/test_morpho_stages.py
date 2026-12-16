@@ -29,6 +29,7 @@ ROOT = os.path.abspath(os.path.join(HERE, ".."))
 SRC = os.path.join(ROOT, "src")
 sys.path.insert(0, SRC)
 from fiber_kit import init_config as ic, fiber_morpho_localize as fml, morpho_localize as mlz      # noqa: E402
+from fiber_kit import neuro_io as nio_      # noqa: E402
 
 fails = 0
 SH = np.array([[-20.7, 162], [16.6, 142], [-16.6, 122], [12.7, 102], [-12.7, 82], [8.6, 62], [-8.6, 42], [0, 22]], float)
@@ -126,6 +127,9 @@ def main():
               ["r.fk-cpos.stderiv.1.sorted", "r.morpho-audit.stderiv.1.sorted.tsv", "r.morpho-table.1.npz", "r.morpho-pack.stderiv.1.sorted.tsv",
                "r.morpho-cells.stderiv.1.sorted.tsv", "r.morpho-pack.stderiv.1.sorted.npz", "r.morpho-src.1"],
               "the files are named <base>.<type>.<method>.<group>.<tag>; the table and the simulated cells carry no method and no tag")
+        sp = lambda t: nio_.session_path(os.path.join(ses, "r"), "clu", 1, variant="stderiv", tag=t)  # noqa: E731
+        check(r2.returncode == 0 and os.path.exists(sp("morpho")) and os.path.exists(sp("morpho-sorted"))
+              and "intersection:" in r2.stdout, "FK_MORPHO_CLU: the sort by place r.clu.stderiv.1.morpho and its intersection .morpho-sorted")
         if r2.returncode == 0:
             ex = subprocess.run([sys.executable, "-m", "fiber_kit.morpho_study", "localize", "--base", "r", "--group", "1", "--variant", "stderiv", "--tag", "sorted",
                                  "--apical", "tip", "--morphologies", "morph_pyr_est", "--contract", "ca1-pyramidal", "--contract-mode", "warn", "--kind", "pyramidal",
@@ -142,6 +146,10 @@ def main():
             check("lateral 10:50:3 -> 10:30:2" in r5.stdout, "an FK_MORPHO_* in the environment wins over $FK_CONFIG")
             r6 = stage("fiber_morpho_localize", ["--lat-max", "70"], env=dict(env, FK_MORPHO_LAT_MAX="30"))
             check("lateral 10:30:2 -> 10:70:4" in r6.stdout, "and a flag wins over the environment")
+        r9 = stage("fiber_morpho_localize", ["--clu", "0", "--out", "noclu"])
+        check(r9.returncode == 0 and os.path.exists(fml.names(os.path.join(ses, "r"), 1, "stderiv", "noclu")["cpos"])
+              and not os.path.exists(nio_.session_path(os.path.join(ses, "r"), "clu", 1, variant="stderiv", tag="morpho-noclu")),
+              "--clu 0: the positions, and no sort by place (negative control)")
         # the wrong package
         r7 = stage("fiber_morpho_localize", ["--pyr", "morph", "--contract-mode", "strict", "--rebuild"])
         check(r7.returncode != 0 and "3 of 3 listed cells are not pyramidal cells" in (r7.stderr + r7.stdout) and "building" not in r7.stdout,

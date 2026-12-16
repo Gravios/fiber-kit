@@ -709,6 +709,10 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_MORPHO_MIN_SPIKES` | `150` | `150` | — | Smallest cluster localised. |
 | `FK_MORPHO_ATOMS` | `1` | `1` | — | 1 = the .clc children are localised too; 0 = clusters only. |
 | `FK_MORPHO_AUDIT` | `1` | `1` | — | 1 = write the audit table of the fits. |
+| `FK_MORPHO_CLU` | `1` | `1` | — | 1 = also write the sort by place, <base>.clu.<method>.<g>.morpho, and its intersection with the sort, .morpho-<stage> (each with .clc/.clp). |
+| `FK_MORPHO_CLU_TOL` | `15` | `15` | — | Atoms fitted within this distance are one place (um). |
+| `FK_MORPHO_CLU_AMP_TOL` | `1.5` | `1.5` | — | ... when their size agrees within this factor. |
+| `FK_MORPHO_CLU_MAX_RMSE` | `0.06` | `0.06` | — | A fit worse than this places nothing: the atom stays with its cluster's other unplaced atoms. |
 | `FK_MORPHO_INTER` | `""` | `""` | — | The interneuron package (a directory with its morphologies.tsv); empty = pyramidal cells only. |
 | `FK_MORPHO_INTER_CONTRACT` | `ca1-interneurons` | `ca1-interneurons` | — | The contract that package is held to. |
 | `FK_MORPHO_PACK_SEEDED` | `1` | `1` | — | 1 = the sorted units are put at the places fiber-morpho-localize fitted and the rest is packed around them; 0 = a random volume (needs FK_MORPHO_PACK_MATCH). |

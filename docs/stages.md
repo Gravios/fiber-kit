@@ -3447,6 +3447,10 @@ Positional: `base`, `elec`
 | `--min-spikes` | `150` | smallest cluster localised [FK_MORPHO_MIN_SPIKES; default 150] |
 | `--atoms` | `1` | 1 = the .clc children are localised too; 0 = clusters only [FK_MORPHO_ATOMS; default 1] |
 | `--audit` | `1` | 1 = write the audit table of the fits [FK_MORPHO_AUDIT; default 1] |
+| `--clu` | `1` | 1 = also write the sort by place, <base>.clu.<method>.<g>.morpho, and its intersection with the sort, .morpho-<stage> (each with .clc/.clp) [FK_MORPHO_CLU; default 1] |
+| `--clu-tol` | `15.0` | atoms fitted within this distance are one place (um) [FK_MORPHO_CLU_TOL; default 15.0] |
+| `--clu-amp-tol` | `1.5` | ... when their size agrees within this factor [FK_MORPHO_CLU_AMP_TOL; default 1.5] |
+| `--clu-max-rmse` | `0.06` | a fit worse than this places nothing: the atom stays with its cluster's other unplaced atoms [FK_MORPHO_CLU_MAX_RMSE; default 0.06] |
 | `--rebuild` | flag (off) | build the position table again |
 ### `fiber-morpho-pack`
 

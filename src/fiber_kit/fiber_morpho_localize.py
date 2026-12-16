@@ -11,6 +11,8 @@ Reads   <base>.clu.<method>.<g>.<in>  (+ .clc when it has one), the raw <base>.s
         the session's parameter file (channels, samples, rate, probe) and the pyramidal package
         (FK_MORPHO_PYR), held to its contract (FK_MORPHO_PYR_CONTRACT).
 Writes  <base>.fk-cpos.<method>.<g>.<out>          a position per cluster and per atom
+        <base>.clu.<method>.<g>.morpho             the sort by place (FK_MORPHO_CLU; .clc/.clp too)
+        <base>.clu.<method>.<g>.morpho-<stage>     its intersection with the sort (morpho_clu)
         <base>.morpho-audit.<method>.<g>.<out>.tsv what each fit rests on (FK_MORPHO_AUDIT)
         <root>.morpho-table.<g>.npz                the position table of the group: it depends on the
                                                    sites, the package and the grid, not on the sort or
@@ -29,10 +31,10 @@ import numpy as np
 
 try:
     from . import config as cfgmod, neuro_io as nio, stages as _stages
-    from . import morpho_study, morpho_audit as mau, session_yaml as sy
+    from . import morpho_study, morpho_audit as mau, session_yaml as sy, morpho_clu as mcl
 except ImportError:                                   # pragma: no cover - script use
     import config as cfgmod, neuro_io as nio, stages as _stages
-    import morpho_study, morpho_audit as mau, session_yaml as sy
+    import morpho_study, morpho_audit as mau, session_yaml as sy, morpho_clu as mcl
 
 STAGE = "fiber-morpho-localize"
 
@@ -70,6 +72,12 @@ KNOBS = {
     "FK_MORPHO_MIN_SPIKES": ("min_spikes", int, 150, "smallest cluster localised"),
     "FK_MORPHO_ATOMS": ("atoms", int, 1, "1 = the .clc children are localised too; 0 = clusters only"),
     "FK_MORPHO_AUDIT": ("audit", int, 1, "1 = write the audit table of the fits"),
+    "FK_MORPHO_CLU": ("clu", int, 1, "1 = also write the sort by place, <base>.clu.<method>.<g>.morpho, and its "
+                      "intersection with the sort, .morpho-<stage> (each with .clc/.clp)"),
+    "FK_MORPHO_CLU_TOL": ("clu_tol", float, 15.0, "atoms fitted within this distance are one place (um)"),
+    "FK_MORPHO_CLU_AMP_TOL": ("clu_amp_tol", float, 1.5, "... when their size agrees within this factor"),
+    "FK_MORPHO_CLU_MAX_RMSE": ("clu_max_rmse", float, 0.06, "a fit worse than this places nothing: the atom stays "
+                               "with its cluster's other unplaced atoms"),
 }
 APICAL = ("tip", "surface", "file")
 
@@ -199,7 +207,19 @@ def main(argv=None):
             print(f"[{STAGE}] the position table {nm['table']} is built again: {why}")
             os.remove(nm["table"])
     print(f"[{STAGE}] {nm['cpos']}" + (f" + {nm['audit']}" if a.audit else "") + f"; table {nm['table']}")
-    return morpho_study.main(cmd)
+    rc = morpho_study.main(cmd)
+    if rc or not a.clu:
+        return rc
+    # The sort by place and its intersection with the sort (morpho_clu): atoms the fits put in one
+    # place are one cluster of .morpho; .morpho-<stage> splits each cluster by place.
+    print()
+    try:
+        mcl.run(a.base, a.elec, a.clu_method, a.clu_stage, nm["cpos"], a.clu_tol, a.clu_amp_tol, a.clu_max_rmse,
+                "morpho" if tag == a.clu_stage else f"morpho-{tag}")
+    except mcl.MorphoCluError as e:
+        print(f"[{STAGE}] no sort by place: {e}", file=sys.stderr)
+        return 2
+    return 0
 
 
 def _stale(a, path):

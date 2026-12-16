@@ -115,6 +115,8 @@ fiber-morpho state --cells a.hoc --pathways ca3cell,eccell --drift 2,5,10,20
 fiber-morpho envelope --cells a.hoc --detect 50 --out envelope.npz
 fiber-morpho gate --envelope envelope.npz --templates candidates.npz
 
+fiber-morpho clu --base <session> --group 7 --tag fc_cluster      # the sort by place (below)
+
 fiber-morpho identify --cells a.swc,b.swc --geometries "buzsaki64;np2-4shank-96x4;np2-4shank-384" \
     --noise-uv 10 --n-spikes 2000 --model-err 0.03 --out identify.npz
 ```
@@ -488,6 +490,37 @@ the real amplitudes are of the filtered recording and the table's of the unfilte
 model, which the scale absorbs only as far as the filter takes the same share from
 every cell; cells differ in size by themselves (that is what `--amp-tol` stands
 for); and a unit that is not a pyramidal cell is still fitted as one.
+
+## A sort by place (`fiber-morpho clu`, 0.129.0)
+
+The positions localize fits are a second opinion on the sort: two atoms (`.clc` children)
+fitted to one place are, as far as the probe can tell, one cell, whichever clusters the sorter
+put them in; one cluster whose atoms sit in two places holds two cells.  `fiber-morpho clu`
+(and the `fiber-morpho-localize` stage, `FK_MORPHO_CLU: 1`) writes both readings as Klusters
+triplets beside the sort:
+
+```bash
+fiber-morpho clu --base <session>-e --group 7 --variant stderiv --tag fc_cluster
+#  <session>-e.clu.stderiv.7.morpho              one cluster per place, across the sort's clusters
+#  <session>-e.clu.stderiv.7.morpho-fc_cluster   the intersection: one cluster per (place, cluster)
+#  <session>-e.morpho-clu.stderiv.7.fc_cluster.tsv   the places, the unplaced clusters and the cells
+```
+
+- The unit is the atom; an atom too small for a row of its own takes its cluster's row.
+- Atoms are one place when their fits lie within `--tol` (15 um) of the place's spike-weighted
+  centre and their sizes (`amp_ratio`) within the factor `--place-amp-tol` (1.5): the size keeps
+  a small cell and a large one at the same spot apart.  Largest atoms first, then one pass that
+  moves each atom to its nearest place.  Places are numbered from 2 along the shank.
+- A fit worse than `--place-max-rmse` (0.06) places nothing: those atoms of one cluster stay
+  together as a cluster of their own, after the places -- nothing is put in the noise cluster
+  and nothing unplaced is merged.  Clusters 0 and 1 of the sort stay 0 and 1.
+- The `.clc` of both is the sort's; the `.clp` maps each atom to its new cluster.  The
+  intersection only splits: each of its clusters lies in one cluster of the sort and in one of
+  `.morpho`.
+
+A place is only as sharp as the fits: compare `--tol` with the split-half `floor` of the
+sidecar and with the grid step.  Two cells can share a place, so `.morpho` proposes merges to be
+checked on the waveforms and cross-correlograms, not merges to accept.
 
 ## A packed volume (`fiber-morpho pack`)
 

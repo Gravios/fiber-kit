@@ -44,6 +44,7 @@ try:
     from . import morpho_pack as mpk
     from . import session_yaml as sy
     from . import morpho_package as mpkg
+    from . import morpho_clu as mcl
 except ImportError:
     import morpho_geom as mg, morpho_cable as mc, morpho_eap as me
     import morpho_input as mi, morpho_archetype as ma
@@ -59,6 +60,7 @@ except ImportError:
     import morpho_pack as mpk
     import session_yaml as sy
     import morpho_package as mpkg
+    import morpho_clu as mcl
 
 
 # ── shared plumbing ─────────────────────────────────────────────────────────
@@ -1805,6 +1807,17 @@ def cmd_pack(args):
     return 0
 
 
+def cmd_clu(args):
+    """fiber-morpho clu: morpho_clu.run on a localize sidecar."""
+    cpos = args.cpos or nio.session_path(args.base, "fk-cpos", args.group, variant=args.variant, tag=args.tag)
+    try:
+        mcl.run(args.base, args.group, args.variant, args.tag, cpos, args.tol, args.place_amp_tol,
+                args.place_max_rmse, args.out)
+    except mcl.MorphoCluError as e:
+        raise SystemExit(f"[clu] {e}") from None
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="fiber-morpho",
@@ -2154,6 +2167,16 @@ def main(argv=None):
     pk.add_argument("--out-cells", default=None, dest="out_cells", help="the cell list at this path")
     pk.add_argument("--out-npz", default=None, dest="out_npz", help="the waveforms at this path")
     pk.set_defaults(func=cmd_pack)
+
+    cl = sub.add_parser("clu", help="a sort by place: <base>.clu.<variant>.<g>.morpho from a localize sidecar, "
+                        "and its intersection with the sort, .morpho-<tag>")
+    cl.add_argument("--base", required=True); cl.add_argument("--group", type=int, required=True)
+    cl.add_argument("--variant", default="stderiv", help="method of the sort")
+    cl.add_argument("--tag", default="fc_cluster", help="stage of the sort that was localised")
+    cl.add_argument("--cpos", default=None, help="the sidecar (default: <base>.fk-cpos.<variant>.<group>.<tag>)")
+    cl.add_argument("--out", default="morpho", help="tag of the sort by place; the intersection is <out>-<tag>")
+    mcl.add_args(cl)
+    cl.set_defaults(func=cmd_clu)
 
     a = ap.parse_args(argv)
     return a.func(a)
