@@ -80,6 +80,10 @@ KNOBS = {
                       "intersection with the sort, .morpho-<stage> (each with .clc/.clp)"),
     "FK_MORPHO_CLU_TOL": ("clu_tol", float, 15.0, "atoms fitted within this distance are one place (um)"),
     "FK_MORPHO_CLU_AMP_TOL": ("clu_amp_tol", float, 1.5, "... when their size agrees within this factor"),
+    "FK_MORPHO_CLU_REALIGN": ("clu_realign", int, 1, "1 = realign the .morpho clusters that joined clusters of the "
+                              "sort, as Klusters does after a merge (hann window +-12, largest shift +-8, at most "
+                              "64000 spikes): fiber-realign --only-clusters writes .res/.spk/.fet beside .morpho "
+                              "under its tag, so Klusters opens .morpho on them; 0 = no realign"),
     "FK_MORPHO_CLU_MAX_RMSE": ("clu_max_rmse", float, 0.06, "a fit worse than this places nothing: the atom stays "
                                "with its cluster's other unplaced atoms"),
 }
@@ -234,12 +238,49 @@ def main(argv=None):
     # The sort by place and its intersection with the sort (morpho_clu): atoms the fits put in one
     # place are one cluster of .morpho; .morpho-<stage> splits each cluster by place.
     print()
+    out = "morpho" if tag == a.clu_stage else f"morpho-{tag}"
     try:
-        mcl.run(a.base, a.elec, a.clu_method, a.clu_stage, nm["cpos"], a.clu_tol, a.clu_amp_tol, a.clu_max_rmse,
-                "morpho" if tag == a.clu_stage else f"morpho-{tag}")
+        res = mcl.run(a.base, a.elec, a.clu_method, a.clu_stage, nm["cpos"], a.clu_tol, a.clu_amp_tol,
+                      a.clu_max_rmse, out)
     except mcl.MorphoCluError as e:
         print(f"[{STAGE}] no sort by place: {e}", file=sys.stderr)
         return 2
+    if a.clu_realign:
+        return realign_merged(a, res, out)
+    return 0
+
+
+REALIGN_ARGS = ["--align-algo", "klusters", "--kernel", "hann", "--kernel-width", "12", "--max-shift", "8"]
+REALIGN_MAX_N = 64000
+
+
+def realign_merged(a, res, out):
+    """Klusters' realign after a merge, for the .morpho clusters that joined clusters of the sort: the
+    parts were aligned apart.  fiber-realign rolls their windows (--shift-spk; no .fil needed) and writes
+    the .res, .spk and .fet under the tag of .morpho, beside the shared ones, which stay as they are.
+    The .clu/.clc/.clp of .morpho are not rewritten (the labels do not change)."""
+    ids, big = mcl.merged_places(res, REALIGN_MAX_N)
+    if big:
+        print(f"[{STAGE}] realign: {len(big)} joined cluster(s) above {REALIGN_MAX_N} spikes left as they are "
+              f"(Klusters' limit): {', '.join(map(str, big))}")
+    if not ids:
+        print(f"[{STAGE}] realign: no cluster of .{out} joins clusters of the sort; nothing to realign")
+        return 0
+    try:
+        from . import fiber_realign as frl
+    except ImportError:
+        import fiber_realign as frl
+    clu = nio.session_path(a.base, "clu", a.elec, variant=a.clu_method, tag=out)
+    argv = [a.base, str(a.elec), "--clu", clu, "--out-tag", out, "--only-clusters", ",".join(map(str, ids)),
+            "--shift-spk", "--refeaturize", "--no-emit-clu", "--no-park-duplicates"] + REALIGN_ARGS
+    print(f"[{STAGE}] realign: {len(ids)} joined cluster(s) of .{out} ({', '.join(map(str, ids))}), "
+          "hann +-12, shift +-8; the shared .res/.spk stay as they are")
+    try:
+        frl.main(argv)
+    except SystemExit as e:
+        if e.code not in (None, 0):
+            print(f"[{STAGE}] realign failed: {e}", file=sys.stderr)
+            return 2
     return 0
 
 

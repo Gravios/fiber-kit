@@ -518,6 +518,12 @@ fiber-morpho clu --base <session>-e --group 7 --variant stderiv --tag fc_cluster
   intersection only splits: each of its clusters lies in one cluster of the sort and in one of
   `.morpho`.
 
+In the `fiber-morpho-localize` stage (0.131.0, `FK_MORPHO_CLU_REALIGN: 1`) the clusters of `.morpho`
+that joined clusters of the sort are then realigned as Klusters does after a merge (hann +-12, shift
++-8, at most 64,000 spikes): `fiber-realign --only-clusters ... --shift-spk --out-tag morpho` writes
+`.res`, `.spk` and `.fet` under the tag beside the shared ones, and Klusters opens `.morpho` on them.
+The intersection only splits and is not realigned.
+
 A place is only as sharp as the fits: compare `--tol` with the split-half `floor` of the
 sidecar and with the grid step.  Two cells can share a place, so `.morpho` proposes merges to be
 checked on the waveforms and cross-correlograms, not merges to accept.

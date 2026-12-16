@@ -4,6 +4,33 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.131.0] — the morpho step realigns the clusters of `.morpho` that joined clusters of the sort
+
+### Added
+- **`FK_MORPHO_CLU_REALIGN`** (1): after writing `.morpho`, `fiber-morpho-localize` realigns its
+  clusters that joined two or more clusters of the sort -- their parts were aligned apart -- as
+  Klusters does after a merge: the klusters algorithm with a hann window of +-12 samples and a largest
+  shift of +-8, on the sort's waveform space (stderiv), only clusters of at most 64,000 spikes
+  (Klusters' limit; larger ones are named and left).  `fiber-realign --shift-spk --out-tag morpho`
+  writes `.res`, `.spk` and `.fet` under the tag beside the shared files, which are not touched;
+  Klusters opens `.clu.<method>.<g>.morpho` on them.  The intersection `.morpho-<stage>` only
+  splits clusters and is not realigned.  The labels, `.clc` and `.clp` are unchanged.
+  - Cost: full tagged copies of the `.spk` per waveform space and the `.fet` (on 0316 group 7 about
+    450 MB); `FK_MORPHO_CLU_REALIGN: 0` writes none.
+  - On the reference sort of 0316 group 7 one place joined clusters 29 and 28: their means sat one
+    sample apart (lag -1, cosine 0.952); after the realign lag 0, cosine 0.968.  4,169 of 289,991
+    spikes moved.
+- **`fiber-realign --only-clusters 2,5,9 | @file`**: realign only these clusters; every other spike
+  keeps its time and window (offset 0).
+- `morpho_clu.merged_places(res, max_n)`.
+
+### Tests
+- `test_realign_only_clusters.py`: only the named cluster moves, the other's windows are written
+  unchanged, the shared files are untouched, `@file` lists; negative control: without the option
+  both move.
+- `test_morpho_clu`: merged_places (and its size limit); `test_morpho_stages`: the stage reports
+  its realign; `--clu-realign 0` none.
+
 ## [0.130.0] — the `cluster` profile runs the morphology steps after the sort; `FK_MORPHO_MISSING`
 
 ### Changed

@@ -608,7 +608,7 @@ def window_index(filmm, cfg, group, res, nsamp, nch, base, tokens=("standard",),
 def realign(base, elec, nsamp, nch, clu_path=None, max_shift=None, iters=2,
             min_n=20, method="klusters", peak=None, min_score=0.70, upsample=1,
             variant="standard", verbose=True, recenter=False, rmin=0.4, align_index=None,
-            chunks=None, sr=None, chunk_min=12.0, kernel=None, kernel_width=None):
+            chunks=None, sr=None, chunk_min=12.0, kernel=None, kernel_width=None, only=None):
     """Read the .spk of the VARIANT the clu/res points to, .res, .clu; compute per-spike
     offsets and corrected .res.
 
@@ -648,6 +648,8 @@ def realign(base, elec, nsamp, nch, clu_path=None, max_shift=None, iters=2,
     freeze = _fch.is_reserved(labels)
     if chunks is not None:
         freeze |= ~_fch.active_mask(res, sr, chunks, chunk_min)
+    if only is not None:                       # --only-clusters: every other cluster is frozen (offset 0)
+        freeze = freeze | ~np.isin(np.asarray(labels), np.asarray(sorted(only), np.int64))
     labels_align = np.where(freeze, 0, labels) if freeze.any() else labels
     if method == "centroid":
         T = spk.shape[1]
@@ -927,6 +929,20 @@ def _journal_load(path):
     return st
 
 
+def _only_clusters(spec):
+    """--only-clusters: '' -> None (all), '2,5,9' or '@file' -> the set of ids."""
+    spec = str(spec or "").strip()
+    if not spec:
+        return None
+    if spec.startswith("@"):
+        with open(spec[1:], encoding="utf-8") as fh:
+            spec = ",".join(ln.split("#")[0].strip() for ln in fh)
+    ids = {int(x) for x in spec.replace(" ", "").split(",") if x}
+    if not ids:
+        raise SystemExit("[realign] --only-clusters names no cluster")
+    return ids
+
+
 def main(argv=None):
     """CLI entry point.  `argv` (default sys.argv[1:]) lets fiber-session run the same commit
     in-process at the end of a sort (fiber_session --realign), flag for flag."""
@@ -1046,6 +1062,11 @@ def main(argv=None):
                          "the spikes it would move, where each unit's template peaks against the target on the "
                          "windows as they are, and the same-sample spike pairs and inversions in the .res now "
                          "and after the shift.  The commit flags are ignored")
+    ap.add_argument("--only-clusters", default="",
+                    help="realign only these clusters (2,5,9 or @file with one id per line); every other spike "
+                         "keeps its time and window (offset 0).  Klusters' automatic realign after an edit "
+                         "touches only the clusters the edit made; fiber-morpho-localize uses this for the "
+                         "clusters of its .morpho sort that merged clusters of the sort")
     ap.add_argument("--park-duplicates", dest="park_duplicates", action=argparse.BooleanOptionalAction,
                     default=bool(_kd("FK_REALIGN_PARK_DUPS", int, 0)),
                     help="after the shift, move the later spike of every same-unit pair that landed on one "
@@ -1146,7 +1167,10 @@ def main(argv=None):
             method=a.align_method, peak=peak, min_score=a.min_score, upsample=a.upsample,
             variant=out_variant, recenter=bool(a.recenter_rms), rmin=a.rmin, align_index=align_index,
             chunks=_fch.parse(a.chunks), sr=cfg["sr"], chunk_min=a.chunk_length,
-            kernel=a.kernel, kernel_width=(a.kernel_width or None))
+            kernel=a.kernel, kernel_width=(a.kernel_width or None), only=_only_clusters(a.only_clusters))
+        if a.only_clusters:
+            _det("only", f"{len(_only_clusters(a.only_clusters)):,} cluster(s) realigned; every other spike keeps "
+                         "its time and window")
         if _fch.parse(a.chunks) is not None:
             _det("chunks", _fch.describe(_fch.parse(a.chunks), a.chunk_length) + "; their spikes are not moved")
             labels = _fch.mark_inactive(labels, res, cfg["sr"], _fch.parse(a.chunks), a.chunk_length)

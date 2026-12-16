@@ -146,6 +146,10 @@ def main():
             check("lateral 10:50:3 -> 10:30:2" in r5.stdout, "an FK_MORPHO_* in the environment wins over $FK_CONFIG")
             r6 = stage("fiber_morpho_localize", ["--lat-max", "70"], env=dict(env, FK_MORPHO_LAT_MAX="30"))
             check("lateral 10:30:2 -> 10:70:4" in r6.stdout, "and a flag wins over the environment")
+        check("[fiber-morpho-localize] realign:" in r2.stdout,
+              "FK_MORPHO_CLU_REALIGN: the stage says which joined clusters of .morpho it realigns (or that none joined)")
+        r10 = stage("fiber_morpho_localize", ["--clu-realign", "0", "--out", "norealign"])
+        check(r10.returncode == 0 and "[fiber-morpho-localize] realign:" not in r10.stdout, "--clu-realign 0: no realign (negative control)" + ("" if r10.returncode == 0 else ": " + r10.stderr[-300:]))
         r9 = stage("fiber_morpho_localize", ["--clu", "0", "--out", "noclu"])
         check(r9.returncode == 0 and os.path.exists(fml.names(os.path.join(ses, "r"), 1, "stderiv", "noclu")["cpos"])
               and not os.path.exists(nio_.session_path(os.path.join(ses, "r"), "clu", 1, variant="stderiv", tag="morpho-noclu")),

@@ -194,6 +194,14 @@ def build(clu, clc, rows, tol=15.0, amp_tol=1.5, max_rmse=0.06):
                 atom_place={(units[i]["cluster"], units[i]["atom"]): int(place[i]) for i in range(len(units))})
 
 
+def merged_places(res, max_n=64000):
+    """The clusters of .morpho that joined two or more clusters of the sort and hold at most `max_n`
+    spikes (Klusters realigns no larger cluster after an edit): the ones a realign has to align, since
+    their parts were aligned apart.  Returns (ids, skipped ids above max_n)."""
+    joined = [p for p in res["places"] if p["kind"] == "place" and len(p["clusters"]) > 1]
+    return ([p["id"] for p in joined if p["n"] <= max_n], [p["id"] for p in joined if p["n"] > max_n])
+
+
 def clp_for(clc, ids):
     """The .clp of a sort whose every atom lies in one cluster: clp[c - 1] = cluster of atom c
     (0 for an id no spike has).  MorphoCluError when an atom is spread over two clusters."""

@@ -88,6 +88,12 @@ def main():
             tab = fh.read()
         check("\nplace\t" in tab and "\nunfit\t" in tab and "\ncell\t" in tab and "2:700,3:250" in tab, "the table lists places, unfitted clusters and cells")
         check("one place, several clusters" in log.getvalue() and "cluster 2:" in log.getvalue(), "the run names shared places and split clusters")
+        res = mcl.build(clu, clc, mcl.read_cpos(cpos))
+        ids, big = mcl.merged_places(res)
+        joined = sorted(set(np.unique(m[(clu == 2) | (clu == 3)]).tolist()) & set(np.unique(m[clu == 3]).tolist()))
+        check(ids == joined and big == [], "merged_places: the place that joined clusters 2 and 3 (the one a realign must align)")
+        ids, big = mcl.merged_places(res, max_n=100)
+        check(ids == [] and big == joined, "merged_places: above max_n it is listed as too large (Klusters' limit)")
         # negative controls
         r = mcl.build(clu, clc, mcl.read_cpos(cpos), tol=1.0)
         a2 = lambda r, a: set(np.unique(r["morpho"][clc == a]).tolist())  # noqa: E731
