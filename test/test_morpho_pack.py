@@ -89,6 +89,21 @@ def main():
     sh = mp.cov_by_distance(V, rate, sr, np.arange(nc) * 10.0, np.array([0, 55, np.inf]))
     check(abs(sh.sum() - 1) < 1e-9 and len(sh) == 2, "cov_by_distance: shares add to one")
 
+    G = mp.cell_cov(V, sr)
+    check(np.allclose(np.tensordot(rate, G, 1), C), "cell_cov: the background is the rate-weighted sum of the cells' own covariances")
+
+    # ── cells on and off ──
+    Gb = np.tile(np.eye(3)[None], (400, 1, 1)); rb = np.ones(400)
+    m1 = mp.moments(Gb, rb, np.full(400, 1.0), 300, np.random.default_rng(0))
+    m15 = mp.moments(Gb, rb, np.full(400, 0.15), 300, np.random.default_rng(0))
+    check(np.allclose(m1, 1.0), "moments: cells that are always on give the same background every moment (negative control)")
+    expect = np.sqrt((1 - 0.15) / (0.15 * 400))
+    check(abs(m15.mean() - 1) < 0.03 and abs(m15.std() - expect) < 0.25 * expect, f"moments: 15 % on at once, the same average and a swing of {m15.std():.3f} (binomial: {expect:.3f})")
+    mk = np.zeros(400, bool); mk[:40] = True
+    check(mp.moments(Gb, rb, np.full(400, 0.15), 300, np.random.default_rng(0), mk).std() > 2 * m15.std(), "moments: fewer cells, larger swing")
+    r_e = mp.rates(20000, 0.5, 1.0, np.random.default_rng(0), ever=0.4)
+    check(abs((r_e > 0).mean() - 0.4) < 0.02 and abs(np.median(r_e[r_e > 0]) - 0.5) < 0.04, "rates: a share that never fires, the others unchanged")
+
     # ── comparing covariances ──
     c = mp.compare_cov(C, C)
     check(abs(c["shape_r"] - 1) < 1e-9 and abs(c["scale"] - 1) < 1e-9, "compare_cov: a covariance against itself")
@@ -142,6 +157,22 @@ def main():
         check(len(pk["pos"]) == round(mp.n_expected(100000.0, 60.0, 40.0)) == len(pk["W"]) == len(pk["rate"]), "pack: one waveform and one rate per placed cell")
         check(np.corrcoef(pk["dist"], pk["amp"])[0, 1] < -0.3, "pack: amplitude falls with the distance from the shank")
 
+        lay = dict(density=100000.0, thickness=40.0, min_dist=10.0, rate_median=1.0, rate_sigma=0.5)
+        pe = mp.pack(src, STAG, dict(lay, ever=0.5), radius=60.0, layer_depth=60.0, rng=np.random.default_rng(3))
+        check(0.3 * len(pk["pos"]) < len(pe["pos"]) < 0.7 * len(pk["pos"]) and pe["rate"].min() > 0, "pack: half the cells never fire and are left out")
+        check(np.all(pk["active"] == 1.0) and np.all(mp.pack(src, STAG, dict(lay, active=0.15), radius=60.0, layer_depth=60.0, rng=np.random.default_rng(3))["active"] == 0.15), "pack: the layer's active share is carried per cell")
+        q = mp.pack(src, STAG, dict(density=20000.0, thickness=80.0, min_dist=15.0, rate_median=8.0, rate_sigma=0.5), radius=60.0, layer_depth=60.0,
+                    rng=np.random.default_rng(4), population="interneuron")
+        j = mp.join([pk, q])
+        check(len(j["pos"]) == len(pk["pos"]) + len(q["pos"]) and (j["population"] == "interneuron").sum() == len(q["pos"]) and j["G"].shape == (len(j["pos"]), 8, 8),
+              "join: two populations as one")
+        cache = os.path.join(tmp, "src.npz"); mp.save_sources(cache, src)
+        back = mp.load_sources(cache, ["cell"], ["pyramidal"])
+        check(back is not None and np.allclose(back[0]["im"], src[0]["im"], atol=1e-4) and sorted(back[0]["cmp"]) == sorted(src[0]["cmp"]), "sources survive the cache")
+        check(mp.load_sources(cache, ["other"], ["pyramidal"]) is None and mp.load_sources(cache, ["cell"], ["pvbasket"]) is None, "a cache of another set or another preset is not used (negative control)")
+        Vb, Wb = mp.footprints(back, np.zeros(1, int), np.zeros(1), pos[:1], STAG, lo=800.0)
+        check(np.allclose(Wb[0], W[0], atol=1e-2), "a cached cell gives the same waveform")
+
         probe = os.path.join(tmp, "p.probe")
         with open(probe, "w") as fh:
             fh.write("probeFile:\n  sites:\n    count_per_shank: 8\n    geometry:\n" + "".join(f"    - [{x}, {y}]\n" for x, y in STAG))
@@ -159,6 +190,20 @@ def main():
             rows = [dict(zip(ln[0], x)) for x in ln[1:]]
             check(len(rows) == 2 and all(int(x["n_ge_10"]) == 3 for x in rows), "--match 3@10: three cells reach 10 sds in every packing")
             check("cov_cell_share" in rows[0] and float(rows[0]["cov_shape_r"]) > 0.5, "--cov: the comparison is in the summary")
+        r4 = subprocess.run(base + ["--match", "3@10", "--inter", cell, "--inter-density", "30000", "--inter-kind", "pvbasket", "--active", "0.15",
+                                    "--cache", os.path.join(tmp, "c")], capture_output=True, text=True, env=env)
+        check(r4.returncode == 0 and os.path.exists(os.path.join(tmp, "c.pyr.npz")) and os.path.exists(os.path.join(tmp, "c.inter.npz")),
+              "with interneurons and a cache the sub-command runs" + ("" if r4.returncode == 0 else ": " + r4.stderr[-300:]))
+        if r4.returncode == 0:
+            with open(os.path.join(tmp, "o.summary.tsv")) as fh:
+                ln = [x.rstrip("\n").split("\t") for x in fh if not x.startswith("#")]
+            row = dict(zip(ln[0], ln[1]))
+            check("inter_ge_4" in row and "bg_inter_share" in row and float(row["bg_swing_cv"]) > 0, "the summary has the interneurons' counts and the background's swing")
+            with open(os.path.join(tmp, "o.cells.tsv")) as fh:
+                txt = fh.read()
+            check("\tinterneuron\t" in txt and "\tpyramidal\t" in txt, "both populations are in the cell list")
+            r5 = subprocess.run(base + ["--match", "3@10", "--inter", cell, "--inter-density", "30000", "--cache", os.path.join(tmp, "c")], capture_output=True, text=True, env=env)
+            check(r5.returncode == 0 and "read from" in r5.stdout, "the second run reads the cache")
         r2 = subprocess.run(base, capture_output=True, text=True, env=env)
         check("Independent cells alone do not make the background" in r2.stdout or r2.returncode == 0, "no floor: runs, or says that no background is left")
         r3 = subprocess.run(base[:-10] + ["--radius", "60"], capture_output=True, text=True, env=env)

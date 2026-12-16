@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.119.0] — `fiber-morpho pack`: interneurons, cells on and off, cells that never fire
+
+- **`--inter DIR`** (`--inter-manifest`, `--inter-kind`, `--inter-density`, `--inter-thickness`, `--inter-rate-median`, `--inter-rate-sigma`): a second population, layer `ca1-interneurons` (10,000 somata/mm³ over 150 µm, median 8 Hz — assumed). Summary: `inter_ge_K`, `bg_inter_share`.
+- **`--active`** (layer default 0.15): share of the cells firing at any moment, at rate / active. For independent cells the average background and the counts do not change; the summary's new `bg_swing_cv` is the background's swing from moment to moment. **`--ever-active`**: share of the cells that fire at all; this moves the counts.
+- **`--cache PREFIX`** keeps the simulated cells. The background of any set of cells is now a weighted sum of per-cell covariances computed once (`cell_cov`), which makes the matching of the noise several times faster.
+- **Measured** on sirotaA-jg-000005-20120316 group 7, matched at 14 cells ≥ 10 sds: with interneurons 112 cells ≥ 4 sds (23 interneurons), 2 ≥ 20 sds (both interneurons; reference 4), largest trough 40 sds; interneurons are 61 % of the cells' background and the cells 42 % of the whole. With 40 % of the pyramidal cells ever firing: 67 ≥ 4 sds (26 interneurons); reference 33. `bg_swing_cv` 0.03 against 0.18 measured.
+- **Not modelled, and looked at:** adaptation. Under a current step the `pyramidal` preset fires one full spike, then abortive ones (extracellular 20 µV → 1 µV), so a burst with a graded decrement cannot come from it as it is.
+- Test: `test_morpho_pack.py` (56 checks; new negative controls: cells always on do not swing, a cache of another set or preset is not used)
+
 ## [0.118.0] — `fiber-morpho pack`: the whole layer around the shank
 
 - New module `morpho_pack` and sub-command `fiber-morpho pack`: cells placed at the anatomical density in a band around the shank (random sequential placement, a minimum distance, none inside the shank), each a morphology of the set at a random angle, simulated as `localize` does and filtered like the recording.

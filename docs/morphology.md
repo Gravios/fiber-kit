@@ -361,10 +361,54 @@ reach 10 sds; four packings of 2,054 cells):
   the measured variance has the cells' pattern (the structured-noise fit of the
   recording itself gave 28–35 % for the layer's spikes).
 
+### Cells on and off, cells that never fire, interneurons (0.119.0)
+
+- **`--active`** (layer default 0.15): the share of the cells that fire at any one
+  moment. `rate_median` stays the rate averaged over the session, so a cell fires at
+  rate / active while it is on. For independent cells this changes **nothing** in
+  the average background or in the counts — a cell is found by all its spikes of
+  the session — and it is said here because the opposite is easy to expect. What it
+  changes is the background from moment to moment: `bg_swing_cv` in the summary is
+  the sd of the background variance over moments, as a share of its mean.
+- **`--ever-active`** (default 1): the share of the cells that fire at all in the
+  session. The others are placed, so that they take up room, and left out. This one
+  does move the counts.
+- **`--inter DIR`** adds interneurons as a second population (layer
+  `ca1-interneurons`: 10,000 somata/mm³ over a 150 µm band, median 8 Hz, always on —
+  **assumed**, about 9 % of the pyramidal count), with presets from
+  `--inter-manifest` or `--inter-kind`. The summary gets `inter_ge_K` and
+  `bg_inter_share`, their part of the cells' background.
+- **`--cache PREFIX`** keeps the simulated cells; simulating them is most of the run
+  (84 interneurons: about ten minutes on two cores, a packing a few seconds).
+
+The same recording, matched at 14 cells ≥ 10 sds (four packings each; interneurons
+among them in brackets):
+
+| trough, background sds | pyramidal only | + interneurons | + interneurons, 40 % of pyramidal cells ever fire | reference |
+|---|---|---|---|---|
+| ≥ 20 | 0.5 | 2 (2) | 2.5 (2.5) | 4 |
+| ≥ 10 | 14 | 14 (6.5) | 14 (9) | 14 |
+| ≥ 6 | 53 | 57 (14) | 39 (18) | 25 |
+| ≥ 4 | 106 | 112 (23) | 67 (26) | 33 |
+| ≥ 2 | 246 | 255 (41) | 153 (47) | 38 |
+
+- The largest units of the model are now interneurons, as large as the recording's
+  largest (trough up to 40 sds; 27 in the reference).
+- Interneurons are 61 % of the cells' background (79 % when 40 % of the pyramidal
+  cells fire), and the cells together are then 42 % of the background variance
+  (a fifth without interneurons). Pattern correlation with the measured covariance
+  0.88.
+- `bg_swing_cv` is 0.03; the recording's background variance swings by 0.18 from
+  second to second (0.11 by a robust measure). Cells switching on and off
+  independently do not make that; it takes cells doing so together.
+
 Limits, each of which moves the counts: the shank is not an insulating body; the
 largest units of the recording (≥ 20 sds) are absent from the model, so its
 amplitudes near the shank are too small or too uniform; rates are log-normal without
-silent cells; no interneurons, no synchrony; the noise is white in the census.
+silent cells unless `--ever-active` says so; no synchrony; one spike per cell, of one
+size (no adaptation within a burst — under a current step the `pyramidal` preset
+fires one full spike and then stays depolarised, so it cannot supply one); the
+noise is white in the census.
 Absolute microvolts are the model's (a 15–20 µm cell gives 30–40 µV above 1200 Hz),
 and everything above is a ratio.
 

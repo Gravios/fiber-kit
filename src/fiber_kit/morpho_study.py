@@ -1247,6 +1247,30 @@ def _layer_from_sidecar(path):
     return float(np.median(d)), len(d)
 
 
+def _pack_sources(paths, kinds, default_kind, jobs, cache, what):
+    """Simulate, or read the cache when it holds exactly this set."""
+    import os
+    lab = [mpk.source_label(q) for q in paths]
+    kn = [kinds.get(q, default_kind) for q in paths]
+    if cache and os.path.exists(cache):
+        src = mpk.load_sources(cache, lab, kn)
+        if src is not None:
+            print(f"  {what}: {len(src)} simulated cells read from {cache}")
+            return src
+        print(f"  {what}: {cache} holds another set of cells; simulating and replacing it")
+    done = [0]
+
+    def prog(i, n):
+        if i == n or i - done[0] >= max(1, n // 10):
+            done[0] = i
+            print(f"  {what}: simulated {i} of {n}", flush=True)
+    src = mpk.simulate_sources(paths, kinds=kinds, default_kind=default_kind, jobs=jobs,
+                               progress=prog)
+    if cache:
+        mpk.save_sources(cache, src)
+    return src
+
+
 def cmd_pack(args):
     """Fill the layer around the shank with cells and say what the probe should record.
 
@@ -1263,9 +1287,11 @@ def cmd_pack(args):
     if args.layer not in mpk.LAYERS:
         raise SystemExit(f"[pack] unknown --layer {args.layer}; known: {', '.join(mpk.LAYERS)}")
     layer = dict(mpk.LAYERS[args.layer])
-    for k in ("density", "thickness", "min_dist", "rate_median", "rate_sigma"):
+    for k in ("density", "thickness", "min_dist", "rate_median", "rate_sigma", "active", "ever"):
         if getattr(args, k) is not None:
             layer[k] = float(getattr(args, k))
+    if not (0 < layer["active"] <= 1 and 0 < layer["ever"] <= 1):
+        raise SystemExit("[pack] --active and --ever-active are shares in (0, 1]")
     if args.layer_from:
         depth, nrow = _layer_from_sidecar(args.layer_from)
         print(f"layer centre {depth:g} um beyond the first site: the median depth of {nrow} "
@@ -1279,14 +1305,44 @@ def cmd_pack(args):
         raise SystemExit(f"[pack] no .swc under {args.morphologies}")
     n_exp = mpk.n_expected(layer["density"], args.radius, layer["thickness"])
     print("pack: %s, %.0f somata/mm3 in a band %g um thick, radius %g um around the shank "
-          "(x centre %+.0f um) -> %.0f cells; rates log-normal, median %g Hz; filter %g Hz; "
-          "%d morphologies on preset %s"
+          "(x centre %+.0f um) -> %.0f cells; session rates log-normal, median %g Hz; %g %% "
+          "of them on at any moment, %g %% ever; filter %g Hz; %d morphologies on preset %s"
           % (args.layer, layer["density"], layer["thickness"], args.radius, xc, n_exp,
-             layer["rate_median"], args.lo, len(paths), args.kind))
+             layer["rate_median"], 100 * layer["active"], 100 * layer["ever"], args.lo,
+             len(paths), args.kind))
     for w in geo["warnings"]:
         if "upside" in w or "apical" in w:
             print("  [warn] " + w)
-    src = mpk.simulate_sources(paths, default_kind=args.kind, jobs=args.jobs)
+    src = _pack_sources(paths, {}, args.kind, args.jobs,
+                        args.cache + ".pyr.npz" if args.cache else None, "pyramidal")
+    isrc = ilayer = None
+    if args.inter:
+        ipaths = _pack_paths(args.inter)
+        ikinds = {}
+        if args.inter_manifest:
+            ikinds, unk = mfe.kinds_from_manifest(args.inter_manifest, ipaths, default=None)
+            dropped = len(ipaths) - len(ikinds)
+            ipaths = [q for q in ipaths if q in ikinds]
+            if dropped:
+                print(f"  interneurons: {dropped} files are not in the manifest or have a "
+                      "cell type without a preset; left out")
+        if not ipaths:
+            raise SystemExit(f"[pack] no interneuron .swc under {args.inter}")
+        ilayer = dict(mpk.LAYERS["ca1-interneurons"])
+        for k, a in (("density", "inter_density"), ("thickness", "inter_thickness"),
+                     ("rate_median", "inter_rate_median"), ("rate_sigma", "inter_rate_sigma")):
+            if getattr(args, a) is not None:
+                ilayer[k] = float(getattr(args, a))
+        from collections import Counter
+        kc = Counter(ikinds.get(q, args.inter_kind) for q in ipaths)
+        print("  interneurons: %.0f somata/mm3 in a band %g um thick -> %.0f cells; median %g Hz, "
+              "always on; %d morphologies (%s)"
+              % (ilayer["density"], ilayer["thickness"],
+                 mpk.n_expected(ilayer["density"], args.radius, ilayer["thickness"]),
+                 ilayer["rate_median"], len(ipaths),
+                 ", ".join(f"{k} {v}" for k, v in kc.most_common())))
+        isrc = _pack_sources(ipaths, ikinds, args.inter_kind, args.jobs,
+                             args.cache + ".inter.npz" if args.cache else None, "interneurons")
     match = None
     if args.match:
         try:
@@ -1300,7 +1356,9 @@ def cmd_pack(args):
             raise SystemExit(f"[pack] --cov is {Cm.shape}, the group has {len(xy)} channels")
     ks = [float(v) for v in args.levels.split(",")]
     cols = (["seed", "cells", "extra_sd", "bg_cell_sd"] + ["n_ge_%g" % k for k in ks]
-            + ["detectable", "lookalike", "dist_med", "dist_max", "nn_d_med", "snr_max"]
+            + (["inter_ge_%g" % k for k in ks] + ["bg_inter_share"] if isrc is not None else [])
+            + ["detectable", "lookalike", "dist_med", "dist_max", "nn_d_med", "snr_max",
+               "bg_swing_cv"]
             + (["cov_shape_r", "cov_cell_share", "cov_r2"] if Cm is not None else []))
     rows = []
     for it in range(int(args.seeds)):
@@ -1309,6 +1367,12 @@ def cmd_pack(args):
                      rng=np.random.default_rng(seed), sr=args.sr, lo=args.lo, hi=args.hi,
                      nsamp=args.nsamp, peak=args.nsamp // 2 - 3,
                      shank_clear=args.shank_clear)
+        if isrc is not None:
+            q = mpk.pack(isrc, xy, ilayer, radius=args.radius, layer_depth=depth, x_centre=xc,
+                         rng=np.random.default_rng(seed + 100003), population="interneuron",
+                         sr=args.sr, lo=args.lo, hi=args.hi, nsamp=args.nsamp,
+                         peak=args.nsamp // 2 - 3, shank_clear=args.shank_clear)
+            p = mpk.join([p, q])
         extra = float(args.extra_sd)
         if match is not None:
             extra = mpk.calibrate_floor(p["W"], p["V"], p["rate"], args.sr, match[0], match[1],
@@ -1325,17 +1389,28 @@ def cmd_pack(args):
             continue
         cen = mpk.census(p["W"], sd, args.k_detect, args.d_min)
         det = cen["detectable"]
-        bg = np.sqrt(np.trace(mpk.background_cov(p["V"], p["rate"], args.sr, ~det)) / len(xy))
+        bg = np.sqrt(np.trace(np.tensordot(p["rate"] * ~det, p["G"], 1)) / len(xy))
+        # the background from moment to moment: the cells' part swings, the rest does not
+        mom = mpk.moments(p["G"], p["rate"], p["active"], 400, np.random.default_rng(seed), ~det)
+        tot = len(xy) * (bg ** 2 + extra ** 2)
+        swing = float(np.std(mom) * len(xy) * bg ** 2 / tot) if tot > 0 else float("nan")
         row = dict(seed=seed, cells=len(p["pos"]), extra_sd=extra, bg_cell_sd=bg,
                    detectable=int(det.sum()), lookalike=int((det & ~cen["separable"]).sum()),
                    dist_med=float(np.median(p["dist"][det])) if det.any() else float("nan"),
                    dist_max=float(p["dist"][det].max()) if det.any() else float("nan"),
                    nn_d_med=float(np.nanmedian(cen["nn_d"])) if det.sum() > 1 else float("nan"),
-                   snr_max=float(cen["snr"].max()))
+                   snr_max=float(cen["snr"].max()), bg_swing_cv=swing)
+        isin = p["population"] == "interneuron"
         for k in ks:
             row["n_ge_%g" % k] = int((cen["snr"] >= k).sum())
+            if isrc is not None:
+                row["inter_ge_%g" % k] = int(((cen["snr"] >= k) & isin).sum())
+        if isrc is not None:
+            ti = np.trace(np.tensordot(p["rate"] * ~det * isin, p["G"], 1))
+            ta = np.trace(np.tensordot(p["rate"] * ~det, p["G"], 1))
+            row["bg_inter_share"] = float(ti / ta) if ta > 0 else float("nan")
         if Cm is not None:
-            Call = mpk.background_cov(p["V"], p["rate"], args.sr)
+            Call = np.tensordot(p["rate"], p["G"], 1)
             f = mpk.fit_cov(Call, Cm)
             row.update(cov_shape_r=mpk.compare_cov(Call, Cm)["shape_r"],
                        cov_cell_share=f["cell_share"], cov_r2=f["r2"])
@@ -1357,8 +1432,10 @@ def cmd_pack(args):
     if args.out:
         with open(args.out + ".summary.tsv", "w") as fh:
             fh.write("# extra_sd, bg_cell_sd: uV of the MODEL; n_ge_K: cells whose trough is at "
-                     "least K background sds; lookalike: detectable cells with d' < %g to another\n"
-                     % args.d_min)
+                     "least K background sds (inter_ge_K: the interneurons among them); "
+                     "lookalike: detectable cells with d' < %g to another\n" % args.d_min)
+            fh.write("# bg_swing_cv: sd over moments of the background variance, as a share of "
+                     "its mean (cells on and off; the extra noise is taken as steady)\n")
             fh.write("\t".join(cols) + "\n")
             for r in rows:
                 fh.write("\t".join(("%.4g" % r[c]) if isinstance(r[c], float) else str(r[c])
@@ -1596,6 +1673,23 @@ def main(argv=None):
     pk.add_argument("--rate-median", type=float, default=None, dest="rate_median", help="Hz")
     pk.add_argument("--rate-sigma", type=float, default=None, dest="rate_sigma",
                     help="width of the log-normal rate distribution (natural log)")
+    pk.add_argument("--active", type=float, default=None,
+                    help="share of the cells that fire at any one moment (layer default 0.15); "
+                         "a cell then fires at its session rate divided by this")
+    pk.add_argument("--ever-active", type=float, default=None, dest="ever",
+                    help="share of the cells that fire at all in the session (default 1)")
+    pk.add_argument("--inter", default=None,
+                    help="interneuron morphologies (directory, glob or list): adds a second "
+                         "population, layer ca1-interneurons")
+    pk.add_argument("--inter-manifest", default=None, dest="inter_manifest",
+                    help="morphologies.tsv of --inter: presets from its cell_type column; "
+                         "files it does not list are left out")
+    pk.add_argument("--inter-kind", default="pvbasket", dest="inter_kind",
+                    help="preset of interneurons without a manifest")
+    pk.add_argument("--inter-density", type=float, default=None, dest="inter_density")
+    pk.add_argument("--inter-thickness", type=float, default=None, dest="inter_thickness")
+    pk.add_argument("--inter-rate-median", type=float, default=None, dest="inter_rate_median")
+    pk.add_argument("--inter-rate-sigma", type=float, default=None, dest="inter_rate_sigma")
     pk.add_argument("--layer-depth", type=float, default=None, dest="layer_depth",
                     help="centre of the band, um beyond the first site (localize's depth)")
     pk.add_argument("--layer-from", default=None, dest="layer_from",
@@ -1622,6 +1716,9 @@ def main(argv=None):
     pk.add_argument("--seeds", type=int, default=6, help="random packings")
     pk.add_argument("--seed", type=int, default=0)
     pk.add_argument("--jobs", type=int, default=1)
+    pk.add_argument("--cache", default=None,
+                    help="prefix: keep the simulated cells in PREFIX.pyr.npz / PREFIX.inter.npz "
+                         "and read them on the next run (simulating them is most of the time)")
     pk.add_argument("--out", default=None, help="prefix for .cells.tsv, .npz, .summary.tsv")
     pk.set_defaults(func=cmd_pack)
 

@@ -36,13 +36,20 @@ except ImportError:                                   # pragma: no cover - scrip
 # rate_median / rate_sigma: log-normal firing rate (Hz, sigma in natural-log units).
 LAYERS = {
     # Rat dorsal CA1 stratum pyramidale.  The density is the figure used in the
-    # 2026-12-16 layer notes; rates are skewed with a median well under 1 Hz.
+    # 2026-12-16 layer notes.  rate_median is the rate averaged over the session;
+    # `active` is the share of the cells that fire at any one moment (10-20 % of
+    # pyramidal cells), so a cell fires at rate / active while it is on.
     "ca1-pyramidale": dict(density=272400.0, thickness=60.0, min_dist=10.0,
-                           rate_median=0.5, rate_sigma=1.0),
+                           rate_median=0.5, rate_sigma=1.0, active=0.15, ever=1.0),
+    # Interneurons in and beside the pyramidal layer (oriens to proximal radiatum).
+    # ASSUMED, not measured: 10,000 /mm3 over 150 um is about 9 % of the pyramidal
+    # count; they fire continuously, at several Hz.
+    "ca1-interneurons": dict(density=10000.0, thickness=150.0, min_dist=15.0,
+                             rate_median=8.0, rate_sigma=0.8, active=1.0, ever=1.0),
 }
 
 CELL_COLS = ["cell", "population", "morphology", "rot", "x", "depth", "lateral", "dist",
-             "rate", "amp", "peak_chan", "snr", "detectable", "nn", "nn_d", "nn_err"]
+             "rate", "active", "amp", "peak_chan", "snr", "detectable", "nn", "nn_d", "nn_err"]
 
 
 def n_expected(density, radius, thickness):
@@ -103,10 +110,13 @@ def place(density, radius, thickness, layer_depth, x_centre=0.0, min_dist=10.0,
     return pos
 
 
-def rates(n, median=0.5, sigma=1.0, rng=None):
-    """Log-normal firing rates (Hz)."""
+def rates(n, median=0.5, sigma=1.0, rng=None, ever=1.0):
+    """Log-normal session-average firing rates (Hz); a share 1 - ever never fires."""
     rng = np.random.default_rng() if rng is None else rng
-    return float(median) * np.exp(float(sigma) * rng.standard_normal(int(n)))
+    r = float(median) * np.exp(float(sigma) * rng.standard_normal(int(n)))
+    if ever < 1.0:
+        r = r * (rng.random(int(n)) < float(ever))
+    return r
 
 
 def _simulate_one(args):
@@ -145,6 +155,36 @@ def simulate_sources(paths, kinds=None, default_kind="pyramidal", jobs=1, d_lamb
                 if progress:
                     progress(i + 1, len(tasks))
     return out
+
+
+def save_sources(path, sources):
+    """Simulated sources as one .npz, so that a second run does not simulate again."""
+    import json
+    d = {"meta": np.array(json.dumps([dict(label=s["label"], kind=s["kind"], dt=s["dt"],
+                                           cmp=sorted(s["cmp"])) for s in sources]))}
+    for i, s in enumerate(sources):
+        d[f"{i}__im"] = np.asarray(s["im"], np.float32)
+        for k, v in s["cmp"].items():
+            d[f"{i}__cmp__{k}"] = np.asarray(v)
+    np.savez_compressed(path, **d)
+
+
+def load_sources(path, labels=None, kinds=None):
+    """Sources from save_sources.  labels / kinds: what the run asks for, in order;
+    returns None when the file holds another set, so that the caller simulates."""
+    import json
+    z = np.load(path, allow_pickle=False)
+    meta = json.loads(str(z["meta"]))
+    if labels is not None and [m["label"] for m in meta] != list(labels):
+        return None
+    if kinds is not None and [m["kind"] for m in meta] != list(kinds):
+        return None
+    return [dict(label=m["label"], kind=m["kind"], dt=m["dt"], im=z[f"{i}__im"].astype(float),
+                 cmp={k: z[f"{i}__cmp__{k}"] for k in m["cmp"]}) for i, m in enumerate(meta)]
+
+
+def source_label(path):
+    return str(path).split("/")[-1].replace(".CNG.swc", "").replace(".swc", "")
 
 
 def _compartments(src):
@@ -194,6 +234,40 @@ def amplitude(W):
         return np.zeros(0), np.zeros(0, int)
     p = W.max(1) - W.min(1)
     return p.max(1), p.argmax(1)
+
+
+def cell_cov(V, sr):
+    """(n, nchan, nchan): each cell's sum_t V(t) V(t)^T / sr, the covariance one spike
+    per second of it adds.  Computed once; every background is a weighted sum of it."""
+    V = np.asarray(V)
+    if len(V) == 0:
+        return np.zeros((0, V.shape[2], V.shape[2]))
+    out = np.empty((len(V), V.shape[2], V.shape[2]))
+    for a in range(0, len(V), 256):
+        v = V[a:a + 256].astype(float)
+        out[a:a + 256] = np.einsum("itc,itd->icd", v, v, optimize=True) / float(sr)
+    return out
+
+
+def moments(G, rate, active, n=200, rng=None, mask=None):
+    """The background from one moment to the next.
+
+    At any moment each cell is on with probability `active` (n,) and then fires at
+    rate / active, so its average is `rate`.  Draws n moments and returns the
+    background variance (trace of the covariance) of each, divided by the average
+    one: a cell population that is all on gives 1 every time; the fewer cells are
+    on at once, the more the background swings.  mask: the cells that count.
+    """
+    rng = np.random.default_rng() if rng is None else rng
+    tr = np.trace(G, axis1=1, axis2=2) * np.asarray(rate, float)
+    if mask is not None:
+        tr = tr * np.asarray(mask, bool)
+    a = np.clip(np.asarray(active, float), 1e-9, 1.0)
+    mean = tr.sum()
+    if mean <= 0:
+        return np.ones(int(n))
+    on = rng.random((int(n), len(tr))) < a
+    return (on * (tr / a)).sum(1) / mean
 
 
 def background_cov(V, rate, sr, mask=None):
@@ -265,9 +339,9 @@ def fit_cov(model, measured):
                 cell_share=float(a * np.trace(M) / tr) if tr > 0 else float("nan"))
 
 
-def snr_all(W, V, rate, sr, extra_sd=0.0, k_detect=4.0):
+def snr_all(W, V, rate, sr, extra_sd=0.0, k_detect=4.0, G=None):
     """Trough of every cell in sds of the background it leaves (see solve_noise)."""
-    p = dict(pos=np.zeros((len(W), 3)), V=V, W=W, rate=rate)
+    p = dict(pos=np.zeros((len(W), 3)), V=V, W=W, rate=rate, G=G)
     sd, C, det, hit = solve_noise(p, sr, extra_sd, k_detect)
     if not np.all(sd > 0):
         return np.full(len(W), np.inf), sd
@@ -284,8 +358,10 @@ def calibrate_floor(W, V, rate, sr, n_ref, k_ref=10.0, k_detect=4.0, lo=1e-3, hi
     then says about SMALLER cells is its prediction.  Returns the sd, or nan when
     even no extra noise gives fewer than n_ref.
     """
+    G = cell_cov(V, sr)
+
     def count(x):
-        return int(np.sum(snr_all(W, V, rate, sr, x, k_detect)[0] >= k_ref))
+        return int(np.sum(snr_all(W, V, rate, sr, x, k_detect, G)[0] >= k_ref))
     if count(lo) < n_ref:
         return float("nan")
     a, b = np.log(lo), np.log(hi)
@@ -340,21 +416,27 @@ def pack(sources, site_xy, layer, radius=150.0, layer_depth=50.0, x_centre=0.0, 
          shank_half_width=30.0, shank_clear=15.0):
     """Place one population and compute what it records.  layer: a LAYERS entry.
 
-    Returns a dict of per-cell arrays (pos, which, rot, rate, dist, V, W, amp,
-    peak_chan) and `population`.
+    Returns a dict of per-cell arrays (pos, which, rot, rate, active, dist, V, W, G,
+    amp, peak_chan, population, morphology).  rate is the session average; a cell
+    fires at rate / active while it is on.  Cells of the layer's silent share
+    (1 - ever) are placed, so that they take up room, and then left out.
     """
     rng = np.random.default_rng() if rng is None else rng
     pos = place(layer["density"], radius, layer["thickness"], layer_depth, x_centre,
                 layer.get("min_dist", 10.0), shank_half_width, shank_clear, rng)
+    n_placed = len(pos)
+    rate = rates(n_placed, layer.get("rate_median", 0.5), layer.get("rate_sigma", 1.0), rng,
+                 layer.get("ever", 1.0))
+    pos = pos[rate > 0]; rate = rate[rate > 0]          # a cell that never fires records nothing
     n = len(pos)
     which = rng.integers(0, len(sources), n) if n else np.zeros(0, int)
     rot = rng.random(n) * 360.0
-    rate = rates(n, layer.get("rate_median", 0.5), layer.get("rate_sigma", 1.0), rng)
     V, W = footprints(sources, which, rot, pos, site_xy, sr, lo, hi, sigma, nsamp, peak)
     amp, ch = amplitude(W)
     dist = np.hypot(pos[:, 0] - x_centre, pos[:, 2]) if n else np.zeros(0)
     return dict(pos=pos, which=which, rot=rot, rate=rate, dist=dist, V=V, W=W, amp=amp,
                 peak_chan=ch, population=np.array([population] * n, dtype=object),
+                active=np.full(n, float(layer.get("active", 1.0))), G=cell_cov(V, sr),
                 morphology=np.array([sources[int(k)]["label"] for k in which], dtype=object))
 
 
@@ -366,6 +448,8 @@ def join(packs):
     nt = max(p["V"].shape[1] for p in packs)
     out = {}
     for k in packs[0]:
+        if k == "which":              # an index into each population's own sources
+            continue
         if k == "V":
             out[k] = np.concatenate([np.pad(p["V"], ((0, 0), (0, nt - p["V"].shape[1]), (0, 0)))
                                      for p in packs])
@@ -389,8 +473,10 @@ def solve_noise(p, sr, thermal_sd=0.0, k_detect=4.0, n_iter=200):
     det = np.zeros(n, bool)
     C = np.eye(nch) * float(thermal_sd) ** 2
     sd = np.sqrt(np.diag(C))
+    G = p["G"] if p.get("G") is not None else cell_cov(p["V"], sr)
+    r = np.asarray(p["rate"], float)
     for _ in range(int(n_iter)):
-        C = background_cov(p["V"], p["rate"], sr, ~det) + np.eye(nch) * float(thermal_sd) ** 2
+        C = np.tensordot(r * ~det, G, 1) + np.eye(nch) * float(thermal_sd) ** 2
         sd = np.sqrt(np.diag(C))
         if not np.any(sd > 0):
             break
@@ -406,13 +492,16 @@ def write_cells(path, p, cen):
     with open(path, "w") as fh:
         fh.write("# x, depth: from the first site; lateral: from the probe face (negative = behind); "
                  "dist: from the shank axis (um)\n")
+        fh.write("# rate: session average (Hz); active: share of the time the cell is on, "
+                 "it then fires at rate / active\n")
         fh.write("# amp: peak-to-peak on the largest channel (uV); snr: trough in background sds; "
                  "nn_d: d' to the most similar other detectable cell; nn_err: its error rate\n")
         fh.write("\t".join(CELL_COLS) + "\n")
         for i in range(len(p["pos"])):
             v = [i, p["population"][i], p["morphology"][i], "%.0f" % p["rot"][i],
                  "%.1f" % p["pos"][i, 0], "%.1f" % p["pos"][i, 1], "%.1f" % p["pos"][i, 2],
-                 "%.1f" % p["dist"][i], "%.3f" % p["rate"][i], "%.2f" % p["amp"][i],
+                 "%.1f" % p["dist"][i], "%.3f" % p["rate"][i], "%.2f" % p["active"][i],
+                 "%.2f" % p["amp"][i],
                  int(p["peak_chan"][i]), "%.2f" % cen["snr"][i], int(cen["detectable"][i]),
                  int(cen["nn"][i]),
                  "" if np.isnan(cen["nn_d"][i]) else "%.2f" % cen["nn_d"][i],
