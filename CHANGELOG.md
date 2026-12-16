@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.124.0] — `--apical tip|surface`: the orientation of the cells, said anatomically
+
+- `fiber-morpho localize` and `pack`: **`--apical tip`** (apical dendrites towards the probe tip: dorsal CA1 entered from above) or **`--apical surface`** (towards the top site: neocortex), for probe files with y as the height above the tip. It does what `--flip-y 0` did by naming a mirrored probe; the two together are refused; `FIBER_PROBE_FLIP_Y` applies when neither is given and `--apical` overrides it.
+- Every run prints an **`orientation:`** line read from the geometry as it stands — which end the apical dendrites point to, by channel, and from where the soma depth is counted. It replaces "site y … rising with the channel order", in which y was the distance along the apical axis and not a height, and which read as the opposite orientation. The audit header records `apical=`.
+- No fit changes: `--apical tip` gives the sidecar of `--flip-y 0` byte for byte.
+- Test: `test_morpho_apical.py` (12 checks; negative controls: the two orientations give different fits, cells made towards the tip are fitted worse the other way round); two checks of `test_morpho_audit.py` follow the new line
+
 ## [0.123.0] — `fiber-morpho localize` / `pack` read the session's parameter file
 
 - With `--base` and `--group`, what the command line leaves out comes from `<base>.yaml`: the group's channels (`--channels`, `--nchan`), `--nsamp`, `--sr`, the probe file(s) (`--probe`) and, for `pack`, the recording's filter (`--lo`, `--hi` from `programs: ndm_hipass` `highPassHz` / `lowPassHz`). A derived session without a file of its own (`<root>-e`) uses the root's. `--probe` and `--channels` are no longer required flags.

@@ -844,6 +844,50 @@ def _session_fill(args, who, nsamp_default, filt=False):
             args.hi = 1e9
 
 
+def _orientation(args, who):
+    """Site geometry of the group in the model's frame, and where the apical dendrites point.
+
+    The model grows the apical dendrite along +y.  --apical says which end of the shank that is:
+    `tip` (dorsal CA1 entered from above: oriens at the top site, radiatum beyond the tip) or
+    `surface` (neocortex).  It assumes what the neurosuite-3 probe files hold, y = height above
+    the tip, and mirrors the shank when needed; --flip-y says the mirroring by hand and
+    FIBER_PROBE_FLIP_Y is the default when neither is given.
+
+    Returns (xy, towards): towards is "tip" or "surface" as the geometry finally stands (None
+    for sites at one height), found from the file and not from the option, so the line the run
+    prints is true whichever way the orientation was given.
+    """
+    ch = [int(v) for v in args.channels.split(",")]
+    nprobe = len(args.probe) if isinstance(args.probe, (list, tuple)) else 1
+    flip_y = getattr(args, "flip_y", None)
+    apical = getattr(args, "apical", None)
+    if apical and flip_y not in (None, ""):
+        raise SystemExit(f"[{who}] give --apical or --flip-y, not both")
+    if apical == "tip":
+        flip = list(range(nprobe))
+    elif apical == "surface":
+        flip = []
+    else:
+        flip = [int(v) for v in flip_y.split(",") if v.strip()] if flip_y not in (None, "") else None
+    xy = me.group_geometry(args.probe, ch, flip_y=flip)
+    raw = me.group_geometry(args.probe, ch, flip_y=[])          # as the file has it: y above the tip
+    if np.ptp(raw[:, 1]) <= 0:
+        return xy, None
+    tipmost = int(np.argmin(raw[:, 1]))
+    return xy, ("tip" if int(np.argmax(xy[:, 1])) == tipmost else "surface")
+
+
+def _orientation_line(args, xy, towards):
+    ch = args.channels.split(",")
+    first_is_top = xy[0, 1] == xy[:, 1].min()
+    if towards is None:
+        return "orientation: the sites are at one height; the apical axis has no end on this group"
+    return ("orientation: apical dendrites point towards the %s (%s channel, %s); soma depth is "
+            "counted from the first site (%s) in that direction"
+            % ("probe tip" if towards == "tip" else "top of the shank, away from the tip",
+               "last" if first_is_top else "first", ch[-1] if first_is_top else ch[0], ch[0]))
+
+
 # ── localize ────────────────────────────────────────────────────────────────
 def _fk_version():
     try:
@@ -876,10 +920,7 @@ def cmd_localize(args):
     """
     import glob
     _session_fill(args, "localize", 42)
-    _flip = ([int(v) for v in args.flip_y.split(",") if v.strip()]
-             if getattr(args, "flip_y", None) not in (None, "") else None)
-    xy = me.group_geometry(args.probe, [int(v) for v in args.channels.split(",")],
-                           flip_y=_flip)
+    xy, _towards = _orientation(args, "localize")
     _depths = np.arange(args.depth_min, args.depth_max + 1e-9, args.step)
     _laterals = np.arange(args.lat_min, args.lat_max + 1e-9, args.step)
     _rot = [float(v) for v in args.rotations.split(",")]
@@ -891,11 +932,11 @@ def cmd_localize(args):
     # relative to the model's apical axis decides whether the grid can hold the
     # cells at all, and the only symptom of getting it wrong is a worse RMSE.
     geo = mau.geometry_report(xy, _depths, xs=_xs)
-    print("geometry: site y from the first site %s um (%s with the channel order); "
-          "apical axis +y; soma depths %g..%g um; sites staggered +-%.0f um across the shank "
+    print(_orientation_line(args, xy, _towards))
+    print("geometry: sites along the apical axis, from the first: %s um; soma depths %g..%g um; "
+          "sites staggered +-%.0f um across the shank "
           "(centre at x = %+.0f um from the first site), soma offsets x %s um; signature %s"
           % (", ".join("%.0f" % v for v in geo["y_rel"]),
-             {1: "rising", -1: "falling", 0: "flat"}[geo["direction"]],
              _depths.min(), _depths.max(), geo["stagger"], geo["x_centre"],
              ("%g..%g" % (_xs.min(), _xs.max())) if len(_xs) > 1 else ("%g only" % _xs[0]),
              mau.geometry_signature(xy)))
@@ -1218,7 +1259,8 @@ def cmd_localize(args):
                                            if ne > 0.2 * len(cl_rows) else ""))
     if args.audit:
         mau.write_report(args.audit, arows, header=[
-            f"probe={_probe_str(args.probe)} channels={args.channels} flip_y={args.flip_y or '-'} "
+            f"probe={_probe_str(args.probe)} channels={args.channels} "
+            f"apical={_towards or '-'} flip_y={args.flip_y or '-'} "
             f"geometry={mau.geometry_signature(xy)}",
             "table: " + " ".join(f"{k}={v}" for k, v in sorted(tab.meta.items())
                                  if k not in ("n_pos",))])
@@ -1542,9 +1584,8 @@ def cmd_pack(args):
     the sites compares with a measured one.  No verdict is printed.
     """
     _session_fill(args, "pack", 32, filt=True)
-    _flip = ([int(v) for v in args.flip_y.split(",") if v.strip()]
-             if args.flip_y not in (None, "") else None)
-    xy = me.group_geometry(args.probe, [int(v) for v in args.channels.split(",")], flip_y=_flip)
+    xy, _towards = _orientation(args, "pack")
+    print(_orientation_line(args, xy, _towards))
     geo = mau.geometry_report(xy, np.array([0.0]))
     xc = geo["x_centre"]
     if args.layer not in mpk.LAYERS:
@@ -1882,6 +1923,11 @@ def main(argv=None):
                     help="refuse rather than fall back to --kind for unmapped cells")
     lz.add_argument("--spk-variant", default="standard", dest="spk_variant",
                     help="waveform variant to localise on; MUST be untransformed")
+    lz.add_argument("--apical", choices=("tip", "surface"), default=None,
+                    help="where the apical dendrites point along the shank: tip = towards the "
+                         "probe tip (dorsal CA1 entered from above), surface = towards the top "
+                         "site (neocortex).  For probe files with y as the height above the tip; "
+                         "use this instead of --flip-y")
     lz.add_argument("--flip-y", default=None, dest="flip_y",
                     help="probe indices (position in --probe) whose shanks are mirrored top "
                          "to bottom, e.g. 0; default: FIBER_PROBE_FLIP_Y.  Needed for a "
@@ -1947,6 +1993,7 @@ def main(argv=None):
     pk.add_argument("--probe", default=None,
                     help="probe file; default: the one(s) <base>.yaml names (needs --base, --group)")
     pk.add_argument("--channels", default=None, help="default: the group's, from <base>.yaml")
+    pk.add_argument("--apical", choices=("tip", "surface"), default=None, help="as in localize")
     pk.add_argument("--flip-y", default=None, dest="flip_y", help="as in localize")
     pk.add_argument("--morphologies", required=True,
                     help="directory, glob, or comma-separated list of .swc files")

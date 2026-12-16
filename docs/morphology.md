@@ -314,16 +314,39 @@ unit whose position is known.
   what it took from it.
 - Without a file nothing changes: give the flags, as before (fallbacks 42 / 32 samples,
   32552 Hz, 800 Hz).
-- **Not in the file:** which way the apical dendrites point (`--flip-y`), the clu
-  (`--variant`, `--tag`), the morphologies and the grid.
+- **Not in the file:** which way the apical dendrites point (`--apical`, below), the
+  clu (`--variant`, `--tag`), the morphologies and the grid.
 
 ```
 fiber-morpho localize --base sirotaA-jg-000005-20120316-e --group 7 \
-    --variant stderiv --tag fc_cluster --flip-y 0 \
+    --variant stderiv --tag fc_cluster --apical tip \
     --morphologies morph_pyr_est --kind pyramidal --allow-unmanifested \
     --x-min -40 --x-max 80 --step 5 --lat-min 5 --lat-max 100 --depth-min -60 \
     --amp-fit --jobs -1 --table g7.table.npz --out g7.cpos.tsv --audit g7.audit.tsv
 ```
+
+### Which way the apical dendrites point (`--apical`, 0.124.0)
+
+The model grows the apical dendrite along +y; which end of the shank that is has to be
+said. `--apical tip`: towards the probe tip — dorsal CA1 entered from above, with
+stratum oriens at the top site and stratum radiatum beyond the tip, the shank
+perpendicular to the layer. `--apical surface`: towards the top site, as in neocortex.
+It is for probe files that give y as the height above the tip (the neurosuite-3
+files) and replaces `--flip-y 0`, which says the same by naming a mirrored probe
+file; both together are refused, and `FIBER_PROBE_FLIP_Y` applies when neither is
+given.
+
+Every run of `localize` and `pack` now prints the orientation in those words, read
+from the geometry as it finally stands, whichever way it was given:
+
+```
+orientation: apical dendrites point towards the probe tip (last channel, 55); soma
+depth is counted from the first site (48) in that direction
+```
+
+(Up to 0.123.0 the line read "site y from the first site 0, 20, … (rising with the
+channel order)", where y was not a height but the distance along the apical axis,
+and could be read as the opposite orientation.)
 
 ### Fitting the size as well as the shape (`--amp-fit`, 0.122.0)
 

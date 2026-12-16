@@ -175,7 +175,7 @@ def main():
         r1 = run(base + ["--morphologies", good + "," + bad, "--allow-unmanifested", "--kind", "pyramidal",
                          "--table", tab_p, "--out", os.path.join(tmp, "a.tsv")], ses)
         check(r1.returncode == 0 and os.path.exists(tab_p), "localize builds a table and writes the sidecar" + ("" if r1.returncode == 0 else ": " + r1.stderr[-300:]))
-        check("between two sites" in r1.stdout and "falling with the channel order" in r1.stdout,
+        check("between two sites" in r1.stdout and "away from the tip (first channel" in r1.stdout,
               "the run names the geometry and warns that the grid cannot hold a soma between the sites")
         check(mlz.PositionTable.load(tab_p).meta.get("geometry") == mau.geometry_signature(TOP_FIRST), "the table records its site geometry")
         r2 = run(base + ["--table", tab_p, "--morphologies", good + "," + bad, "--allow-unmanifested", "--kind", "pyramidal",
@@ -201,7 +201,7 @@ def main():
         check(r4.returncode == 0 and os.path.exists(os.path.join(tmp, "c.tsv")), "--force-table fits against it anyway")
         r5 = run(base + ["--flip-y", "0", "--morphologies", good, "--allow-unmanifested", "--kind", "pyramidal",
                          "--table", os.path.join(tmp, "f.npz"), "--out", os.path.join(tmp, "f.tsv")], ses)
-        check(r5.returncode == 0 and "between two sites" not in r5.stdout and "rising with the channel order" in r5.stdout,
+        check(r5.returncode == 0 and "between two sites" not in r5.stdout and "towards the probe tip (last channel" in r5.stdout,
               "mirrored shank: no geometry warning (negative control)")
         old = mlz.PositionTable.load(tab_p); old.meta = {"n_morph": "2"}; old_p = os.path.join(tmp, "old.npz"); old.save(old_p)
         r6 = run(base + ["--table", old_p, "--out", os.path.join(tmp, "o.tsv")], ses)
