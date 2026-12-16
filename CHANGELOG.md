@@ -4,6 +4,14 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.121.0] — the `cluster` profile runs `fiber-sparse` and `fiber-lowmix` after the clean-up
+
+- `fiber-kit-cluster.yaml`: the pipeline is now `fiber-cluster` → `fiber-autoclean` → **`fiber-sparse`** (`fc_cluster_autoclean` → `fc_cluster_sparse`) → **`fiber-lowmix`** (`fc_cluster_sparse` → `fc_cluster_lowmix`). Each stage reads the one before and carries the `.clc/.clp` children, so the result opens in Klusters with its hierarchy. **The profile's output tag changes from `fc_cluster_autoclean` to `fc_cluster_lowmix`**; the Klusters plugin and `ndm_fiber-kit` read the last `out:` of the profile and follow.
+- Order: the sparse high-amplitude units are taken out first, so that the low-amplitude mixtures are examined without them.
+- **`fiber-lowmix` needs the continuous `.fil`** (`FK_LOWMIX_SIGNAL`, default `<session>.fil`). Without it the run stops at that stage with the three before it done; `fc_cluster_sparse` is then the last sort.
+- No stage code is changed. Checked: the plan (`fk run --profile cluster --dry-run`) and the chaining of the tags. **Not run end to end here**: the two stages were each run on group 7 of sirotaA-jg-000005-20120316 before (0.114.0 and earlier), not one after the other on this profile's output.
+- Test: `test_profiles.py` (two checks added: the order and the tags, with no other post stage; every stage's `in:` is the `out:` before it)
+
 ## [0.120.0] — `fiber-morpho pack --seed-from`: the volume, given what is already sorted
 
 - **`--seed-from SIDECAR`** (with `--base`, `--group`, `--variant`, `--tag`): the sorted units are placed where `localize` fitted them, with their real waveforms, and the rest of the volume is packed around them. The scale between model and recording comes from the placed units (median of real / model amplitude; its unit-to-unit factor is printed, a warning above 2), the noise is measured (`--cov` or a robust sd of the spike windows' first sample), and `--match` is not needed.

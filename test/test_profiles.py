@@ -234,6 +234,18 @@ def main():
               and "fiber-session" not in r.stdout,
               "fk run --profile cluster: fiber-cluster into fc_cluster, then fiber-autoclean into "
               "fc_cluster_autoclean (NEGATIVE CONTROL: no fiber-session)")
+        o = r.stdout
+        check(r.returncode == 0 and "fc_cluster_sparse" in o and "fc_cluster_lowmix" in o
+              and o.index("fiber-autoclean") < o.index("fiber-sparse") < o.index("fiber-lowmix")
+              and "fiber-polish" not in o and "fiber-consensus" not in o,
+              "fk run --profile cluster: then fiber-sparse into fc_cluster_sparse and fiber-lowmix into "
+              "fc_cluster_lowmix, in that order (NEGATIVE CONTROL: no other post stage)")
+        import yaml as _yaml
+        pl = _yaml.safe_load(ic.profile_text("cluster")[2])["pipeline"]
+        chain = [(st["stage"], st.get("in"), st["out"]) for st in pl]
+        check(all(chain[i][1] == chain[i - 1][2] for i in range(1, len(chain))) and chain[-1][2] == "fc_cluster_lowmix"
+              and len(chain) == 4,
+              f"the cluster profile's stages are chained, each on the one before; the last out is fc_cluster_lowmix ({chain})")
         cy = ic.profile_text("cluster")[2]
         check(re.search(r"^FK_CLUSTER_REASSIGN:\s+cnn\b", cy, re.M) and re.search(r"^FK_CLUSTER_CLEAN:\s+1\b", cy, re.M)
               and re.search(r"^FK_CLUSTER_REASSIGN:\s+none\b", ic.profile_text("exp")[2], re.M),

@@ -1,5 +1,6 @@
 # ============================================================================
-#  fiber-kit-cluster.yaml  —  the ENERGY-BAND profile: fiber-cluster, then fiber-autoclean.
+#  fiber-kit-cluster.yaml  —  the ENERGY-BAND profile: fiber-cluster, then fiber-autoclean,
+#  fiber-sparse and fiber-lowmix.
 #
 #  A sort from the waveforms, with no input clu: the spikes are cut into overlapping log-energy bands
 #  and sorted from the top band down.  Per band a Gaussian mixture over-splits the spikes and the
@@ -24,6 +25,16 @@
 #  pieces as new children of the same cluster -> .fc_cluster_autoclean (.clu/.clc/.clp).  The scores
 #  below are of fc_cluster; the clean-up moves no spike between clusters but the artifacts.
 #
+#  Since 0.121.0 two more stages follow, each on the one before and each keeping the .clc/.clp:
+#    fiber-sparse  takes the sparse high-amplitude units out of the clusters that swallowed them (the
+#                  noise cluster included), each as a new cluster -> .fc_cluster_sparse;
+#    fiber-lowmix  examines the low-amplitude third of the units for mixtures and splits them; a group
+#                  that copies another unit goes back to it, a novel one to the noise cluster as a
+#                  reviewable child -> .fc_cluster_lowmix, THE PROFILE'S OUTPUT.
+#  fiber-lowmix NEEDS THE CONTINUOUS .fil (FK_LOWMIX_SIGNAL below; spike-free snippets for its noise
+#  covariance).  Without one the run stops at that stage; the three stages before it are done and
+#  .fc_cluster_sparse is then the last sort.  The scores below are of fc_cluster alone.
+#
 #  Against the curated ground truth of 0316 group 8 (37 units; CHANGELOG.md 0.103.x): ARI 0.76-0.79
 #  over three seeds, 13-15 units with >= 90 % of their spikes in one cluster, 45-47 clusters --
 #  where the klusters profile's first sort had 0.72, 7 and 200.  Weaker than it in the lowest-energy
@@ -39,6 +50,8 @@
 pipeline:
   - {stage: fiber-cluster, name: cluster, out: fc_cluster}
   - {stage: fiber-autoclean, name: autoclean, in: fc_cluster, out: fc_cluster_autoclean}
+  - {stage: fiber-sparse, name: sparse, in: fc_cluster_autoclean, out: fc_cluster_sparse}
+  - {stage: fiber-lowmix, name: lowmix, in: fc_cluster_sparse, out: fc_cluster_lowmix}
 
 FK_AUTO_TUNE:            off      # off | on | report (fiber-kit-exp.yaml has the full comment)
 FK_CHUNKS:               ""       # must stay empty: fiber-cluster sorts the whole group at once
@@ -103,3 +116,8 @@ FK_CLUSTER_REASSIGN:     cnn      # cnn | none.  cnn: a window CNN on the kept c
 FK_CLUSTER_REASSIGN_P:   0.9      # 0.9.  CNN probability to reassign.
 FK_CLUSTER_REASSIGN_CORE: 1.0     # 1.0 | 0.5.  Train the CNN on each cluster's core (this fraction nearest its template).
 FK_CLUSTER_SEED:         0        # 0.
+
+# fiber-lowmix (fiber-kit-klusters.yaml has every FK_LOWMIX_* knob with its comment; the others keep their defaults)
+FK_LOWMIX_SIGNAL:        ""       # "" = <session>.fil | path.  The continuous filtered int16 file; the stage needs it.
+FK_LOWMIX_AMP_QUANTILE:  0.3333   # 0.3333 | 0.2-1.  Units at/below this ptp quantile are examined (1 = all units).
+FK_LOWMIX_NOVEL:         noise    # noise | keep.  noise = novel groups to cluster 1, each a reviewable .clc child.
