@@ -16,6 +16,7 @@ waveform variance a sorter sees is the cell, and how much is everything else.**
 - [Modules](#modules)
 - [Getting morphologies](#getting-morphologies)
 - [Sub-commands](#sub-commands)
+- [Auditing a localisation](#auditing-a-localisation-fiber-morpho-localize---audit)
 - [Results on the reference geometry](#results-on-the-reference-geometry)
 - [Afferent topology](#afferent-topology)
 - [Constraining merges: the physiological envelope](#constraining-merges-the-physiological-envelope)
@@ -56,6 +57,7 @@ provides.
 | `morpho_validate` | confronts the model with a curated sort (`fiber-morpho validate`) |
 | `morpho_envelope` | spike trains, per-spike footprints, and the **admissible merge envelope** |
 | `morpho_archetype` | parametric cells for one-factor-at-a-time sweeps |
+| `morpho_audit` | is a `localize` run trustworthy: geometry, the cells in the table, the table's own record, per-cluster fit diagnostics |
 | `morpho_study` | the `fiber-morpho` CLI |
 
 `morpho_eap.load_probe` delegates to `fiber_localize.load_geometry`, so a
@@ -121,6 +123,124 @@ stand-in probe biases every distance-dependent quantity downstream.
 
 Every sub-command takes `--out results.npz` and writes the waveforms and factor
 labels, so a claim can be re-checked without re-running the simulation.
+
+## Auditing a localisation (`fiber-morpho localize --audit`)
+
+`localize` ends in one RMSE per cluster. When that number is bad there used to be
+nothing to look at. `morpho_audit` answers the questions a bad run raises, in the
+order they should be asked. None of it changes a fit: the sidecar is the same file
+with and without an audit.
+
+```bash
+fiber-morpho localize --base S --group 7 --variant stderiv --tag T \
+    --probe S.probe.0.probe --channels 48,49,50,51,52,53,54,55 --flip-y 0 \
+    --morphologies morph_pyr/,morph/ --manifest morph_pyr/morphologies.tsv \
+    --manifest morph/morphologies.tsv --table table.npz --jobs -1 \
+    --audit S.cpos.audit.tsv --audit-cells table.cells.tsv
+```
+
+**1. Geometry — printed on every run.** The model puts the apical axis along +y
+and the soma `depth` beyond the group's *first* site. A `.probe` whose y is the
+height above the shank tip, top site first (the NeuroNexus files of neurosuite-3),
+runs to −y: every site lies on the basal side and no depth ≥ 0 puts the soma
+between two sites. The run now says so, and `--flip-y` (or `FIBER_PROBE_FLIP_Y`)
+mirrors the shank. Measured on sirotaA-jg-000005-20120316 group 7 (800 Hz, 30
+curated units ≥ 100 spikes, the 71 pyramidal reconstructions):
+
+| | median RMSE | ≤ 0.03 | fits on the depth edge |
+|---|---|---|---|
+| file as it is | 0.070 | 6 | 11 |
+| `--flip-y 0` | 0.048 | 10 | 1 |
+
+Every run also prints how many cluster fits sit on an edge of the grid.
+
+**2. The cells — `--audit-cells FILE`.** One more simulation per morphology, with
+the voltage recorded, written as a table: membrane area, soma and dendrite
+diameters as stored in the SWC, somatic rest / peak / amplitude / half-width,
+whether the peak falls inside the trigger pulse, the extracellular peak-to-peak
+30 µm beside the soma and the share of it that outlives the pulse. Flags:
+
+| flag | meaning |
+|---|---|
+| `diam-placeholder` | one or two distinct dendrite diameters in the file, or a median ≤ 0.3 µm: traced without diameters |
+| `soma-small`, `area-small` | soma under 8 µm, membrane under 8,000 µm² |
+| `no-axon` | no axon points (the fetch gate's criterion, repeated here because a set can be adopted with `--min-axon 0`) |
+| `above-ENa` | the somatic peak exceeds the sodium reversal by more than 5 mV: not an action potential |
+| `amplitude`, `width` | spike outside 70–135 mV or 0.15–2.0 ms half-width |
+| `no-spike` | the soma never crosses 0 mV |
+| `pulse-dominated` | less than half of the extracellular peak-to-peak is left once the pulse window is cut |
+
+The bounds are wide on purpose: a flag means the simulation left what any
+hippocampal neuron does, not that the cell is atypical.
+
+Measured on the reference sets:
+
+- **All 71 pyramidal reconstructions (`morph_pyr`, Mellor archive) carry a
+  placeholder diameter**: 0.25 µm on every dendrite point in 66 files, a median
+  of 0.25 µm in all 71, somata 3.5 µm in the median. The model cell then has
+  3,150–3,937 µm² of membrane (a traced CA1 pyramidal cell here: 29,716 and
+  74,208 µm²) and an input resistance of 1.6–2.3 GΩ (traced: 47–74 MΩ). The
+  8 nA trigger drives the soma to +109…+213 mV, above E_Na = 55 mV, with the peak
+  at the end of the pulse, and 99 % of the extracellular signal ends with the
+  pulse. **What the table holds for these cells is the footprint of the trigger
+  pulse on that dendritic tree, not of an action potential.** Its amplitude,
+  26 µV at 20 µm and 4–5 µV at 50 µm, is an order of magnitude below a recorded
+  unit. `fiber-morpho-fetch` gates on axon length only; it does not look at
+  diameters.
+- Traced pyramidal cells (NeuroMorpho n420, n422; no axon): 119–125 mV, 1.0 ms
+  half-width, 47–74 MΩ, back-propagation 76–78 % at 230–300 µm — a neuron, with
+  two reservations: the peak (+54…+60 mV) touches E_Na under the 8 nA pulse and
+  falls inside it, and 77–94 % of the extracellular peak-to-peak is in the pulse
+  window (`pulse-dominated`).
+- A reconstructed basket cell (`030905005`, `pvbasket`): 114 mV, 0.52 ms
+  half-width, peak 0.2 ms after the pulse, 67–85 % of the field outside the
+  pulse window, 550 µV at 20 µm.
+
+**3. The stimulus — a known contamination, measured, not changed here.** The
+trigger is a 1 ms, 8 nA somatic pulse, and `morpho_cable` books its current as a
+membrane sink at the soma (`im − istim`; that is what keeps the summed membrane
+current at zero). A spike that rises while the pulse is on is superimposed on
+that sink. On a traced pyramidal cell whose spike can be separated from a brief
+kick, the normalised 8-site profile differs by RMSE 0.080 (up to 0.126) between
+the pulse protocol and the spike alone — the size of the fit errors above. The
+table build keeps the protocol; `post_pulse_share` in the cells file is how to
+see which rows it affects.
+
+**4. The table's record.** A cached table now records the site geometry it was
+built on (a hash of the group's sites relative to the first), the grid, the
+presets and the fiber-kit version. Loading one built on another geometry —
+another channel list, another `--flip-y` — is refused unless `--force-table`; a
+table from before the record is used with a warning.
+
+**5. The fit — `--audit FILE`.** One row per row of the sidecar: whether the
+answer sits on the depth or lateral edge of the grid, the best *other*
+morphology and how much worse it is (`margin`; under 0.005 the morphology is not
+identified), the RMSE of `fiber_localize`'s point source (monopole + dipole) on
+the same normalised profile, and both profiles for plotting. The run ends with
+the counts.
+
+### Are the presets physiological?
+
+Read against the published operating points the module already cites:
+
+| parameter | `pyramidal` preset | `Biophys` default (Migliore et al. 2005) | note |
+|---|---|---|---|
+| Rm, Cm, Ra | 28 kΩ·cm², 1 µF/cm², 150 Ω·cm (axon 50) | same | no spine correction of area or capacitance anywhere |
+| gNa | 0.032 S/cm² uniform, axon × 2 | 0.025, axon × 5 | no axon initial segment at all on a dendrite-only reconstruction |
+| gKdr | 0.003 S/cm² | 0.01 | 3.3 × below the default |
+| gKA | 0.008 S/cm² at the soma, rising with distance | 0.03 | 3.75 × below; back-propagation 76–84 % at 230–300 µm, the weakly attenuating end of Golding et al. (2001) |
+| Ih, Ca, K(Ca), K(M) | absent | absent | a single spike from rest needs none of them; rest and after-potentials are not modelled |
+| temperature, E_Na, E_K | 34 °C, +55, −90 mV | 35 °C, same | |
+| conductivity | 0.3 S/m, homogeneous, isotropic | | no shank in the medium |
+| trigger | 8 nA, 1 ms, soma | | see 3. |
+
+On a traced morphology the passive constants and the spike are those of a
+neuron. The two things that are not physiological are inputs, not constants:
+reconstructions without diameters, and the trigger pulse overlapping the spike.
+The interneuron presets are transcriptions of Bezaire et al. (2016) with the
+omissions `morpho_chan_ca1.INCOMPLETE` already lists.
+
+Test: `test/test_morpho_audit.py`.
 
 ## What a probe can resolve (`fiber-morpho identify`)
 

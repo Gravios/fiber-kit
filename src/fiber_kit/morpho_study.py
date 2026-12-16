@@ -40,6 +40,7 @@ try:
     from . import neuro_io as nio
     from . import morpho_fetch as mfe
     from . import morpho_probes as mpr, morpho_identify as mid
+    from . import morpho_audit as mau
 except ImportError:
     import morpho_geom as mg, morpho_cable as mc, morpho_eap as me
     import morpho_input as mi, morpho_archetype as ma
@@ -51,6 +52,7 @@ except ImportError:
     import neuro_io as nio
     import morpho_fetch as mfe
     import morpho_probes as mpr, morpho_identify as mid
+    import morpho_audit as mau
 
 
 # ── shared plumbing ─────────────────────────────────────────────────────────
@@ -768,6 +770,25 @@ def _load_cell_laminar(name, args):
 
 
 # ── localize ────────────────────────────────────────────────────────────────
+def _fk_version():
+    try:
+        from . import __version__ as v
+    except ImportError:
+        try:
+            from __init__ import __version__ as v
+        except ImportError:
+            v = ""
+    return v
+
+
+def _audit_row(tab, prof, xy, cluster, atom, n):
+    d = mau.fit_detail(tab, prof)
+    return dict(cluster=cluster, atom=atom, n=n, rmse=d["rmse"], depth_edge=d["depth_edge"],
+                lateral_edge=d["lateral_edge"], runner_up=d["runner_up"],
+                runner_up_rmse=d["runner_up_rmse"], margin=d["margin"],
+                point_rmse=mau.point_source_rmse(prof, xy), profile=prof, model=d["model"])
+
+
 def cmd_localize(args):
     """Fit a position to every cluster and atom; write a sidecar.
 
@@ -777,7 +798,24 @@ def cmd_localize(args):
     pipeline rather than be run by hand once.
     """
     import glob
-    xy = me.group_geometry(args.probe, [int(v) for v in args.channels.split(",")])
+    _flip = ([int(v) for v in args.flip_y.split(",") if v.strip()]
+             if getattr(args, "flip_y", None) not in (None, "") else None)
+    xy = me.group_geometry(args.probe, [int(v) for v in args.channels.split(",")],
+                           flip_y=_flip)
+    _depths = np.arange(args.depth_min, args.depth_max + 1e-9, args.step)
+    _laterals = np.arange(args.lat_min, args.lat_max + 1e-9, args.step)
+    _rot = [float(v) for v in args.rotations.split(",")]
+    # The geometry is said out loud on every run: which way the shank runs
+    # relative to the model's apical axis decides whether the grid can hold the
+    # cells at all, and the only symptom of getting it wrong is a worse RMSE.
+    geo = mau.geometry_report(xy, _depths)
+    print("geometry: site y from the first site %s um (%s with the channel order); "
+          "apical axis +y; soma depths %g..%g um; signature %s"
+          % (", ".join("%.0f" % v for v in geo["y_rel"]),
+             {1: "rising", -1: "falling", 0: "flat"}[geo["direction"]],
+             _depths.min(), _depths.max(), mau.geometry_signature(xy)))
+    for w_ in geo["warnings"]:
+        print("  [warn] " + w_)
 
     # Resolve the SESSION inputs before building anything.  The table build is
     # the expensive step -- 21 minutes for 155 morphologies -- and it used to run
@@ -811,9 +849,13 @@ def cmd_localize(args):
         raise SystemExit(
             f"[localize] no .spk.{args.spk_variant} for group {args.group}. Localisation "
             "needs the UNTRANSFORMED waveform and will not fall back to a derived one.")
-    if args.table and os.path.exists(args.table):
-        tab = mlz.PositionTable.load(args.table)
-        print(f"table: {len(tab)} positions (cached, {args.table})")
+    cached = bool(args.table and os.path.exists(args.table))
+    paths, kinds = [], {}
+    if cached and not args.audit_cells:
+        pass
+    elif not args.morphologies:
+        raise SystemExit("[localize] --morphologies is required to build a table"
+                         + (" or to audit its cells" if cached else ""))
     else:
         # A directory, a glob, or a comma-separated list.  --max-morph used to
         # take the first N ALPHABETICALLY, which silently selected an unrelated
@@ -919,21 +961,41 @@ def cmd_localize(args):
             import collections as _c
             print("  biophysics: " + ", ".join(
                 f"{k}={v}" for k, v in sorted(_c.Counter(kinds.values()).items())))
+    if cached:
+        tab = mlz.PositionTable.load(args.table)
+        print(f"table: {len(tab)} positions (cached, {args.table})")
+        verdict, msg = mau.check_table(tab.meta, xy)
+        if verdict == "mismatch" and not args.force_table:
+            raise SystemExit("[localize] " + msg + ".  Rebuild it (another --table path) "
+                             "or pass --force-table to fit against it anyway")
+        print(("  [warn] " if verdict != "ok" else "  ") + msg)
+    else:
         if args.jobs < 0:
             args.jobs = os.cpu_count() or 1
         if args.jobs > 1:
             print(f"  building with {args.jobs} worker processes")
         t0 = time.time()
         tab = mlz.build_table(paths, xy,
-                              rotations=[float(v) for v in args.rotations.split(",")],
-                              depths=np.arange(args.depth_min, args.depth_max + 1e-9, args.step),
-                              laterals=np.arange(args.lat_min, args.lat_max + 1e-9, args.step),
+                              rotations=_rot, depths=_depths, laterals=_laterals,
                               kinds=kinds, jobs=args.jobs,
+                              meta=mau.table_meta(xy, _rot, _depths, _laterals, kinds,
+                                                  sim="dt=0.02 t_stop=9 stim=8nA/1ms",
+                                                  version=_fk_version()),
                               progress=lambda k, n, lab: print(f"  [{k}/{n}] {lab}"))
         print(f"table: {len(tab)} positions from {len(paths)} morphologies "
               f"in {time.time()-t0:.0f}s")
         if args.table:
             tab.save(args.table); print(f"  cached to {args.table}")
+
+    if args.audit_cells:
+        print("auditing the cells (one simulation each) ...")
+        cells = mau.audit_cells(paths, kinds, default_kind=args.kind,
+                                progress=lambda k, n, lab, fl: print(
+                                    f"  [{k}/{n}] {lab}" + ("  " + ",".join(fl) if fl else "")))
+        mau.write_cells(args.audit_cells, cells)
+        for ln in mau.summarize_cells(cells)[1]:
+            print("  " + ln)
+        print(f"  wrote {args.audit_cells}")
 
     # Localisation MUST use the raw waveform.  The channel difference removes
     # the common mode, which is precisely the amplitude-distance relationship a
@@ -960,6 +1022,7 @@ def cmd_localize(args):
 
     tmin = s.res.astype(np.float64) / sr / 60.0
     rows = []
+    arows = []
     sizes = s.sizes()
     for k in sorted(sizes):
         if sizes[k] < args.min_spikes:
@@ -969,6 +1032,8 @@ def cmd_localize(args):
         f = tab.fit(mlz.profile(w))
         fl = mlz.split_half_floor(tab, w, n_rep=args.n_rep)
         rows.append(dict(cluster=k, atom=-1, chunk=-1, n=len(i), **f, floor=fl))
+        if args.audit:
+            arows.append(_audit_row(tab, mlz.profile(w), xy, k, -1, len(i)))
         if clc is None:
             continue
         for a in np.unique(clc[i]):
@@ -977,6 +1042,8 @@ def cmd_localize(args):
                 continue
             wa = np.asarray(s.spk[j], np.float64)
             fa = tab.fit(mlz.profile(wa))
+            if args.audit:
+                arows.append(_audit_row(tab, mlz.profile(wa), xy, k, int(a), len(j)))
             rows.append(dict(cluster=k, atom=int(a),
                              chunk=int(np.median(tmin[j]) // args.chunk_min),
                              n=len(j), **fa,
@@ -1006,6 +1073,26 @@ def cmd_localize(args):
     med = np.median([r["rmse"] for r in rows if r["atom"] < 0])
     mfl = np.median([r["floor"] for r in rows if r["atom"] < 0 and np.isfinite(r["floor"])])
     print(f"  median cluster fit RMSE {med:.4f} ; median resolution {mfl:.1f} um")
+    # The edge count is printed on every run, audited or not: it costs nothing
+    # and a grid that does not contain the cells is the commonest silent failure.
+    gd = tab.grid
+    cl_rows = [r for r in rows if r["atom"] < 0]
+    for name, col, key in (("depth", 1, "depth"), ("lateral", 2, "lateral")):
+        lo, hi = float(gd[:, col].min()), float(gd[:, col].max())
+        ne = sum(1 for r in cl_rows if abs(r[key] - lo) < 1e-9 or abs(r[key] - hi) < 1e-9)
+        if ne:
+            print(f"  {ne} of {len(cl_rows)} cluster fits sit on the {name} edge of the grid "
+                  f"({lo:g}..{hi:g} um)" + ("  [warn] the grid does not contain these cells"
+                                           if ne > 0.2 * len(cl_rows) else ""))
+    if args.audit:
+        mau.write_report(args.audit, arows, header=[
+            f"probe={args.probe} channels={args.channels} flip_y={args.flip_y or '-'} "
+            f"geometry={mau.geometry_signature(xy)}",
+            "table: " + " ".join(f"{k}={v}" for k, v in sorted(tab.meta.items())
+                                 if k not in ("n_pos",))])
+        for ln in mau.summarize_fits(arows, max_rmse=args.max_rmse):
+            print(ln)
+        print(f"  wrote {args.audit}")
 
     if not args.split_scan or clc is None:
         return 0
@@ -1281,6 +1368,21 @@ def main(argv=None):
                     help="refuse rather than fall back to --kind for unmapped cells")
     lz.add_argument("--spk-variant", default="standard", dest="spk_variant",
                     help="waveform variant to localise on; MUST be untransformed")
+    lz.add_argument("--flip-y", default=None, dest="flip_y",
+                    help="probe indices (position in --probe) whose shanks are mirrored top "
+                         "to bottom, e.g. 0; default: FIBER_PROBE_FLIP_Y.  Needed for a "
+                         ".probe whose y is the height above the tip, top site first: the "
+                         "model's apical axis is +y and the soma lies --depth beyond the "
+                         "first site")
+    lz.add_argument("--audit", default=None,
+                    help="write a per-cluster audit here: grid edges, the best other "
+                         "morphology, a point source on the same profile, both profiles")
+    lz.add_argument("--audit-cells", default=None, dest="audit_cells",
+                    help="simulate every morphology once more with the voltage recorded and "
+                         "write what the spike is (amplitude, width, sizes, flags); needs "
+                         "--morphologies also with a cached table")
+    lz.add_argument("--force-table", action="store_true", dest="force_table",
+                    help="fit against a cached table built on another site geometry")
     lz.add_argument("--rotations", default="0,90,180,270")
     lz.add_argument("--depth-min", type=float, default=0.0, dest="depth_min")
     lz.add_argument("--depth-max", type=float, default=200.0, dest="depth_max")

@@ -159,13 +159,17 @@ def _one_morphology(args):
 def build_table(morphologies, site_xy, kinds=None, rotations=(0, 90, 180, 270),
                 depths=None, laterals=None, d_lambda=0.5, max_comp=550,
                 dt=0.02, t_stop=9.0, stim_amp=8.0, sigma=None, progress=None,
-                jobs=1):
+                jobs=1, meta=None):
     """Simulate each morphology once, then sweep positions with matmuls.
 
     site_xy must be the group's own geometry RE-REFERENCED to its first site.
     A .probe file gives absolute array coordinates -- group 5 of a Buzsaki64L
     sits near x = 1000 um -- and using them unshifted puts the electrode a
     millimetre from a cell simulated at the origin.
+
+    meta: extra entries for the table's own record (morpho_audit.table_meta
+    supplies the site geometry, the grid and the presets), so that a cached
+    table can be checked against the run that loads it.
     """
     depths = np.arange(0, 201, 5.0) if depths is None else np.asarray(depths, float)
     laterals = np.arange(5, 71, 5.0) if laterals is None else np.asarray(laterals, float)
@@ -222,8 +226,9 @@ def build_table(morphologies, site_xy, kinds=None, rotations=(0, 90, 180, 270),
                 progress(k + 1, len(tasks), label)
     if not P:
         raise ValueError("no usable positions — check site_xy and the grid")
-    return PositionTable(P, Gd, nm, meta=dict(n_morph=str(len(morphologies)),
-                                              n_pos=str(len(P))))
+    rec = dict(n_morph=str(len(morphologies)), n_pos=str(len(P)))
+    rec.update({str(k): str(v) for k, v in (meta or {}).items()})
+    return PositionTable(P, Gd, nm, meta=rec)
 
 
 # ── uncertainty ─────────────────────────────────────────────────────────────
