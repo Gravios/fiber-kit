@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.113.0"
+FK_RUNNER_VERSION="0.114.0"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -381,7 +381,7 @@ STAGES=(fiber-session fiber-realign fiber-refine fiber-peel fiber-cpos fiber-int
 CURATED_STAGES=(fiber-refit)                  # post-curation; recognized + plannable, but not part of `all`
 PRE_STAGES=(fiber-flag-artifacts fiber-flag-collisions)              # preprocessing; runs BEFORE fiber-session, plannable, not in `all`
 ALT_STAGES=(fiber-backbone-link fiber-anchor-link fiber-xcorr-merge fiber-residual-merge fiber-psame-merge fiber-cluster fiber-stochastic)              # alternative linker (fiber-session fragments); plannable, not in `all`
-POST_STAGES=(fiber-consensus fiber-lowmix fiber-rdr fiber-manifold fiber-polish fiber-polish-pca fiber-unmix fiber-cnn fiber-rounds fiber-clean fiber-autoclean fiber-recluster)   # post-sort review / refinement: runs AFTER the plan's final stage; plannable, not in `all`
+POST_STAGES=(fiber-consensus fiber-lowmix fiber-rdr fiber-manifold fiber-polish fiber-polish-pca fiber-unmix fiber-cnn fiber-rounds fiber-clean fiber-autoclean fiber-sparse fiber-recluster)   # post-sort review / refinement: runs AFTER the plan's final stage; plannable, not in `all`
 KNOWN_STAGES=("${STAGES[@]}" "${CURATED_STAGES[@]}" "${ALT_STAGES[@]}" "${PRE_STAGES[@]}" "${POST_STAGES[@]}")
 
 # The stage lists above are compared with fiber_kit/stages.py (the one table: name, module, group,
@@ -919,6 +919,17 @@ fiber_autoclean() {   # the curator's clean-up of messy children: one core cut, 
         "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
 }
 
+fiber_sparse() {   # sparse high-amplitude units a sort swallowed, as new clusters -> .<in>_sparse (+ .clc/.clp)
+    # Reads the clu at STEP_IN with its .clc/.clp when it has them and the RAW .spk.standard (amplitude and shape).
+    # Writes the .clu with each unit found as a new cluster (one new child each) and the
+    # .sparse.<method>.<elec>.<out>.tsv report.
+    _hdr "fiber-sparse  (.${STEP_IN:-fc_cluster} -> .${STEP_OUT:-${STEP_IN:-fc_cluster}_sparse} + .clc/.clp)"
+    _run fiber-sparse "$SESS" "$ELEC" \
+        --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-fc_cluster}" \
+        --out-tag "${STEP_OUT:-${STEP_IN:-fc_cluster}_sparse}" \
+        "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
+}
+
 fiber_recluster() {   # Klusters' Recluster Against References per cluster, in rounds (random overlapping references, unchanged; windowed-xcorr check) -> .<in>_recluster
     # Reads the clu at STEP_IN and the space's .fet (else .pca / .spk).  KlustaKwik: KiloKlustaKwik_cpu when it is on the PATH
     # (or FK_KK_BIN), else fiber-kit's own.  Writes .clu/.clc/.clp (a child per recluster piece), the .recluster.<method>.<elec>.<out>.tsv report (a row per
@@ -1032,6 +1043,7 @@ _shield_tags() {    # "<in> <out>": the clu tags a shielded stage reads and writ
         fiber-cnn)           echo "${STEP_IN:-fiber_session} ${STEP_OUT:-${STEP_IN:-fiber_session}_cnn}" ;;
         fiber-clean)         echo "${STEP_IN:-fiber_session} ${STEP_OUT:-${STEP_IN:-fiber_session}_clean}" ;;
         fiber-autoclean)     echo "${STEP_IN:-fc_cluster} ${STEP_OUT:-${STEP_IN:-fc_cluster}_autoclean}" ;;
+        fiber-sparse)        echo "${STEP_IN:-fc_cluster} ${STEP_OUT:-${STEP_IN:-fc_cluster}_sparse}" ;;
         fiber-recluster)     echo "${STEP_IN:-fiber_session} ${STEP_OUT:-${STEP_IN:-fiber_session}_recluster}" ;;
         fiber-manifold)      if [ -n "${STEP_IN+x}" ]; then echo "$STEP_IN ${STEP_OUT:-${STEP_IN:+${STEP_IN}_}manifold}"; else echo "exp_final ${STEP_OUT:-exp_final_manifold}"; fi ;;
         fiber-psame-merge)   echo "${STEP_IN:-xcorr_merged} ${STEP_OUT:-psame_merged}" ;;
@@ -1133,6 +1145,7 @@ run_stage_direct() {
         fiber-rounds)     fiber_rounds     "${ov[@]}" ;;
         fiber-clean)      fiber_clean      "${ov[@]}" ;;
         fiber-autoclean)  fiber_autoclean  "${ov[@]}" ;;
+        fiber-sparse)     fiber_sparse     "${ov[@]}" ;;
         fiber-recluster)  fiber_recluster  "${ov[@]}" ;;
         *) echo "unknown stage: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -1174,6 +1187,7 @@ run_plan_stage_direct() {
         fiber-rounds)     fiber_rounds     ;;
         fiber-clean)      fiber_clean      ;;
         fiber-autoclean)  fiber_autoclean  ;;
+        fiber-sparse)     fiber_sparse     ;;
         fiber-recluster)  fiber_recluster  ;;
         *) echo "unknown stage in plan: $1" >&2; exit 2 ;;
     esac

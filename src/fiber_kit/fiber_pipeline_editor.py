@@ -189,6 +189,13 @@ CATALOG = {
         _p("strips", "int", 1, "Strip Residual Outliers this many times"),
         _p("kk-out", "int", 0, "1 = sort the taken-out spikes with KlustaKwik (median-waveform residual)"),
         _p("pieces", "str", "children", "children (flat .clu unchanged) | clusters")]),
+    "fiber-sparse": dict(input=True, tags=["in", "out"], params=[  # swallowed sparse units as new clusters; not in `all`
+        _p("amp-min", "float", 18.0, "candidates: smallest amplitude, in units of the channel noise"),
+        _p("seed-dist", "float", 0.2, "seeds: cosine distance of the shape grouping"),
+        _p("seed-min", "int", 15, "seeds: smallest group"),
+        _p("order", "int", 1, "grow: order of the polynomial in amplitude (0 = a fixed template)"),
+        _p("host-share", "float", 0.05, "gate: a unit taking more than this share of its host cluster is dropped"),
+        _p("max-rate", "float", 0.2, "gate: a unit firing faster than this (Hz) is not sparse")]),
     "fiber-recluster": dict(input=True, tags=["in", "out"], params=[  # Recluster Against References in rounds; not in `all`
         _p("clusters", "str", "", "only these clusters (empty = every cluster)"),
         _p("doubtful", "str", "", "a switch (tick, no value): only the input stage's doubtful clusters"),

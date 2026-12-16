@@ -4,6 +4,16 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.114.0] — `fiber-sparse`: sparse high-amplitude units a sort swallowed
+
+- New stage `fiber-sparse` (`fiber_sparse.py`). A cell that fires rarely and large ends as the outliers of a large cluster, about 1 % of it. The stage takes the spikes of amplitude ≥ `--amp-min` (18 × noise) that are unlike their cluster (≥ 1.5 × its median amplitude, or cosine < 0.8 to its template) and those in the noise, groups them by shape alone (`--seed-dist` 0.2), gives each group a line in amplitude on its 3 strongest channels (`--order` 1), and lets the spikes join that fit the line within the seeds' own spread and better than their present cluster
+- Gates, each leaving the spikes where they were: `--host-fit` 1.6 (the host at another amplitude), `--host-share` 0.05 (a part of a cluster, not swallowed by it), `--max-rate` 0.2 Hz (not sparse), `--isi-max`, `--min-n`; a seed that grows beyond `--grow-max` × its seeds keeps its seeds only
+- Each unit kept is a new cluster with one new child; report `<base>.sparse.<method>.<g>.<out>.tsv`
+- Why a line and not a template: on the one unit with many spikes and a variable amplitude (153 spikes, cv 0.17) growth along the line reached recall 0.85 at purity 0.88; a fixed template 0.86 at 0.68; a template with a free amplitude 0.86 at 0.58. For tight units of few spikes the fixed template was purer (`--order 0`). Extending the HOST's template or amplitude curve to the outliers does not work: residual 2.3–4.3 noise sd against 1.25–1.5 on their own line
+- **Measured, and limited**: sirotaA-jg-000005-20120316-e group 7 at 1200 Hz. The old curated file has six sparse units (15–73 spikes, 20–30 × noise), each almost whole inside one large cluster. On a 0.109 `fc_cluster` the stage makes 12 new clusters: two are such units (44 of 47 spikes at 67 %; 33 of 65 at 94 %), ten are groups of 18–108 odd spikes, mostly from the 24.7 Hz unit's cluster or absent from the reference. Four of the six are not found. On the 0.113.0 sort: 10 new clusters, one a sparse unit. One group; the reference was curated on 800 Hz data
+- Not in any profile. Runner, plan editor, stage registry and console script know the stage
+- Test: `test_sparse.py` (19 checks; negative controls: a cluster's own large end, a cluster that would be split, cluster 0 and the reserved cluster, `--amp-min` above every amplitude)
+
 ## [0.113.0] — `fiber-cluster`: Klusters' post-operation realign, inside the sort
 
 - **`--realign postop`** (`FK_CLUSTER_REALIGN`, now the default): Klusters realigns the clusters an edit made or changed; `fiber-cluster` now does the same after each of its operations. The components after the over-split and the clean's cuts, the joined clusters after the joins, and the units that changed after the attach (in the last band, after the assignment) are realigned whole on their `--realign-topch` largest channels, in the stderiv windows. Raw and stderiv window get the shift and the features are projected again; the isolation gate of the lock sees the new features

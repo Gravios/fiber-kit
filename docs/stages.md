@@ -1898,6 +1898,76 @@ Positional: `base`, `elec`
 | `--seed` | `0` | random seed of --kk-out |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_autoclean) |
 | `--final-clu` | — | Klusters plugin mode (a sub-session, klusters/fiber-autoclean.yaml): the input is the sub-session's seed .clu (no stage tag), the pieces are clusters, and the result is also written to PATH with the artifacts as one cluster of their own instead of cluster 0 (Klusters gives every id it reads back a new cluster) |
+### `fiber-sparse`
+
+Sparse, high-amplitude units that a sort swallowed (0.114.0).  A cell that fires rarely and large leaves a
+few dozen spikes; the mixture gives them no component, and they end as the outliers of a large cluster --
+about 1 % of it -- or, in pieces, in the noise.  They have no template to match, and extending the host's
+template or its amplitude curve to them does not work (their residual on it is 2 to 4 noise sd), so the
+fit starts from the outliers themselves:
+
+1. **Candidates**: spikes of amplitude at least `--amp-min` (18; the largest peak-to-peak over the
+   channels, in units of the channel noise) that are unlike their cluster -- at least `--rel` (1.5) times
+   its median amplitude, or a cosine under `--cos` (0.8) to its template -- and the noise cluster's spikes
+   of that amplitude.
+2. **Seeds**: the candidates grouped by shape alone (centred windows scaled to unit norm, average
+   linkage, cosine distance `--seed-dist` 0.2).  A group of at least `--seed-min` (15) is a seed.  The
+   distance has to be tight: at 0.45 different cells run together.
+3. **Grow**: each seed gets a line in amplitude on its `--channels` (3) strongest channels -- the waveform
+   there as a polynomial of order `--order` (1) in the spike's amplitude on the seed's median.  A spike of
+   amplitude at least `--grow-amp` (12) joins the seed it fits best when its amplitude is in the seeds'
+   range, its residual is within the `--accept-q` (0.9) quantile of the seeds' own, and it fits the line
+   better than its present cluster's template with a free amplitude (`--host-gate`).
+4. **Gates**, each dropping the seed and leaving its spikes where they were: `--host-fit` (1.6) -- the
+   seeds lie less than that many times farther from their host's template than from their own line, so
+   they are the host at another amplitude; `--host-share` (0.05) -- the unit would take more than that
+   share of its host, so it splits a cluster and was not swallowed by it; `--max-rate` (0.2 Hz) -- not
+   sparse; `--isi-max` (0.02 of the intervals under `--refrac-ms`); `--min-n` (15).  A seed that grows
+   beyond `--grow-max` (10) times its seeds ran away and keeps its seeds only.
+
+Each unit kept is a new cluster with one new child.  Nothing else changes; cluster 0 and reserved
+clusters are neither searched nor given to.  Report: `<base>.sparse.<method>.<g>.<out>.tsv`, a row per
+seed with its sizes, whether it was kept and why not, channel, amplitude, rate and the clusters its spikes
+came from.
+
+**Not every new cluster is a cell.**  On sirotaA-jg-000005-20120316-e group 7 at 1200 Hz (fiber-cluster
+as of 0.109, 47 clusters) the old curated file has six sparse units of 15 to 73 spikes at 20 to 30 x
+noise, each almost whole inside one large cluster.  The stage makes 12 new clusters.  Two are such units:
+one holds 44 of a unit's 47 spikes (67 % of the new cluster), one 33 of 65 (94 %).  The other ten are
+groups of 18 to 108 odd spikes, most of them from the 24.7 Hz unit's cluster or absent from the reference:
+shapes that are not their cluster's, probably collisions.  Four of the six sparse units are not found.
+On the 0.113.0 sort of the same group: 10 new clusters, one of them a sparse unit (38 of 65, 88 %).
+One group; the reference was curated on 800 Hz data.  The stage is not in any profile.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from: standard \| stderiv \| stderiv_C5 |
+| `--clu-stage` (`--in`) | `fc_cluster` | post-fiber stage tag at the end of the .clu name |
+| `--in-clu` | — | explicit .clu path, overriding --clu-method/--clu-stage |
+| `--res-variant` | `""` | pin the .res variant ('' = the shared .res) |
+| `--amp-min` | `18.0` | candidates: smallest amplitude -- the largest peak-to-peak over the channels, in units of the channel noise (default 18) |
+| `--rel` | `1.5` | candidates: unlike its cluster when at least this many times its median amplitude (1.5) |
+| `--cos` | `0.8` | candidates: ... or when the cosine to its cluster's template is under this (0.8) |
+| `--seed-dist` | `0.2` | seeds: cosine distance of the shape grouping (average linkage, unit-norm windows; 0.2) |
+| `--seed-min` | `15` | seeds: smallest group that is a seed (15) |
+| `--max-candidates` | `8000` | seeds: at most this many candidates are grouped, the largest first (8000) |
+| `--channels` | `3` | grow: the seed's strongest channels the line lives on (3) |
+| `--order` | `1` | grow: order of the polynomial in amplitude (1 = a line; 0 = the seed's template with a fixed amplitude) |
+| `--accept-q` | `0.9` | grow: a spike joins when its residual is within this quantile of the seeds' own (0.9) |
+| `--grow-amp` | `12.0` | grow: smallest amplitude of a spike that may join (12) |
+| `--grow-max` | `10.0` | gate: a seed that grows beyond this many times its seeds ran away and keeps its seeds only (10) |
+| `--host-gate` | `1` | grow: 1 = a spike joins only when it fits the seed's line better than its present cluster's template with a free amplitude (0 = off) |
+| `--max-rate` | `0.2` | gate: a unit that fires faster than this (Hz, over the recording) is not sparse -- a part of a larger cluster with another shape -- and is dropped (0.2; 0 = no limit) |
+| `--host-fit` | `1.6` | gate: a seed is a cell of its own only when its spikes lie at least this many times farther from their host cluster's template (free amplitude) than from their own line; under it the seed is the host at another amplitude and is dropped (1.6; 0 = off) |
+| `--host-share` | `0.05` | gate: a unit that would take more than this share of the cluster most of its spikes are in splits that cluster and is dropped -- a swallowed cell is a sliver of its host (0.05; 1 = off) |
+| `--min-n` | `15` | gate: smallest unit kept (15) |
+| `--refrac-ms` | `2.0` | gate: the refractory interval, ms (2) |
+| `--isi-max` | `0.02` | gate: largest fraction of a unit's intervals under --refrac-ms (0.02) |
+| `--noise-id` | `1` | the noise cluster (1) |
+| `--seed` | `0` |  |
+| `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_sparse) |
 ### `fiber-recluster`
 
 Klusters' **Recluster Against References** (Actions ▸ Recluster; neurosuite-3

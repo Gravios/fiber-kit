@@ -104,6 +104,10 @@ STAGES = (
           "the curator's clean-up of messy children: one core cut then one residual-outlier strip on every child "
           "(or cluster) with a red quality value; the pieces stay as children of the same cluster -> "
           ".<in>_autoclean (+ .clc/.clp)"),
+    Stage("fiber-sparse", "fiber_sparse", "post",
+          "sparse high-amplitude units a sort swallowed: the large spikes unlike their cluster are grouped by shape, "
+          "each group grows along a line in amplitude, and each unit found is a new cluster -> .<in>_sparse "
+          "(+ .clc/.clp)"),
     Stage("fiber-recluster", "fiber_recluster", "post",
           "Klusters' Recluster Against References per cluster, in rounds: pooled with random overlapping good "
           "clusters (unchanged by the sort), the new clusters checked by a windowed waveform xcorr and folded -> .<in>_recluster"),
@@ -133,7 +137,7 @@ for _n in ("fiber-peel", "fiber-cpos", "fiber-intrachunk", "fiber-link", "fiber-
            "fiber-anchor-link", "fiber-xcorr-merge", "fiber-residual-merge", "fiber-psame-merge"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-stage", "--method": "--clu-method"}
 for _n in ("fiber-consensus", "fiber-lowmix", "fiber-manifold", "fiber-polish", "fiber-polish-pca", "fiber-unmix",
-           "fiber-cnn", "fiber-clean", "fiber-autoclean", "fiber-recluster"):
+           "fiber-cnn", "fiber-clean", "fiber-autoclean", "fiber-sparse", "fiber-recluster"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-tag", "--method": "--clu-method"}
 del _n
 
