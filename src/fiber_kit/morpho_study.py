@@ -41,6 +41,7 @@ try:
     from . import morpho_fetch as mfe
     from . import morpho_probes as mpr, morpho_identify as mid
     from . import morpho_audit as mau
+    from . import morpho_pack as mpk
 except ImportError:
     import morpho_geom as mg, morpho_cable as mc, morpho_eap as me
     import morpho_input as mi, morpho_archetype as ma
@@ -53,6 +54,7 @@ except ImportError:
     import morpho_fetch as mfe
     import morpho_probes as mpr, morpho_identify as mid
     import morpho_audit as mau
+    import morpho_pack as mpk
 
 
 # ── shared plumbing ─────────────────────────────────────────────────────────
@@ -1214,6 +1216,157 @@ def _probe(p):
     return p
 
 
+# ── pack ────────────────────────────────────────────────────────────────────
+def _pack_paths(spec):
+    import glob
+    import os
+    out = []
+    for part in str(spec).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if os.path.isdir(part):
+            out += sorted(glob.glob(os.path.join(part, "*.swc")))
+        else:
+            out += sorted(glob.glob(part)) or [part]
+    return out
+
+
+def _layer_from_sidecar(path):
+    """Median depth of the whole-cluster rows of a `localize` sidecar."""
+    d = []
+    with open(path) as fh:
+        rows = [ln.rstrip("\n").split("\t") for ln in fh if not ln.startswith("#")]
+    h = rows[0]
+    for r in rows[1:]:
+        r = dict(zip(h, r))
+        if r.get("atom") == "-1" and r.get("chunk", "-1") == "-1":
+            d.append(float(r["depth"]))
+    if not d:
+        raise SystemExit(f"[pack] no whole-cluster rows in {path}")
+    return float(np.median(d)), len(d)
+
+
+def cmd_pack(args):
+    """Fill the layer around the shank with cells and say what the probe should record.
+
+    Prints, per random packing and on average: how many cells stand k sds out of the
+    background, how many of them have a look-alike, how far away they are, where the
+    background comes from, and -- with --cov -- how the model's covariance across
+    the sites compares with a measured one.  No verdict is printed.
+    """
+    _flip = ([int(v) for v in args.flip_y.split(",") if v.strip()]
+             if args.flip_y not in (None, "") else None)
+    xy = me.group_geometry(args.probe, [int(v) for v in args.channels.split(",")], flip_y=_flip)
+    geo = mau.geometry_report(xy, np.array([0.0]))
+    xc = geo["x_centre"]
+    if args.layer not in mpk.LAYERS:
+        raise SystemExit(f"[pack] unknown --layer {args.layer}; known: {', '.join(mpk.LAYERS)}")
+    layer = dict(mpk.LAYERS[args.layer])
+    for k in ("density", "thickness", "min_dist", "rate_median", "rate_sigma"):
+        if getattr(args, k) is not None:
+            layer[k] = float(getattr(args, k))
+    if args.layer_from:
+        depth, nrow = _layer_from_sidecar(args.layer_from)
+        print(f"layer centre {depth:g} um beyond the first site: the median depth of {nrow} "
+              f"clusters in {args.layer_from}")
+    elif args.layer_depth is not None:
+        depth = float(args.layer_depth)
+    else:
+        raise SystemExit("[pack] give --layer-depth or --layer-from")
+    paths = _pack_paths(args.morphologies)
+    if not paths:
+        raise SystemExit(f"[pack] no .swc under {args.morphologies}")
+    n_exp = mpk.n_expected(layer["density"], args.radius, layer["thickness"])
+    print("pack: %s, %.0f somata/mm3 in a band %g um thick, radius %g um around the shank "
+          "(x centre %+.0f um) -> %.0f cells; rates log-normal, median %g Hz; filter %g Hz; "
+          "%d morphologies on preset %s"
+          % (args.layer, layer["density"], layer["thickness"], args.radius, xc, n_exp,
+             layer["rate_median"], args.lo, len(paths), args.kind))
+    for w in geo["warnings"]:
+        if "upside" in w or "apical" in w:
+            print("  [warn] " + w)
+    src = mpk.simulate_sources(paths, default_kind=args.kind, jobs=args.jobs)
+    match = None
+    if args.match:
+        try:
+            a, b = args.match.split("@"); match = (int(a), float(b))
+        except ValueError:
+            raise SystemExit("[pack] --match is N@K, e.g. 14@10: N units reach K sds") from None
+    Cm = None
+    if args.cov:
+        Cm = np.load(args.cov)
+        if Cm.shape != (len(xy), len(xy)):
+            raise SystemExit(f"[pack] --cov is {Cm.shape}, the group has {len(xy)} channels")
+    ks = [float(v) for v in args.levels.split(",")]
+    cols = (["seed", "cells", "extra_sd", "bg_cell_sd"] + ["n_ge_%g" % k for k in ks]
+            + ["detectable", "lookalike", "dist_med", "dist_max", "nn_d_med", "snr_max"]
+            + (["cov_shape_r", "cov_cell_share", "cov_r2"] if Cm is not None else []))
+    rows = []
+    for it in range(int(args.seeds)):
+        seed = int(args.seed) + it
+        p = mpk.pack(src, xy, layer, radius=args.radius, layer_depth=depth, x_centre=xc,
+                     rng=np.random.default_rng(seed), sr=args.sr, lo=args.lo, hi=args.hi,
+                     nsamp=args.nsamp, peak=args.nsamp // 2 - 3,
+                     shank_clear=args.shank_clear)
+        extra = float(args.extra_sd)
+        if match is not None:
+            extra = mpk.calibrate_floor(p["W"], p["V"], p["rate"], args.sr, match[0], match[1],
+                                        args.k_detect)
+            if not np.isfinite(extra):
+                print(f"  seed {seed}: fewer than {match[0]} cells reach {match[1]:g} sds even "
+                      "without extra noise; skipped")
+                continue
+        sd, C, det, hit = mpk.solve_noise(p, args.sr, extra, args.k_detect)
+        if not np.all(sd > 0):
+            print(f"  seed {seed}: no background is left once the detectable cells are taken "
+                  "out (every cell is detectable). Independent cells alone do not make the "
+                  "background: give --extra-sd, or --match N@K from the recording")
+            continue
+        cen = mpk.census(p["W"], sd, args.k_detect, args.d_min)
+        det = cen["detectable"]
+        bg = np.sqrt(np.trace(mpk.background_cov(p["V"], p["rate"], args.sr, ~det)) / len(xy))
+        row = dict(seed=seed, cells=len(p["pos"]), extra_sd=extra, bg_cell_sd=bg,
+                   detectable=int(det.sum()), lookalike=int((det & ~cen["separable"]).sum()),
+                   dist_med=float(np.median(p["dist"][det])) if det.any() else float("nan"),
+                   dist_max=float(p["dist"][det].max()) if det.any() else float("nan"),
+                   nn_d_med=float(np.nanmedian(cen["nn_d"])) if det.sum() > 1 else float("nan"),
+                   snr_max=float(cen["snr"].max()))
+        for k in ks:
+            row["n_ge_%g" % k] = int((cen["snr"] >= k).sum())
+        if Cm is not None:
+            Call = mpk.background_cov(p["V"], p["rate"], args.sr)
+            f = mpk.fit_cov(Call, Cm)
+            row.update(cov_shape_r=mpk.compare_cov(Call, Cm)["shape_r"],
+                       cov_cell_share=f["cell_share"], cov_r2=f["r2"])
+        rows.append(row)
+        if it == 0:
+            for ln in mpk.summarize(p, cen, sd, C, args.sr, args.d_min):
+                print("  seed %d: %s" % (seed, ln))
+            if args.out:
+                mpk.write_cells(args.out + ".cells.tsv", p, cen)
+                np.savez_compressed(args.out + ".npz", W=p["W"], pos=p["pos"], rate=p["rate"],
+                                    snr=cen["snr"], cov=C, site_xy=xy)
+                print(f"  wrote {args.out}.cells.tsv and {args.out}.npz (seed {seed})")
+    if not rows:
+        return 1
+    print("over %d packings (mean +- sd):" % len(rows))
+    for c in cols[2:]:
+        v = np.array([r[c] for r in rows], float)
+        print("  %-16s %8.2f +- %.2f" % (c, np.nanmean(v), np.nanstd(v)))
+    if args.out:
+        with open(args.out + ".summary.tsv", "w") as fh:
+            fh.write("# extra_sd, bg_cell_sd: uV of the MODEL; n_ge_K: cells whose trough is at "
+                     "least K background sds; lookalike: detectable cells with d' < %g to another\n"
+                     % args.d_min)
+            fh.write("\t".join(cols) + "\n")
+            for r in rows:
+                fh.write("\t".join(("%.4g" % r[c]) if isinstance(r[c], float) else str(r[c])
+                                   for c in cols) + "\n")
+        print(f"  wrote {args.out}.summary.tsv")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="fiber-morpho",
@@ -1427,6 +1580,50 @@ def main(argv=None):
     lz.add_argument("--out", default=None,
                     help="default <base>.fk-cpos.<variant>.<group>[.<tag>]")
     lz.set_defaults(func=cmd_localize)
+
+    pk = sub.add_parser("pack", help="fill the layer around the shank with cells: how many "
+                                     "are detectable, and what the background is")
+    pk.add_argument("--probe", required=True); pk.add_argument("--channels", required=True)
+    pk.add_argument("--flip-y", default=None, dest="flip_y", help="as in localize")
+    pk.add_argument("--morphologies", required=True,
+                    help="directory, glob, or comma-separated list of .swc files")
+    pk.add_argument("--kind", default="pyramidal", help="biophysics preset of every cell")
+    pk.add_argument("--layer", default="ca1-pyramidale", help="density, thickness and rates")
+    pk.add_argument("--density", type=float, default=None, help="somata per mm3 (overrides the layer)")
+    pk.add_argument("--thickness", type=float, default=None, help="of the band of somata, um")
+    pk.add_argument("--min-dist", type=float, default=None, dest="min_dist",
+                    help="closest two soma centres, um")
+    pk.add_argument("--rate-median", type=float, default=None, dest="rate_median", help="Hz")
+    pk.add_argument("--rate-sigma", type=float, default=None, dest="rate_sigma",
+                    help="width of the log-normal rate distribution (natural log)")
+    pk.add_argument("--layer-depth", type=float, default=None, dest="layer_depth",
+                    help="centre of the band, um beyond the first site (localize's depth)")
+    pk.add_argument("--layer-from", default=None, dest="layer_from",
+                    help="a localize sidecar: the centre is the median depth of its clusters")
+    pk.add_argument("--radius", type=float, default=200.0, help="of the packed cylinder, um")
+    pk.add_argument("--shank-clear", type=float, default=15.0, dest="shank_clear",
+                    help="no soma centre nearer than this to the probe face or back, um")
+    pk.add_argument("--lo", type=float, default=800.0, help="the recording's high-pass, Hz")
+    pk.add_argument("--hi", type=float, default=1e9, help="low-pass, Hz (default: none)")
+    pk.add_argument("--sr", type=float, default=32552.0)
+    pk.add_argument("--nsamp", type=int, default=32)
+    pk.add_argument("--extra-sd", type=float, default=0.0, dest="extra_sd",
+                    help="noise that is not these cells, uV of the model, per site")
+    pk.add_argument("--match", default=None,
+                    help="N@K: choose the extra noise so that N cells reach K sds, as N units "
+                         "of the recording do (e.g. 14@10); overrides --extra-sd")
+    pk.add_argument("--k-detect", type=float, default=4.0, dest="k_detect",
+                    help="a cell is detectable when its trough is this many sds deep")
+    pk.add_argument("--d-min", type=float, default=4.0, dest="d_min",
+                    help="two cells are look-alikes below this d'")
+    pk.add_argument("--levels", default="2,3,4,6,10,20", help="sds at which cells are counted")
+    pk.add_argument("--cov", default=None,
+                    help=".npy, (nchan, nchan): a measured background covariance to compare with")
+    pk.add_argument("--seeds", type=int, default=6, help="random packings")
+    pk.add_argument("--seed", type=int, default=0)
+    pk.add_argument("--jobs", type=int, default=1)
+    pk.add_argument("--out", default=None, help="prefix for .cells.tsv, .npz, .summary.tsv")
+    pk.set_defaults(func=cmd_pack)
 
     a = ap.parse_args(argv)
     return a.func(a)

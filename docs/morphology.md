@@ -17,6 +17,7 @@ waveform variance a sorter sees is the cell, and how much is everything else.**
 - [Getting morphologies](#getting-morphologies)
 - [Sub-commands](#sub-commands)
 - [Auditing a localisation](#auditing-a-localisation-fiber-morpho-localize---audit)
+- [A packed volume](#a-packed-volume-fiber-morpho-pack)
 - [Results on the reference geometry](#results-on-the-reference-geometry)
 - [Afferent topology](#afferent-topology)
 - [Constraining merges: the physiological envelope](#constraining-merges-the-physiological-envelope)
@@ -294,6 +295,78 @@ Limits: 6 to 9 of 32 fits sit on the x edge of that range, so it is not wide
 enough for every unit; with eight sites the offset and the rotation about the
 apical axis are partly exchangeable, and the fit has not been checked against a
 unit whose position is known.
+
+## A packed volume (`fiber-morpho pack`)
+
+`localize` asks where one cell must sit to give one cluster's profile. `pack` fills
+the layer around the shank with cells at the density the anatomy gives, lets each
+fire at a rate, and says what the probe should then record.
+
+```
+fiber-morpho pack --probe P.probe --channels 48,49,50,51,52,53,54,55 --flip-y 0 \
+    --morphologies DIR --layer-from SIDECAR --lo 800 --match 14@10 \
+    --cov bg_cov.npy --out pack_g7
+```
+
+- **The volume.** A cylinder of `--radius` (200 µm) around the shank axis, a band of
+  somata `thickness` thick centred `--layer-depth` beyond the first site
+  (`--layer-from`: the median depth of a `localize` sidecar's clusters). No two soma
+  centres nearer than `min_dist`, none within `--shank-clear` of the probe face or
+  back. Layer `ca1-pyramidale`: 272,400 somata/mm³, 60 µm, 10 µm, rates log-normal
+  with median 0.5 Hz; each of these can be overridden.
+- **Each cell** is one of the morphologies, turned by a random angle about its
+  apical axis, simulated as `localize` simulates it and filtered like the recording
+  (`--lo`, `--hi`).
+- **The background** is Campbell's theorem for independent Poisson trains:
+  Σ rateᵢ · ∫ wᵢ(t) wᵢ(t)ᵀ dt, over the cells that are not detectable. A cell is
+  detectable when its trough is `--k-detect` (4) background sds deep, and which
+  cells are detectable depends on the background, so the two are solved together.
+- **`--match N@K`.** Independent cells alone leave almost no background: without
+  other noise every cell out to 130–180 µm would stand out. What else is in the
+  recording is not modelled, so it is taken from the recording: the noise is set so
+  that N cells reach K sds, as N units of the sort do. What the model then says about
+  smaller cells is its prediction. `--extra-sd` gives that noise directly instead (µV
+  of the model).
+- **Look-alikes.** d′ between two detectable cells is the norm of the difference of
+  their waveforms in background sds (white noise per sample — optimistic);
+  below `--d-min` (4) they count as look-alikes.
+- **`--cov`.** A measured background covariance (`.npy`, channels × channels) is
+  compared with the model's: the correlation of the two correlation patterns, and a
+  fit *measured ≈ a·model + b·identity*, whose `cell_share` is the part of the
+  measured variance that has the cells' pattern. The scale *a* absorbs the gain and
+  the model's absolute amplitude and is not to be read.
+- Output: `.cells.tsv` (every cell of the first packing), `.npz` (its waveforms),
+  `.summary.tsv` (one row per packing). No verdict is printed.
+
+On sirotaA-jg-000005-20120316 group 7 (71 CA1 pyramidal cells with estimated
+diameters, 1200 Hz, layer centre 50 µm, matched to the 14 reference units of 39 that
+reach 10 sds; four packings of 2,054 cells):
+
+| trough, background sds | model | 39-unit reference |
+|---|---|---|
+| ≥ 20 | 0 | 4 |
+| ≥ 10 | 14 (matched) | 14 |
+| ≥ 6 | 53 ± 3 | 25 |
+| ≥ 4 | 108 ± 5 | 33 |
+| ≥ 3 | 158 ± 12 | 36 |
+| ≥ 2 | 248 ± 14 | 38 |
+
+- Detectable cells lie at a median 41 µm from the shank axis, the farthest at 68 µm.
+- No look-alikes among them (median d′ 10.5): in white noise the model's cells are
+  all distinct. What limits a sort is then not the similarity of mean waveforms.
+- The undetectable cells give a background sd of 0.72 µV against 1.56 µV of noise
+  that had to be added: independent pyramidal spikes are about a fifth of the
+  background variance.
+- Against the measured background covariance: pattern correlation 0.85, and 38 % of
+  the measured variance has the cells' pattern (the structured-noise fit of the
+  recording itself gave 28–35 % for the layer's spikes).
+
+Limits, each of which moves the counts: the shank is not an insulating body; the
+largest units of the recording (≥ 20 sds) are absent from the model, so its
+amplitudes near the shank are too small or too uniform; rates are log-normal without
+silent cells; no interneurons, no synchrony; the noise is white in the census.
+Absolute microvolts are the model's (a 15–20 µm cell gives 30–40 µV above 1200 Hz),
+and everything above is a ratio.
 
 ## What a probe can resolve (`fiber-morpho identify`)
 

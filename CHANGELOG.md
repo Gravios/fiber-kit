@@ -4,6 +4,16 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.118.0] — `fiber-morpho pack`: the whole layer around the shank
+
+- New module `morpho_pack` and sub-command `fiber-morpho pack`: cells placed at the anatomical density in a band around the shank (random sequential placement, a minimum distance, none inside the shank), each a morphology of the set at a random angle, simulated as `localize` does and filtered like the recording.
+- **Background** by Campbell's theorem (independent Poisson trains), solved together with which cells are detectable (trough ≥ `--k-detect` background sds). Independent cells alone leave almost no background, so the remaining noise comes from the recording: `--match N@K` sets it so that N cells reach K sds; `--extra-sd` gives it directly.
+- **Census**: cells per level of sds, look-alikes (d′ < `--d-min` in white noise), distances. **`--cov`**: a measured background covariance against the model's (pattern correlation; share of the variance with the cells' pattern).
+- Layer preset `ca1-pyramidale` (272,400 somata/mm³, 60 µm band, median 0.5 Hz); `--layer-from` takes the layer's centre from a `localize` sidecar.
+- **Measured** on sirotaA-jg-000005-20120316 group 7, matched at 14 units ≥ 10 sds: the model has 53 cells ≥ 6 sds and 108 ≥ 4 sds where the 39-unit reference has 25 and 33; none ≥ 20 sds where the reference has 4; no look-alikes; independent pyramidal spikes are about a fifth of the background variance; covariance pattern correlation 0.85, cell share 38 %.
+- **Limits.** The shank is not a body, no interneurons, no synchrony, no silent cells, white noise in the census; amplitudes are the model's and only ratios are to be read.
+- Test: `test_morpho_pack.py` (41 checks; Campbell's formula against simulated Poisson trains; negative controls: placement without a minimum distance, an unpackable density, an unrelated covariance, uniform noise alone, large noise in the census, a high floor)
+
 ## [0.117.0] — `fiber-morpho localize`: the cell can sit anywhere across the shank
 
 - **What was missing.** The position table moved a cell along the shank (`depth`) and away from the probe face (`lateral`), never across the shank within the probe plane: every cell sat in the column of the group's first site. On staggered sites (Buzsaki64L, ±8.6 … ±20.7 µm) a cell elsewhere across the shank gives a profile that alternates between neighbouring sites; recorded profiles do, and no entry could.
