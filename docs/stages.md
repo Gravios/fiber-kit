@@ -2529,6 +2529,15 @@ The merge stays on round 1's base, whose `.fil` the strip retired: it ends by ma
 sort (`FK_ROUNDS_REFIL`: `auto` when `ndm_lineage` is found, else the log says what to run; `on`;
 `off`).  Not the newest base: its `.fil` has round 1's spikes subtracted.
 
+Round 1's `.fil` still holds round 1's spikes, so a round-2 spike with a round-1 spike within its
+window ± half a window would be re-cut from it as the collision the strip took it out of. For those
+rows the merge writes the stage's `.spkx` (neurosuite-3 `formats/spkx.md`), per `.spk` method it
+merges: each row's record over the window ± half a window, cut from round 2's `.fil`, which has
+round 1 subtracted and is still on disk because the merge runs before the round-2 strip. Klusters'
+realign, nudge and re-extract cut a moved row from there. Records the rounds' own stages had
+(Klusters' residual rows) are carried over. A method the `.fil` does not reproduce gets none, and
+the log says so; without round 2's `.fil` the log says how to make it (`ndm_lineage refil`).
+
 A round-2 cluster keeps its id only when it is a round-1 unit the assign manifest could give spikes
 to. Every other round-2 cluster gets a new id above round 1's, so a cluster Klusters made in round 2
 never lands on a round-1 unit. A round-2 spike on the same sample as a round-1 spike of the same

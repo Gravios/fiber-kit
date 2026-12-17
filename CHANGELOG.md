@@ -4,6 +4,23 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.134.0] — fiber-rounds merge: extended records (.spkx) for round-2 spikes on a round-1 spike
+
+### Added
+- `fiber-rounds --do merge` writes the merged stage's `.spkx` (neurosuite-3 `formats/spkx.md`) per
+  `.spk` method it merges.  Klusters re-cuts a moved row from round 1's `.fil`, which still holds
+  round 1's spikes: a round-2 spike with a round-1 spike within its window ± half a window would come
+  out as the collision the strip took it out of, and the realign's raw-source check would stop.
+  Those rows get their record over the window ± half a window, cut from round 2's `.fil` (round 1
+  subtracted; the merge runs before the round-2 strip retires it), and Klusters cuts them from
+  there.  Records the rounds' own stages had (Klusters' residual rows) are carried over, rows and
+  sources renumbered.  A method the `.fil` does not reproduce (`window_index`) gets none; the log says
+  so, and how many round-2 spikes needed a record.
+- `neuro_io.read_spkx` / `write_spkx` (byte for byte `neurofileio`'s; the golden file round-trips);
+  `fiber_rounds.extended_records`, `merged_spkx`.
+- `test_spkx_io.py` (7 checks, against the golden file) and `test_rounds.py`: 8 checks (negative controls: round 1's `.fil` at those rows is the collision; a
+  row with no round-1 spike near needs no record).
+
 ## [0.133.0] — fiber-rounds merge makes round 1's retired .fil again
 
 ### Added

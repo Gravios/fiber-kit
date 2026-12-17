@@ -1123,6 +1123,59 @@ def write_spk(base, elec, waves, variant="", tag=""):
     return write_spk_file(session_path(base, "spk", elec, variant=variant, tag=tag), waves)
 
 
+# ── .spkx — extended records of rows the recording does not hold ─────────────
+# neurosuite-3 doc/ndmanager-plugins/formats/spkx.md; mirrors neurofileio::readSpkx / writeSpkx.
+# A row of the .spk that is not the recording's window at its time (a residual of a collision, or a
+# round-2 spike in a merged sort of the cleaning rounds, whose recording had round 1 subtracted)
+# keeps its record over the window and `margin` samples either side; Klusters cuts it from there
+# when it moves the row (realign, nudge, re-extract).
+
+SPKX_MAGIC = b"SPX\x01"
+
+
+def read_spkx(path):
+    """dict(rows, times, sources: int64 (n,), records: int16 (n, nSamples + 2 margin, nChannels),
+    n_spikes, n_samples, n_channels, group, margin, flags) of a .spkx; ValueError when it is not one
+    (the checks readSpkx makes)."""
+    with open(path, "rb") as fh:
+        b = fh.read()
+    if len(b) < 32 or b[:4] != SPKX_MAGIC:
+        raise ValueError(f"{os.path.basename(path)}: not a .spkx (magic or version)")
+    n, ns, nc, nsp, grp, margin, flags = np.frombuffer(b, "<u4", 7, 4).tolist()
+    w = ns + 2 * margin
+    if ns == 0 or nc == 0 or len(b) < 32 + n * (24 + w * nc * 2):
+        raise ValueError(f"{os.path.basename(path)}: shorter than its header says")
+    o = 32
+    rows = np.frombuffer(b, "<i8", n, o).copy(); o += 8 * n
+    times = np.frombuffer(b, "<i8", n, o).copy(); o += 8 * n
+    src = np.frombuffer(b, "<i8", n, o).copy(); o += 8 * n
+    rec = np.frombuffer(b, "<i2", n * w * nc, o).reshape(n, w, nc).copy()
+    if n and (np.any(np.diff(rows) <= 0) or rows[0] < 0 or rows[-1] >= nsp or np.any(src >= nsp)):
+        raise ValueError(f"{os.path.basename(path)}: bad row index or sources")
+    return dict(rows=rows, times=times, sources=src, records=rec, n_spikes=nsp, n_samples=ns,
+                n_channels=nc, group=grp, margin=margin, flags=flags)
+
+
+def write_spkx(path, rows, times, sources, records, *, n_spikes, n_samples, group, margin, flags=0):
+    """Write a .spkx (byte for byte what neurofileio::writeSpkx writes).  rows strictly ascending,
+    below n_spikes; sources -1 or a row; records (n, n_samples + 2 margin, nChannels) int16."""
+    rows = np.asarray(rows, "<i8"); times = np.asarray(times, "<i8"); sources = np.asarray(sources, "<i8")
+    rec = np.ascontiguousarray(records, "<i2")
+    n = rows.size
+    if rec.ndim != 3 or rec.shape[0] != n or rec.shape[1] != n_samples + 2 * margin:
+        raise ValueError(f"write_spkx: records {rec.shape} for {n} rows of {n_samples} + 2 x {margin} samples")
+    if times.size != n or sources.size != n:
+        raise ValueError("write_spkx: times and sources must have a value per row")
+    if n and (np.any(np.diff(rows) <= 0) or rows[0] < 0 or rows[-1] >= n_spikes or np.any(sources >= n_spikes)
+              or np.any(sources < -1)):
+        raise ValueError("write_spkx: rows must be strictly ascending below n_spikes; sources -1 or a row")
+    with atomic_write(path, "wb") as f:
+        f.write(SPKX_MAGIC)
+        np.array([n, n_samples, rec.shape[2], n_spikes, group, margin, flags], "<u4").tofile(f)
+        rows.tofile(f); times.tofile(f); sources.tofile(f); rec.tofile(f)
+    return path
+
+
 # ── .wtf.N — waveform template file (linked per-unit medians, .spk-style) ─────
 # A .wtf is BYTE-IDENTICAL to a .spk slice: int16, sample-major, no header, one
 # median waveform per ROW.  Each row is a (unit, link, bin) median, named by the
@@ -1845,8 +1898,8 @@ NOT_PER_SPIKE_TYPES = frozenset({"pca", "nst", "clp", "cli", "cur", "wti", "wtf"
                                  "tcl", "model", "klg", "cpos", "probe"})
 # Klusters' sparse tables that name .spk rows (neurosuite-3 doc/ndmanager-plugins/formats/): the
 # residual stages' extended records (.spkx) and the residual spikes and their features of collision
-# rows (.spkr, .fetr).  fiber-kit neither reads nor writes them; after a dedup their row numbers name
-# other spikes, so apply_spike_keep moves the group's aside as <file>.stalebkp and says how Klusters
+# rows (.spkr, .fetr).  fiber-kit writes a .spkx only for fiber-rounds' merged stage (read_spkx /
+# write_spkx); after a dedup their row numbers name other spikes, so apply_spike_keep moves the group's aside as <file>.stalebkp and says how Klusters
 # rebuilds each.
 KLUSTERS_ROW_TABLES = {
     "spkx": "Klusters rebuilds it: Clusters > Rebuild Residual Spikes' Extended Records",

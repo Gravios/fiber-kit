@@ -286,6 +286,72 @@ def main():
               "stage r1", r.returncode == 0 and n_res > 0 and len(km2) == len(res1) + len(res2) - n_res
               and "not merged" in r.stderr and "round 2: syn-es1.clu.stderiv.1.r1" in r.stderr, r.stderr[-800:])
         check("NEGATIVE CONTROL: --keep-residues on merges them", r3.returncode == 0 and len(km3) == len(res1) + len(res2))
+        # the extended records (.spkx) of round-2 rows near a round-1 spike: cut from round 2's .fil
+        mg = NSAMP // 2
+        def near_rows(tm, rdm):
+            r1s = np.sort(res1)
+            rows_ = np.flatnonzero(rdm == 2)
+            j = np.searchsorted(r1s, tm[rows_])
+            d = np.minimum(np.abs(tm[rows_] - r1s[np.clip(j, 0, len(r1s) - 1)]),
+                           np.abs(tm[rows_] - r1s[np.clip(j - 1, 0, len(r1s) - 1)]))
+            return rows_[d <= NSAMP + mg + 1]
+        t2m = nio.read_res_file(f"{b1}.res.1.m2")
+        _, rd2 = nio.read_clu_file(f"{b1}.rnd.stderiv.1.m2")
+        x2 = nio.read_spkx(f"{b1}.spkx.standard.1.m2") if os.path.exists(f"{b1}.spkx.standard.1.m2") else None
+        n_res_truth = int(np.isin(t2m[near_rows(t2m, rd2)], res2[truth2 == TRUE_RESIDUE]).sum())
+        check(f"merge: a .spkx.standard record for each round-2 row near a round-1 spike ({len(near_rows(t2m, rd2))}, "
+              f"{n_res_truth} of them true residues the curation kept)",
+              x2 is not None and np.array_equal(x2["rows"], near_rows(t2m, rd2)), r.stderr[-600:])
+        x3 = nio.read_spkx(f"{b1}.spkx.standard.1.m3") if os.path.exists(f"{b1}.spkx.standard.1.m3") else None
+        t3 = nio.read_res_file(f"{b1}.res.1.m3")
+        s3 = np.asarray(nio.open_spk_file(f"{b1}.spk.standard.1.m3", NSAMP, C))
+        _, rd3 = nio.read_clu_file(f"{b1}.rnd.stderiv.1.m3")
+        res_rows = np.flatnonzero((rd3 == 2) & np.isin(t3, res2[got == R]))
+        check("--keep-residues on: the residue rows (on a round-1 spike) have records too; margin half a window",
+              x3 is not None and np.all(np.isin(res_rows, x3["rows"])) and np.array_equal(x3["rows"], near_rows(t3, rd3))
+              and x3["margin"] == mg and x3["n_spikes"] == len(t3) and np.array_equal(x3["times"], t3[x3["rows"]])
+              and np.all(x3["sources"] == -1), r3.stderr[-800:])
+        far = np.setdiff1d(np.flatnonzero(rd3 == 2), near_rows(t3, rd3))[:50]
+        check("NEGATIVE CONTROL: a round-2 row with no round-1 spike near is round 1's .fil cut as it is (no record "
+              "needed)", np.array_equal(np.stack([fil1[tt - PEAK:tt - PEAK + NSAMP] for tt in t3[far]]), s3[far]))
+        if x3 is not None:
+            mid_ok = np.array_equal(x3["records"][:, mg:mg + NSAMP], s3[x3["rows"]])
+            wide2 = np.stack([fil2[tt - PEAK - mg:tt - PEAK + NSAMP + mg] for tt in x3["times"]])
+            wide1 = np.stack([fil1[tt - PEAK - mg:tt - PEAK + NSAMP + mg] for tt in x3["times"]])
+            check("a record's window is the merged .spk row; the whole record is round 2's .fil over the window "
+                  "+- half a window", mid_ok and np.array_equal(x3["records"], wide2))
+            check("NEGATIVE CONTROL: round 1's .fil there (what Klusters would re-cut) is the collision, not the row",
+                  not np.array_equal(wide1, wide2)
+                  and float(np.abs(wide1.astype(float) - wide2).mean()) > 5 * float(np.abs(wide2.astype(float)).mean()) / 100)
+        check("the method's .spk not cut from round 2's .fil (a stand-in here): said, no .spkx of it",
+              not os.path.exists(f"{b1}.spkx.stderiv.1.m3") and "is not cut from syn-es1.fil" in r3.stderr, r3.stderr[-800:])
+        # a stderiv record: the temporal difference of the span reads the sample before it
+        cfgx = {"channels": list(range(C))}
+        mmx = np.ascontiguousarray(fil2)
+        tt = res2[got == R][:5]
+        ex = fr.extended_records(mmx, cfgx, 1, "stderiv_S3", tt, NSAMP, PEAK, mg)
+        from fiber_kit import fiber_realign as frl
+        w = frl.reextract_from_fil(mmx, cfgx["channels"], tt, NSAMP + 1, PEAK + 1)
+        check("extended_records stderiv_S3: its window is the stderiv window cut from the .fil",
+              ex is not None and ex.shape == (len(tt), NSAMP + 2 * mg, C)
+              and np.array_equal(ex[:, mg:mg + NSAMP], np.asarray(frl._derive_from_fil("stderiv_S3", w, cfgx, 1), np.int16)))
+        # carried over: a record Klusters' residual rows had on round 2's stage stays with its row
+        rows_c = np.array([3, 7], np.int64)
+        recs_c = np.full((2, NSAMP + 2 * mg, C), 77, np.int16)
+        recs_c[:, mg:mg + NSAMP] = spk2[rows_c]
+        nio.write_spkx(f"{b2}.spkx.standard.1.r1", rows_c, res2[rows_c], [-1, 3], recs_c, n_spikes=len(res2),
+                       n_samples=NSAMP, group=1, margin=mg)
+        r5 = run("--do", "merge", "--out", "m6", "--keep-residues", "on")
+        x6 = nio.read_spkx(f"{b1}.spkx.standard.1.m6") if os.path.exists(f"{b1}.spkx.standard.1.m6") else None
+        t6 = nio.read_res_file(f"{b1}.res.1.m6")
+        okc = False
+        if x6 is not None:
+            pos = [int(np.flatnonzero(x6["rows"] == rr)[0]) for rr in x6["rows"] if np.all(x6["records"][list(x6["rows"]).index(rr)][:mg] == 77)]
+            okc = len(pos) == 2 and set(t6[x6["rows"][pos]]) == set(res2[rows_c]) and -1 in x6["sources"][pos] \
+                and any(t6[s_] == res2[3] for s_ in x6["sources"][pos] if s_ >= 0)
+        check("records on round 2's stage (Klusters' residual rows) are carried over, rows and sources renumbered",
+              r5.returncode == 0 and okc and "2 extended records carried over" in r5.stderr, r5.stderr[-800:])
+        os.remove(f"{b2}.spkx.standard.1.r1")
         # with round 1's .pca and .fet on disk the merge writes the .fet
         Wm = spk1.astype(np.float64)
         fp.write_pcad(f"{b1}.pca.stderiv.1", means, evec, 0, centered=1)

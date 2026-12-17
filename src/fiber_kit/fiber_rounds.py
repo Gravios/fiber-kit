@@ -51,7 +51,13 @@ so the curator does not sort the old units a second time.
   The signal under it: the strip retired round 1's .fil, so the merge makes it again
   (neurosuite-3 ndm_lineage refil: round 1's .dat replayed, filtered with the settings it had, removed
   again), and Klusters can realign, re-featurize and show traces (FK_ROUNDS_REFIL).  Round 1's base and
-  not the newest one: the newest base's .fil has round 1's spikes subtracted.  Round 1's rows keep their order, round 2's go
+  not the newest one: the newest base's .fil has round 1's spikes subtracted.
+  Round 1's .fil still holds round 1's spikes, so a round-2 spike with a round-1 spike within its window
+  +- half a window would be re-cut from it as the collision the strip took it out of.  The merge writes
+  those rows' records over the window +- half a window, cut from round 2's .fil (round 1 subtracted;
+  still on disk, since the merge runs before the round-2 strip), as the stage's .spkx (neurosuite-3
+  formats/spkx.md), per .spk method it merges; Klusters cuts a moved row from there.  Records the rounds'
+  own stages had (Klusters' residual rows) are carried over.  Round 1's rows keep their order, round 2's go
   among them by time: round 1's rows are the group's rows, as an added-rows stage needs
   (neurosuite-3's process_compactstage makes one of it).  Per unit, the merge reports the ISIs below
   --refractory-ms it makes across the rounds.
@@ -289,6 +295,108 @@ def refil_signal(base, mode="auto", log=None, which=None):
         say(f"[rounds] {msg}")
         return False
     return True
+
+
+def extended_records(filmm, cfg, group, variant, times, nsamp, k, margin):
+    """Records of `variant` over the window and `margin` samples either side, cut from the .fil the way
+    the windows were (the spike time at 0-based sample k of the window; a stderiv record's temporal
+    difference reads the sample before the span): (n, nsamp + 2 margin, nChannels) int16, or None when
+    the .fil cannot derive the variant.  Sample [margin, margin + nsamp) of a record is the window."""
+    try:
+        from . import fiber_realign as frl
+    except ImportError:
+        import fiber_realign as frl
+    span = int(nsamp) + 2 * int(margin)
+    wide = frl.reextract_from_fil(filmm, cfg["channels"], np.asarray(times, np.int64), span + 1, int(k) + int(margin) + 1)
+    der = frl._derive_from_fil(variant or "standard", wide, cfg, group)
+    return None if der is None else np.asarray(der, np.int16)
+
+
+def merged_spkx(r1, base, elec, variant, *, res1, res2, o, n_rows, times, waves, tag, r1_tag, r2_tag, cfg,
+                nsamp, log):
+    """The merged stage's .spkx of `variant` (neurosuite-3 formats/spkx.md): an extended record for each
+    round-2 row with a round-1 spike within its window +- half a window.  Klusters re-cuts a moved row
+    from round 1's .fil, which still holds round 1's spikes: for those rows that is the collision the
+    strip took round 2 out of, so their record is cut from round 2's .fil instead (the recording with
+    round 1 subtracted), before the round-2 strip retires it.  Records the rounds' own stages had (Klusters'
+    residual rows) are carried over.  Returns the path written, or None."""
+    margin = int(nsamp) // 2
+    n1 = len(res1)
+    inv = np.full(n1 + len(res2), -1, np.int64)
+    inv[np.asarray(o)] = np.arange(len(o))
+    nch = waves.shape[2]
+    got = {}                                            # merged row -> (time, source, record)
+    out = nio.session_path(r1, "spkx", elec, variant=variant, tag=tag)
+    for src_base, src_tag, off, n_src in ((r1, r1_tag, 0, n1), (base, r2_tag, n1, len(res2))):
+        p = nio.session_path(src_base, "spkx", elec, variant=variant, tag=src_tag)
+        if not os.path.exists(p):
+            continue
+        try:
+            x = nio.read_spkx(p)
+        except ValueError as e:
+            log(f"[rounds] {os.path.basename(p)}: {e} -- not carried over")
+            continue
+        if (x["n_spikes"], x["n_samples"], x["n_channels"], x["margin"]) != (n_src, nsamp, nch, margin):
+            log(f"[rounds] {os.path.basename(p)}: not of these rows or this window -- not carried over")
+            continue
+        new = inv[off + x["rows"]]
+        srcs = np.where(x["sources"] >= 0, inv[off + np.maximum(x["sources"], 0)], -1)
+        for j in np.flatnonzero(new >= 0):
+            got[int(new[j])] = (int(x["times"][j]), int(srcs[j]), x["records"][j])
+        log(f"[rounds] {os.path.basename(p)}: {int((new >= 0).sum()):,} extended records carried over")
+    # round-2 rows with a round-1 spike near enough that a re-cut from round 1's .fil holds it
+    r1s = np.sort(np.asarray(res1, np.int64))
+    t2 = np.asarray(res2, np.int64)
+    rows2 = inv[n1 + np.arange(len(t2))]
+    near = np.zeros(len(t2), bool)
+    if r1s.size and t2.size:
+        j = np.searchsorted(r1s, t2)
+        d = np.minimum(np.abs(t2 - r1s[np.clip(j, 0, r1s.size - 1)]), np.abs(t2 - r1s[np.clip(j - 1, 0, r1s.size - 1)]))
+        near = d <= nsamp + margin + 1
+    want = np.flatnonzero(near & (rows2 >= 0))
+    want = want[[int(rows2[i]) not in got for i in want]] if want.size else want
+    sig = f"{base}.fil"
+    n_cut = n_fixed = 0
+    if want.size and not os.path.exists(sig):
+        log(f"[rounds] {os.path.basename(sig)} is not on disk: no extended records for {want.size:,} round-2 spikes "
+            f"near a round-1 spike ({variant}); merge before the round-2 strip, or make it with "
+            f"ndm_lineage refil {os.path.basename(base)}")
+    elif want.size:
+        try:
+            from . import fiber_realign as frl
+        except ImportError:
+            import fiber_realign as frl
+        mm = nio.open_signal(sig, int(cfg["ntotal"]))
+        wi = frl.window_index(mm, cfg, elec, res2, nsamp, nch, base, tokens=(variant,))
+        rec = None if wi is None else extended_records(mm, cfg, elec, variant, t2[want], nsamp, wi.index, margin)
+        if rec is None:
+            log(f"[rounds] .spk {variant} of {os.path.basename(base)} is not cut from {os.path.basename(sig)} as this "
+                f"stage can tell: no extended records for its {want.size:,} round-2 spikes near a round-1 spike "
+                f"(a realign of them in Klusters re-cuts the collision)")
+        else:
+            for i, r in zip(want, rec):
+                row = int(rows2[i])
+                mid = r[margin:margin + nsamp]
+                if not np.array_equal(mid, waves[row]):
+                    r = r.copy()
+                    r[margin:margin + nsamp] = waves[row]      # the row as it is (as Klusters' rebuild does)
+                    n_fixed += 1
+                got[row] = (int(times[row]), -1, r)
+                n_cut += 1
+    if not got:
+        if os.path.exists(out):
+            os.remove(out)                              # a stale one of an earlier merge
+        log(f"[rounds] {variant}: no round-2 spike needs an extended record "
+            f"({int(near.sum()):,} near a round-1 spike)" if not want.size else
+            f"[rounds] {variant}: no extended records written")
+        return None
+    keys = np.array(sorted(got), np.int64)
+    nio.write_spkx(out, keys, [got[k][0] for k in keys], [got[k][1] for k in keys],
+                   np.stack([got[k][2] for k in keys]), n_spikes=n_rows, n_samples=nsamp, group=elec, margin=margin)
+    log(f"[rounds] {os.path.basename(out)}: {len(keys):,} extended records -- {n_cut:,} of the {len(t2):,} round-2 "
+        f"spikes have a round-1 spike within the window +- {margin} samples and were cut from "
+        f"{os.path.basename(sig)}" + (f" ({n_fixed:,} set to the row where the cut differs)" if n_fixed else ""))
+    return out
 
 
 def raw_spk_path(base, elec):
@@ -831,6 +939,10 @@ def main(argv=None):
         waves = np.concatenate([np.asarray(s1), np.asarray(s2)])[o]
         paths.append(nio.write_spk(r1, a.elec, waves, variant=v, tag=tag))
         spk_done.append(v)
+        px = merged_spkx(r1, base, a.elec, v, res1=res1, res2=res2, o=o, n_rows=len(t), times=t, waves=waves,
+                         tag=tag, r1_tag=r1_tag, r2_tag=r2_tag, cfg=cfg, nsamp=NS, log=log)
+        if px:
+            paths.append(px)
         if v != m:
             continue
         fet_p = nio.session_path(r1, "fet", a.elec, variant=m)
