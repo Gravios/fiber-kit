@@ -4,6 +4,19 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.132.0] — fiber-rounds reads the curated sort recorded in the lineage
+
+### Added
+- `fiber-rounds` (`--do assign` and `--do merge`) takes a stage left to choose (`--r1-stage auto`,
+  `--in` empty) from the session's `<root>.lineage` first: neurosuite-3's `ndm_gate` records there,
+  when a round's gate is released, which `.clu` of each group is the curated sort of its base
+  (`kind: curated`; neurosuite-3 ns-0448).  Used when it is a `.clu` of the method and group beside
+  the base that labels its `.res`; otherwise the log says why and the old rules hold (round 1: the
+  newest stage that fits; round 2: the assign stage, else the newest).  A stage named wins.
+- `fiber_rounds.lineage_file`, `lineage_curated`, `curated_stage`.
+- `test_rounds.py`: 7 checks (negative controls: without a `.lineage` the newest stage is taken; a
+  recorded `.clu` of another method or row count is not used).
+
 ## [0.131.2] — fiber-cluster's realign after an edit has no size limit
 
 ### Changed

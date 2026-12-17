@@ -295,6 +295,51 @@ def main():
         check("merge with round 1's .pca and .fet: the .fet of the merged rows is written",
               r.returncode == 0 and f4 is not None and f4.n_spikes == len(km2) and f4.n_features == fet1.shape[1]
               and Wm.shape[0] == len(res1), r.stderr[-800:])
+        # the curated sort recorded in <session>.lineage (neurosuite-3 ndm_gate): round 1's and round 2's
+        import time
+        import yaml
+        decoy = clu1.copy()
+        decoy[:] = 1
+        nio.write_clu(b1, 1, decoy, variant="stderiv", tag="decoy")       # newer than 'curated', same rows
+        later = time.time() + 5
+        os.utime(f"{b1}.clu.stderiv.1.decoy", (later, later))
+        assert fr.lineage_curated(b1, 1) is None
+        tg, p = fr.pick_stage(b1, 1, "stderiv", "auto", n_spikes=len(res1))
+        check("NEGATIVE CONTROL: no .lineage: round 1's stage is the newest that fits (the decoy)", tg == "decoy", tg)
+        lin = os.path.join(td, "syn.lineage")
+
+        def point(entries):
+            with open(lin, "w") as fh:
+                fh.write(yaml.safe_dump(
+                    [{"base": "syn-e", "parent": "syn", "code": "e", "step": "ndm_extractemg"}]
+                    + [dict(kind="curated", gate="n10@r1", **e) for e in entries], sort_keys=False))
+        point([{"base": "syn-e", "group": 1, "clu": "syn-e.clu.stderiv.1.curated"},
+               {"base": "syn-es1", "group": 1, "clu": "syn-es1.clu.stderiv.1.cur2"}])
+        nio.write_clu(b2, 1, cur, variant="stderiv", tag="cur2")
+        check("lineage_curated: the recorded .clu of the base and group; another group has none",
+              fr.lineage_curated(b1, 1) == f"{b1}.clu.stderiv.1.curated" and fr.lineage_curated(b1, 2) is None
+              and fr.lineage_file(b2) == lin)
+        tg, p = fr.pick_stage(b1, 1, "stderiv", "auto", n_spikes=len(res1))
+        check("round 1's stage auto: the recorded curated sort, not the newer decoy", tg == "curated", tg)
+        r = run("--do", "merge", "--out", "m5")
+        _, km5 = nio.read_clu_file(f"{b1}.clu.stderiv.1.m5")
+        check("merge: round 1 and round 2 read from the recorded sorts (cur2, not the assign stage r1)",
+              r.returncode == 0 and "round 2: syn-es1.clu.stderiv.1.cur2" in r.stderr
+              and "syn-e.clu.stderiv.1.curated" in r.stderr and np.array_equal(km5, labm), r.stderr[-800:])
+        tg, p = fr.pick_stage(b1, 1, "stderiv", "decoy", n_spikes=len(res1))
+        check("a stage named wins over the record", tg == "decoy")
+        point([{"base": "syn-e", "group": 1, "clu": "syn-e.clu.stderiv.1.curated"},
+               {"base": "syn-es1", "group": 1, "clu": "syn-es1.clu.other.1"}])
+        nio.write_clu(b2, 1, cur, variant="other")
+        logs = []
+        tg, p = fr.pick_stage(b2, 1, "stderiv", "auto", n_spikes=len(res2), prefer=("r1",), log=logs.append)
+        check("NEGATIVE CONTROL: a recorded .clu of another method is not used (said); the assign stage is",
+              tg == "r1" and any("is not a stage of" in m for m in logs), "; ".join(logs))
+        point([{"base": "syn-e", "group": 1, "clu": "syn-e.clu.stderiv.1.m2"}])   # a merge's: other rows
+        logs = []
+        tg, p = fr.pick_stage(b1, 1, "stderiv", "auto", n_spikes=len(res1), log=logs.append)
+        check("NEGATIVE CONTROL: a recorded .clu of another row count is not used (said); the newest that fits is",
+              tg == "decoy" and any("does not label" in m for m in logs), "; ".join(logs))
     print(f"\ntest_rounds: {ok} checks, 0 failed")
 
 

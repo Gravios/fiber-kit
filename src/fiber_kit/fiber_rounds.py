@@ -14,7 +14,8 @@ so the curator does not sort the old units a second time.
 --do assign  (on the round-2 base, before round 2 is curated)
   units      every curated unit of round 1 (not 0 or 1) with --min-n spikes in a block; round 1's
              base (--r1-base) is the round-2 base less its last code (rat01-es1 -> rat01-e) and its
-             curated .clu the newest one of the method and group that labels its .res (--r1-stage)
+             curated .clu the one recorded in the session's .lineage (below), else the newest one of the
+             method and group that labels its .res (--r1-stage)
   examples   round 1's clean spikes: isolated (from both rounds' detections), the better half by misfit
              to the unit's median, denoised by its 8 principal components -- cut from round 1's raw .spk,
              since round 1's .fil is gone once its round is subtracted (ndm_stripdat retireFil)
@@ -36,7 +37,7 @@ so the curator does not sort the old units a second time.
              bound), with the round-1 file and the units it could be given to in its header
 
 --do merge  (on the round-2 base, after round 2 is curated)
-  round 1's curated .clu (--r1-stage) and round 2's (--in, default the newest of the method and group)
+  round 1's curated .clu (--r1-stage) and round 2's (--in, default as below)
   become one sort on round 1's base, stage --out (default rounds): .res, .clu, the method's .spk (and
   the raw .spk), .rnd (the round of each spike, in .clu format) and the .fet: round 1's rows as they
   are, round 2's projected through round 1's PCA basis (+ the peaks and the time, as round 1's .fet
@@ -45,10 +46,16 @@ so the curator does not sort the old units a second time.
   cluster Klusters made in round 2 never lands on a round-1 unit.  A round-2 spike on the same sample
   as a round-1 spike of the same cluster is dropped, and so are the spikes still in the residue cluster
   (round 1 holds those spikes already; --keep-residues on merges them as a cluster).  Round 2 as curated
-  is --in, else the assign stage (--assign-tag) when it exists, else the newest stage.  Round 1's rows keep their order, round 2's go
+  is --in, else the one recorded in the .lineage, else the assign stage (--assign-tag) when it exists,
+  else the newest stage.  Round 1's rows keep their order, round 2's go
   among them by time: round 1's rows are the group's rows, as an added-rows stage needs
   (neurosuite-3's process_compactstage makes one of it).  Per unit, the merge reports the ISIs below
   --refractory-ms it makes across the rounds.
+
+The curated sort recorded in <session>.lineage: neurosuite-3's ndm_gate, when a round's gate is
+released, records which .clu of each group is that round's curated sort (an entry `kind: curated`,
+ndm_lineage curate).  A stage left to choose (--r1-stage auto, --in empty) takes it first, when it is a
+.clu of the method and group beside the base and labels its .res; else the rules above.
 
 Reference: process_shadowcluster and ndm_reextractspikes (neurosuite-3) gave the guards, the
 per-parent cap and the merge rules; fiber-cnn the net and the residual check.
@@ -86,8 +93,9 @@ CODES = re.compile(r"^(?:[ecaw]|s\d+)+$")
 _KNOBS = {
     "FK_ROUNDS_DO": ("do", str, "assign", "assign (before round 2 is curated) | merge (after)"),
     "FK_ROUNDS_ASSIGN": ("assign", str, "auto", "who judges a round-2 spike: cnn | template | auto (cnn with JAX)"),
-    "FK_ROUNDS_R1_STAGE": ("r1_stage", str, "auto", "round 1's curated clu stage (auto: the newest of the "
-                                                   "method and group; '' = the base .clu)"),
+    "FK_ROUNDS_R1_STAGE": ("r1_stage", str, "auto", "round 1's curated clu stage (auto: the one recorded "
+                                                   "in the .lineage, else the newest of the method and "
+                                                   "group; '' = the base .clu)"),
     "FK_ROUNDS_BLOCK_MIN": ("block_min", float, 30.0, "minutes per block (one net, one set of examples)"),
     "FK_ROUNDS_MIN_N": ("min_n", int, 30, "spikes a round-1 unit needs in a block to be a class"),
     "FK_ROUNDS_STEPS": ("steps", int, 3000, "cnn: training steps per block"),
@@ -140,15 +148,88 @@ def clu_rows(path):
         return -1
 
 
+def lineage_file(base):
+    """<root>.lineage of a signal base: the longest <dir>/<root> with base's name <root> or <root>-<codes>
+    whose .lineage exists; None without one."""
+    d, b = os.path.split(base)
+    cands = [b]
+    x = b
+    while "-" in x:
+        x, codes = x.rsplit("-", 1)
+        if not CODES.match(codes):
+            break
+        cands.append(x)
+    for c in cands:
+        f = os.path.join(d, c + ".lineage")
+        if os.path.isfile(f):
+            return f
+    return None
+
+
+def lineage_curated(base, elec):
+    """The .clu recorded as `base`'s curated sort of group `elec` in its session's .lineage (the last
+    `kind: curated` entry of the base and group; neurosuite-3 ndm_gate writes it), or None."""
+    f = lineage_file(base)
+    if not f:
+        return None
+    import yaml
+    try:
+        with open(f) as fh:
+            data = yaml.safe_load(fh) or []
+    except (OSError, yaml.YAMLError):
+        return None
+    name = os.path.basename(base)
+    rec = None
+    for e in data if isinstance(data, list) else []:
+        if isinstance(e, dict) and e.get("kind") == "curated" and e.get("base") == name:
+            try:
+                if int(e.get("group", -1)) == int(elec):
+                    rec = e
+            except (TypeError, ValueError):
+                pass
+    if not rec or not rec.get("clu"):
+        return None
+    return os.path.join(os.path.dirname(f), str(rec["clu"]))
+
+
+def curated_stage(base, elec, method, n_spikes=None, log=None):
+    """(tag, path) of the curated sort recorded in the .lineage, when it is a .clu of the method and group
+    beside `base` (<base>.clu.[m.]g[.<tag>]) that labels n_spikes rows; else None (said in the log)."""
+    p = lineage_curated(base, elec)
+    if not p:
+        return None
+    say = log or (lambda m: None)
+    stem = nio.session_path(base, "clu", elec, variant=method)
+    if not os.path.exists(p):
+        say(f"[rounds] {os.path.basename(p)}, recorded as {os.path.basename(base)}'s curated sort, is gone: not used")
+        return None
+    same_dir = os.path.realpath(os.path.dirname(p)) == os.path.realpath(os.path.dirname(stem))
+    b, s = os.path.basename(p), os.path.basename(stem)
+    tag = "" if b == s else (b[len(s) + 1:] if b.startswith(s + ".") else None)
+    if not same_dir or tag is None or "." in tag:
+        say(f"[rounds] {b}, recorded as {os.path.basename(base)}'s curated sort, is not a stage of {s}: not used")
+        return None
+    if n_spikes is not None and clu_rows(p) != n_spikes:
+        say(f"[rounds] {b}, recorded as {os.path.basename(base)}'s curated sort, does not label "
+            f"{n_spikes:,} spikes: not used")
+        return None
+    say(f"[rounds] {b}: {os.path.basename(base)}'s curated sort (recorded in the .lineage)")
+    return tag, p
+
+
 def pick_stage(base, elec, method, stage, exclude=(), n_spikes=None, prefer=(), log=None):
-    """(tag, path) of the clu stage asked for.  'auto': the first of `prefer` that exists, else the newest
-    stage that is not in `exclude` and labels n_spikes rows (a stage of another row count -- the merge's
-    own output on round 1's base -- is not that base's sort)."""
+    """(tag, path) of the clu stage asked for.  'auto': the curated sort recorded in the session's .lineage
+    (curated_stage), else the first of `prefer` that exists, else the newest stage that is not in
+    `exclude` and labels n_spikes rows (a stage of another row count -- the merge's own output on round
+    1's base -- is not that base's sort)."""
     if stage != "auto":
         p = nio.session_path(base, "clu", elec, variant=method, tag=stage)
         if not os.path.exists(p):
             raise SystemExit(f"fiber-rounds: {p} not found")
         return stage, p
+    got = curated_stage(base, elec, method, n_spikes=n_spikes, log=log)
+    if got:
+        return got
     for t in prefer:
         p = nio.session_path(base, "clu", elec, variant=method, tag=t)
         if os.path.exists(p):
@@ -569,7 +650,8 @@ def main(argv=None):
     ap.add_argument("--in", dest="clu_stage", default=None,
                     help="assign: round 2's clu stage whose clusters the new spikes keep (default or '': FK_ROUNDS_IN, "
                          "else the base .clu if there is one, else none); merge: round 2's curated stage (default or "
-                         "'': FK_ROUNDS_IN, else the newest)")
+                         "'': FK_ROUNDS_IN, else the one recorded in the .lineage, else the assign stage, else the "
+                         "newest)")
     ap.add_argument("--out", dest="out_tag", default=None, help="output stage (assign: r1, merge: rounds)")
     ap.add_argument("--r1-base", default="", help="round 1's base (default: this base less its last code)")
     ap.add_argument("--assign-tag", default="r1", help="merge: the assign stage whose manifest names the units")

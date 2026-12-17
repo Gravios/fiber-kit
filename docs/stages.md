@@ -2474,8 +2474,10 @@ Positional: `base`, `elec`
 Cleaning rounds (0.106.0), for neurosuite-3's two-round cleaning: round 1 is sorted and curated on a
 signal base (`rat01-e`), `ndm_stripdat` subtracts its units and the recording carries on as
 `rat01-es1`, where round 2 detects what round 1 missed.  Run on round 2's base; round 1's base is the
-same name less its last code (`--r1-base` names another), its curated `.clu` the newest one of the
-method and group that labels its `.res` (`--r1-stage`; the merge's own output there is skipped).  Knobs `FK_ROUNDS_*`; the `rounds` profile runs this stage alone.
+same name less its last code (`--r1-base` names another), its curated `.clu` the one recorded in
+the session's `.lineage` (neurosuite-3's `ndm_gate` records it when the round's gate is released), else
+the newest one of the method and group that labels its `.res` (`--r1-stage`; the merge's own output
+there is skipped).  Knobs `FK_ROUNDS_*`; the `rounds` profile runs this stage alone.
 
 **`--do assign`** (before round 2 is curated) asks of each round-2 spike: is it one of round 1's
 units?  The examples are round 1's clean spikes, cut from its raw `.spk` (round 1's `.fil` is gone once
@@ -2515,7 +2517,9 @@ base, stage `rounds`:
 Round 1's rows keep their order (they are the group's rows), and round 2's go among them by time, so
 neurosuite-3's `process_compactstage` can make an added-rows stage of it.
 
-Round 2 as curated is `--in` (`FK_ROUNDS_IN`), else the assign stage (`--assign-tag`, `r1`) when it
+Round 2 as curated is `--in` (`FK_ROUNDS_IN`), else the one recorded in the session's `.lineage` (a
+`.clu` of the method and group beside the base that labels its `.res`; a record that is not is said
+in the log and not used), else the assign stage (`--assign-tag`, `r1`) when it
 exists, else the newest stage. The spikes still in the residue cluster are left out, since round 1
 holds those spikes already (`--keep-residues on` merges them as a cluster).
 
@@ -2534,13 +2538,13 @@ Positional: `base`, `elec`
 | flag | default | description |
 |---|---|---|
 | `--clu-method` (`--method`) | `stderiv` | the method token of the .clu (default stderiv) |
-| `--in` | — | assign: round 2's clu stage whose clusters the new spikes keep (default or '': FK_ROUNDS_IN, else the base .clu if there is one, else none); merge: round 2's curated stage (default or '': FK_ROUNDS_IN, else the newest) |
+| `--in` | — | assign: round 2's clu stage whose clusters the new spikes keep (default or '': FK_ROUNDS_IN, else the base .clu if there is one, else none); merge: round 2's curated stage (default or '': FK_ROUNDS_IN, else the one recorded in the .lineage, else the assign stage, else the newest) |
 | `--out` | — | output stage (assign: r1, merge: rounds) |
 | `--r1-base` | `""` | round 1's base (default: this base less its last code) |
 | `--assign-tag` | `r1` | merge: the assign stage whose manifest names the units |
 | `--do` | `assign` | assign (before round 2 is curated) \| merge (after) [FK_ROUNDS_DO; default assign] — choices: `assign`, `merge` |
 | `--assign` | `auto` | who judges a round-2 spike: cnn \| template \| auto (cnn with JAX) [FK_ROUNDS_ASSIGN; default auto] — choices: `auto`, `cnn`, `template` |
-| `--r1-stage` | `auto` | round 1's curated clu stage (auto: the newest of the method and group; '' = the base .clu) [FK_ROUNDS_R1_STAGE; default auto] |
+| `--r1-stage` | `auto` | round 1's curated clu stage (auto: the one recorded in the .lineage, else the newest of the method and group; '' = the base .clu) [FK_ROUNDS_R1_STAGE; default auto] |
 | `--block-min` | `30.0` | minutes per block (one net, one set of examples) [FK_ROUNDS_BLOCK_MIN; default 30.0] |
 | `--min-n` | `30` | spikes a round-1 unit needs in a block to be a class [FK_ROUNDS_MIN_N; default 30] |
 | `--steps` | `3000` | cnn: training steps per block [FK_ROUNDS_STEPS; default 3000] |
