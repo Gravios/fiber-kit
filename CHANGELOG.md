@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.131.2] — fiber-cluster's realign after an edit has no size limit
+
+### Changed
+- `FK_CLUSTER_REALIGN_MAX_N` defaults to 0, no limit (it was 64000): with `--realign postop` every
+  cluster an operation made or changed is realigned, whatever its size.  Klusters' 64,000-spike limit
+  on its automatic realign keeps the GUI responsive; a stage run has no reason for it.  A positive
+  value still leaves larger clusters as they are.  Sorts with clusters above 64,000 spikes (0316 g7:
+  cluster 2, about 113,000) change: those clusters are now realigned after each operation.
+
 ## [0.131.1] — the morpho realign: no size limit, 5 passes
 
 ### Changed

@@ -167,8 +167,9 @@ OPTIONS = (
      "the last (lowest) band, in the raw windows, before it is sorted; all: the bands above it too, in the stderiv "
      "windows; postop: Klusters' automatic realign after an edit -- every cluster an operation made or changed "
      "(over-split and clean, join, attach, assign) is realigned whole, in the stderiv windows"),
-    ("realign_max_n", int, 64000, "realign postop: a cluster above this many spikes is left as it is (Klusters' "
-                                  "auto-realign size limit)"),
+    ("realign_max_n", int, 0, "realign postop: a cluster above this many spikes is left as it is; 0 = no limit "
+                              "(Klusters' 64000-spike limit on its automatic realign keeps the GUI responsive; a "
+                              "stage run has no reason for it)"),
     ("realign_topch", int, 2, "realign: channels that vote (the largest of the component's median; 0 = all)"),
     ("realign_maxlag", int, 3, "realign: largest shift, samples"),
     ("zero_run", int, 8, "before the sort, a spike with a channel at or near zero for this many samples in a row "
@@ -466,11 +467,12 @@ class BandSorter:
     def postop(self, groups, rec):
         """Klusters' automatic realign after an edit (KlustersApp::autoPostClusterEdit): every cluster in
         `groups` -- one an operation just made or changed -- is realigned WHOLE on its largest channels in the
-        stderiv windows; a cluster above realign_max_n spikes is left as it is.  Returns the spikes moved."""
+        stderiv windows; a cluster above realign_max_n spikes (0 = no limit) is left as it is.  Returns the
+        spikes moved."""
         if not self.postop_on:
             return 0
         mx = self.p["realign_max_n"]
-        return self.realign_band([g for g in groups if len(g) <= mx], 0, False, rec, whole=True)
+        return self.realign_band([g for g in groups if not mx or len(g) <= mx], 0, False, rec, whole=True)
 
     def zscore(self, pool):
         """The features standardized on `pool` (as split does), from the features as they are now."""
@@ -1093,7 +1095,8 @@ def main(argv=None):
                "all": f" | realign on {a.realign_topch} channels, +-{a.realign_maxlag} samples: stderiv windows, the "
                       "last band in the raw windows",
                "postop": f" | realign on {a.realign_topch} channels, +-{a.realign_maxlag} samples after every "
-                         f"operation, in the stderiv windows (clusters <= {a.realign_max_n:,} spikes)"}[a.realign])
+                         f"operation, in the stderiv windows ("
+                         + (f"clusters <= {a.realign_max_n:,} spikes)" if a.realign_max_n else "every size)")}[a.realign])
     elif a.fet:
         try:
             fet = nio.read_fet_at(base, a.elec, variant=a.fet)
@@ -1121,7 +1124,7 @@ def main(argv=None):
          "--zero-run and --zero-eps >= 0, --clean-min-n >= 1, --clean 0 or 1"),
         (a.hybrid in (0, 1) and a.hybrid_n >= 2 and a.realign_topch >= 0 and a.realign_maxlag >= 1,
          "--hybrid 0 or 1, --hybrid-n >= 2, --realign-topch >= 0, --realign-maxlag >= 1"),
-        (a.realign_max_n >= 20, "--realign-max-n >= 20")) if not ok]
+        (a.realign_max_n == 0 or a.realign_max_n >= 20, "--realign-max-n 0 (no limit) or >= 20")) if not ok]
     if bad:
         raise SystemExit("fiber-cluster: " + "; ".join(bad))
     log(f"[cluster] {os.path.basename(base)} group {a.elec}: {n:,} spikes | {a.bands} bands, overlap {a.overlap:g} | "

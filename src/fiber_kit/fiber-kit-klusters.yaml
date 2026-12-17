@@ -1884,7 +1884,8 @@ FK_CLUSTER_REALIGN:      postop   # postop | low | all | off.  Hybrid: realign c
                                   #   clusters it made or changed are realigned whole, in the stderiv windows.
                                   #   low / all: before a band is sorted -- the last band in raw (low), the others in
                                   #   stderiv too (all).
-FK_CLUSTER_REALIGN_MAX_N: 64000   # 64000.  postop: a cluster above this many spikes is left as it is.
+FK_CLUSTER_REALIGN_MAX_N: 0       # 0 = no limit.  postop: a cluster above this many spikes is left as it is (Klusters' 64000 is
+                                  #   for the GUI's speed).
 FK_CLUSTER_REALIGN_TOPCH: 2       # 2 | 0 = all.  Realign: channels that vote.
 FK_CLUSTER_REALIGN_MAXLAG: 3      # 3 (samples).  Realign: largest shift.
 FK_CLUSTER_ZERO_RUN:     8        # 8 | 0 = off.  Before the sort: a spike with a channel at or near zero for this many

@@ -148,6 +148,7 @@ def main():
     resid = np.concatenate([(s.tshift[c] - jit[c]) - np.median(s.tshift[c] - jit[c]) for c in comps])
     check("postop realigns every given cluster WHOLE, labelled spikes included, in the stderiv windows",
           moved == n and s.tshift[comps[0]].any() and rec["realign_space"] == "stderiv" and resid.std() < jit.std() / 3)
+    check("the default has no size limit (FK_CLUSTER_REALIGN_MAX_N 0)", psorter().p["realign_max_n"] == 0)
     s = psorter(realign_max_n=per - 1); rec = {}
     check("NEGATIVE CONTROL --realign-max-n: a cluster above the limit is left as it is",
           s.postop(comps, rec) == 0 and not s.tshift.any() and np.array_equal(s.W, W))

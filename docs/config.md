@@ -651,7 +651,7 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_CLUSTER_HYBRID_SPACE` | `standard` | `standard` | — | standard \| both.  Hybrid: the mixture's features -- the standard features alone (projected from the realigned raw windows), or the best of standard + stderivex. |
 | `FK_CLUSTER_HYBRID_N` | `24` | `24` | — | 24.  Hybrid: features kept, those with the highest median residual variance. |
 | `FK_CLUSTER_REALIGN` | `postop` | `postop` | — | postop \| low \| all \| off.  Hybrid: realign clusters and project the features again. postop: after every operation (over-split and clean, join, attach, assign) the clusters it made or changed are realigned whole, in the stderiv windows. low / all: before a band is sorted -- the last band in raw (low), the others in stderiv too (all). |
-| `FK_CLUSTER_REALIGN_MAX_N` | `64000` | `64000` | — | 64000.  postop: a cluster above this many spikes is left as it is. |
+| `FK_CLUSTER_REALIGN_MAX_N` | `0` | `0` | — | 0 = no limit.  postop: a cluster above this many spikes is left as it is (Klusters' 64000 is for the GUI's speed). |
 | `FK_CLUSTER_REALIGN_TOPCH` | `2` | `2` | — | 2 \| 0 = all.  Realign: channels that vote. |
 | `FK_CLUSTER_REALIGN_MAXLAG` | `3` | `3` | — | 3 (samples).  Realign: largest shift. |
 | `FK_CLUSTER_ZERO_RUN` | `8` | `8` | — | 8 \| 0 = off.  Before the sort: a spike with a channel at or near zero for this many samples in a row is an artifact -- out of the sort, into cluster 0. |
