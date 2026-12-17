@@ -682,6 +682,7 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_ROUNDS_CAP_RATIO` | `0.5` | `0.5` | — | 0.5.  A unit is given at most this share of its round-1 spikes ... |
 | `FK_ROUNDS_CAP_MIN` | `50` | `50` | — | 50.  ... or this many, whichever is more. |
 | `FK_ROUNDS_KEEP_RESIDUES` | `off` | `off` | — | off \| on.  merge: on = the residue cluster is merged as a cluster of its own. |
+| `FK_ROUNDS_REFIL` | `auto` | `auto` | — | auto \| on \| off.  merge: make round 1's retired .fil again (ndm_lineage refil) for Klusters; auto = when ndm_lineage is found. |
 | `FK_ROUNDS_SEED` | `0` | `0` | — | 0. |
 
 ## [L] FIBER-MORPHO -- where the cells sit and how many are missing  (fiber-morpho-localize, fiber-morpho-pack;

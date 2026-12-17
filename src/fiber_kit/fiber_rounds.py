@@ -47,7 +47,11 @@ so the curator does not sort the old units a second time.
   as a round-1 spike of the same cluster is dropped, and so are the spikes still in the residue cluster
   (round 1 holds those spikes already; --keep-residues on merges them as a cluster).  Round 2 as curated
   is --in, else the one recorded in the .lineage, else the assign stage (--assign-tag) when it exists,
-  else the newest stage.  Round 1's rows keep their order, round 2's go
+  else the newest stage.
+  The signal under it: the strip retired round 1's .fil, so the merge makes it again
+  (neurosuite-3 ndm_lineage refil: round 1's .dat replayed, filtered with the settings it had, removed
+  again), and Klusters can realign, re-featurize and show traces (FK_ROUNDS_REFIL).  Round 1's base and
+  not the newest one: the newest base's .fil has round 1's spikes subtracted.  Round 1's rows keep their order, round 2's go
   among them by time: round 1's rows are the group's rows, as an added-rows stage needs
   (neurosuite-3's process_compactstage makes one of it).  Per unit, the merge reports the ISIs below
   --refractory-ms it makes across the rounds.
@@ -110,6 +114,9 @@ _KNOBS = {
     "FK_ROUNDS_CAP_MIN": ("cap_min", int, 50, "a unit may always be given this many"),
     "FK_ROUNDS_KEEP_RESIDUES": ("keep_residues", str, "off", "merge: on = the residue cluster is merged as a cluster "
                                                              "of its own; off = its spikes are left out"),
+    "FK_ROUNDS_REFIL": ("refil", str, "auto", "merge: make round 1's retired .fil again (neurosuite-3 ndm_lineage "
+                                              "refil), so Klusters has the signal under the merged sort: auto = "
+                                              "when ndm_lineage is found, else say how; on = it must; off = no"),
     "FK_ROUNDS_SEED": ("seed", int, 0, "random seed"),
 }
 
@@ -248,6 +255,40 @@ def pick_stage(base, elec, method, stage, exclude=(), n_spikes=None, prefer=(), 
         raise SystemExit(f"fiber-rounds: no {os.path.basename(nio.session_path(base, 'clu', elec, variant=method))}"
                          f"[.<stage>] for {os.path.basename(base)}")
     return got[-1]
+
+
+def refil_signal(base, mode="auto", log=None, which=None):
+    """Make `base`.fil again when the strip retired it (neurosuite-3 `ndm_lineage refil`: a replayed .dat,
+    filtered with the settings in .fil.params, removed again), so Klusters can realign, re-featurize and
+    show traces under a stage on that base.  mode auto: when ndm_lineage is found, else the log says how;
+    on: it must work (SystemExit otherwise); off: only says it.  Returns True when the .fil is there."""
+    import shutil
+    import subprocess
+    say = log or (lambda m: None)
+    fil, name = base + ".fil", os.path.basename(base)
+    cmd_txt = f"ndm_lineage refil {name}"
+    if os.path.exists(fil):
+        return True
+    if mode == "off":
+        say(f"[rounds] {name}.fil is not on disk (retired by the strip): Klusters cannot read the signal under "
+            f"the merged sort; make it with: {cmd_txt}  (FK_ROUNDS_REFIL off)")
+        return False
+    tool = (which or shutil.which)("ndm_lineage")
+    if not tool:
+        msg = f"{name}.fil is not on disk and ndm_lineage (neurosuite-3) is not found: run {cmd_txt}"
+        if mode == "on":
+            raise SystemExit(f"fiber-rounds: {msg}")
+        say(f"[rounds] {msg} -- Klusters needs it to realign or re-featurize the merged sort")
+        return False
+    say(f"[rounds] {name}.fil is not on disk: {cmd_txt} (replays {name}.dat for the filter, then removes it)")
+    r = subprocess.run([tool, "refil", base], stdout=sys.stderr, stderr=sys.stderr)
+    if r.returncode != 0 or not os.path.exists(fil):
+        msg = f"{cmd_txt} failed (exit {r.returncode}); the merged sort is written, without its signal"
+        if mode == "on":
+            raise SystemExit(f"fiber-rounds: {msg}")
+        say(f"[rounds] {msg}")
+        return False
+    return True
 
 
 def raw_spk_path(base, elec):
@@ -659,7 +700,8 @@ def main(argv=None):
         d = cfgmod.knob_value(name, typ, fb, gcfg)
         kw = {"choices": {"FK_ROUNDS_DO": ("assign", "merge"),
                           "FK_ROUNDS_ASSIGN": ("auto", "cnn", "template"),
-                          "FK_ROUNDS_KEEP_RESIDUES": ("off", "on")}.get(name)}
+                          "FK_ROUNDS_KEEP_RESIDUES": ("off", "on"),
+                          "FK_ROUNDS_REFIL": ("auto", "on", "off")}.get(name)}
         ap.add_argument("--" + dest.replace("_", "-"), dest=dest, type=typ, default=d,
                         help=f"{hlp} [{name}; default {d}]", **{k: v for k, v in kw.items() if v})
     try:                                                 # --method: one spelling on every stage
@@ -819,6 +861,7 @@ def main(argv=None):
         log(f"[rounds] ISIs below {a.refractory_ms:g} ms across the rounds: "
             + ", ".join(f"{c} ({k})" for c, k in sorted(isi.items(), key=lambda kv: -kv[1])[:12]))
     log(f"[rounds] wrote {', '.join(os.path.basename(p) for p in paths)}")
+    refil_signal(r1, a.refil, log)
     return 0
 
 

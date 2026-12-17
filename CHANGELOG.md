@@ -4,6 +4,23 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.133.0] — fiber-rounds merge makes round 1's retired .fil again
+
+### Added
+- `fiber-rounds --do merge` ends by making round 1's `.fil` again when the strip retired it
+  (neurosuite-3 `ndm_lineage refil`, ns-0449: round 1's `.dat` replayed, filtered with the settings
+  in its `.fil.params`, removed again), so Klusters can realign, re-featurize and show traces under
+  the merged sort.  Knob `FK_ROUNDS_REFIL`: `auto` (default: when `ndm_lineage` is found, else the
+  log says what to run), `on` (it must work), `off`.
+- `fiber_rounds.refil_signal`.
+
+### Changed
+- The merge stays on round 1's base.  The roadmap had it move to the newest base, whose `.fil` has
+  round 1's spikes subtracted: Klusters would realign and re-featurize them on what the subtraction
+  left.
+- `test_rounds.py`: 6 checks (negative controls: `off` runs nothing; `on` without `ndm_lineage`
+  stops).
+
 ## [0.132.0] — fiber-rounds reads the curated sort recorded in the lineage
 
 ### Added

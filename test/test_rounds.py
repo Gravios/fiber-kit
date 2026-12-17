@@ -340,6 +340,39 @@ def main():
         tg, p = fr.pick_stage(b1, 1, "stderiv", "auto", n_spikes=len(res1), log=logs.append)
         check("NEGATIVE CONTROL: a recorded .clu of another row count is not used (said); the newest that fits is",
               tg == "decoy" and any("does not label" in m for m in logs), "; ".join(logs))
+        # the signal under the merged sort: round 1's retired .fil made again (ndm_lineage refil)
+        check("merge without ndm_lineage (auto): says how to make round 1's .fil, the sort is written",
+              "ndm_lineage refil syn-e" in r.stderr and not os.path.exists(f"{b1}.fil"), r.stderr[-600:])
+        def _txt(f):
+            with open(f) as fh:
+                return fh.read()
+        fake = os.path.join(td, "ndm_lineage")
+        with open(fake, "w") as fh:
+            fh.write("#!/bin/sh\necho \"$@\" >> \"$(dirname \"$0\")/calls\"\n: > \"$2.fil\"\n")
+        os.chmod(fake, 0o755)
+        logs = []
+        ok_ = fr.refil_signal(b1, "auto", logs.append, which=lambda _: fake)
+        calls = _txt(os.path.join(td, "calls")).split()
+        check("refil_signal auto: runs ndm_lineage refil on round 1's base; the .fil is there",
+              ok_ and calls == ["refil", b1] and os.path.exists(f"{b1}.fil"), " ".join(calls) + " | " + "; ".join(logs))
+        fr.refil_signal(b1, "on", logs.append, which=lambda _: fake)
+        check("a .fil on disk: not made again", _txt(os.path.join(td, "calls")).count("refil") == 1)
+        os.remove(f"{b1}.fil")
+        logs = []
+        check("NEGATIVE CONTROL: FK_ROUNDS_REFIL off: nothing run, the log says how",
+              not fr.refil_signal(b1, "off", logs.append, which=lambda _: fake) and not os.path.exists(f"{b1}.fil")
+              and any("ndm_lineage refil syn-e" in m for m in logs))
+        try:
+            fr.refil_signal(b1, "on", logs.append, which=lambda _: None)
+            stopped = False
+        except SystemExit:
+            stopped = True
+        check("NEGATIVE CONTROL: on, no ndm_lineage: stops", stopped)
+        with open(fake, "w") as fh:
+            fh.write("#!/bin/sh\nexit 3\n")
+        logs = []
+        check("auto, refil fails: said, not an error", not fr.refil_signal(b1, "auto", logs.append, which=lambda _: fake)
+              and any("failed (exit 3)" in m for m in logs), "; ".join(logs))
     print(f"\ntest_rounds: {ok} checks, 0 failed")
 
 

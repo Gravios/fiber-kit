@@ -2523,6 +2523,12 @@ in the log and not used), else the assign stage (`--assign-tag`, `r1`) when it
 exists, else the newest stage. The spikes still in the residue cluster are left out, since round 1
 holds those spikes already (`--keep-residues on` merges them as a cluster).
 
+The merge stays on round 1's base, whose `.fil` the strip retired: it ends by making it again
+(neurosuite-3 `ndm_lineage refil`: round 1's `.dat` replayed, filtered with the settings in its
+`.fil.params`, removed again), so Klusters can realign, re-featurize and show traces under the merged
+sort (`FK_ROUNDS_REFIL`: `auto` when `ndm_lineage` is found, else the log says what to run; `on`;
+`off`).  Not the newest base: its `.fil` has round 1's spikes subtracted.
+
 A round-2 cluster keeps its id only when it is a round-1 unit the assign manifest could give spikes
 to. Every other round-2 cluster gets a new id above round 1's, so a cluster Klusters made in round 2
 never lands on a round-1 unit. A round-2 spike on the same sample as a round-1 spike of the same
@@ -2555,6 +2561,7 @@ Positional: `base`, `elec`
 | `--cap-ratio` | `0.5` | a unit is given at most this share of its round-1 spikes (or --cap-min) [FK_ROUNDS_CAP_RATIO; default 0.5] |
 | `--cap-min` | `50` | a unit may always be given this many [FK_ROUNDS_CAP_MIN; default 50] |
 | `--keep-residues` | `off` | merge: on = the residue cluster is merged as a cluster of its own; off = its spikes are left out [FK_ROUNDS_KEEP_RESIDUES; default off] — choices: `off`, `on` |
+| `--refil` | `auto` | merge: make round 1's retired .fil again (neurosuite-3 ndm_lineage refil), so Klusters has the signal under the merged sort: auto = when ndm_lineage is found, else say how; on = it must; off = no [FK_ROUNDS_REFIL; default auto] — choices: `auto`, `on`, `off` |
 | `--seed` | `0` | random seed [FK_ROUNDS_SEED; default 0] |
 ### `fiber-unmix-children`
 
