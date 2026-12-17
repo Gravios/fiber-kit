@@ -1987,7 +1987,7 @@ FK_MORPHO_CLU:           1        # 1 = also write the sort by place, <base>.clu
 FK_MORPHO_CLU_TOL:       15       # Atoms fitted within this distance are one place (um).
 FK_MORPHO_CLU_AMP_TOL:   1.5      # ... when their size agrees within this factor.
 FK_MORPHO_CLU_REALIGN:   1        # 1 = realign the .morpho clusters that joined clusters of the sort, as Klusters does after
-                                  #   a merge (hann window +-12, largest shift +-8, at most 64000 spikes): fiber-realign
+                                  #   a merge (hann window +-12, largest shift +-8, 5 passes, whatever their size): fiber-realign
                                   #   --only-clusters writes .res/.spk/.fet beside .morpho under its tag, so Klusters opens
                                   #   .morpho on them; 0 = no realign.
 FK_MORPHO_CLU_MAX_RMSE:  0.06     # A fit worse than this places nothing: the atom stays with its cluster's other unplaced atoms.

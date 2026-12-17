@@ -3452,7 +3452,7 @@ Positional: `base`, `elec`
 | `--clu` | `1` | 1 = also write the sort by place, <base>.clu.<method>.<g>.morpho, and its intersection with the sort, .morpho-<stage> (each with .clc/.clp) [FK_MORPHO_CLU; default 1] |
 | `--clu-tol` | `15.0` | atoms fitted within this distance are one place (um) [FK_MORPHO_CLU_TOL; default 15.0] |
 | `--clu-amp-tol` | `1.5` | ... when their size agrees within this factor [FK_MORPHO_CLU_AMP_TOL; default 1.5] |
-| `--clu-realign` | `1` | 1 = realign the .morpho clusters that joined clusters of the sort, as Klusters does after a merge (hann window +-12, largest shift +-8, at most 64000 spikes): fiber-realign --only-clusters writes .res/.spk/.fet beside .morpho under its tag, so Klusters opens .morpho on them; 0 = no realign [FK_MORPHO_CLU_REALIGN; default 1] |
+| `--clu-realign` | `1` | 1 = realign the .morpho clusters that joined clusters of the sort, as Klusters does after a merge (hann window +-12, largest shift +-8, 5 passes, whatever their size): fiber-realign --only-clusters writes .res/.spk/.fet beside .morpho under its tag, so Klusters opens .morpho on them; 0 = no realign [FK_MORPHO_CLU_REALIGN; default 1] |
 | `--clu-max-rmse` | `0.06` | a fit worse than this places nothing: the atom stays with its cluster's other unplaced atoms [FK_MORPHO_CLU_MAX_RMSE; default 0.06] |
 | `--rebuild` | flag (off) | build the position table again |
 ### `fiber-morpho-pack`

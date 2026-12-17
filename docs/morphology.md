@@ -520,7 +520,7 @@ fiber-morpho clu --base <session>-e --group 7 --variant stderiv --tag fc_cluster
 
 In the `fiber-morpho-localize` stage (0.131.0, `FK_MORPHO_CLU_REALIGN: 1`) the clusters of `.morpho`
 that joined clusters of the sort are then realigned as Klusters does after a merge (hann +-12, shift
-+-8, at most 64,000 spikes): `fiber-realign --only-clusters ... --shift-spk --out-tag morpho` writes
++-8, 5 passes, whatever their size -- Klusters' 64,000-spike limit is for the GUI's speed, since 0.131.1): `fiber-realign --only-clusters ... --shift-spk --out-tag morpho` writes
 `.res`, `.spk` and `.fet` under the tag beside the shared ones, and Klusters opens `.morpho` on them.
 The intersection only splits and is not realigned.
 

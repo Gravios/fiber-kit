@@ -81,8 +81,8 @@ KNOBS = {
     "FK_MORPHO_CLU_TOL": ("clu_tol", float, 15.0, "atoms fitted within this distance are one place (um)"),
     "FK_MORPHO_CLU_AMP_TOL": ("clu_amp_tol", float, 1.5, "... when their size agrees within this factor"),
     "FK_MORPHO_CLU_REALIGN": ("clu_realign", int, 1, "1 = realign the .morpho clusters that joined clusters of the "
-                              "sort, as Klusters does after a merge (hann window +-12, largest shift +-8, at most "
-                              "64000 spikes): fiber-realign --only-clusters writes .res/.spk/.fet beside .morpho "
+                              "sort, as Klusters does after a merge (hann window +-12, largest shift +-8, 5 passes, "
+                              "whatever their size): fiber-realign --only-clusters writes .res/.spk/.fet beside .morpho "
                               "under its tag, so Klusters opens .morpho on them; 0 = no realign"),
     "FK_MORPHO_CLU_MAX_RMSE": ("clu_max_rmse", float, 0.06, "a fit worse than this places nothing: the atom stays "
                                "with its cluster's other unplaced atoms"),
@@ -250,8 +250,8 @@ def main(argv=None):
     return 0
 
 
-REALIGN_ARGS = ["--align-algo", "klusters", "--kernel", "hann", "--kernel-width", "12", "--max-shift", "8"]
-REALIGN_MAX_N = 64000
+REALIGN_ARGS = ["--align-algo", "klusters", "--kernel", "hann", "--kernel-width", "12", "--max-shift", "8",
+                "--iters", "5"]
 
 
 def realign_merged(a, res, out):
@@ -259,10 +259,9 @@ def realign_merged(a, res, out):
     parts were aligned apart.  fiber-realign rolls their windows (--shift-spk; no .fil needed) and writes
     the .res, .spk and .fet under the tag of .morpho, beside the shared ones, which stay as they are.
     The .clu/.clc/.clp of .morpho are not rewritten (the labels do not change)."""
-    ids, big = mcl.merged_places(res, REALIGN_MAX_N)
-    if big:
-        print(f"[{STAGE}] realign: {len(big)} joined cluster(s) above {REALIGN_MAX_N} spikes left as they are "
-              f"(Klusters' limit): {', '.join(map(str, big))}")
+    # No size limit: Klusters' 64000-spike limit on its automatic realign is there to keep the GUI
+    # responsive, which does not apply here.
+    ids, _ = mcl.merged_places(res)
     if not ids:
         print(f"[{STAGE}] realign: no cluster of .{out} joins clusters of the sort; nothing to realign")
         return 0
@@ -274,7 +273,7 @@ def realign_merged(a, res, out):
     argv = [a.base, str(a.elec), "--clu", clu, "--out-tag", out, "--only-clusters", ",".join(map(str, ids)),
             "--shift-spk", "--refeaturize", "--no-emit-clu", "--no-park-duplicates"] + REALIGN_ARGS
     print(f"[{STAGE}] realign: {len(ids)} joined cluster(s) of .{out} ({', '.join(map(str, ids))}), "
-          "hann +-12, shift +-8; the shared .res/.spk stay as they are")
+          "hann +-12, shift +-8, 5 passes; the shared .res/.spk stay as they are")
     try:
         frl.main(argv)
     except SystemExit as e:

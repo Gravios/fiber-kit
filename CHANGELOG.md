@@ -4,6 +4,16 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.131.1] — the morpho realign: no size limit, 5 passes
+
+### Changed
+- The realign of the joined `.morpho` clusters makes 5 passes (`fiber-realign --iters 5`; it was 2):
+  each pass re-forms the template from the aligned spikes, and a merged cluster whose parts start a
+  sample or more apart settles over more passes.
+- `FK_MORPHO_CLU_REALIGN` realigns every `.morpho` cluster that joined clusters of the sort, whatever
+  its size.  Klusters' 64,000-spike limit on its automatic realign keeps the GUI responsive; a stage
+  run has no reason for it.  `morpho_clu.merged_places` takes `max_n=None` (no limit) by default.
+
 ## [0.131.0] — the morpho step realigns the clusters of `.morpho` that joined clusters of the sort
 
 ### Added

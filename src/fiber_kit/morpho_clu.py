@@ -194,11 +194,13 @@ def build(clu, clc, rows, tol=15.0, amp_tol=1.5, max_rmse=0.06):
                 atom_place={(units[i]["cluster"], units[i]["atom"]): int(place[i]) for i in range(len(units))})
 
 
-def merged_places(res, max_n=64000):
-    """The clusters of .morpho that joined two or more clusters of the sort and hold at most `max_n`
-    spikes (Klusters realigns no larger cluster after an edit): the ones a realign has to align, since
-    their parts were aligned apart.  Returns (ids, skipped ids above max_n)."""
+def merged_places(res, max_n=None):
+    """The clusters of .morpho that joined two or more clusters of the sort: the ones a realign has to
+    align, since their parts were aligned apart.  max_n (None = no limit) leaves larger ones out.
+    Returns (ids, ids left out above max_n)."""
     joined = [p for p in res["places"] if p["kind"] == "place" and len(p["clusters"]) > 1]
+    if max_n is None:
+        return [p["id"] for p in joined], []
     return ([p["id"] for p in joined if p["n"] <= max_n], [p["id"] for p in joined if p["n"] > max_n])
 
 
