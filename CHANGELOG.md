@@ -4,6 +4,22 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.136.0] — fiber-collide: the collisions inside kept clusters
+
+### Added
+- `fiber-collide`: every spike of every unit fitted as its unit (the local median template of its
+  time block -- nearest in drift when `fiber-morpho drift`'s table is there -- and the unit's own 3
+  modes of variation from its typical spikes) plus the best other unit at a lag of up to ±10 samples
+  whose spike lies mostly in the window.  Accepted against a null: the same search on each spike's
+  residual played backwards (quantile 0.995 per unit).  Writes a stage `<clu-stage>_coll`: the `.clu`
+  copied, the `.eap` made anew (partner class at its lag), the `.spkc` (fiber-spkc), and
+  `<base>.collide.<method>.<g>.<out>.tsv` with found vs independent-firing counts per pair; `--cap`.
+- On g7 0316 `-e` lowmix: the user's collision groups of 74 found at 84–100 % (74 + 75) and 55–69 %
+  (mixed); 74's large children at 1 %; 74 + 75 314 found vs 344 expected for independent firing.
+  Small partners are over-counted 4–25× (said in the log).
+- `test_collide.py` (14 checks; negative controls: nothing planted, a partner below `--b-min`,
+  lags beyond `--lag`, an output tag equal to the input).
+
 ## [0.135.0] — fiber-morpho drift: the shank's movement from the units' fitted cells
 
 ### Added

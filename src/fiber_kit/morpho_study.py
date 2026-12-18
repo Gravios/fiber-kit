@@ -1850,9 +1850,9 @@ def cmd_drift(args):
     if not os.path.exists(cp):
         raise SystemExit(f"[drift] no .clu at {cp}")
     clu = np.fromfile(cp, dtype=np.int32)[1:]
-    rr = nio.resolve_input(args.base, "res", args.group, [args.variant, "standard", ""])
+    rr = nio.resolve_any(args.base, "res", args.group, preferred=args.variant)
     rs = nio.resolve_input(args.base, "spk", args.group, nio.prefer_standard())
-    if rr is None or rs is None:
+    if rr is None or not rr.found or not rs.found:
         raise SystemExit(f"[drift] no .res or raw .spk for group {args.group}")
     res = np.fromfile(rr.path, dtype=np.int64)
     nchan = len(args.channels.split(","))
