@@ -4,6 +4,20 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.135.0] — fiber-morpho drift: the shank's movement from the units' fitted cells
+
+### Added
+- `fiber-morpho drift` (`morpho_drift`): one shared shift along the shank per time window, fitted to
+  the change of each localised unit's profile from its session profile by the change its model cell
+  predicts; several timescales (30 … 900 s) combined by least squares on 30 s bins with a random-walk
+  prior (step variance by marginal likelihood); each scale's noise measured from two disjoint halves
+  of the units.  Writes `<base>.morpho-drift.<method>.<g>.<tag>.tsv` (shift and posterior sd per bin);
+  `read_table`, `shift_at`.  docs/morphology.md "Drift along the shank".
+- g7 0316 reference sort: −5.5 … +5.7 um over 80 min, sd 0.8 um; reproduces the analysis of
+  2026-12-18 exactly.
+- `test_morpho_drift.py` (9 checks; negative controls: no drift, spikes shuffled in time, no window
+  with enough spikes).
+
 ## [0.134.0] — fiber-rounds merge: extended records (.spkx) for round-2 spikes on a round-1 spike
 
 ### Added

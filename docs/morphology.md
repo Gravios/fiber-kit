@@ -18,6 +18,7 @@ waveform variance a sorter sees is the cell, and how much is everything else.**
 - [Sub-commands](#sub-commands)
 - [Auditing a localisation](#auditing-a-localisation-fiber-morpho-localize---audit)
 - [A packed volume](#a-packed-volume-fiber-morpho-pack)
+- [Drift along the shank](#drift-along-the-shank-fiber-morpho-drift-0135)
 - [Results on the reference geometry](#results-on-the-reference-geometry)
 - [Afferent topology](#afferent-topology)
 - [Constraining merges: the physiological envelope](#constraining-merges-the-physiological-envelope)
@@ -116,6 +117,7 @@ fiber-morpho envelope --cells a.hoc --detect 50 --out envelope.npz
 fiber-morpho gate --envelope envelope.npz --templates candidates.npz
 
 fiber-morpho clu --base <session> --group 7 --tag fc_cluster      # the sort by place (below)
+fiber-morpho drift --base <session> --group 7 --tag fc_cluster    # the shank's movement (below)
 
 fiber-morpho identify --cells a.swc,b.swc --geometries "buzsaki64;np2-4shank-96x4;np2-4shank-384" \
     --noise-uv 10 --n-spikes 2000 --model-err 0.03 --out identify.npz
@@ -527,6 +529,39 @@ The intersection only splits and is not realigned.
 A place is only as sharp as the fits: compare `--tol` with the split-half `floor` of the
 sidecar and with the grid step.  Two cells can share a place, so `.morpho` proposes merges to be
 checked on the waveforms and cross-correlograms, not merges to accept.
+
+## Drift along the shank (`fiber-morpho drift`, 0.135)
+
+Once `localize` has placed the units, their cells say how every unit's profile (the normalised
+peak-to-peak per site) changes when the probe moves by d um along the shank.  `drift` fits one shared
+d per time window to the change of each unit's profile from its whole-session profile (anchored: a
+unit's static misfit cancels), at several timescales (`--scales`, default 30, 60, 120, 300, 900 s),
+and combines them by least squares on 30 s bins: each window's fit observes the mean drift over its
+bins with its noise variance, under a random-walk prior whose step variance the marginal likelihood
+picks.  Each scale's noise is measured from two disjoint halves of the units (even / odd), not from
+a bootstrap over spikes, which does not see what a unit does on its own.
+
+```bash
+fiber-morpho drift --base <session>-e --group 7 --variant stderiv --tag fc_cluster
+```
+
+- Units: whole-cluster fits with `--max-rmse` 0.07 or better and `--min-unit-spikes` 400; a window
+  uses a unit with `--min-spikes` 20 in it.  At least 4 units (two per half).
+- Cells: the simulated cells `fiber-morpho pack` keeps in `<root>.morpho-src.<g>.pyr.npz`
+  (`.inter.npz`), or `--morphologies` / `--inter` to simulate them (and keep them there).
+- `--apical` defaults to `tip`, as the localize stage (`FK_MORPHO_APICAL`): it must be the
+  orientation the units were localised with.  The other one gives a wrong, nearly flat trace (on
+  g7 0316: ±0.8 um instead of ±5.6).
+- Writes `<base>.morpho-drift.<method>.<g>.<tag>.tsv`: `t_start_s`, `t_end_s`, `shift_um` (relative to
+  the session's mean; + = the cells sit further from the first site), `sd_um` (posterior), `units`
+  (units in the 30 s bin); `#` lines name the units, each scale's noise and the prior.
+  `morpho_drift.read_table` / `shift_at` read it.
+
+On g7 0316 (the 39-unit reference sort, 12 units used): −5.5 … +5.7 um about the mean over 80 min,
+posterior sd 0.8 um; spikes shuffled in time give a flat trace (sd 0.2 um); a planted drift (20 um
+ramp, 6 um step, 3 um oscillation of 4 min) came back with an rms error of 0.94 um against 1.16 um for
+the best single scale.  The places come from a sort of the drifting recording; depth only (distance
+from the probe is not fitted); a sudden jump is spread over a few bins.
 
 ## A packed volume (`fiber-morpho pack`)
 

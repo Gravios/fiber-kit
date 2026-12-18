@@ -1818,6 +1818,98 @@ def cmd_clu(args):
     return 0
 
 
+def cmd_drift(args):
+    """fiber-morpho drift: the shank's movement along its axis from the units' fitted cells
+    (morpho_drift)."""
+    import os
+    try:
+        from . import morpho_drift as mdr
+    except ImportError:                                   # pragma: no cover
+        import morpho_drift as mdr
+    _session_fill(args, "drift", 32, filt=True)
+    if args.lo is None:
+        args.lo = 800.0
+    if args.hi is None:
+        args.hi = 1e9
+    if not args.channels or not args.probe:
+        raise SystemExit("[drift] no channels or probe: give --channels and --probe, or a <base>.yaml that has them")
+    xy, _tw = _orientation(args, "drift")
+    print(_orientation_line(args, xy, _tw))
+    cpos = args.cpos or nio.session_path(args.base, "fk-cpos", args.group, variant=args.variant, tag=args.tag)
+    if not os.path.exists(cpos):
+        raise SystemExit(f"[drift] no localize sidecar {cpos}: run fiber-morpho localize first")
+    with open(cpos, encoding="utf-8") as fh:
+        ln = [x.rstrip("\n").split("\t") for x in fh if not x.startswith("#") and x.strip()]
+    rows = [dict(zip(ln[0], x)) for x in ln[1:]]
+    rows = [r for r in rows if r.get("atom") == "-1" and r.get("chunk", "-1") == "-1" and "morphology" in r]
+    for r in rows:
+        for k in ("depth", "lateral", "rmse"):
+            r[k] = float(r[k])
+        r["x"] = float(r.get("x", 0) or 0); r["rot"] = float(r.get("rot", 0) or 0); r["n"] = int(r["n"])
+    cp = nio.session_path(args.base, "clu", args.group, args.variant, args.tag)
+    if not os.path.exists(cp):
+        raise SystemExit(f"[drift] no .clu at {cp}")
+    clu = np.fromfile(cp, dtype=np.int32)[1:]
+    rr = nio.resolve_input(args.base, "res", args.group, [args.variant, "standard", ""])
+    rs = nio.resolve_input(args.base, "spk", args.group, nio.prefer_standard())
+    if rr is None or rs is None:
+        raise SystemExit(f"[drift] no .res or raw .spk for group {args.group}")
+    res = np.fromfile(rr.path, dtype=np.int64)
+    nchan = len(args.channels.split(","))
+    spk = np.memmap(rs.path, dtype=np.int16, mode="r").reshape(-1, args.nsamp, nchan)
+    if not (len(res) == len(clu) == len(spk)):
+        raise SystemExit(f"[drift] .res {len(res)}, .clu {len(clu)}, .spk {len(spk)} rows: not one sort")
+    keep = [r for r in rows if r["rmse"] <= args.max_rmse and int((clu == int(r["cluster"])).sum()) >= args.min_unit_spikes]
+    print(f"drift: {len(keep)} of {len(rows)} fitted units with rmse <= {args.max_rmse:g} and >= "
+          f"{args.min_unit_spikes} spikes: {', '.join(r['cluster'] for r in keep)}")
+    if len(keep) < 4:
+        raise SystemExit("[drift] fewer than 4 units to fit: the halves that measure the noise need 2 each")
+    cache = fml_names(args)["cache"]
+    if args.morphologies:
+        src = _pack_sources(_pack_paths(args.morphologies), {}, args.kind, args.jobs, cache + ".pyr.npz", "pyramidal")
+        if args.inter:
+            src = list(src) + list(_pack_sources(_pack_paths(args.inter), {}, args.inter_kind, args.jobs,
+                                                 cache + ".inter.npz", "interneurons"))
+    else:
+        src = []
+        for ext in (".pyr.npz", ".inter.npz"):
+            if os.path.exists(cache + ext):
+                src += list(mpk.load_sources(cache + ext))
+        if not src:
+            raise SystemExit(f"[drift] no simulated cells at {cache}.pyr.npz: give --morphologies (as localize "
+                             "had them), or run fiber-morpho pack, which keeps them there")
+    dgrid = np.arange(-args.range, args.range + args.dstep / 2, args.dstep)
+    dM = mdr.model_changes(src, keep, xy, dgrid, args.sr, args.lo, args.hi, args.nsamp)
+    miss = [r["cluster"] for r in keep if int(r["cluster"]) not in dM]
+    if miss:
+        print(f"  [warn] no simulated cell for the morphology of {', '.join(miss)}: left out")
+    units = [mdr.Unit(c, res[clu == c] / args.sr, np.flatnonzero(clu == c), spk, dM[c]) for c in sorted(dM)]
+    T = float(res.max()) / args.sr
+    scales = tuple(float(v) for v in args.scales.split(","))
+    try:
+        x, sd, q, cnt, noise = mdr.run(units, T, dgrid, scales, args.min_spikes)
+    except mdr.DriftError as e:
+        raise SystemExit(f"[drift] {e}") from None
+    out = args.out or nio.session_path(args.base, "morpho-drift", args.group, variant=args.variant, tag=args.tag) + ".tsv"
+    head = [f"fiber-morpho drift of {os.path.basename(args.base)} group {args.group}, {args.variant}.{args.tag}",
+            f"units: {', '.join(str(u.cluster) for u in units)} (sidecar {os.path.basename(cpos)})",
+            f"filter {args.lo:g}..{args.hi:g} Hz; shifts {dgrid[0]:g}..{dgrid[-1]:g} um step {args.dstep:g}",
+            "scales (s): noise variance of one half of the units, um^2 (median units per window, windows): "
+            + "; ".join(f"{s:g}: {noise[s][0]:.2f} ({noise[s][1]:g}, {noise[s][2]})" for s in scales),
+            f"random-walk step variance {q:.3g} um^2 per {min(scales):g} s (marginal likelihood)",
+            "shift: + = the cells sit further from the first site than on average"]
+    mdr.write_table(out, x, sd, cnt, min(scales), head)
+    print(f"drift: {x.min():+.1f}..{x.max():+.1f} um about the mean; posterior sd median {np.median(sd):.2f} um; "
+          f"step variance {q:.3g} um^2 per {min(scales):g} s")
+    print(f"wrote {out}")
+    return 0
+
+
+def fml_names(args):
+    root = nio.parse_signal_base(args.base)[0]
+    return dict(cache=nio.session_path(root, "morpho-src", args.group))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="fiber-morpho",
@@ -2177,6 +2269,38 @@ def main(argv=None):
     cl.add_argument("--out", default="morpho", help="tag of the sort by place; the intersection is <out>-<tag>")
     mcl.add_args(cl)
     cl.set_defaults(func=cmd_clu)
+
+    dr = sub.add_parser("drift", help="the shank's movement along its axis, from the units' fitted cells: "
+                        "<base>.morpho-drift.<variant>.<g>.<tag>.tsv")
+    dr.add_argument("--base", required=True); dr.add_argument("--group", type=int, required=True)
+    dr.add_argument("--variant", default="stderiv", help="method of the sort")
+    dr.add_argument("--tag", default="fc_cluster", help="stage of the sort that was localised")
+    dr.add_argument("--cpos", default=None, help="the localize sidecar (default: <base>.fk-cpos.<variant>.<group>.<tag>)")
+    dr.add_argument("--lineage", default=None, help="cleaning codes of the recording (as localize)")
+    dr.add_argument("--probe", default=None, help="default: the one(s) <base>.yaml names")
+    dr.add_argument("--channels", default=None, help="default: the group's, from <base>.yaml")
+    dr.add_argument("--nsamp", type=int, default=None); dr.add_argument("--sr", type=float, default=None)
+    dr.add_argument("--lo", type=float, default=None, help="the recording's high-pass, Hz (default: ndm_hipass's)")
+    dr.add_argument("--hi", type=float, default=None, help="its low-pass, Hz (default: none)")
+    dr.add_argument("--apical", choices=("tip", "surface"), default=os.environ.get("FK_MORPHO_APICAL", "tip"),
+                    help="as in localize, whose stage default is tip (FK_MORPHO_APICAL); the same orientation "
+                         "the units were localised with -- the other one gives a wrong, nearly flat trace")
+    dr.add_argument("--flip-y", default=None, dest="flip_y", help="as in localize")
+    dr.add_argument("--morphologies", default=None,
+                    help="the cells localize had (simulated and kept in <root>.morpho-src.<g>.pyr.npz); "
+                         "default: that file as fiber-morpho pack left it")
+    dr.add_argument("--inter", default=None, help="interneuron morphologies (.inter.npz)")
+    dr.add_argument("--kind", default="pyramidal"); dr.add_argument("--inter-kind", default="pvbasket", dest="inter_kind")
+    dr.add_argument("--jobs", type=int, default=-1)
+    dr.add_argument("--max-rmse", type=float, default=0.07, dest="max_rmse", help="units with a worse fit are not used")
+    dr.add_argument("--min-unit-spikes", type=int, default=400, dest="min_unit_spikes")
+    dr.add_argument("--min-spikes", type=int, default=20, dest="min_spikes",
+                    help="spikes of a unit a window needs to use it")
+    dr.add_argument("--scales", default="30,60,120,300,900", help="window lengths, s; the shortest is the bin")
+    dr.add_argument("--range", type=float, default=40.0, help="largest shift tried, um")
+    dr.add_argument("--dstep", type=float, default=1.0, help="shift step, um")
+    dr.add_argument("--out", default=None, help="the table (default <base>.morpho-drift.<variant>.<g>.<tag>.tsv)")
+    dr.set_defaults(func=cmd_drift)
 
     a = ap.parse_args(argv)
     return a.func(a)
