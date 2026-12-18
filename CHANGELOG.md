@@ -4,6 +4,29 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.137.0] — fiber-autosort: small fragments grouped by their medians (also a Klusters plugin)
+
+### Added
+- `fiber-autosort`: the curator's loop on low-amplitude fragments.  Each cluster of `--min-n` spikes
+  or more is realigned to its own median (shifts ±2 in 0.25 steps, amplitude scale 0.8–1.25) and
+  pruned for its median (median + 3 MAD of the residual; no spike is dropped); then the pair whose
+  medians agree best on the deepest `--top-ch` channels (or `--channels`) is merged, realigned and
+  pruned again, while the relative difference (residual of one median fitted by the other over its
+  energy, the larger of the two ways) stays under `--thr` (0.12) and the trough ratio over
+  `--min-ratio`.  A channel outside the comparison where the medians differ by more than `--veto-k`
+  standard errors of a median difference and `--veto-frac` of the larger trough vetoes the merge.
+  Writes `<clu-stage>_autosort` (each group under its smallest id, the `.clc` kept or a child per
+  original cluster, the `.clp`, `<base>.autosort.<method>.<g>.<out>.tsv`).
+- Klusters plugin `klusters/fiber-autosort.yaml` (`fk install klusters-plugin`): a recluster on the
+  sub-session of the selected clusters; `%final` holds the groups and a `.clc` beside it the selected
+  clusters as their children.
+- On g7 0316 `-e` (168 low-amplitude clusters, 20 of which the curator built 4 units from): the
+  curator's pairs at precision 1.00 / recall 0.49 (`--thr` 0.12), 0.66 (0.16), 0.79 (0.20); without
+  the veto 0.62 / 0.34 at 0.12.
+- `test_autosort.py` (19 checks; negative controls: no veto lets two cells alike on channels 1-3
+  merge, `--thr` 0.005 merges nothing, `--max-depth` below the troughs, noise-only fragments, an
+  output tag equal to the input).
+
 ## [0.136.0] — fiber-collide: the collisions inside kept clusters
 
 ### Added

@@ -1,0 +1,155 @@
+"""fiber-autosort (0.137.0): small fragments grouped by the agreement of their realigned medians.
+
+Synthetic session (32 samples x 8 channels): low-amplitude cells cut into fragments of 25-80 spikes,
+each fragment misaligned by its own offset (-1.5..+1.5 samples) and scaled by 0.9-1.1:
+  A: trough on channels 1-3 (0.7 / 1.0 / 0.8), 5 fragments;
+  B: A's channels 1-3, plus a trough on channel 6 (0.5) -- alike where the spike is largest;
+  C: other ratios on channels 1-3 (1.0 / 0.6 / 0.3), 4 fragments;
+  D: a large unit elsewhere on the shank (2,000 spikes).
+Checks:
+  * A's, B's and C's fragments each form one group; no group mixes cells; D stays alone;
+  * channel 6 vetoes A + B;
+  * the command: stage <in>_autosort (.clu relabelled to the smallest member id, .clc a child per
+    original cluster, .clp, the report); Klusters plugin mode: %final with one id per group from 2 and a
+    .clc beside it whose children are the original clusters;
+  * NEGATIVE CONTROLS: --veto-k 0 lets A and B merge; --thr 0.005 merges nothing; --max-depth below the
+    cells' troughs leaves them alone; fragments of pure noise do not join a cell.
+"""
+import os
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, "..", "src")
+sys.path.insert(0, SRC)
+from fiber_kit import fiber_autosort as fa, neuro_io as nio      # noqa: E402
+
+NS, NC, PEAK = 32, 8, 13
+fails = 0
+
+
+def check(name, cond, detail=""):
+    global fails
+    print(("  ok   " if cond else "  FAIL ") + name + ("" if cond else f"  [{detail}]"))
+    fails += not cond
+
+
+def shape(off=0.0):
+    s = np.arange(NS) - PEAK - off
+    return -np.exp(-0.5 * (s / 1.5) ** 2) + 0.35 * np.exp(-0.5 * ((s - 5) / 2.5) ** 2)
+
+
+def session(rng):
+    prof = {"A": [0.7, 1.0, 0.8, 0.05, 0.05, 0.05, 0.05, 0.05],
+            "B": [0.7, 1.0, 0.8, 0.05, 0.05, 0.5, 0.05, 0.05],
+            "C": [1.0, 0.6, 0.3, 0.05, 0.05, 0.05, 0.05, 0.05],
+            "D": [0.05, 0.05, 0.05, 0.3, 0.8, 1.0, 0.6, 0.2]}
+    amp = {"A": 160, "B": 160, "C": 170, "D": 700}
+    nfrag = {"A": 5, "B": 3, "C": 4, "D": 1}
+    W, clu, cell = [], [], []
+    cid = 2
+    for u in "ABCD":
+        for _f in range(nfrag[u]):
+            n = 2000 if u == "D" else int(rng.integers(25, 81))
+            off, sc = rng.uniform(-1.5, 1.5), rng.uniform(0.9, 1.1)
+            for _ in range(n):
+                w = amp[u] * sc * rng.normal(1, 0.05) * np.outer(shape(off + rng.normal(0, 0.25)), prof[u])
+                W.append(w + rng.normal(0, 18, (NS, NC))); clu.append(cid); cell.append(u)
+            cid += 1
+    for _f in range(3):                                           # fragments of noise only
+        for _ in range(40):
+            W.append(rng.normal(0, 18, (NS, NC))); clu.append(cid); cell.append("noise")
+        cid += 1
+    o = rng.permutation(len(clu))
+    return (np.clip(np.array(W)[o], -32000, 32000).astype(np.int16), np.array(clu)[o], np.array(cell)[o])
+
+
+def cells_of(groups, clu, cell):
+    first = {int(c): cell[clu == c][0] for c in np.unique(clu)}
+    return [sorted({first[m] for m in g}) for g in groups], first
+
+
+def main():
+    rng = np.random.default_rng(3)
+    spk, clu, cell = session(rng)
+    print("autosort()")
+    r = fa.autosort(clu, spk)
+    kinds, first = cells_of(r["groups"], clu, cell)
+    for u in "ABC":
+        frags = sorted(c for c, k in first.items() if k == u)
+        g = [g for g in r["groups"] if frags[0] in g][0]
+        check(f"{u}'s {len(frags)} fragments form one group", sorted(g) == frags, f"{g} vs {frags}")
+    check("no group mixes cells (noise fragments aside)", all(len([k for k in ks if k != "noise"]) <= 1 for ks in kinds),
+          str(kinds))
+    d = [c for c, k in first.items() if k == "D"][0]
+    check("the large unit D stays alone", [d] in r["groups"])
+    nz = [c for c, k in first.items() if k == "noise"]
+    check("NEGATIVE CONTROL: fragments of pure noise do not join a cell",
+          all(all(first[m] == "noise" for m in g) for g in r["groups"] if set(g) & set(nz)))
+    check("channel 6 vetoes merges of A with B", r["vetoed"] > 0)
+    r0 = fa.autosort(clu, spk, veto_k=0)
+    a0 = [c for c, k in first.items() if k == "A"][0]
+    b0 = [c for c, k in first.items() if k == "B"][0]
+    ga = [g for g in r0["groups"] if a0 in g][0]
+    check("NEGATIVE CONTROL: --veto-k 0 lets A and B merge", b0 in ga, str(r0["groups"]))
+    r1 = fa.autosort(clu, spk, thr=0.005)
+    check("NEGATIVE CONTROL: --thr 0.005 merges nothing", not r1["merges"], str(r1["merges"][:3]))
+    r2 = fa.autosort(clu, spk, max_depth=50)
+    check("NEGATIVE CONTROL: --max-depth below the cells' troughs leaves them alone", not r2["merges"])
+    check("relabel: every member takes the group's smallest id",
+          all((fa.relabel(clu, r["groups"])[np.isin(clu, g)] == g[0]).all() for g in r["groups"]))
+
+    print("the command")
+    with tempfile.TemporaryDirectory() as td:
+        b = os.path.join(td, "s")
+        with open(b + ".yaml", "w") as fh:
+            fh.write("acquisitionSystem: {nChannels: 8, samplingRate: 32552, nBits: 16}\n"
+                     "spikeDetection:\n  channelGroups:\n    - channels: [0, 1, 2, 3, 4, 5, 6, 7]\n"
+                     f"      nSamples: {NS}\n      peakSampleIndex: {PEAK}\n")
+        nio.write_res_file(nio.session_path(b, "res", 1, variant="stderiv"), np.arange(len(clu), dtype=np.int64) * 977)
+        nio.write_clu_file(nio.session_path(b, "clu", 1, variant="stderiv", tag="cur"), clu)
+        spk.tofile(nio.session_path(b, "spk", 1, variant="standard"))
+        env = dict(os.environ, PYTHONPATH=SRC)
+        p = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_autosort", b, "1", "--clu-stage", "cur"],
+                           capture_output=True, text=True, env=env)
+        check("fiber-autosort runs", p.returncode == 0, p.stderr[-800:])
+        q = lambda k, t: nio.session_path(b, k, 1, variant="stderiv", tag=t)     # noqa: E731
+        new = np.asarray(nio.read_clu_file(q("clu", "cur_autosort"))[1])
+        check("stage cur_autosort: the .clu is the groups under their smallest id", np.array_equal(new, fa.relabel(clu, r["groups"])))
+        clc = np.asarray(nio.read_clu_file(q("clc", "cur_autosort"))[1])
+        clp = np.asarray(nio.read_clu_file(q("clp", "cur_autosort"))[1])
+        check("... a child per original cluster, each under its group (.clp)",
+              all(len(np.unique(clc[clu == c])) == 1 for c in np.unique(clu))
+              and len(np.unique(clc)) == len(np.unique(clu)) and all(clp[a - 1] == new[clc == a][0] for a in np.unique(clc) if a > 1))
+        check("... and the report", os.path.exists(q("autosort", "cur_autosort") + ".tsv"))
+        p = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_autosort", b, "1", "--clu-stage", "cur", "--out", "cur"],
+                           capture_output=True, text=True, env=env)
+        check("NEGATIVE CONTROL: --out equal to --clu-stage is refused", p.returncode != 0)
+        # Klusters plugin mode: the sub-session's seed has no stage tag
+        sub = os.path.join(td, "s--sel--t")
+        for ext in ("yaml",):
+            with open(b + "." + ext) as fi, open(sub + "." + ext, "w") as fo:
+                fo.write(fi.read())
+        spk.tofile(nio.session_path(sub, "spk", 1, variant="standard"))
+        nio.write_clu_file(nio.session_path(sub, "clu", 1, variant="stderiv"), clu)
+        final = sub + ".clu.klusters.1"
+        p = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_autosort", sub, "1", "--clu-method", "stderiv",
+                            "--final-clu", final], capture_output=True, text=True, env=env, cwd=td)
+        check("plugin mode runs and writes %final", p.returncode == 0 and os.path.exists(final), p.stderr[-800:])
+        if os.path.exists(final):
+            lab = np.asarray(nio.read_clu_file(final)[1])
+            check("... one id per group, all >= 2", (lab >= 2).all() and len(np.unique(lab)) == len(r["groups"])
+                  + len([c for c in np.unique(clu) if c not in {m for g in r["groups"] for m in g}]))
+            fc = np.asarray(nio.read_clu_file(sub + ".clc.klusters.1")[1])
+            check("... the .clc beside it: the original clusters as children",
+                  all(len(np.unique(fc[clu == c])) == 1 for c in np.unique(clu)) and len(np.unique(fc)) == len(np.unique(clu))
+                  and os.path.exists(sub + ".clp.klusters.1"))
+    print(f"test_autosort: {'PASS' if not fails else 'FAIL'} ({fails} failed)")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,117 @@
+#  fiber-autosort  -  a Klusters plugin descriptor (neurosuite-3 Klusters, src/klusters/docs/PLUGIN_API.md).
+#
+#  Kind `recluster`: Klusters writes the selected clusters' spikes as a SUB-SESSION, runs the command on
+#  it and reads the .clu named by %final back by spike order; its clusters replace the selection (one undo
+#  step).  A .clc beside %final installs the children: here the selected clusters themselves, so each
+#  merged group comes back with its origins as children.
+#
+#  What it runs: fiber-kit's fiber-autosort stage -- the curator's loop on low-amplitude fragments:
+#  each selected cluster realigned to its own median (sub-sample shifts) and pruned, then the two whose
+#  medians agree best where the spike is (the deepest channels, best shift, amplitude scale near 1) merged,
+#  realigned and pruned again, until no pair agrees within thr.  A channel outside the comparison that
+#  differs between two medians vetoes their merge (two cells alike only where the spike is largest).
+#
+#  Install:   fk install klusters-plugin        (copies this file into Klusters' plugin directory)
+#  Then:      select the small clusters to sort (and the clusters they might belong to), Plugins > fiber-autosort.
+#
+#  No config file: the parameters below are the stage's flags (docs/stages.md, `fiber-autosort`).
+program:
+  name: fiber-autosort
+  parameters:
+    - name: thr
+      value: 0.12
+      status: Optional
+      type: real
+      min: 0.01
+      max: 1
+      step: 0.01
+      help: "Largest relative difference of two medians that merge (residual of one fitted by the other over its energy). 0.12 merged no two units on g7 0316; 0.16-0.20 merges more and joins more clusters."
+    - name: top-ch
+      value: 3
+      status: Optional
+      type: int
+      min: 1
+      max: 64
+      help: "Channels compared: the deepest of the larger median (ignored when channels is set)."
+    - name: channels
+      value: ""
+      status: Optional
+      type: text
+      help: "Channels compared, 1-based within the group, e.g. 1,2,3 (empty = the top-ch deepest)."
+    - name: veto-k
+      value: 4
+      status: Optional
+      type: real
+      min: 0
+      max: 50
+      step: 0.5
+      help: "A channel outside the comparison vetoes a merge when the medians differ there by more than this many standard errors (0 = no veto)."
+    - name: veto-frac
+      value: 0.25
+      status: Optional
+      type: real
+      min: 0
+      max: 1
+      step: 0.05
+      help: "... and by more than this fraction of the larger trough."
+    - name: min-ratio
+      value: 0.75
+      status: Optional
+      type: real
+      min: 0
+      max: 1
+      step: 0.05
+      help: Smallest trough ratio of two medians that merge.
+    - name: min-n
+      value: 10
+      status: Optional
+      type: int
+      min: 2
+      max: 100000
+      help: "Smallest cluster that is compared; a smaller one comes back as it was."
+    - name: max-depth
+      value: 0
+      status: Optional
+      type: real
+      min: 0
+      max: 100000
+      help: "Clusters whose median trough is deeper than this (ADC units) come back as they were; 0 = all."
+    - name: half-win
+      value: 8
+      status: Optional
+      type: int
+      min: 2
+      max: 64
+      help: Samples each side of the trough that are compared.
+    - name: max-shift
+      value: 2
+      status: Optional
+      type: real
+      min: 0
+      max: 8
+      step: 0.25
+      help: Largest realignment shift (samples).
+    - name: prune-k
+      value: 3
+      status: Optional
+      type: real
+      min: 0
+      max: 10
+      step: 0.5
+      help: "Spikes beyond median + k x 1.4826 MAD of the realignment residual are left out of the median (nothing is dropped; 0 = none)."
+    - name: clu-method
+      value: "%variant"
+      status: Optional
+      help: "Waveform variant of the run (%variant = the open clustering's); the medians are taken on the raw .spk.standard."
+  help: |-
+    Group the selected clusters whose median waveforms agree where the spike is: each realigned to its own
+    median and pruned, then merged greedily (best sub-sample shift, amplitude scale near 1) while the
+    relative difference stays under thr; another channel that differs vetoes a merge.  The groups replace
+    the selection; the selected clusters come back as their children.  One undo step.
+klusters:
+  kind: recluster
+  input: subsession
+  produces: clu
+  integration: recluster-integrate
+  selection: clusters
+  command: "fiber-autosort %base %group --final-clu %final %params"

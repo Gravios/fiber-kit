@@ -97,6 +97,46 @@ def autoclean_plugin(doc, td, env):
     check(len(np.unique(lab[six])) == 1, "NEGATIVE CONTROL: the clean cluster comes back whole")
 
 
+def autosort_plugin(doc, td, env):
+    """The fiber-autosort descriptor: its parameters are flags of the stage, and the argv Klusters builds runs
+    the stage on a sub-session (a seed .clu without a stage tag) and delivers %final with a .clc beside it."""
+    import numpy as np
+    import test_autosort as TS
+    from fiber_kit import fiber_autosort as fas, neuro_io as nio
+    import contextlib, io
+    with contextlib.redirect_stdout(io.StringIO()) as hlp, contextlib.suppress(SystemExit):
+        fas.main(["--help"])
+    names = [p["name"] for p in doc["program"]["parameters"]]
+    check(all(("--" + n) in hlp.getvalue() for n in names),
+          "fiber-autosort.yaml: every parameter is a flag of the stage: " + str([n for n in names if ("--" + n) not in hlp.getvalue()]))
+    check(doc["klusters"].get("integration") == "recluster-integrate" and "config" not in names,
+          "fiber-autosort.yaml integrates as a recluster and needs no config file")
+    sub = os.path.join(td, "asub"); os.makedirs(sub)
+    spk, clu, cell = TS.session(np.random.default_rng(5))
+    sbase = os.path.join(sub, "syn--sel--t")
+    with open(sbase + ".yaml", "w") as fh:
+        fh.write("acquisitionSystem: {nChannels: 8, samplingRate: 32552, nBits: 16}\n"
+                 "spikeDetection:\n  channelGroups:\n    - channels: [0, 1, 2, 3, 4, 5, 6, 7]\n"
+                 f"      nSamples: {TS.NS}\n      peakSampleIndex: {TS.PEAK}\n")
+    spk.tofile(nio.session_path(sbase, "spk", 1, variant="standard"))
+    nio.write_clu(sbase, 1, clu, variant="stderiv", tag="")
+    final = f"{sbase}.clu.klusters.1"
+    ctx = {"group": "1", "base": os.path.basename(sbase), "final": final, "variant": "stderiv", "tag": "", "dir": sub}
+    argv = klusters_argv(doc, {"thr": "0.12"}, ctx)
+    check(argv[0] == "fiber-autosort" and "--final-clu" in argv and "--thr" in argv and "--clu-method" in argv
+          and "--channels" not in argv,
+          "fiber-autosort.yaml: the command is the stage with --final-clu and the dialog's parameters; an empty "
+          "channels is left out (" + " ".join(argv[:5]) + ")")
+    r = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_autosort"] + argv[1:], cwd=sub, env=env,
+                       capture_output=True, text=True, timeout=300)
+    ok = r.returncode == 0 and os.path.exists(final) and os.path.exists(final.replace(".clu.", ".clc.", 1))
+    check(ok, "fiber-autosort.yaml: Klusters' argv runs the stage on the sub-session and writes %final and its .clc", r.stdout + r.stderr)
+    if ok:
+        lab = np.asarray(nio.read_clu_file(final)[1], np.int64)
+        check(len(lab) == len(clu) and (lab >= 2).all() and len(np.unique(lab)) < len(np.unique(clu)),
+              "... one id per sub-session spike, none 0 or 1, fewer clusters than were selected")
+
+
 def klusters_argv(doc, params, ctx):
     """PluginRegistry::buildArgv for a command template, with paramArgs' rules."""
     pargs = []
@@ -205,6 +245,9 @@ def main():
             params = {}
             if f == "fiber-autoclean.yaml":
                 autoclean_plugin(root, td, env)
+                continue
+            if f == "fiber-autosort.yaml":
+                autosort_plugin(root, td, env)
                 continue
             if f == "fiber-kit-manifold.yaml":
                 params = {"FK_MANIFOLD_CHANNELS": "full", "FK_MANIFOLD_WINDOW_MIN": "30"}   # what the run dialog holds

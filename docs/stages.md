@@ -2219,6 +2219,63 @@ Positional: `base`, `elec`
 | `--cap` | `0.0` | keep at most this many times the collisions independent firing gives a pair (highest gains first); 0 = no cap (a pair that locks would be cut) |
 | `--spkc` | `1` | 1 = write the stage's .spkc (fiber-spkc) |
 | `--seed` | `0` |  |
+### `fiber-autosort`
+
+Small fragments of a sort grouped by their median waveforms (0.137.0): the curator's loop on low-amplitude
+units, automated.  Each cluster of `--min-n` spikes or more (not in `--skip`, its median trough not deeper
+than `--max-depth` when that is set) is realigned to its own median -- shifts up to `--max-shift` in
+`--shift-step` steps, the Fourier shift of the mirror-padded window, an amplitude scale in
+`--amp-lo`..`--amp-hi` -- on `--half-win` samples each side of the trough, and its spikes beyond median +
+`--prune-k` MAD of the residual are left out of its median (no spike is dropped).  Then the two clusters
+whose medians agree best are merged, the group realigned and pruned again, and so on, while their
+relative difference -- the residual energy of one median fitted by the other at the best shift and scale,
+over its own energy, the larger of the two ways -- is under `--thr` and their trough ratio over
+`--min-ratio`.  The comparison is on the `--top-ch` deepest channels of the larger median, or on
+`--channels`.  The other channels can veto: when the two medians differ there by more than `--veto-k`
+standard errors of a median difference and by more than `--veto-frac` of the larger trough, they are two
+cells alike only where the spike is largest.  A measure scaled by the noise of a median is not used: it
+stops merging as a group grows.
+
+Writes the stage `<out>` (default `<clu-stage>_autosort`): the `.clu` with each group under the smallest
+id of its members; the `.clc` of the sort kept (whole clusters merge, so its children stay nested) or,
+with no hierarchy, one child per original cluster; the `.clp`; and `<base>.autosort.<method>.<g>.<out>.tsv`
+(the groups and the merges in order with their difference and trough ratio).
+
+**In Klusters**: `fk install klusters-plugin` also installs `fiber-autosort.yaml`.  Select the small
+clusters (and the clusters they may belong to) and run *Plugins > fiber-autosort*: the groups replace the
+selection (one undo step) and the selected clusters come back as their children (the `.clc` written
+beside `%final`).
+
+On g7 0316 `-e` (a lowmix sort; the 168 clusters of 10 spikes or more in the amplitude range of four units
+the curator then built by hand from 20 of them): the curator's pairs come out at precision 1.00 and
+recall 0.49 at `--thr` 0.12 (0.66 at 0.16, 0.79 at 0.20), joining 11 (27, 53) other clusters the curator
+had kept apart or not reached; without the veto, precision 0.62 and recall 0.34 at 0.12.  10–30 s.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` | `stderiv` | method the clu stems from |
+| `--clu-stage` | `""` | the sort: <base>.clu.<method>.<g>.<stage> ('' = no stage tag) |
+| `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_autosort) |
+| `--final-clu` | — | Klusters plugin mode (klusters/fiber-autosort.yaml): the input is the sub-session's seed .clu; the groups are written to PATH (one id per group, from 2) with a .clc beside it whose children are the selected clusters |
+| `--min-n` | `10` | smallest cluster that is compared |
+| `--max-depth` | `0.0` | clusters whose median trough is deeper than this (ADC units) are left as they are; 0 = all |
+| `--channels` | `""` | channels compared, 1-based within the group ('1,2,3'); '' = the --top-ch deepest of the larger median |
+| `--top-ch` | `3` | channels compared when --channels is not given |
+| `--half-win` | `8` | samples each side of the trough compared |
+| `--max-shift` | `2.0` | largest realignment shift, samples |
+| `--shift-step` | `0.25` | shift step, samples |
+| `--amp-lo` | `0.8` | smallest amplitude scale of a fit |
+| `--amp-hi` | `1.25` | largest amplitude scale of a fit |
+| `--prune-k` | `3.0` | spikes beyond median + k x 1.4826 MAD of the realignment residual are left out of the median (0 = none) |
+| `--thr` | `0.12` | largest relative difference of two medians that merge |
+| `--min-ratio` | `0.75` | smallest trough ratio of two medians that merge |
+| `--veto-k` | `4.0` | a channel outside the comparison vetoes a merge above this many standard errors (0 = no veto) |
+| `--veto-frac` | `0.25` | ... and above this fraction of the larger trough |
+| `--max-spikes` | `3000` | spikes per cluster or group its median is taken on |
+| `--skip` | `0,1` | clusters left as they are (noise) |
+| `--seed` | `0` |  |
 ### `fiber-spkc`
 
 Write a stage's sparse `.spkc` (0.70.0): every collision row -- two or more template classes in

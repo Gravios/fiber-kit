@@ -170,7 +170,7 @@ def main():
               "descriptor's config default points at that copy")
         check(sorted(os.listdir(os.path.join(tmp, "plug"))) == sorted(ps.KLUSTERS_PLUGIN_FILES)
               and "fiber-autoclean.yaml" in ps.KLUSTERS_PLUGIN_FILES,
-              "the descriptor folder holds the three descriptors only (Klusters reads every *.yaml there)")
+              "the descriptor folder holds the shipped descriptors only (Klusters reads every *.yaml there)")
         with open(cfg) as fh:
             ky = fh.read()
         check("fiber-rdr" not in [ln.strip()[:30] for ln in ky.splitlines() if ln.strip().startswith("- {stage")]
