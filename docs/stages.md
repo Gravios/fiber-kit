@@ -2249,7 +2249,10 @@ beside `%final`).
 On g7 0316 `-e` (a lowmix sort; the 168 clusters of 10 spikes or more in the amplitude range of four units
 the curator then built by hand from 20 of them): the curator's pairs come out at precision 1.00 and
 recall 0.49 at `--thr` 0.12 (0.66 at 0.16, 0.79 at 0.20), joining 11 (27, 53) other clusters the curator
-had kept apart or not reached; without the veto, precision 0.62 and recall 0.34 at 0.12.  10–30 s.
+had kept apart or not reached; without the veto, precision 0.62 and recall 0.34 at 0.12.
+
+Speed (0.138.0): 14 s for 421 clusters on one core (65 s in 0.137.0, the same groups).  `--jobs` spreads the
+first realignment of every cluster over processes (the merges stay sequential); `--gpu` realigns on CuPy.
 
 Positional: `base`, `elec`
 
@@ -2276,6 +2279,8 @@ Positional: `base`, `elec`
 | `--max-spikes` | `3000` | spikes per cluster or group its median is taken on |
 | `--skip` | `0,1` | clusters left as they are (noise) |
 | `--seed` | `0` |  |
+| `--jobs` (`-j`) | `1` | processes for the first pass, one realignment per cluster (0 = one per core). The merges that follow are sequential; the result does not depend on it |
+| `--gpu` | flag (off) | realign on the GPU (CuPy, the [gpu] extra; FIBER_KIT_GPU as for the other stages); the CPU without a device |
 ### `fiber-spkc`
 
 Write a stage's sparse `.spkc` (0.70.0): every collision row -- two or more template classes in

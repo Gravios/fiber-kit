@@ -20,6 +20,11 @@ precision 1.00 / recall 0.49 at --thr 0.12 (0.66 at 0.16, 0.79 at 0.20), joining
 clusters the curator had kept apart or not reached.  Without the veto (--veto-k 0) the same --thr
 gives precision 0.62 / recall 0.34 and joins 27.
 
+Speed (0.138.0): moving the spikes by the sub-sample shifts is one matrix product (the Fourier shift of the
+mirror-padded window applied to unit impulses once), the pair comparisons are vectorised one group against
+all, and the pair table is an array: 14 s instead of 65 s for 421 clusters on one core, the same groups.
+--jobs spreads the first realignment of every cluster over processes; --gpu realigns on CuPy.
+
 Writes (standalone) the stage <out> (default <clu-stage>_autosort): the .clu with each group under the
 smallest id of its members, the .clc kept (its children stay under their clusters; with no hierarchy,
 one child per original cluster), the .clp rebuilt, and <base>.autosort.<method>.<g>.<out>.tsv (the
@@ -43,36 +48,58 @@ except ImportError:                                       # pragma: no cover
 
 
 # ── waveforms ────────────────────────────────────────────────────────────────────────────────────────
-def shifted(W, shifts, centre, half):
+_KCACHE = {}
+
+
+def shift_matrix(ns, shifts, lo, hi):
+    """(nshift, hi-lo, ns): the linear map from a window of ns samples to its samples lo..hi-1 moved by each
+    shift -- the Fourier shift of the mirror-padded window, applied to unit impulses once and cached, so
+    moving n spikes is one matrix product instead of 2 x nshift FFTs per call."""
+    key = (int(ns), tuple(np.round(np.asarray(shifts, float), 9)), int(lo), int(hi))
+    if key not in _KCACHE:
+        E = np.eye(ns)
+        F = np.fft.rfft(np.concatenate([E, E[::-1]], axis=0), axis=0)          # (ns+1, ns): one impulse per column
+        f = np.fft.rfftfreq(2 * ns)[:, None]
+        _KCACHE[key] = np.stack([np.fft.irfft(F * np.exp(-2j * np.pi * f * s), n=2 * ns, axis=0)[:ns][lo:hi]
+                                 for s in shifts])
+    return _KCACHE[key]
+
+
+def shifted(W, shifts, centre, half, xp=np):
     """W (n, nsamp, nchan) -> (nshift, n, 2*half+1, nchan): each spike moved by every shift (samples,
     sub-sample by the Fourier shift on the mirror-padded window), the baseline (the window's first 3
-    samples) subtracted, cut to centre +- half."""
-    W = np.asarray(W, np.float64)
-    ns = W.shape[1]
+    samples) subtracted, cut to centre +- half.  xp: numpy, or CuPy for the GPU (backend.xp())."""
+    W = xp.asarray(np.asarray(W), dtype=xp.float64)
     W = W - W[:, :3].mean(1, keepdims=True)
-    F = np.fft.rfft(np.concatenate([W, W[:, ::-1]], axis=1), axis=1)
-    f = np.fft.rfftfreq(2 * ns)[None, :, None]
-    lo, hi = centre - half, centre + half + 1
-    out = np.empty((len(shifts), len(W), hi - lo, W.shape[2]))
-    for k, s in enumerate(shifts):
-        out[k] = np.fft.irfft(F * np.exp(-2j * np.pi * f * s), axis=1)[:, :ns][:, lo:hi]
-    return out
+    K = xp.asarray(shift_matrix(W.shape[1], shifts, centre - half, centre + half + 1))
+    nk, L, ns = K.shape
+    n, _, C = W.shape
+    out = K.reshape(nk * L, ns) @ W.transpose(1, 0, 2).reshape(ns, n * C)     # one BLAS product
+    return out.reshape(nk, L, n, C).transpose(0, 2, 1, 3)
 
 
-def realign(S, amp=(0.8, 1.25), iters=3):
+def realign(S, amp=(0.8, 1.25), iters=3, xp=np):
     """S from shifted().  Each spike takes the shift at which a scaled copy of the group's median fits it
-    best; the median is taken again (iters times).  Returns (aligned (n, L, C), residual per spike)."""
+    best; the median is taken again (iters times).  Returns (aligned (n, L, C), residual per spike) as
+    numpy arrays, whatever xp computed them."""
     k0 = S.shape[0] // 2
-    m = np.median(S[k0], 0)
+    m = xp.median(S[k0], axis=0)
+    S = xp.ascontiguousarray(S)
+    SS = (S * S).sum((2, 3))                                    # |s|^2 per shift and spike
     X, r = S[k0], None
+    idx = xp.arange(S.shape[1])
     for _ in range(iters):
-        mm = (m * m).sum()
-        a = np.clip(np.einsum("knlc,lc->kn", S, m) / max(mm, 1e-9), *amp)
-        r = ((S - a[..., None, None] * m) ** 2).sum((2, 3))
+        mm = float((m * m).sum())
+        Sm = S.reshape(S.shape[0], S.shape[1], -1) @ m.reshape(-1)
+        a = xp.clip(Sm / max(mm, 1e-9), amp[0], amp[1])
+        r = SS - 2 * a * Sm + a * a * mm                        # |s - a m|^2
         k = r.argmin(0)
-        X = S[k, np.arange(S.shape[1])]
-        m = np.median(X, 0)
-    return X, r.min(0)
+        X = S[k, idx]
+        m = xp.median(X, axis=0)
+    out = r.min(0)
+    if xp is not np:
+        return xp.asnumpy(X), xp.asnumpy(out)
+    return X, out
 
 
 def prune(r, k):
@@ -100,39 +127,117 @@ class Group:
         self.depth = -self.m.min(0)                       # trough depth per channel
 
 
+def compare_many(g, hs, masks, amp, sig2, veto_k, veto_frac):
+    """compare() of g with every group of hs at once; masks (H, C) boolean, the channels compared per pair.
+    Returns arrays (rel, ratio, veto) of length H."""
+    H = len(hs)
+    Hm = np.stack([h.m for h in hs])                              # (H, L, C)
+    Hsh = np.stack([h.sh for h in hs])                            # (H, K, L, C)
+    M = masks[:, None, :].astype(np.float64)                      # (H, 1, C)
+    lo, hi = amp
+    # g's median fitted by h's shifted medians
+    ga = g.m[None] * M                                            # (H, L, C)
+    e1 = (ga * ga).sum((1, 2))
+    num1 = np.einsum("hklc,hlc->hk", Hsh, ga)
+    den1 = np.einsum("hklc,hc->hk", Hsh * Hsh, masks.astype(np.float64))
+    sc1 = np.clip(num1 / np.maximum(den1, 1e-9), lo, hi)
+    d1 = e1[:, None] - 2 * sc1 * num1 + sc1 * sc1 * den1
+    k1 = d1.argmin(1)
+    r1 = d1[np.arange(H), k1] / np.maximum(e1, 1e-9)
+    # h's median fitted by g's shifted medians
+    ha = Hm * M
+    e2 = (ha * ha).sum((1, 2))
+    num2 = np.einsum("klc,hlc->hk", g.sh, ha)
+    den2 = np.einsum("klc,hc->hk", g.sh * g.sh, masks.astype(np.float64))
+    sc2 = np.clip(num2 / np.maximum(den2, 1e-9), lo, hi)
+    d2 = e2[:, None] - 2 * sc2 * num2 + sc2 * sc2 * den2
+    k2 = d2.argmin(1)
+    r2 = d2[np.arange(H), k2] / np.maximum(e2, 1e-9)
+    rel = np.maximum(r1, r2)
+    pa = np.where(masks, g.depth[None], -np.inf).max(1)
+    pb = np.where(masks, np.stack([h.depth for h in hs]), -np.inf).max(1)
+    ratio = np.minimum(pa, pb) / np.maximum(np.maximum(pa, pb), 1e-9)
+    veto = np.zeros(H, bool)
+    other = ~masks
+    if veto_k > 0 and other.any():
+        ar = np.arange(H)
+        R1 = np.abs(g.m[None] - sc1[ar, k1][:, None, None] * Hsh[ar, k1])        # the better way decides
+        R2 = np.abs(Hm - sc2[ar, k2][:, None, None] * g.sh[k2])
+        R = np.where((r1 <= r2)[:, None, None], R1, R2)
+        diff = np.where(other[:, None, :], R, 0.0).max((1, 2))
+        se = np.sqrt(sig2 * 1.57 * (1.0 / g.n + 1.0 / np.array([h.n for h in hs], float)))
+        top = np.maximum(np.abs(g.m).max(), np.abs(Hm).max((1, 2)))
+        veto = (diff > veto_k * se) & (diff > veto_frac * top) & other.any(1)
+    return rel, ratio, veto
+
+
 def compare(g, h, chans, amp, sig2, veto_k, veto_frac):
     """(relative difference, amplitude ratio, vetoed) of two groups.  The difference is the residual energy
     of one median fitted by the other (best shift, scale in amp) over its own energy, on `chans`, the
     larger of the two ways.  Vetoed when, at the best fit, another channel differs by more than veto_k
     standard errors of a median difference and more than veto_frac of the larger trough."""
-    best = []
-    for a_, b_ in ((g, h), (h, g)):
-        ma = a_.m[:, chans]
-        X = b_.sh[:, :, chans]
-        sc = np.clip(np.einsum("klc,lc->k", X, ma) / np.maximum((X * X).sum((1, 2)), 1e-9), *amp)
-        d = ((ma - sc[:, None, None] * X) ** 2).sum((1, 2))
-        k = int(d.argmin())
-        best.append((d[k] / max((ma * ma).sum(), 1e-9), k, sc[k], a_, b_))
-    rel = max(b[0] for b in best)
-    pa, pb = g.depth[chans].max(), h.depth[chans].max()
-    ratio = min(pa, pb) / max(pa, pb, 1e-9)
-    veto = False
-    other = [c for c in range(g.m.shape[1]) if c not in set(chans)]
-    if veto_k > 0 and other:
-        _, k, sc, a_, b_ = min(best, key=lambda b: b[0])
-        diff = np.abs(a_.m[:, other] - sc * b_.sh[k][:, other]).max()
-        se = np.sqrt(sig2 * 1.57 * (1.0 / g.n + 1.0 / h.n))
-        top = max(np.abs(g.m).max(), np.abs(h.m).max())
-        veto = bool(diff > veto_k * se and diff > veto_frac * top)
-    return rel, ratio, veto
+    mask = np.zeros((1, g.m.shape[1]), bool)
+    mask[0, list(chans)] = True
+    rel, ratio, veto = compare_many(g, [h], mask, amp, sig2, veto_k, veto_frac)
+    return float(rel[0]), float(ratio[0]), bool(veto[0])
+
+
+def _realign_cluster(rows, spk, shifts, centre, half, amp, prune_k, xp=np):
+    X, res = realign(shifted(spk[rows], shifts, centre, half, xp=xp), amp, xp=xp)
+    keep = prune(res, prune_k)
+    return rows[keep], X[keep]
+
+
+_WORKER = {}
+
+
+def _pool_init(path, shape, threads):
+    for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[v] = str(threads)
+    _WORKER["spk"] = np.memmap(path, np.int16, "r", shape=shape)
+
+
+def _pool_task(args):
+    c, rows, shifts, centre, half, amp, prune_k = args
+    return (c,) + _realign_cluster(rows, _WORKER["spk"], shifts, centre, half, amp, prune_k)
+
+
+def _first_pass(tasks, spk, jobs, shifts, centre, half, amp, prune_k, xp, log):
+    """{cluster: (kept rows, aligned spikes)} for every cluster, in this process or in `jobs` spawned
+    workers (each opens the .spk itself).  Workers run when jobs != 1, the .spk is a file, and the GPU
+    is not in use (CUDA does not cross processes); the result does not depend on jobs."""
+    ncpu = os.cpu_count() or 1
+    n = min(len(tasks), ncpu if jobs <= 0 else jobs)
+    path = getattr(spk, "filename", None)
+    if n <= 1 or path is None or xp is not np or len(tasks) < 8:
+        return {c: _realign_cluster(r, spk, shifts, centre, half, amp, prune_k, xp=xp) for c, r in tasks}
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor
+    threads = max(1, ncpu // n)
+    log(f"[autosort] first pass: {len(tasks)} clusters on {n} processes ({threads} BLAS threads each)")
+    shape = tuple(int(v) for v in spk.shape)
+    if getattr(spk, "offset", 0):
+        return {c: _realign_cluster(r, spk, shifts, centre, half, amp, prune_k) for c, r in tasks}
+    with ProcessPoolExecutor(max_workers=n, mp_context=mp.get_context("spawn"), initializer=_pool_init,
+                             initargs=(str(path), shape, threads)) as ex:
+        args = [(c, r, shifts, centre, half, amp, prune_k) for c, r in tasks]
+        return {c: (rr, X) for c, rr, X in ex.map(_pool_task, args, chunksize=max(1, len(args) // (4 * n)))}
 
 
 def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, top_ch=3, half=8, max_shift=2.0,
              shift_step=0.25, amp=(0.8, 1.25), prune_k=3.0, thr=0.12, min_ratio=0.75, veto_k=4.0, veto_frac=0.25,
-             max_spikes=3000, skip=(0, 1), seed=0, log=None):
+             max_spikes=3000, skip=(0, 1), seed=0, jobs=1, gpu=False, log=None):
     """Group the clusters of `clu` (spk (n, nsamp, nchan) rows in the same order).  Returns
-    dict(groups=[sorted member lists], merges=[(rel, ratio, a members, b members)], units, vetoed pairs)."""
+    dict(groups=[sorted member lists], merges=[(rel, ratio, a members, b members)], units, vetoed pairs).
+    jobs: processes for the first pass (one realignment per cluster; 0 = one per core); gpu: realign on
+    CuPy (backend.xp()).  Neither changes the result beyond floating-point rounding."""
     log = log or (lambda m: None)
+    xp = np
+    if gpu:
+        from . import backend as be
+        xp = be.xp()
+        if xp is np:
+            log("[autosort] --gpu: no CuPy device, running on the CPU")
     rng = np.random.default_rng(seed)
     clu = np.asarray(clu)
     ids, cnt = np.unique(clu, return_counts=True)
@@ -153,13 +258,12 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
         m = np.median(np.asarray(spk[sample(rows_of[c])[:500]], np.float64), 0)
         tr.append(int(np.abs(m).max(1).argmax()))
     centre = int(np.clip(np.median(tr), half + 1, ns - half - 2))
+    first = _first_pass([(c, sample(rows_of[c])) for c in cand], spk, jobs, shifts, centre, half, amp, prune_k, xp, log)
     groups, sse = {}, []
     for c in cand:
-        r = sample(rows_of[c])
-        X, res = realign(shifted(spk[r], shifts, centre, half), amp)
-        keep = prune(res, prune_k)
-        groups[c] = Group([c], r[keep], X[keep], len(rows_of[c]), shifts)
-        sse.append(((X[keep] - groups[c].m) ** 2).ravel())
+        r, X = first[c]
+        groups[c] = Group([c], r, X, len(rows_of[c]), shifts)
+        sse.append(((X - groups[c].m) ** 2).ravel())
     sig2 = float(np.median(np.concatenate(sse))) / 0.4549 if sse else 1.0      # median of chi2(1) = 0.4549
     depth = {c: float(groups[c].depth.max()) for c in cand}
     if max_depth > 0:
@@ -169,41 +273,65 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
         if out:
             log(f"[autosort] {len(out)} clusters deeper than --max-depth {max_depth:g} left as they are")
     keys = sorted(groups)
+    N = len(keys)
     nchan = spk.shape[2]
+    fixed = None
+    if channels:
+        fixed = np.zeros(nchan, bool)
+        fixed[[c for c in channels if c < nchan]] = True
 
-    def chans_of(g, h):
-        if channels:
-            return [c for c in channels if c < nchan]
-        deep = g if g.depth.max() >= h.depth.max() else h
-        return sorted(np.argsort(-deep.depth)[:max(1, top_ch)].tolist())
-    D = {}
+    def masks_for(g, hs):
+        """Channels compared per pair: --channels, or the top_ch deepest of the deeper median."""
+        if fixed is not None:
+            return np.repeat(fixed[None], len(hs), 0)
+        M = np.zeros((len(hs), nchan), bool)
+        for i, h in enumerate(hs):
+            deep = g if g.depth.max() >= h.depth.max() else h
+            M[i, np.argsort(-deep.depth)[:max(1, top_ch)]] = True
+        return M
+    # pair tables by position in keys (upper triangle used); a pair can merge when ok
+    REL = np.full((N, N), np.inf)
+    OK = np.zeros((N, N), bool)
+    RAT = np.zeros((N, N))
     vetoed = 0
-    for i, a_ in enumerate(keys):
-        for b_ in keys[i + 1:]:
-            D[(a_, b_)] = compare(groups[a_], groups[b_], chans_of(groups[a_], groups[b_]), amp, sig2, veto_k, veto_frac)
-    vetoed = sum(v[2] for v in D.values())
-    log(f"[autosort] {len(keys)} clusters (>= {min_n} spikes), window {centre - half}..{centre + half} of {ns} "
+
+    def fill(i, js):
+        nonlocal vetoed
+        if not len(js):
+            return 0
+        g = groups[keys[i]]
+        hs = [groups[keys[j]] for j in js]
+        rel, ratio, veto = compare_many(g, hs, masks_for(g, hs), amp, sig2, veto_k, veto_frac)
+        a_, b_ = np.minimum(i, js), np.maximum(i, js)
+        REL[a_, b_] = rel
+        RAT[a_, b_] = ratio
+        OK[a_, b_] = (ratio >= min_ratio) & ~veto & (rel < thr)
+        return int(veto.sum())
+    for i in range(N - 1):
+        vetoed += fill(i, np.arange(i + 1, N))
+    log(f"[autosort] {N} clusters (>= {min_n} spikes), window {centre - half}..{centre + half} of {ns} "
         f"samples, shifts +-{max_shift:g}, noise sd {np.sqrt(sig2):.0f}; {vetoed} pairs vetoed by another channel")
+    alive = np.ones(N, bool)
     merges = []
     while True:
-        ok = [(v[0], k) for k, v in D.items() if v[1] >= min_ratio and not v[2] and v[0] < thr]
-        if not ok:
+        cand_rel = np.where(OK, REL, np.inf)
+        flat = int(cand_rel.argmin())
+        x, y = divmod(flat, N)
+        if not np.isfinite(cand_rel[x, y]):
             break
-        rel, (x, y) = min(ok)
-        gx, gy = groups[x], groups[y]
+        rel = float(REL[x, y])
+        gx, gy = groups[keys[x]], groups[keys[y]]
         r = sample(np.concatenate([rows_of[m] for m in gx.members + gy.members]))
-        X, res = realign(shifted(spk[r], shifts, centre, half), amp)
-        keep = prune(res, prune_k)
-        g = Group(gx.members + gy.members, r[keep], X[keep], gx.n + gy.n, shifts)
-        merges.append((float(rel), float(D[(x, y)][1]), sorted(gx.members), sorted(gy.members)))
-        del groups[y]
-        groups[x] = g
-        D = {k: v for k, v in D.items() if x not in k and y not in k}
-        for z in groups:
-            if z != x:
-                k = (min(x, z), max(x, z))
-                D[k] = compare(groups[k[0]], groups[k[1]], chans_of(groups[k[0]], groups[k[1]]), amp, sig2,
-                               veto_k, veto_frac)
+        rr, X = _realign_cluster(r, spk, shifts, centre, half, amp, prune_k, xp=xp)
+        g = Group(gx.members + gy.members, rr, X, gx.n + gy.n, shifts)
+        merges.append((rel, float(RAT[x, y]), sorted(gx.members), sorted(gy.members)))
+        del groups[keys[y]]
+        groups[keys[x]] = g
+        alive[y] = False
+        for t in (REL, OK):
+            t[y, :] = t[:, y] = (np.inf if t is REL else False)
+            t[x, :] = t[:, x] = (np.inf if t is REL else False)
+        fill(x, np.flatnonzero(alive & (np.arange(N) != x)))
     out = [sorted(g.members) for g in groups.values()]
     out += [[c] for c in cand if c not in {m for g in out for m in g}]
     return dict(groups=sorted(out), merges=merges, units=cand, vetoed=int(vetoed), depth=depth)
@@ -291,13 +419,19 @@ def main(argv=None):
     ap.add_argument("--max-spikes", type=int, default=3000, help="spikes per cluster or group its median is taken on")
     ap.add_argument("--skip", default="0,1", help="clusters left as they are (noise)")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--jobs", "-j", type=int, default=1,
+                    help="processes for the first pass, one realignment per cluster (0 = one per core).  The merges "
+                         "that follow are sequential; the result does not depend on it")
+    ap.add_argument("--gpu", action="store_true",
+                    help="realign on the GPU (CuPy, the [gpu] extra; FIBER_KIT_GPU as for the other stages); "
+                         "the CPU without a device")
     a = ap.parse_args(argv)
     log = lambda m: print(m, file=sys.stderr, flush=True)       # noqa: E731
     bad = [m for ok, m in ((a.min_n >= 2, "--min-n >= 2"), (a.half_win >= 2, "--half-win >= 2"),
                            (a.max_shift >= 0 and a.shift_step > 0, "--max-shift >= 0, --shift-step > 0"),
                            (0 < a.amp_lo <= 1 <= a.amp_hi, "--amp-lo <= 1 <= --amp-hi"), (a.thr > 0, "--thr > 0"),
                            (0 <= a.min_ratio <= 1, "0 <= --min-ratio <= 1"), (a.top_ch >= 1, "--top-ch >= 1"),
-                           (a.max_spikes >= 20, "--max-spikes >= 20")) if not ok]
+                           (a.max_spikes >= 20, "--max-spikes >= 20"), (a.jobs >= 0, "--jobs >= 0")) if not ok]
     if bad:
         raise SystemExit("fiber-autosort: " + "; ".join(bad))
     m = a.clu_method
@@ -329,7 +463,7 @@ def main(argv=None):
     r = autosort(clu, spk, min_n=a.min_n, max_depth=a.max_depth, channels=chans, top_ch=a.top_ch, half=a.half_win,
                  max_shift=a.max_shift, shift_step=a.shift_step, amp=(a.amp_lo, a.amp_hi), prune_k=a.prune_k,
                  thr=a.thr, min_ratio=a.min_ratio, veto_k=a.veto_k, veto_frac=a.veto_frac, max_spikes=a.max_spikes,
-                 skip=skip, seed=a.seed, log=log)
+                 skip=skip, seed=a.seed, jobs=a.jobs, gpu=a.gpu, log=log)
     multi = [g for g in r["groups"] if len(g) > 1]
     log(f"[autosort] {len(r['merges'])} merges: {len(multi)} groups of {sum(len(g) for g in multi)} clusters")
     new = relabel(clu, r["groups"])

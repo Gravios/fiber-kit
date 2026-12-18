@@ -99,6 +99,13 @@ program:
       max: 10
       step: 0.5
       help: "Spikes beyond median + k x 1.4826 MAD of the realignment residual are left out of the median (nothing is dropped; 0 = none)."
+    - name: jobs
+      value: 0
+      status: Optional
+      type: int
+      min: 0
+      max: 256
+      help: "Processes for the first realignment of every selected cluster (0 = one per core)."
     - name: clu-method
       value: "%variant"
       status: Optional

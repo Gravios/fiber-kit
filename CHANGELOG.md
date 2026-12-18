@@ -4,6 +4,23 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.138.0] — fiber-autosort: 4.5× faster, --jobs, --gpu
+
+### Changed
+- `fiber-autosort`: moving spikes by the sub-sample shifts is one matrix product (the Fourier shift of
+  the mirror-padded window applied to unit impulses once and cached) instead of 2 × 17 FFTs per call;
+  the realignment residual by expansion and matrix products; the pair comparison vectorised (one group
+  against all others); the pair table an array.  g7 0316 `-e` (421 clusters, 212 merges): 14 s instead
+  of 65 s on one core, the same groups.
+
+### Added
+- `--jobs N`: the first realignment of every cluster in N spawned processes (0 = one per core); the
+  merges that follow stay sequential.  `--gpu`: the realignment on CuPy (`backend.xp()`,
+  `FIBER_KIT_GPU`), the CPU without a device.  Neither changes the groups.
+- Klusters descriptor: `jobs`.
+- `test_autosort.py` 22 checks (+ --jobs 2 and --gpu give the same groups; the shift matrix equals the
+  Fourier shift).
+
 ## [0.137.0] — fiber-autosort: small fragments grouped by their medians (also a Klusters plugin)
 
 ### Added

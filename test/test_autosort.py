@@ -1,4 +1,4 @@
-"""fiber-autosort (0.137.0): small fragments grouped by the agreement of their realigned medians.
+"""fiber-autosort (0.137.0; speed 0.138.0): small fragments grouped by the agreement of their realigned medians.
 
 Synthetic session (32 samples x 8 channels): low-amplitude cells cut into fragments of 25-80 spikes,
 each fragment misaligned by its own offset (-1.5..+1.5 samples) and scaled by 0.9-1.1:
@@ -12,6 +12,7 @@ Checks:
   * the command: stage <in>_autosort (.clu relabelled to the smallest member id, .clc a child per
     original cluster, .clp, the report); Klusters plugin mode: %final with one id per group from 2 and a
     .clc beside it whose children are the original clusters;
+  * --jobs 2 and --gpu (no device here) give the same groups; the shift matrix equals the Fourier shift;
   * NEGATIVE CONTROLS: --veto-k 0 lets A and B merge; --thr 0.005 merges nothing; --max-depth below the
     cells' troughs leaves them alone; fragments of pure noise do not join a cell.
 """
@@ -99,6 +100,23 @@ def main():
     check("NEGATIVE CONTROL: --thr 0.005 merges nothing", not r1["merges"], str(r1["merges"][:3]))
     r2 = fa.autosort(clu, spk, max_depth=50)
     check("NEGATIVE CONTROL: --max-depth below the cells' troughs leaves them alone", not r2["merges"])
+    with tempfile.TemporaryDirectory() as td:
+        fn = os.path.join(td, "w.spk")
+        spk.tofile(fn)
+        mm = np.memmap(fn, np.int16, "r", shape=spk.shape)
+        rj = fa.autosort(clu, mm, jobs=2)
+        check("--jobs 2 (spawned workers on the .spk file) gives the same groups", rj["groups"] == r["groups"],
+              f"{rj['groups']} vs {r['groups']}")
+    rg = fa.autosort(clu, spk, gpu=True)
+    check("--gpu without a device runs on the CPU with the same groups", rg["groups"] == r["groups"])
+    W = spk[:50].astype(np.float64)
+    S = fa.shifted(W, [-0.5, 0.0, 1.25], PEAK, 6)
+    E = W - W[:, :3].mean(1, keepdims=True)
+    F = np.fft.rfft(np.concatenate([E, E[:, ::-1]], axis=1), axis=1)
+    fr = np.fft.rfftfreq(2 * NS)[None, :, None]
+    ref = np.fft.irfft(F * np.exp(-2j * np.pi * fr * 1.25), axis=1)[:, :NS][:, PEAK - 6:PEAK + 7]
+    check("the shift matrix equals the Fourier shift of the mirror-padded window", np.allclose(S[2], ref, atol=1e-6),
+          f"max {np.abs(S[2] - ref).max():.2e}")
     check("relabel: every member takes the group's smallest id",
           all((fa.relabel(clu, r["groups"])[np.isin(clu, g)] == g[0]).all() for g in r["groups"]))
 
