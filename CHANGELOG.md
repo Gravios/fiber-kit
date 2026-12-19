@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.154.0] — a ruff finding fails test/run_all.py
+
+### Changed
+- run_all ran ruff as advisory (it had ~90 findings) and only over src, test and tools. The tree is clean
+  since 0.152.0, so a finding now fails the suite, and ruff checks the whole repository (docs/ holds
+  Python too). `--advisory-lint` reports without failing; `--strict-lint` is still accepted.
+
 ## [0.153.0] — one spelling: American English in the prose
 
 ### Changed

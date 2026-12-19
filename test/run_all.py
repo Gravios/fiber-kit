@@ -14,7 +14,8 @@ Also runs the checks that are not test files:
   * tools/gen_stages_doc.py --check --template  (docs/plans match the parsers)
   * tools/gen_config_doc.py --check  (docs/config.md matches the yaml; every knob read is listed)
   * tools/gen_best_profile.py --check  (fiber-kit-best.yaml is generated from fiber-kit-exp.yaml)
-  * ruff, when installed, using the config already in pyproject.toml
+  * ruff, when installed, using the config already in pyproject.toml: a finding fails the suite
+    (--advisory-lint only reports it)
 
 Usage:
     python3 test/run_all.py              # everything
@@ -75,8 +76,9 @@ def main():
     ap = argparse.ArgumentParser(prog="run_all")
     ap.add_argument("--fast", action="store_true", help="skip the slow checks")
     ap.add_argument("-v", "--verbose", action="store_true", help="show each check's output")
-    ap.add_argument("--strict-lint", action="store_true",
-                    help="let ruff findings fail the suite (advisory by default)")
+    ap.add_argument("--advisory-lint", action="store_true",
+                    help="report ruff findings without failing the suite")
+    ap.add_argument("--strict-lint", action="store_true", help=argparse.SUPPRESS)   # the default since 0.152.0
     a = ap.parse_args()
 
     checks = []
@@ -98,12 +100,10 @@ def main():
         checks.append(("gen_best_profile --check", [sys.executable, gbp, "--check"]))
 
     if subprocess.run(["which", "ruff"], capture_output=True).returncode == 0:
-        # Advisory unless --strict-lint.  There are ~90 findings after the config
-        # was tuned to the documented house style, each wanting individual review;
-        # a suite that is red from day one is a suite people stop reading, and the
-        # tests above are the part that must stay trustworthy.
-        checks.append(("ruff" + ("" if a.strict_lint else " (advisory)"),
-                       ["ruff", "check", "src", "test", "tools"]))
+        # A finding fails the suite: the tree is clean against the house rules since 0.152.0
+        # (pyproject.toml), so a new one is a regression.  --advisory-lint reports without failing.
+        checks.append(("ruff" + (" (advisory)" if a.advisory_lint else ""),
+                       ["ruff", "check", "."]))
 
     results = [run(n, c, a.verbose) for n, c in checks]
 
