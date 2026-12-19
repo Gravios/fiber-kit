@@ -997,16 +997,16 @@ def cli(argv=None, *, prog="fiber-polish", knobs=None, out_suffix="_polish", isl
     try:
         rawmm, rs = nio.open_spk(base, a.elec, NS, NC, prefer=nio.prefer_standard())
     except FileNotFoundError:
-        raise SystemExit(f"{prog} needs the RAW waveforms (.spk.standard.<group>): the residual strip, "
+        raise SystemExit(f"fiber-polish: {prog} needs the RAW waveforms (.spk.standard.<group>): the residual strip, "
                          "the island fit and the merge are all scored in the raw space") from None
     if rawmm.shape[0] != n:
-        raise SystemExit(f"{os.path.basename(rs.path)} holds {rawmm.shape[0]:,} spikes, the .res {n:,}")
+        raise SystemExit(f"fiber-polish: {os.path.basename(rs.path)} holds {rawmm.shape[0]:,} spikes, the .res {n:,}")
     spk_m = None
     mpath, _ = nio.method_spk_path(base, a.elec, a.clu_method)       # a _D token's waveforms are its waveform token's
     if mpath:
         spk_m = nio.open_spk_file(mpath, NS, NC)
         if spk_m.shape[0] != n:
-            raise SystemExit(f"{os.path.basename(mpath)} holds {spk_m.shape[0]:,} spikes, the .res {n:,}")
+            raise SystemExit(f"fiber-polish: {os.path.basename(mpath)} holds {spk_m.shape[0]:,} spikes, the .res {n:,}")
     shift = np.zeros(n, np.float32) if a.realign_topch > 0 else None       # per-spike re-timing, 0 = as stored
 
     class _Timed:
@@ -1065,7 +1065,7 @@ def cli(argv=None, *, prog="fiber-polish", knobs=None, out_suffix="_polish", isl
         if island_hook is None:
             kw["refeat"] = all_feats
     if a.core_cut and not float(cfg.get("sr") or 0) > 0:
-        raise SystemExit(f"{prog} --core-cut needs the sampling rate (the session .yaml)")
+        raise SystemExit(f"fiber-polish: {prog} --core-cut needs the sampling rate (the session .yaml)")
     new, residue = polish(clu, raw, feats, F, log=log, on_stage=on_stage, sr=float(cfg.get("sr") or 0), **kw)
     tag = a.out_tag or (f"{a.clu_stage}{out_suffix}" if a.clu_stage else out_suffix.lstrip("_"))
     path = nio.write_clu(base, a.elec, new, variant=a.clu_method, tag=tag)

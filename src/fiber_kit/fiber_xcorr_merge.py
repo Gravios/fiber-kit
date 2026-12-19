@@ -550,7 +550,7 @@ def main():
     _stages.add_io_aliases(ap, "fiber-xcorr-merge")
     a = ap.parse_args()
     if a.merge_align not in ("peak", "klusters"):
-        raise SystemExit(f"{_LP} · --merge-align must be peak or klusters, not {a.merge_align!r}")
+        ap.error(f"--merge-align must be peak or klusters, not {a.merge_align!r}")
     rng = np.random.default_rng(a.seed)
     global _SAMPLE_KEYED
     _SAMPLE_KEYED = bool(a.sample_keyed)

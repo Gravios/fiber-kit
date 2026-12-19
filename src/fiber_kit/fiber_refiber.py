@@ -86,7 +86,7 @@ def refiber(base, group, *, variant="stderiv", tag="microfiber",
     nsamp = nsamp if nsamp is not None else cfg.get("nsamp")
     nchan = nchan if nchan is not None else cfg.get("nchan")
     if not channels or not probe or nsamp is None or nchan is None:
-        raise SystemExit("[refiber] need channels/probe/nsamp/nchan from "
+        raise SystemExit("fiber-refiber: need channels/probe/nsamp/nchan from "
                          "<session>.yaml or --channels/--probe/--nsamp/--nchan")
     mask = fl.MASK_FULL if mask is None else mask
 

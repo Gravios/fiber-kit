@@ -823,10 +823,10 @@ def main():
     if a.overlap_refrac_ms and a.overlap_refrac_ms > 0:
         sr = cfg.get("sr")
         if not sr:
-            raise SystemExit("[link] --overlap-refrac-ms needs the sampling rate, but none is in the session yaml")
+            raise SystemExit("fiber-link: --overlap-refrac-ms needs the sampling rate, but none is in the session yaml")
         res = np.asarray(nio.read_res(base, elec))
         if len(res) != len(src):
-            raise SystemExit(f"[link] .res ({len(res)}) and source .clu ({len(src)}) lengths differ; "
+            raise SystemExit(f"fiber-link: .res ({len(res)}) and source .clu ({len(src)}) lengths differ; "
                              "cannot build per-fragment spike trains for the overlap gate")
         ov_refrac = cg.refrac_samples(a.overlap_refrac_ms, sr)
         ov_censor = cg.refrac_samples(a.overlap_censor_ms, sr)
@@ -880,9 +880,9 @@ def main():
         tbl = nio.session_path(base, "cpos", elec, variant=a.cpos_method, tag=a.cpos_stage) + ".clusters.npz"
         z = np.load(tbl)
         if "template" not in z.files:
-            raise SystemExit(f"[link] {tbl} has no 'template' -- re-run fiber-cpos (>=0018) to emit templates")
+            raise SystemExit(f"fiber-link: {tbl} has no 'template' -- re-run fiber-cpos (>=0018) to emit templates")
         if "t_mid" not in z.files:
-            raise SystemExit(f"[link] {tbl} has no 't_mid' -- re-run fiber-cpos to stamp time")
+            raise SystemExit(f"fiber-link: {tbl} has no 't_mid' -- re-run fiber-cpos to stamp time")
         frag = {k: z[k] for k in z.files if k != "cols"}
         ft = ([times_by_id.get(int(c), _EMPTY) for c in frag["clu"]] if times_by_id is not None else None)
         tangents = frag.get("tangent")

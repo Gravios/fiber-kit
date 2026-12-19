@@ -51,7 +51,7 @@ def _need_mpl():
         mpl.use("Agg")
         import matplotlib.pyplot as plt
     except ImportError:                               # pragma: no cover
-        raise SystemExit("[fiber-chan-svd] needs matplotlib: pip install 'fiber-kit[viz]'")
+        raise SystemExit("fiber-chan-svd: needs matplotlib: pip install 'fiber-kit[viz]'")
 
 
 def _load_clu(base, elec, n_spikes, in_clu, variant, stage):
@@ -233,15 +233,15 @@ def main():
         spk, r = nio.open_spk_raw(base, elec, nsamp, nchan)
     ids = _load_clu(base, elec, n_spikes, a.in_clu, a.variant, a.stage)
     if len(ids) != spk.shape[0]:
-        raise SystemExit(f"[fiber-chan-svd] .clu {len(ids)} vs .spk {spk.shape[0]} spike-count mismatch")
+        raise SystemExit(f"fiber-chan-svd: .clu {len(ids)} vs .spk {spk.shape[0]} spike-count mismatch")
 
     if a.within is not None:                                    # single-unit view: sub-templates of ONE cluster
         idx = np.flatnonzero(ids == a.within)
         if len(idx) < a.bins * 15:
-            raise SystemExit(f"[fiber-chan-svd] cluster {a.within} has {len(idx)} spikes; need >= {a.bins*15} for {a.bins} bins")
+            raise SystemExit(f"fiber-chan-svd: cluster {a.within} has {len(idx)} spikes; need >= {a.bins*15} for {a.bins} bins")
         sub, span = cluster_subtemplates(spk, res_t, idx, bins=a.bins, local_frac=a.local_frac)
         if len(sub) < 2:
-            raise SystemExit(f"[fiber-chan-svd] cluster {a.within}: fewer than 2 non-empty sub-templates")
+            raise SystemExit(f"fiber-chan-svd: cluster {a.within}: fewer than 2 non-empty sub-templates")
         if a.normalize:
             sub = sub / (np.ptp(sub.reshape(len(sub), -1), axis=1)[:, None, None] + 1e-9)
         res = per_channel_svd(sub, n_comp=a.n_comp)
@@ -273,11 +273,11 @@ def main():
         uniq, cnt = np.unique(ids, return_counts=True)
         want = [int(u) for u, n in zip(uniq, cnt) if u >= 2 and n >= a.min_n]
     if len(want) < 2:
-        raise SystemExit(f"[fiber-chan-svd] need >= 2 clusters (got {want}); lower --min-n or pass --clusters")
+        raise SystemExit(f"fiber-chan-svd: need >= 2 clusters (got {want}); lower --min-n or pass --clusters")
 
     templates, kept, counts = cluster_templates(spk, ids, want, sig_cap=a.sig_cap, normalize=a.normalize)
     if len(kept) < 2:
-        raise SystemExit("[fiber-chan-svd] fewer than 2 clusters had spikes")
+        raise SystemExit("fiber-chan-svd: fewer than 2 clusters had spikes")
     res = per_channel_svd(templates, n_comp=a.n_comp)
 
     # text report: channels ranked invariant -> varying

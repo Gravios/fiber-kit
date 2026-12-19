@@ -174,17 +174,17 @@ def main(argv=None):
     a = ap.parse_args(argv)
     log = lambda s: print(s, file=sys.stderr, flush=True)  # noqa: E731
     if not 0.0 <= a.max_share <= 1.0:
-        raise SystemExit("--max-share must be between 0 and 1")
+        ap.error("--max-share must be between 0 and 1")
     cfg = sy.resolve_session_params(a.base, a.elec, verbose=False)
     base = cfg["base"]; NS, NC = int(cfg["nsamp"]), int(cfg["nchan"])
     peak = int(cfg["peak"]) if cfg.get("peak") is not None else NS // 2
     res = np.asarray(nio.read_res(base, a.elec), np.int64); n = res.size
     spkp = nio.session_path(base, "spk", a.elec, variant=a.spk_variant)
     if not os.path.exists(spkp):
-        raise SystemExit(f"fiber-flag-collisions needs {os.path.basename(spkp)}")
+        raise SystemExit(f"fiber-flag-collisions: needs {os.path.basename(spkp)}")
     spk = nio.open_spk_file(spkp, NS, NC)
     if spk.shape[0] != n:
-        raise SystemExit(f"{os.path.basename(spkp)} holds {spk.shape[0]:,} spikes, the .res {n:,}")
+        raise SystemExit(f"fiber-flag-collisions: {os.path.basename(spkp)} holds {spk.shape[0]:,} spikes, the .res {n:,}")
     flags, info = flag(spk, res, peak, score_min=a.score_min, max_share=a.max_share, guard=a.guard,
                        neighbour=None if a.neighbour < 0 else a.neighbour, bins=a.bins)
     log(f"[flag-collisions] {os.path.basename(base)} group {a.elec}: {n:,} spikes, {os.path.basename(spkp)} | "

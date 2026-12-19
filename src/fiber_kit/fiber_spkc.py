@@ -387,7 +387,7 @@ def main(argv=None):
         v = got
         spk = nio.open_spk_file(path, NS, NC)
         if spk.shape[0] != n:
-            raise SystemExit(f"{os.path.basename(path)} holds {spk.shape[0]:,} spikes, the .res {n:,}")
+            raise SystemExit(f"fiber-spkc: {os.path.basename(path)} holds {spk.shape[0]:,} spikes, the .res {n:,}")
         is_std = nio.parse_variant_token(v).family == "standard"
         if not is_std and decide is None:
             log(f"[spkc] no standard .spk to decide the collisions: {v} decides its own")

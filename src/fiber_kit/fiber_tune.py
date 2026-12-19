@@ -122,6 +122,10 @@ except ImportError:                      # run as a script from src/fiber_kit
     import neuro_io as nio
     import session_yaml as sy
     import fiber_lib as fl
+try:
+    from .usage import UsageError
+except ImportError:                                   # run as a script
+    from usage import UsageError
 
 _LP = "▸ fiber-tune"
 SPEC_KEYS = {"name", "config", "truth", "chunks", "score_at", "objective", "set", "start", "passes", "min_gain",
@@ -192,9 +196,9 @@ def load_spec(path):
         spec = fb._yaml_load(fh) or {}
     bad = set(spec) - SPEC_KEYS
     if bad:
-        raise SystemExit(f"{_LP} · {path}: unknown key(s) {sorted(bad)} (known: {sorted(SPEC_KEYS)})")
+        raise SystemExit(f"fiber-tune: {path}: unknown key(s) {sorted(bad)} (known: {sorted(SPEC_KEYS)})")
     if not spec.get("config"):
-        raise SystemExit(f"{_LP} · {path}: `config:` (the base config with a plan) is required")
+        raise SystemExit(f"fiber-tune: {path}: `config:` (the base config with a plan) is required")
     here = os.path.dirname(os.path.abspath(path))
     spec["config"] = spec["config"] if os.path.isabs(spec["config"]) else os.path.join(here, spec["config"])
     tr = dict(spec.get("truth") or {})
@@ -212,7 +216,7 @@ def load_spec(path):
     stages = spec.get("stages") or []
     for g in stages:
         if not isinstance(g, dict) or not isinstance(g.get("knobs"), dict) or not g["knobs"]:
-            raise SystemExit(f"{_LP} · {path}: every `stages:` entry needs a `knobs:` mapping of knob -> [values]")
+            raise SystemExit(f"fiber-tune: {path}: every `stages:` entry needs a `knobs:` mapping of knob -> [values]")
         g["knobs"] = {k: (v if isinstance(v, list) else [v]) for k, v in g["knobs"].items()}
     spec["stages"] = stages
     compile_objective(spec["objective"])                    # fail early on a bad expression
@@ -228,20 +232,20 @@ def check_knobs(spec, cfg, plans=None):
     steps = {s.get("name") or s["stage"] for P in (list(plans.values()) or [cfg.get("pipeline") or []]) for s in P}
     bad = sorted(k for k in names if k not in cfg and k != "FK_CHUNKS" and k != PLAN_KNOB and ":" not in k)
     if bad:
-        raise SystemExit(f"{_LP} · knob(s) not in {os.path.basename(spec['config'])}: {bad}")
+        raise SystemExit(f"fiber-tune: knob(s) not in {os.path.basename(spec['config'])}: {bad}")
     nostep = sorted(k for k in names if ":" in k and k.split(":", 1)[0] not in steps)
     if nostep:
-        raise SystemExit(f"{_LP} · step parameter(s) naming no plan step: {nostep} (steps: {sorted(steps)})")
+        raise SystemExit(f"fiber-tune: step parameter(s) naming no plan step: {nostep} (steps: {sorted(steps)})")
     vals = [v for g in spec["stages"] for k, vs in g["knobs"].items() if k == PLAN_KNOB for v in vs]
     vals += [spec["start"][PLAN_KNOB]] if PLAN_KNOB in spec["start"] else []
     unknown = sorted({v for v in vals if v not in plans})
     if unknown:
-        raise SystemExit(f"{_LP} · @plan value(s) {unknown} are not in "
+        raise SystemExit(f"fiber-tune: @plan value(s) {unknown} are not in "
                          f"`plans:` ({sorted(plans)})")
     # the chunk grid is what `chunks:` indexes: searching it would score different spans of the recording
     moving = sorted(k for g in spec["stages"] for k in g["knobs"] if k in ("FK_CHUNKS", "FK_SESSION_CHUNK_MIN"))
     if moving and spec["chunks"]:
-        raise SystemExit(f"{_LP} · {moving} cannot be searched on a chunk subset (the chunk indices would move); "
+        raise SystemExit(f"fiber-tune: {moving} cannot be searched on a chunk subset (the chunk indices would move); "
                          "set it under `set:` or search it with `chunks: all`")
 
 
@@ -252,7 +256,7 @@ def default_score_at(plan):
     compare the plan's result with, not the result."""
     steps = [s for s in plan if s.get("out") and s["stage"] != "fiber-realign"]
     if not steps:
-        raise SystemExit(f"{_LP} · the plan has no step with `out:` to score")
+        raise SystemExit("fiber-tune: the plan has no step with `out:` to score")
     main, newest = [], None
     for s in steps:
         if newest is None or s.get("in") in (None, newest) or s.get("out") == s.get("in"):
@@ -278,7 +282,7 @@ def derive_plan(base_plan, d, here="."):
         drop = set(d["drop"] if isinstance(d["drop"], list) else [d["drop"]])
         names = {s.get("name") or s["stage"] for s in base_plan}
         if drop - names:
-            raise SystemExit(f"{_LP} · plans: drop names no step: {sorted(drop - names)}")
+            raise SystemExit(f"fiber-tune: plans: drop names no step: {sorted(drop - names)}")
         out, alias = [], {}
         for s in base_plan:
             s = dict(s)
@@ -290,7 +294,7 @@ def derive_plan(base_plan, d, here="."):
                 continue
             out.append(s)
         return out
-    raise SystemExit(f"{_LP} · plans: an entry must be `base`, a list of steps, {{file: ...}} or {{drop: [...]}}")
+    raise SystemExit("fiber-tune: plans: an entry must be `base`, a list of steps, {file: ...} or {drop: [...]}")
 
 
 def apply_step_params(plan, overrides):
@@ -310,7 +314,7 @@ def search_plan(plan, score_at):
     """The plan up to `score_at`, without in-place fiber-realign steps (they rewrite the shared .res/.spk)."""
     idx = next((i for i, s in enumerate(plan) if score_at in (s.get("name"), s["stage"])), None)
     if idx is None:
-        raise SystemExit(f"{_LP} · score_at {score_at!r} names no step of the plan "
+        raise SystemExit(f"fiber-tune: score_at {score_at!r} names no step of the plan "
                          f"({', '.join(s.get('name') or s['stage'] for s in plan)})")
     return [dict(s) for s in plan[:idx + 1] if not (s["stage"] == "fiber-realign" and not s.get("out"))]
 
@@ -410,24 +414,24 @@ def truth_from_stage(base, elec, stage, method=""):
     if method:
         clu = nio.session_path(base, "clu", int(elec), variant=method, tag=tag)
         if not os.path.exists(clu):
-            raise SystemExit(f"{_LP} · truth stage {tag!r}: no {os.path.basename(clu)}"
+            raise SystemExit(f"fiber-tune: truth stage {tag!r}: no {os.path.basename(clu)}"
                              + (f" (the stage's .clu here: {', '.join(tokens('clu'))})" if tokens("clu") else ""))
     else:
         toks = tokens("clu")
         if len(toks) != 1:
-            raise SystemExit(f"{_LP} · truth stage {tag!r}: " + (
+            raise SystemExit(f"fiber-tune: truth stage {tag!r}: " + (
                 f"no {name}.clu.<method>{tail} in {d}" if not toks else
                 f"{len(toks)} .clu of that stage ({', '.join(toks)}): name one with `method:` / --truth-method"))
         clu = nio.session_path(base, "clu", int(elec), variant=toks[0], tag=tag)
     own = tokens("res")
     if len(own) > 1:
-        raise SystemExit(f"{_LP} · truth stage {tag!r}: {len(own)} .res of that stage ({', '.join(own)})")
+        raise SystemExit(f"fiber-tune: truth stage {tag!r}: {len(own)} .res of that stage ({', '.join(own)})")
     if own:
         res = nio.session_path(base, "res", int(elec), variant=own[0], tag=tag)
     else:
         r = nio.resolve_any(base, "res", int(elec))
         if not r.found:
-            raise SystemExit(f"{_LP} · truth stage {tag!r}: the group has no .res ({os.path.basename(r.path)})")
+            raise SystemExit(f"fiber-tune: truth stage {tag!r}: the group has no .res ({os.path.basename(r.path)})")
         res = r.path
     return {"clu": clu, "res": res}
 
@@ -447,11 +451,11 @@ class Truth:
 
     def __init__(self, tr, sr, spk_of=None, log=None):
         if not tr.get("clu") or not tr.get("res"):
-            raise SystemExit(f"{_LP} · `truth:` needs clu and res")
+            raise SystemExit("fiber-tune: `truth:` needs clu and res")
         _, self.glab = nio.read_clu_file(tr["clu"])
         self.gres = nio.read_res_file(tr["res"])
         if self.glab.size != self.gres.size:
-            raise SystemExit(f"{_LP} · truth: {os.path.basename(tr['clu'])} holds {self.glab.size:,} labels but "
+            raise SystemExit(f"fiber-tune: truth: {os.path.basename(tr['clu'])} holds {self.glab.size:,} labels but "
                              f"{os.path.basename(tr['res'])} {self.gres.size:,} spike times -- not one spike set "
                              "(another group's .res, or a .res re-filtered after the .clu was written)")
         self.units = (fb.parse_units(tr.get("units"), tr.get("exclude", "")) if tr.get("units")
@@ -466,13 +470,13 @@ class Truth:
         if core:
             core = dict(core) if isinstance(core, dict) else {}
             if not spk_of:
-                raise SystemExit(f"{_LP} · truth: core: needs the session's windows (base, elec, nsamp, nchan)")
+                raise SystemExit("fiber-tune: truth: core: needs the session's windows (base, elec, nsamp, nchan)")
             base, elec, nsamp, nchan = spk_of
             variant = str(core.get("variant") or "standard")
             spk, r = nio.open_spk(base, elec, nsamp, nchan, prefer=[variant])
             res = nio.read_res(base, elec)
             if spk.shape[0] != res.size:
-                raise SystemExit(f"{_LP} · truth: core: {os.path.basename(r.path)} holds {spk.shape[0]:,} windows, "
+                raise SystemExit(f"fiber-tune: truth: core: {os.path.basename(r.path)} holds {spk.shape[0]:,} windows, "
                                  f"the session's .res {res.size:,} spikes")
             k = float(core.get("k", 3.0)); min_n = int(core.get("min_n", 50))
             if log:
@@ -555,7 +559,7 @@ class Tuner:
         self.cfg_full = fb.load_config(spec["config"])
         plan = list(self.cfg_full.get("pipeline") or [])
         if not plan:
-            raise SystemExit(f"{_LP} · {spec['config']} has no `pipeline:` plan")
+            raise SystemExit(f"fiber-tune: {spec['config']} has no `pipeline:` plan")
         self.score_at = spec.get("score_at") or default_score_at(plan)
         self.base_plan = plan
         self.plans = {n: derive_plan(plan, d, spec.get("_here", ".")) for n, d in spec["plans"].items()}
@@ -859,7 +863,7 @@ class Tuner:
         search ranks highest are not necessarily the ones in question."""
         ok = [r for r in self.latest_search() if r.get("ok") and self._current(r)]
         if not ok and not extra_configs:
-            raise SystemExit(f"{_LP} · no search trials of the latest run in {self.dir} match this truth and "
+            raise SystemExit(f"fiber-tune: no search trials of the latest run in {self.dir} match this truth and "
                              f"these session files: run `fiber-tune search` first, or name configurations "
                              f"with --extra")
         older = len([r for r in self.trials if r.get("phase") == "search" and r.get("ok")]) - len(ok)
@@ -1030,7 +1034,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     spec = load_spec(a.spec)
     if a.truth_method and not a.truth_stage:
-        raise SystemExit(f"{_LP} · --truth-method needs --truth-stage")
+        ap.error("--truth-method needs --truth-stage")
     if a.truth_stage:
         tr = {k: v for k, v in spec["truth"].items() if k not in ("clu", "res", "stage", "method")}
         spec["truth"] = dict(tr, stage=a.truth_stage, **({"method": a.truth_method} if a.truth_method else {}))
@@ -1043,9 +1047,9 @@ def main(argv=None):
         try:
             extra = [json.loads(x) for x in (a.extra or [])]
         except json.JSONDecodeError as e:
-            raise SystemExit(f"{_LP} · --extra is not JSON: {e}")
+            raise UsageError(f"fiber-tune: --extra is not JSON: {e}")
         if any(not isinstance(x, dict) for x in extra):
-            raise SystemExit(f"{_LP} · --extra takes JSON objects of overrides, e.g. '{{\"FK_SESSION_DIP_ALPHA\": 0.02}}'")
+            ap.error("--extra takes JSON objects of overrides, e.g. '{\"FK_SESSION_DIP_ALPHA\": 0.02}'")
         t.confirm(a.top, a.chunks, a.keep_ws, extra_configs=extra)
     elif a.cmd == "rescore":
         t.rescore()

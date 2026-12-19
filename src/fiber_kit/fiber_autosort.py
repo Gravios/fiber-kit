@@ -533,7 +533,7 @@ def main(argv=None):
         raise SystemExit(f"fiber-autosort: no {cp}")
     out = a.out_tag or (f"{tag}_autosort" if tag else "autosort")
     if out == tag:
-        raise SystemExit("fiber-autosort: --out-tag must differ from --clu-stage")
+        ap.error("--out-tag must differ from --clu-stage")
     clu = np.asarray(nio.read_clu_file(cp)[1], np.int64)
     info = sy.load_session(a.base, a.elec)
     nsamp, nchan = int(info["nsamp"]), len(info["channels"])
@@ -572,7 +572,7 @@ def main(argv=None):
                 "to the cells' average place")
     chans = [int(v) - 1 for v in a.channels.split(",") if v.strip()] if a.channels else None
     if chans and not all(0 <= c < nchan for c in chans):
-        raise SystemExit(f"fiber-autosort: --channels must be within 1..{nchan}")
+        ap.error(f"--channels must be within 1..{nchan}")
     skip = [int(v) for v in a.skip.split(",") if v.strip()]
     log(f"[autosort] {os.path.basename(cp)}: {len(clu):,} spikes, {len(np.unique(clu))} clusters; "
         f"{os.path.basename(rs.path)}")

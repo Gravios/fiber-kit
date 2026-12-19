@@ -103,7 +103,7 @@ def main():
     try:                                       # the stderiv whitener: the .spk's own space
         sd_tf = fst.space_transform(nio.spk_variant(spkpath, a.base, a.elec), cfg.get("sdiff_pairs"))
     except ValueError as e:
-        raise SystemExit(f"no noise model for {spkpath}: {e} -- give the group's sdiffPairs in the "
+        raise SystemExit(f"fiber-raw-vs-stderiv: no noise model for {spkpath}: {e} -- give the group's sdiffPairs in the "
                          f"session YAML or --sdiff-pairs") from None
     fil = nio.open_signal(f"{a.base}.fil", a.ntotal)
     s0 = int(a.chunk_min_start * 60 * a.sr); s1 = int((a.chunk_min_start + a.chunk_min) * 60 * a.sr)

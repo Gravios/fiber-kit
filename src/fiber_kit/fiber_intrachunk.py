@@ -1345,7 +1345,7 @@ def main():
         from . import fiber_cpos as fcp, fiber_localize as loc
         probe = getattr(a, "probe", None) or cfg.get("probe")
         if not probe:
-            raise SystemExit("[intrachunk] no fiber-cpos table and no probe geometry to compute one: "
+            raise SystemExit("fiber-intrachunk: no fiber-cpos table and no probe geometry to compute one: "
                              "run fiber-cpos first, or name a probe in <session>.yaml / pass --probe")
         xy = loc.load_geometry(probe, cfg["channels"])
         per = fcp.localize_clusters(lambda idx: spkD[idx].astype(float), src, xy)

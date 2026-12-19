@@ -296,6 +296,13 @@ fiber-pipeline 5 fiber-realign-2       # run ONE plan step (its plan in/out/para
 fiber-pipeline 5 --from fiber-cpos-2   # the plan from that step on (--to <step> ends a span)
 ```
 
+**Exit status and messages** (0.151.0): every command exits 0 when it is done, 1 when it fails while
+running, and 2 for a wrong command line (argparse's own errors, `ap.error`, and `fiber_kit.usage.UsageError`
+for a combination of options the parser cannot see), as the shared command-line lexicon says. A message
+that stops a command starts with its name: `fiber-realign: --recut writes, --check does not: pick one`,
+`fiber-morpho pack: --match is N@K` (test_usage_errors checks the source for the older `[tag]`,
+`▸ fiber-x ·` and `fiber-x …` forms).
+
 **Tab completion** (0.141.0; `fk install completion` since 0.147.0, before it `fk completion install`,
 which still works with a note): `fk install completion` writes a script for the login shell (bash:
 `~/.local/share/bash-completion/completions/fk` and a link per command; zsh: `~/.zfunc/_fk` and the

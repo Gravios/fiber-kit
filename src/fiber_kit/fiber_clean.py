@@ -48,6 +48,10 @@ except ImportError:
     import fiber_doubtful as fdb
     import neuro_io as nio
     import session_yaml as sy
+try:
+    from .usage import UsageError
+except ImportError:                                   # run as a script
+    from usage import UsageError
 
 REPORT_COLS = ["cluster", "n_in", "n_kept", "cut_channel", "quality", "kind", "cut_cluster"]
 
@@ -268,7 +272,7 @@ def junk_ids(text, base, elec, method, stage):
     for tok in str(text).replace(",", " ").split():
         if tok.lower() == "residue":
             if not stage:
-                raise SystemExit("fiber-clean --junk residue needs the input given as a stage (--clu-stage)")
+                raise UsageError("fiber-clean: --junk residue needs the input given as a stage (--clu-stage)")
             try:
                 r = read_residue_record(base, elec, method, stage)
             except FileNotFoundError:
@@ -335,16 +339,16 @@ def main(argv=None):
     try:
         rawmm, rs = nio.open_spk(base, a.elec, NS, NC, prefer=nio.prefer_standard())
     except FileNotFoundError:
-        raise SystemExit("fiber-clean needs the RAW waveforms (.spk.standard.<group>): the core cut is "
+        raise SystemExit("fiber-clean: needs the RAW waveforms (.spk.standard.<group>): the core cut is "
                          "made on them") from None
     if rawmm.shape[0] != n:
-        raise SystemExit(f"{os.path.basename(rs.path)} holds {rawmm.shape[0]:,} spikes, the .res {n:,}")
+        raise SystemExit(f"fiber-clean: {os.path.basename(rs.path)} holds {rawmm.shape[0]:,} spikes, the .res {n:,}")
     qmm, qname = rawmm, os.path.basename(rs.path)
     mpath, _ = nio.method_spk_path(base, a.elec, a.clu_method)       # a _D token's waveforms are its waveform token's
     if mpath:
         m = nio.open_spk_file(mpath, NS, NC)
         if m.shape[0] != n:
-            raise SystemExit(f"{os.path.basename(mpath)} holds {m.shape[0]:,} spikes, the .res {n:,}")
+            raise SystemExit(f"fiber-clean: {os.path.basename(mpath)} holds {m.shape[0]:,} spikes, the .res {n:,}")
         qmm, qname = m, os.path.basename(mpath)
     if a.q_dirty > 0 and qmm is rawmm and nio.parse_variant_token(a.clu_method).family != "standard":
         log(f"[clean] no .spk of method {a.clu_method}: the quality value is taken on the raw windows, where "

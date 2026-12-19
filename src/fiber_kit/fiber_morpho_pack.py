@@ -82,14 +82,14 @@ def main(argv=None):
             cmd += ["--inter-contract", a.inter_contract]
     if a.seeded:
         if not os.path.exists(cpos):
-            raise SystemExit(f"[{STAGE}] no {cpos}: run fiber-morpho-localize on .{a.clu_stage} first, or set "
+            raise SystemExit(f"{STAGE}: no {cpos}: run fiber-morpho-localize on .{a.clu_stage} first, or set "
                              "FK_MORPHO_PACK_SEEDED: 0")
         cmd += ["--seed-from", cpos, "--layer-from", cpos, "--k-ref", f"{a.k_ref:g}"]
     else:
         if not a.match:
-            raise SystemExit(f"[{STAGE}] not seeded: FK_MORPHO_PACK_MATCH (N@K) says how much noise there is")
+            raise SystemExit(f"{STAGE}: not seeded: FK_MORPHO_PACK_MATCH (N@K) says how much noise there is")
         if not os.path.exists(cpos):
-            raise SystemExit(f"[{STAGE}] no {cpos}: the layer's depth is read from it")
+            raise SystemExit(f"{STAGE}: no {cpos}: the layer's depth is read from it")
         cmd += ["--layer-from", cpos, "--match", a.match, "--ever-active", f"{a.ever:g}"]
     print(f"[{STAGE}] {nm['pack']} + {nm['cells']} + {nm['waves']}")
     return morpho_study.main(cmd)

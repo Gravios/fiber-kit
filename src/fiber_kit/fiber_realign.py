@@ -24,6 +24,10 @@ import os
 from typing import NamedTuple
 
 import numpy as np
+try:
+    from .usage import UsageError
+except ImportError:                                   # run as a script
+    from usage import UsageError
 
 _LP = "\u25b8 fiber-realign"
 def _log(m=""): print(f"{_LP} \u00b7 {m}" if m else _LP)
@@ -628,7 +632,7 @@ def realign(base, elec, nsamp, nch, clu_path=None, max_shift=None, iters=2,
     # preference search.  prefer must be a list of variant tokens (a bare string would be walked
     # character-by-character).  There is no canonical .spk -- only .spk.<variant>.N.
     if nio.supersample_of(variant or "standard") > 1:
-        raise SystemExit(f"[realign] variant '{variant}' is {_SUPERSAMPLED_NOTE}; realign its base-rate "
+        raise SystemExit(f"fiber-realign: variant '{variant}' is {_SUPERSAMPLED_NOTE}; realign its base-rate "
                          f"token ({nio.base_rate_token(variant)}) -- Klusters realigns in a super-sampled space")
     spk, r = open_waveforms(base, elec, nsamp, nch, variant or "standard")
     spk_path = r.path
@@ -637,7 +641,7 @@ def realign(base, elec, nsamp, nch, clu_path=None, max_shift=None, iters=2,
     if not (len(res) == len(labels) == spk.shape[0]):
         # The commit rewrites the SHARED .res and every .spk/.fet at the length aligned here, so
         # aligning "the first n" would cut every file of the group down to a stale clu's length.
-        raise SystemExit(f"[realign] length mismatch: res={len(res):,} clu={len(labels):,} "
+        raise SystemExit(f"fiber-realign: length mismatch: res={len(res):,} clu={len(labels):,} "
                          f"spk={spk.shape[0]:,} ({spk_path}) -- the clu or the .spk belongs to another "
                          "spike set; nothing written")
     spk = np.asarray(spk)
@@ -939,7 +943,7 @@ def _only_clusters(spec):
             spec = ",".join(ln.split("#")[0].strip() for ln in fh)
     ids = {int(x) for x in spec.replace(" ", "").split(",") if x}
     if not ids:
-        raise SystemExit("[realign] --only-clusters names no cluster")
+        raise UsageError("fiber-realign: --only-clusters names no cluster")
     return ids
 
 
@@ -1089,9 +1093,9 @@ def main(argv=None):
     _stages.add_io_aliases(ap, "fiber-realign")
     a = ap.parse_args(argv)
     if a.recut and a.check:
-        raise SystemExit("[realign] --recut writes, --check does not: pick one")
+        raise UsageError("fiber-realign: --recut writes, --check does not: pick one")
     if a.recut and a.shift_spk:
-        raise SystemExit("[realign] --recut re-reads the .fil; --shift-spk would roll every window by zero")
+        raise UsageError("fiber-realign: --recut re-reads the .fil; --shift-spk would roll every window by zero")
     if a.check:
         a.reextract = a.refeaturize = a.shift_spk = False
     if a.recut:
@@ -1146,7 +1150,7 @@ def main(argv=None):
         res_corr, off, ioff = R["res_corr"], R["off"], R["ioff"]
         res = res_corr
         if nio.read_res(base, group).size != res_corr.size:
-            raise SystemExit(f"[realign] {J}: an interrupted commit of {res_corr.size:,} spikes, but the .res "
+            raise SystemExit(f"fiber-realign: {J}: an interrupted commit of {res_corr.size:,} spikes, but the .res "
                              "now has another count -- remove the journal only if you know the group is consistent")
         labels = None
         a.emit_clu = False
@@ -1253,7 +1257,7 @@ def main(argv=None):
 
     if a.shift_spk:
         if a.reextract:
-            raise SystemExit("[realign] --shift-spk and --reextract are mutually exclusive (one reads the "
+            ap.error("--shift-spk and --reextract are mutually exclusive (one reads the "
                              ".fil, the other rolls the existing .spk)")
         if a.variants and a.variants.strip() == "all":
             want = _variants_on_disk(base, group) + [out_variant]

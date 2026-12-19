@@ -106,6 +106,10 @@ except ImportError:
     import fiber_unmix_children as fuc
     import neuro_io as nio
     import session_yaml as sy
+try:
+    from .usage import UsageError
+except ImportError:                                   # run as a script
+    from usage import UsageError
 
 NONE, ONE, COLLISION, SHADOW, UNEXPLAINED = 0, 1, 2, 3, 5
 KIND_NAMES = {NONE: "none", ONE: "one", COLLISION: "collision", SHADOW: "shadow", UNEXPLAINED: "unexplained"}
@@ -125,7 +129,7 @@ def _jax(who="fiber-cnn"):
         import jax.numpy as jnp
         import optax
     except ImportError:
-        raise SystemExit(f"{who} needs JAX and optax: `fk install gpu --only cnn` installs the build for "
+        raise SystemExit(f"fiber-cnn: {who} needs JAX and optax: `fk install gpu --only cnn` installs the build for "
                          "this machine's driver (or pip install 'fiber-kit[cnn]' (CPU), 'fiber-kit[cnn-gpu]' "
                          "(CUDA 13), 'fiber-kit[cnn-gpu-cuda12]')") from None
     return jax, jnp, optax
@@ -998,10 +1002,10 @@ def main(argv=None):
     _, clu = nio.resolve_clu(a, base, a.elec, n_spikes=n, stage_dest="clu_stage")
     clu = np.asarray(clu, np.int64)
     if clu.size != n:
-        raise SystemExit(f"the .clu holds {clu.size:,} spikes, the .res {n:,}")
+        raise SystemExit(f"fiber-cnn: the .clu holds {clu.size:,} spikes, the .res {n:,}")
     sig = a.signal or f"{base}.fil"
     if not os.path.exists(sig):
-        raise SystemExit(f"fiber-cnn needs the filtered recording: {sig} not found (--signal)")
+        raise SystemExit(f"fiber-cnn: needs the filtered recording: {sig} not found (--signal)")
     mm = nio.open_signal(sig, int(cfg["ntotal"]))
     read_raw = fd.memmap_reader(mm, cfg["channels"])
     noise_ids = fu._id_list(a.noise_ids)
@@ -1037,7 +1041,7 @@ def main(argv=None):
     if a.train_dot:
         levels = tuple(float(x) for x in a.dot_levels.split(","))
         if len(levels) != 3 or list(levels) != sorted(levels):
-            raise SystemExit(f"fiber-cnn: --dot-levels wants three rising thresholds, not {a.dot_levels}")
+            raise UsageError(f"fiber-cnn: --dot-levels wants three rising thresholds, not {a.dot_levels}")
         spk_path = a.spk or nio.method_spk_path(base, a.elec, a.clu_method)[0]
         if not spk_path or not os.path.exists(spk_path):
             raise SystemExit(f"fiber-cnn: --train-dot needs the .spk Klusters shows for '{a.clu_method}' (--spk)")

@@ -4,6 +4,23 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.151.0] — a wrong command line exits 2; every stopping message starts with its command's name
+
+### Changed
+- Exit status 2 for a wrong command line, as the lexicon (and argparse) says: 11 checks after
+  parse_args now call `ap.error` (e.g. fiber-adlp `--out-variant` equal to `--in-variant`, fiber-autosort
+  `--out-tag` equal to `--clu-stage`, fiber-xcorr-merge / fiber-residual-merge `--merge-align`), and 23
+  that are not beside the parser raise `fiber_kit.usage.UsageError` (message on stderr, exit 2; e.g.
+  fiber-realign `--recut` with `--check`, fiber-morpho pack `--match`, fiber-polish-pca `--pca-finder`).
+  A failure while running (a missing file, too few clusters) still exits 1.
+- The messages that stop a command start with `name: `: 98 `[tag] ...` (fiber-morpho's become
+  `fiber-morpho pack: ...`), 43 `▸ fiber-x · ...`, 18 `fiber-x ...` and 48 with no name at all; 86
+  already did.
+- docs/pipeline.md: exit status and messages.
+- test_usage_errors: UsageError; fiber-realign `--recut --check` and fiber-adlp exit 2 with the named
+  message; a missing session still exits 1 (the control); no message in the source keeps an old form.
+  test_tune reads the `--truth-method` error from stderr (exit 2).
+
 ## [0.150.0] — help texts that named options no parser has, and other small corrections
 
 ### Fixed

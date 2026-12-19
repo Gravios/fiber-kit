@@ -58,10 +58,10 @@ def main(argv=None):
     if fml.skip_missing(a, [cpos]):
         return 0
     if not os.path.exists(cpos):
-        raise SystemExit(f"[{STAGE}] no {cpos}: run fiber-morpho-localize on .{a.clu_stage} first")
+        raise SystemExit(f"{STAGE}: no {cpos}: run fiber-morpho-localize on .{a.clu_stage} first")
     out = nio.session_path(a.base, "morpho-drift", a.elec, variant=a.clu_method, tag=tag) + ".tsv"
     if a.apical not in fml.APICAL:
-        raise SystemExit(f"[{STAGE}] FK_MORPHO_APICAL is one of {', '.join(fml.APICAL)}, not {a.apical!r}")
+        raise SystemExit(f"{STAGE}: FK_MORPHO_APICAL is one of {', '.join(fml.APICAL)}, not {a.apical!r}")
     cmd = ["drift", "--base", a.base, "--group", str(a.elec), "--variant", a.clu_method, "--tag", a.clu_stage,
            "--cpos", cpos, "--jobs", str(a.jobs), "--max-rmse", f"{a.max_rmse:g}",
            "--min-unit-spikes", str(a.min_unit_spikes), "--min-spikes", str(a.min_spikes), "--scales", a.scales,

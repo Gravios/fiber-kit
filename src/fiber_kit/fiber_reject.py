@@ -146,7 +146,7 @@ def main():
     base, elec = cfg["base"], a.group
     nsamp = cfg["nsamp"]; nch = len(cfg["channels"])
     if nsamp is None:
-        raise SystemExit("[reject] nSamples not in <session>.yaml; pass --nsamp")
+        raise SystemExit("fiber-reject: nSamples not in <session>.yaml; pass --nsamp")
 
     res = nio.read_res(base, elec)
     _, labels = nio.read_clu_at(base, elec, variant=a.clu_method, tag=a.clu_stage, n_spikes=len(res))

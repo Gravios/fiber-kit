@@ -293,7 +293,7 @@ def main(argv=None):
     m, tag = a.clu_method, a.clu_stage
     out = a.out_tag or f"{tag}_coll"
     if out == tag:
-        raise SystemExit("fiber-collide: --out-tag must differ from --clu-stage")
+        ap.error("--out-tag must differ from --clu-stage")
     cp = nio.session_path(a.base, "clu", a.elec, variant=m, tag=tag)
     if not os.path.exists(cp):
         raise SystemExit(f"fiber-collide: no {cp}")

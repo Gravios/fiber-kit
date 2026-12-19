@@ -352,16 +352,16 @@ def main(argv=None):
     try:
         rawmm, rs = nio.open_spk(base, a.elec, NS, NC, prefer=nio.prefer_standard())
     except FileNotFoundError:
-        raise SystemExit("fiber-autoclean needs the RAW waveforms (.spk.standard.<group>): the cuts are made "
+        raise SystemExit("fiber-autoclean: needs the RAW waveforms (.spk.standard.<group>): the cuts are made "
                          "on them") from None
     if rawmm.shape[0] != n:
-        raise SystemExit(f"{os.path.basename(rs.path)} holds {rawmm.shape[0]:,} spikes, the .res {n:,}")
+        raise SystemExit(f"fiber-autoclean: {os.path.basename(rs.path)} holds {rawmm.shape[0]:,} spikes, the .res {n:,}")
     qmm, qname = rawmm, os.path.basename(rs.path)
     mpath, _ = nio.method_spk_path(base, a.elec, a.clu_method)
     if mpath:
         m = nio.open_spk_file(mpath, NS, NC)
         if m.shape[0] != n:
-            raise SystemExit(f"{os.path.basename(mpath)} holds {m.shape[0]:,} spikes, the .res {n:,}")
+            raise SystemExit(f"fiber-autoclean: {os.path.basename(mpath)} holds {m.shape[0]:,} spikes, the .res {n:,}")
         qmm, qname = m, os.path.basename(mpath)
     if a.q_dirty > 0 and qmm is rawmm and nio.parse_variant_token(a.clu_method).family != "standard":
         log(f"[autoclean] no .spk of method {a.clu_method}: the quality value is taken on the raw windows, where "

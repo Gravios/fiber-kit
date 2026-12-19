@@ -63,6 +63,10 @@ except ImportError:
     import morpho_package as mpkg
     import morpho_clu as mcl
     import config as cfgmod
+try:
+    from .usage import UsageError
+except ImportError:                                   # run as a script
+    from usage import UsageError
 
 
 # ── shared plumbing ─────────────────────────────────────────────────────────
@@ -89,7 +93,7 @@ def _sites(args):
     if getattr(args, "probe", None):
         ch = [int(v) for v in args.channels.split(",")] if args.channels else None
         if ch is None:
-            raise SystemExit("--probe requires --channels (site ids are never inferred "
+            raise UsageError("fiber-morpho: --probe requires --channels (site ids are never inferred "
                              "from index arithmetic; that is what the probe file is for)")
         try:
             xy = me.group_geometry(args.probe.split(",")[0], ch)
@@ -198,7 +202,7 @@ def cmd_variance(args):
                         rows.append((c.name, ka, rot, dy, lat, m["amp"], m["width_ms"],
                                      m["decay_um"], m["spread_um"], m["peak_chan"], vmax))
     if not waves:
-        raise SystemExit("[variance] no footprints produced")
+        raise SystemExit("fiber-morpho variance: no footprints produced")
     W = np.stack(waves)
     V, tot, lines = _report_variance(waves, fac, args.out,
                                      ["cell", "position", "rot", "ka"])
@@ -275,7 +279,7 @@ def cmd_input(args):
     pw = (mi.parse_bezaire(args.bezaire, post=args.post) if args.bezaire
           else mi.load_table(post=args.post))
     if not pw:
-        raise SystemExit(f"[input] no pathways for post={args.post!r}")
+        raise SystemExit(f"fiber-morpho input: no pathways for post={args.post!r}")
     c = _load_cell(args.cells.split(",")[0], args.d_lambda, args.max_comp)
     prof = mi.laminar_profile(pw, c)
     names = [n for n, _, _ in mi.LAYERS]
@@ -316,7 +320,7 @@ def cmd_state(args):
     res0 = mc.simulate(cell, dt=args.dt, t_stop=args.t_stop, stim_amp=args.stim)
     w0, m0 = _footprint(res0["im"], c, xy, dy, lat, args.dt, args)
     if w0 is None:
-        raise SystemExit("[state] baseline spike did not fit the extraction window")
+        raise SystemExit("fiber-morpho state: baseline spike did not fit the extraction window")
 
     print(f"baseline: {c.name}  amp {m0['amp']:.1f} uV  width {m0['width_ms']:.3f} ms  "
           f"peak ch{m0['peak_chan']}  Vsoma {res0['v'][:,0].max():.1f} mV")
@@ -416,7 +420,7 @@ def cmd_envelope(args):
         af, _ = mv.along_curve_fraction(W)
         AF.append(af)
     if not R:
-        raise SystemExit("[envelope] no usable spikes — lower --detect or --stim")
+        raise SystemExit("fiber-morpho envelope: no usable spikes — lower --detect or --stim")
     R = np.concatenate(R); D = np.concatenate(D); AF = np.asarray(AF, float)
     af = float(np.nanmedian(AF))
     env = mv.build_envelope(R, D, q=args.q, nbin=args.nbin, along_frac=af,
@@ -453,7 +457,7 @@ def cmd_gate(args):
     key = args.key or ("templates" if "templates" in z else z.files[0])
     T = np.asarray(z[key], float)
     if T.ndim != 3:
-        raise SystemExit(f"[gate] {key} must be (nunit, nsamp, nchan), got {T.shape}")
+        raise SystemExit(f"fiber-morpho gate: {key} must be (nunit, nsamp, nchan), got {T.shape}")
     lab = [str(x) for x in z[args.labels]] if args.labels and args.labels in z.files \
         else [str(i) for i in range(len(T))]
     print(f"envelope: {env}")
@@ -549,7 +553,7 @@ def cmd_shape(args):
                              mm))
 
     if not rows:
-        raise SystemExit("[shape] no matched-amplitude pairs — lower --detect or --stim")
+        raise SystemExit("fiber-morpho shape: no matched-amplitude pairs — lower --detect or --stim")
     print(f"=== shape variance at matched amplitude (ratio <= {args.match:.2f}, "
           f"{time.time()-t0:.0f}s) ===")
     print(f"detection {args.detect:.0f} uV | states: {len(pats)} ISI patterns x "
@@ -798,7 +802,7 @@ def _session_fill(args, who, nsamp_default, filt=False):
         try:
             args.base = nio.with_lineage(args.base, args.lineage)
         except ValueError as e:
-            raise SystemExit(f"[{who}] {e}") from None
+            raise SystemExit(f"{who}: {e}") from None
     if getattr(args, "base", None) and getattr(args, "group", None) is not None:
         yp = sy.find_session_yaml(args.base)
         if yp is None:
@@ -809,7 +813,7 @@ def _session_fill(args, who, nsamp_default, filt=False):
             try:
                 info = sy.load_session(args.base, int(args.group), path=yp)
             except (ValueError, KeyError) as e:
-                raise SystemExit(f"[{who}] {e}") from None
+                raise SystemExit(f"{who}: {e}") from None
             if args.channels is None:
                 args.channels = ",".join(str(c) for c in info["channels"])
                 took.append("channels " + args.channels)
@@ -848,7 +852,7 @@ def _session_fill(args, who, nsamp_default, filt=False):
     elif getattr(args, "base", None):
         print(f"session: no parameter file for {args.base}; using the command line and the fallbacks")
     if args.probe is None or args.channels is None:
-        raise SystemExit(f"[{who}] no probe file / channels: the session's parameter file names none"
+        raise SystemExit(f"{who}: no probe file / channels: the session's parameter file names none"
                          if yp is not None else
                          f"[{who}] give --probe and --channels, or --base and --group of a session "
                          "with a parameter file")
@@ -883,7 +887,7 @@ def _orientation(args, who):
     flip_y = getattr(args, "flip_y", None)
     apical = getattr(args, "apical", None)
     if apical and flip_y not in (None, ""):
-        raise SystemExit(f"[{who}] give --apical or --flip-y, not both")
+        raise SystemExit(f"{who}: give --apical or --flip-y, not both")
     if apical == "tip":
         flip = list(range(nprobe))
     elif apical == "surface":
@@ -946,7 +950,7 @@ def cmd_localize(args):
     _laterals = np.arange(args.lat_min, args.lat_max + 1e-9, args.step)
     _rot = [float(v) for v in args.rotations.split(",")]
     if args.x_max < args.x_min:
-        raise SystemExit("[localize] --x-max is below --x-min")
+        raise UsageError("fiber-morpho localize: --x-max is below --x-min")
     _xs = (np.arange(args.x_min, args.x_max + 1e-9, args.x_step)
            if args.x_max > args.x_min else np.array([float(args.x_min)]))
     # The geometry is said out loud on every run: which way the shank runs
@@ -980,10 +984,10 @@ def cmd_localize(args):
         _alt = nio.resolve_any(args.base, "clu", args.group, preferred=args.variant)
         _hint = (f"; did you mean --variant {_alt.variant}?"
                  if getattr(_alt, "found", False) and _alt.variant != args.variant else "")
-        raise SystemExit(f"[localize] no .clu at {_cp}{_hint}")
+        raise SystemExit(f"fiber-morpho localize: no .clu at {_cp}{_hint}")
     _rr = nio.resolve_any(args.base, "res", args.group, preferred=args.variant)
     if not _rr.found:
-        raise SystemExit(f"[localize] no .res for group {args.group} under any method token")
+        raise SystemExit(f"fiber-morpho localize: no .res for group {args.group} under any method token")
     # .spk is listed as Shared, but in fiber-kit its tokens hold DIFFERENT
     # CONTENT: .spk.standard is the raw window and .spk.stderiv_C5 a spatial
     # derivative of it.  resolve_any is therefore the WRONG tool here -- it would
@@ -1002,7 +1006,7 @@ def cmd_localize(args):
         # The package is held to its contract, and the run then uses the manifest's cells with
         # the manifest's presets: nothing else that lies in the directory.
         if not os.path.isdir(args.morphologies):
-            raise SystemExit("[localize] --contract takes a package: --morphologies must be ONE "
+            raise UsageError("fiber-morpho localize: --contract takes a package: --morphologies must be ONE "
                              "directory with its morphologies.tsv")
         rep = mpkg.require(mpkg.check(args.morphologies, args.contract, min_cells=args.min_cells),
                            args.contract_mode, "localize")
@@ -1012,7 +1016,7 @@ def cmd_localize(args):
     if cached and not args.audit_cells:
         pass
     elif not args.morphologies:
-        raise SystemExit("[localize] --morphologies is required to build a table"
+        raise UsageError("fiber-morpho localize: --morphologies is required to build a table"
                          + (" or to audit its cells" if cached else ""))
     else:
         # A directory, a glob, or a comma-separated list.  --max-morph used to
@@ -1029,15 +1033,15 @@ def cmd_localize(args):
             if os.path.isdir(entry):
                 got = sorted(glob.glob(os.path.join(entry, "*.swc")))
                 if not got:
-                    raise SystemExit(f"[localize] no .swc files under {entry}")
+                    raise SystemExit(f"fiber-morpho localize: no .swc files under {entry}")
             elif any(ch in entry for ch in "*?["):
                 got = sorted(glob.glob(entry))
                 if not got:
-                    raise SystemExit(f"[localize] glob matched nothing: {entry}")
+                    raise SystemExit(f"fiber-morpho localize: glob matched nothing: {entry}")
             elif os.path.exists(entry):
                 got = [entry]
             else:
-                raise SystemExit(f"[localize] no such morphology, directory or glob: {entry}")
+                raise SystemExit(f"fiber-morpho localize: no such morphology, directory or glob: {entry}")
             paths.extend(got)
         seen, uniq = set(), []
         for q in paths:
@@ -1048,10 +1052,10 @@ def cmd_localize(args):
             print(f"  [note] {len(paths)-len(uniq)} duplicate path(s) dropped")
         paths = uniq
         if not paths:
-            raise SystemExit("[localize] --morphologies resolved to nothing")
+            raise SystemExit("fiber-morpho localize: --morphologies resolved to nothing")
 
         if not paths:
-            raise SystemExit(f"[localize] no .swc under {args.morphologies}")
+            raise SystemExit(f"fiber-morpho localize: no .swc under {args.morphologies}")
         # Per-morphology biophysics.  A single --kind across a mixed set runs
         # pyramidal reconstructions with interneuron conductances, which yields
         # a plausible-looking waveform that is simply wrong and which nothing
@@ -1069,7 +1073,7 @@ def cmd_localize(args):
             known = set()
             for mp in mans:
                 if not os.path.exists(mp):
-                    raise SystemExit(f"[localize] no such manifest: {mp}")
+                    raise SystemExit(f"fiber-morpho localize: no such manifest: {mp}")
                 known |= {r.get("neuron_name", "") for r in mfe.read_manifest(mp)}
             keep = [q for q in paths
                     if os.path.basename(q).replace(".CNG.swc", "").replace(".swc", "") in known]
@@ -1078,7 +1082,7 @@ def cmd_localize(args):
                       f"any manifest and were dropped; they did not pass the fetch gate. "
                       f"Use --allow-unmanifested to include them on --kind {args.kind}")
             if not keep:
-                raise SystemExit("[localize] no morphology in --morphologies appears in "
+                raise SystemExit("fiber-morpho localize: no morphology in --morphologies appears in "
                                  "--manifest; check that they describe the same directory")
             paths = keep
         kinds = {q: args.kind for q in paths}
@@ -1088,7 +1092,7 @@ def cmd_localize(args):
             km, unk = {}, None
             for mp in mans:
                 if not os.path.exists(mp):
-                    raise SystemExit(f"[localize] no such manifest: {mp}")
+                    raise SystemExit(f"fiber-morpho localize: no such manifest: {mp}")
                 k1, u1 = mfe.kinds_from_manifest(
                     mp, paths, default=(None if args.strict_kind else args.kind))
                 km.update(k1)
@@ -1103,7 +1107,7 @@ def cmd_localize(args):
                 for n_, t_ in unk[:5]:
                     print(f"    {n_ or '<unnamed>'}: {t_[:60]}")
                 if args.strict_kind:
-                    raise SystemExit("[localize] refusing to simulate with a guessed preset")
+                    raise SystemExit("fiber-morpho localize: refusing to simulate with a guessed preset")
             rows_m = {}
             for mp in mans:
                 rows_m.update({r["neuron_name"]: r.get("cell_type", "")
@@ -1124,7 +1128,7 @@ def cmd_localize(args):
         print(f"table: {len(tab)} positions (cached, {args.table})")
         verdict, msg = mau.check_table(tab.meta, xy)
         if verdict == "mismatch" and not args.force_table:
-            raise SystemExit("[localize] " + msg + ".  Rebuild it (another --table path) "
+            raise SystemExit("fiber-morpho localize: " + msg + ".  Rebuild it (another --table path) "
                              "or pass --force-table to fit against it anyway")
         print(("  [warn] " if verdict != "ok" else "  ") + msg)
         for d_ in mau.grid_differences(tab.meta, _rot, _depths, _laterals, _xs):
@@ -1191,12 +1195,12 @@ def cmd_localize(args):
     pre = {}
     if args.amp_fit:
         if tab.amp is None:
-            raise SystemExit("[localize] --amp-fit needs a table built with amplitudes "
+            raise SystemExit("fiber-morpho localize: --amp-fit needs a table built with amplitudes "
                              "(0.122.0): delete --table or give another path")
         ks = [k for k in sorted(sizes) if sizes[k] >= args.min_spikes and k >= args.amp_min_cluster]
         wk = [np.asarray(s.spk[s.idx(k)], np.float64).mean(0) for k in ks]
         if len(ks) < 3:
-            raise SystemExit(f"[localize] --amp-fit needs at least 3 clusters, found {len(ks)}")
+            raise SystemExit(f"fiber-morpho localize: --amp-fit needs at least 3 clusters, found {len(ks)}")
         fits, info = mlz.fit_with_amplitude(tab, [mlz.profile(w_) for w_ in wk],
                                             [mlz.amplitude(w_) for w_ in wk],
                                             rmse_tol=args.amp_rmse_tol, amp_tol=args.amp_tol)
@@ -1348,7 +1352,7 @@ def cmd_identify(args):
         cells.append((label, c, US, Vt))
         print(f"[identify] {cells[-1][0]}: {len(c.mid)} compartments, currents of rank {US.shape[1]}", flush=True)
     if not cells:
-        raise SystemExit("[identify] no cell spiked")
+        raise SystemExit("fiber-morpho identify: no cell spiked")
     zs = tuple(float(v) for v in args.zs.split(","))
     rots = tuple(float(v) for v in args.rots.split(","))
     saved = {}
@@ -1431,7 +1435,7 @@ def _layer_from_sidecar(path):
         if r.get("atom") == "-1" and r.get("chunk", "-1") == "-1":
             d.append(float(r["depth"]))
     if not d:
-        raise SystemExit(f"[pack] no whole-cluster rows in {path}")
+        raise SystemExit(f"fiber-morpho pack: no whole-cluster rows in {path}")
     return float(np.median(d)), len(d)
 
 
@@ -1475,7 +1479,7 @@ def _seed_inputs(args, nchan):
     import os
     for k in ("base", "group"):
         if getattr(args, k) in (None, ""):
-            raise SystemExit("[pack] --seed-from needs --base, --group, --variant and --tag: "
+            raise UsageError("fiber-morpho pack: --seed-from needs --base, --group, --variant and --tag: "
                              "the clu the sidecar was fitted on, and its spk")
     with open(args.seed_from) as fh:
         ln = [x.rstrip("\n").split("\t") for x in fh if not x.startswith("#")]
@@ -1488,15 +1492,15 @@ def _seed_inputs(args, nchan):
               f"{args.seed_max_rmse:g} and are not placed (they are still counted as sorted)")
     cp = nio.session_path(args.base, "clu", args.group, args.variant, args.tag)
     if not os.path.exists(cp):
-        raise SystemExit(f"[pack] no .clu at {cp}")
+        raise SystemExit(f"fiber-morpho pack: no .clu at {cp}")
     pref = nio.prefer_standard() if args.spk_variant == "standard" else [args.spk_variant, ""]
     rs = nio.resolve_input(args.base, "spk", args.group, pref)
     if rs is None:
-        raise SystemExit(f"[pack] no .spk.{args.spk_variant} for group {args.group}")
+        raise SystemExit(f"fiber-morpho pack: no .spk.{args.spk_variant} for group {args.group}")
     clu = np.fromfile(cp, dtype=np.int32)[1:]
     spk = np.memmap(rs.path, dtype=np.int16, mode="r").reshape(-1, args.nsamp, nchan)
     if len(spk) != len(clu):
-        raise SystemExit(f"[pack] {rs.path} holds {len(spk)} spikes, the clu {len(clu)}")
+        raise SystemExit(f"fiber-morpho pack: {rs.path} holds {len(spk)} spikes, the clu {len(clu)}")
     waves = {}
     for c in np.unique(clu):
         if c < 2:
@@ -1523,7 +1527,7 @@ def _pack_seeded(args, xy, xc, depth, layer, src, isrc, ilayer, ks):
     inter_labels = {s_["label"] for s_ in (isrc or [])}
     kn = mpk.seed_units(rows, waves, allsrc, xy, sr=args.sr, lo=args.lo, hi=args.hi)
     if len(kn["cluster"]) == 0 or not np.isfinite(kn["scale"]):
-        raise SystemExit("[pack] no unit of the sidecar has a morphology of this set: give "
+        raise SystemExit("fiber-morpho pack: no unit of the sidecar has a morphology of this set: give "
                          "--morphologies (and --inter) as localize had them")
     known_snr_all = mpk.trough_snr(np.stack([waves[k] for k in sorted(waves)]), sd)
     print("seeded: %d sorted units, %d of them placed at their fitted position (the others "
@@ -1634,13 +1638,13 @@ def cmd_pack(args):
     geo = mau.geometry_report(xy, np.array([0.0]))
     xc = geo["x_centre"]
     if args.layer not in mpk.LAYERS:
-        raise SystemExit(f"[pack] unknown --layer {args.layer}; known: {', '.join(mpk.LAYERS)}")
+        raise SystemExit(f"fiber-morpho pack: unknown --layer {args.layer}; known: {', '.join(mpk.LAYERS)}")
     layer = dict(mpk.LAYERS[args.layer])
     for k in ("density", "thickness", "min_dist", "rate_median", "rate_sigma", "active", "ever"):
         if getattr(args, k) is not None:
             layer[k] = float(getattr(args, k))
     if not (0 < layer["active"] <= 1 and 0 < layer["ever"] <= 1):
-        raise SystemExit("[pack] --active and --ever-active are shares in (0, 1]")
+        raise UsageError("fiber-morpho pack: --active and --ever-active are shares in (0, 1]")
     if args.layer_from:
         depth, nrow = _layer_from_sidecar(args.layer_from)
         print(f"layer centre {depth:g} um beyond the first site: the median depth of {nrow} "
@@ -1648,7 +1652,7 @@ def cmd_pack(args):
     elif args.layer_depth is not None:
         depth = float(args.layer_depth)
     else:
-        raise SystemExit("[pack] give --layer-depth or --layer-from")
+        raise SystemExit("fiber-morpho pack: give --layer-depth or --layer-from")
     pkinds = {}
     if args.contract:
         rep = mpkg.require(mpkg.check(args.morphologies, args.contract, min_cells=args.min_cells),
@@ -1657,7 +1661,7 @@ def cmd_pack(args):
     else:
         paths = _pack_paths(args.morphologies)
     if not paths:
-        raise SystemExit(f"[pack] no .swc under {args.morphologies}")
+        raise SystemExit(f"fiber-morpho pack: no .swc under {args.morphologies}")
     n_exp = mpk.n_expected(layer["density"], args.radius, layer["thickness"])
     print("pack: %s, %.0f somata/mm3 in a band %g um thick, radius %g um around the shank "
           "(x centre %+.0f um) -> %.0f cells; session rates log-normal, median %g Hz; %g %% "
@@ -1687,7 +1691,7 @@ def cmd_pack(args):
                 print(f"  interneurons: {dropped} files are not in the manifest or have a "
                       "cell type without a preset; left out")
         if not ipaths:
-            raise SystemExit(f"[pack] no interneuron .swc under {args.inter}")
+            raise SystemExit(f"fiber-morpho pack: no interneuron .swc under {args.inter}")
         ilayer = dict(mpk.LAYERS["ca1-interneurons"])
         for k, a in (("density", "inter_density"), ("thickness", "inter_thickness"),
                      ("rate_median", "inter_rate_median"), ("rate_sigma", "inter_rate_sigma")):
@@ -1711,12 +1715,12 @@ def cmd_pack(args):
         try:
             a, b = args.match.split("@"); match = (int(a), float(b))
         except ValueError:
-            raise SystemExit("[pack] --match is N@K, e.g. 14@10: N units reach K sds") from None
+            raise UsageError("fiber-morpho pack: --match is N@K, e.g. 14@10: N units reach K sds") from None
     Cm = None
     if args.cov:
         Cm = np.load(args.cov)
         if Cm.shape != (len(xy), len(xy)):
-            raise SystemExit(f"[pack] --cov is {Cm.shape}, the group has {len(xy)} channels")
+            raise SystemExit(f"fiber-morpho pack: --cov is {Cm.shape}, the group has {len(xy)} channels")
     ks = [float(v) for v in args.levels.split(",")]
     cols = (["seed", "cells", "extra_sd", "bg_cell_sd"] + ["n_ge_%g" % k for k in ks]
             + (["inter_ge_%g" % k for k in ks] + ["bg_inter_share"] if isrc is not None else [])
@@ -1816,7 +1820,7 @@ def cmd_clu(args):
         mcl.run(args.base, args.group, args.variant, args.tag, cpos, args.tol, args.place_amp_tol,
                 args.place_max_rmse, args.out)
     except mcl.MorphoCluError as e:
-        raise SystemExit(f"[clu] {e}") from None
+        raise SystemExit(f"fiber-morpho clu: {e}") from None
     return 0
 
 
@@ -1834,12 +1838,12 @@ def cmd_drift(args):
     if args.hi is None:
         args.hi = 1e9
     if not args.channels or not args.probe:
-        raise SystemExit("[drift] no channels or probe: give --channels and --probe, or a <base>.yaml that has them")
+        raise SystemExit("fiber-morpho drift: no channels or probe: give --channels and --probe, or a <base>.yaml that has them")
     xy, _tw = _orientation(args, "drift")
     print(_orientation_line(args, xy, _tw))
     cpos = args.cpos or nio.session_path(args.base, "fk-cpos", args.group, variant=args.variant, tag=args.tag)
     if not os.path.exists(cpos):
-        raise SystemExit(f"[drift] no localize sidecar {cpos}: run fiber-morpho localize first")
+        raise SystemExit(f"fiber-morpho drift: no localize sidecar {cpos}: run fiber-morpho localize first")
     with open(cpos, encoding="utf-8") as fh:
         ln = [x.rstrip("\n").split("\t") for x in fh if not x.startswith("#") and x.strip()]
     rows = [dict(zip(ln[0], x)) for x in ln[1:]]
@@ -1850,23 +1854,23 @@ def cmd_drift(args):
         r["x"] = float(r.get("x", 0) or 0); r["rot"] = float(r.get("rot", 0) or 0); r["n"] = int(r["n"])
     cp = nio.session_path(args.base, "clu", args.group, args.variant, args.tag)
     if not os.path.exists(cp):
-        raise SystemExit(f"[drift] no .clu at {cp}")
+        raise SystemExit(f"fiber-morpho drift: no .clu at {cp}")
     clu = np.fromfile(cp, dtype=np.int32)[1:]
     rr = nio.resolve_any(args.base, "res", args.group, preferred=args.variant)
     rs = nio.resolve_input(args.base, "spk", args.group, nio.prefer_standard())
     if rr is None or not rr.found or not rs.found:
-        raise SystemExit(f"[drift] no .res or raw .spk for group {args.group}")
+        raise SystemExit(f"fiber-morpho drift: no .res or raw .spk for group {args.group}")
     res = np.fromfile(rr.path, dtype=np.int64)
     nchan = len(args.channels.split(","))
     spk = np.memmap(rs.path, dtype=np.int16, mode="r").reshape(-1, args.nsamp, nchan)
     if not (len(res) == len(clu) == len(spk)):
-        raise SystemExit(f"[drift] .res {len(res)}, .clu {len(clu)}, .spk {len(spk)} rows: not one sort")
+        raise SystemExit(f"fiber-morpho drift: .res {len(res)}, .clu {len(clu)}, .spk {len(spk)} rows: not one sort")
     keep = [r for r in rows if int(r["cluster"]) > 1 and r["rmse"] <= args.max_rmse      # 0 / 1: the noise clusters
             and int((clu == int(r["cluster"])).sum()) >= args.min_unit_spikes]
     print(f"drift: {len(keep)} of {len(rows)} fitted units with rmse <= {args.max_rmse:g} and >= "
           f"{args.min_unit_spikes} spikes: {', '.join(r['cluster'] for r in keep)}")
     if len(keep) < 4:
-        raise SystemExit("[drift] fewer than 4 units to fit: the halves that measure the noise need 2 each")
+        raise SystemExit("fiber-morpho drift: fewer than 4 units to fit: the halves that measure the noise need 2 each")
     cache = fml_names(args)["cache"]
     if args.morphologies:
         src = _pack_sources(_pack_paths(args.morphologies), {}, args.kind, args.jobs, cache + ".pyr.npz", "pyramidal")
@@ -1879,7 +1883,7 @@ def cmd_drift(args):
             if os.path.exists(cache + ext):
                 src += list(mpk.load_sources(cache + ext))
         if not src:
-            raise SystemExit(f"[drift] no simulated cells at {cache}.pyr.npz: give --morphologies (as localize "
+            raise SystemExit(f"fiber-morpho drift: no simulated cells at {cache}.pyr.npz: give --morphologies (as localize "
                              "had them), or run fiber-morpho pack, which keeps them there")
     dgrid = np.arange(-args.range, args.range + args.dstep / 2, args.dstep)
     dM = mdr.model_changes(src, keep, xy, dgrid, args.sr, args.lo, args.hi, args.nsamp)
@@ -1892,7 +1896,7 @@ def cmd_drift(args):
     try:
         x, sd, q, cnt, noise = mdr.run(units, T, dgrid, scales, args.min_spikes)
     except mdr.DriftError as e:
-        raise SystemExit(f"[drift] {e}") from None
+        raise SystemExit(f"fiber-morpho drift: {e}") from None
     out = args.out or nio.session_path(args.base, "morpho-drift", args.group, variant=args.variant, tag=args.tag) + ".tsv"
     head = [f"fiber-morpho drift of {os.path.basename(args.base)} group {args.group}, {args.variant}.{args.tag}",
             f"units: {', '.join(str(u.cluster) for u in units)} (sidecar {os.path.basename(cpos)})",

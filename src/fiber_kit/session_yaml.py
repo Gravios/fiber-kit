@@ -483,11 +483,11 @@ def resolve_session_params(session, group, channels=None, ntotal=None, nchan=Non
                          f"valid: {_SESSION_FIELDS}")
     missing = [k for k in require if cfg.get(k) in (None, [])]
     if missing:
-        raise SystemExit(f"[session] missing {missing}: no usable <session>.yaml and no "
+        raise SystemExit(f"session: missing {missing}: no usable <session>.yaml and no "
                          f"--{'/--'.join(missing)} given.")
     if cfg.get("channels") is not None and cfg.get("nchan") is not None \
             and len(cfg["channels"]) != cfg["nchan"]:
-        raise SystemExit(f"[session] --channels has {len(cfg['channels'])} entries != nchan={cfg['nchan']}")
+        raise SystemExit(f"session: --channels has {len(cfg['channels'])} entries != nchan={cfg['nchan']}")
     # gentle warning when the mask/offset calibration may not fit
     if verbose and cfg.get("nsamp") not in (None, 32):
         _det("note", f"nSamples {cfg['nsamp']} \u2260 32 \u2192 masks/realign window rebuilt "

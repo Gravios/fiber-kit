@@ -256,7 +256,7 @@ def main(argv=None):
     _, glab = nio.read_clu_file(a.gt_clu)
     gres = nio.read_res_file(a.gt_res)
     if glab.size != gres.size:
-        raise SystemExit(f"{_LP} · {os.path.basename(a.gt_clu)} holds {glab.size:,} labels but "
+        raise SystemExit(f"fiber-gt-review: {os.path.basename(a.gt_clu)} holds {glab.size:,} labels but "
                          f"{os.path.basename(a.gt_res)} {gres.size:,} times")
     units = fb.parse_units(a.gt_units, a.gt_exclude) if a.gt_units else sorted(int(u) for u in np.unique(glab) if u > 1)
     g_all = fb.match_gt(res, gres, glab, None, a.gt_tol)

@@ -287,9 +287,9 @@ def main():
         if gch is None and 'meta_channels' in z.files: gch = np.asarray(z['meta_channels'])
         if sr is None and 'meta_sr' in z.files: sr = float(z['meta_sr'])
     if gch is None or sr is None:
-        raise SystemExit("[position] need --channels/--sr or --session (or a .fibers with meta)")
+        raise SystemExit("fiber-position: need --channels/--sr or --session (or a .fibers with meta)")
     if nsamp is None or nchan is None or ntotal is None:
-        raise SystemExit("[position] need nSamples/nChannels/nTotal from <session>.yaml or --nsamp/--nchan/--ntotal")
+        raise SystemExit("fiber-position: need nSamples/nChannels/nTotal from <session>.yaml or --nsamp/--nchan/--ntotal")
     out = run(a.base, a.elec, a.fibers, nsamp, nchan, ntotal, gch, sr,
               clu_path=a.clu, relink=not a.no_relink, min_nspk=a.min_nspk,
               n_u=a.n_u, chunk_min=a.chunk_min, min_n=a.min_n, sdiff_pairs=sdiff)

@@ -48,7 +48,7 @@ except Exception:                                            # pragma: no cover
 
 def _need_mpl():
     if not _HAVE_MPL:
-        raise SystemExit("fiber-view needs matplotlib: pip install 'fiber-kit[viz]' "
+        raise SystemExit("fiber-view: needs matplotlib: pip install 'fiber-kit[viz]' "
                          "(or pip install matplotlib)")
 
 
@@ -139,7 +139,7 @@ def manifold_figure(waves, lab, W, nmean, mask, fiber_labels, n_spk=400, npos=60
                     views=((35, 18), (120, 12)), seed=0):
     _need_mpl()
     if PCA is None:                                          # pragma: no cover
-        raise SystemExit("fiber-view manifold needs scikit-learn")
+        raise SystemExit("fiber-view: manifold needs scikit-learn")
     Xs, Ls, curves = [], [], {}
     for l in fiber_labels:
         idx = np.flatnonzero(lab == l)
@@ -475,7 +475,7 @@ def tour_main():
     a = ap.parse_args()
     sel = _select_bundles(load_bundles_npz(a.bundles), a.fibers)
     if len(sel) < 1:
-        raise SystemExit("[fiber-view-tour] no bundles selected")
+        raise SystemExit("fiber-view-tour: no bundles selected")
     out = a.out or (a.bundles[:-4] if a.bundles.lower().endswith(".npz") else a.bundles) + ".tour.gif"
     path, keys, C = render_tour(sel, out, ncomp=a.ncomp, n_keypoints=a.keypoints,
                                 steps=a.steps, fps=a.fps, spin=a.spin, seed=a.seed)
@@ -509,7 +509,7 @@ def load_group(session, group, in_clu=None, channels=None, ntotal=None, nchan=No
     try:                                   # the whitener's noise model: the .spk's own space
         space_tf = fst.space_transform(nio.spk_variant(spkpath, base, elec), cfg.get("sdiff_pairs"))
     except ValueError as e:
-        raise SystemExit(f"[fiber-view] no noise model for {spkpath}: {e} -- give the group's sdiffPairs "
+        raise SystemExit(f"fiber-view: no noise model for {spkpath}: {e} -- give the group's sdiffPairs "
                          f"in the session YAML or --sdiff-pairs") from None
     waves = np.asarray(spk[:], dtype=float)
     if in_clu and os.path.exists(in_clu):
@@ -564,7 +564,7 @@ def main():
                    sdiff_pairs=a.sdiff_pairs)
     flabels = _ids_to_labels(d["lab"], a.fibers)
     if not flabels:
-        raise SystemExit("[fiber-view] no valid fibers selected")
+        raise SystemExit("fiber-view: no valid fibers selected")
     chans = None if a.channels is None else [int(x) for x in a.channels.split(",")]
     geom = _load_geom(a.geom) if a.geom else None
 

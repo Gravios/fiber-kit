@@ -54,6 +54,10 @@ except ImportError:
     import fiber_stderiv as fst
     import neuro_io as nio
     import session_yaml as sy
+try:
+    from .usage import UsageError
+except ImportError:                                   # run as a script
+    from usage import UsageError
 
 P = "▸ fiber-session-multishank"
 IND = " " * (len(P) + 3)
@@ -255,23 +259,23 @@ def main(argv=None):
 
     yp = sy.find_session_yaml(a.session)
     if not yp:
-        raise SystemExit(f"no session YAML for {a.session}")
+        raise SystemExit(f"fiber-session-multishank: no session YAML for {a.session}")
     doc = sy._safe_load(yp) or {}
     groups_yaml = (doc.get("spikeDetection") or {}).get("channelGroups") or []
     src = [int(x) for x in str(a.groups).replace(" ", "").split(",") if x]
     if len(src) < 2 or len(set(src)) != len(src):
-        raise SystemExit("--groups: two or more distinct groups")
+        raise UsageError("fiber-session-multishank: --groups: two or more distinct groups")
     info = [sy.load_session(a.session, g, path=yp) for g in src]
     base = info[0]["base"]
     for k in ("nsamp", "peak", "nfeatures"):
         if len({i[k] for i in info}) != 1:
-            raise SystemExit(f"--groups: the groups' {k} differ ({[i[k] for i in info]})")
+            raise SystemExit(f"fiber-session-multishank: --groups: the groups' {k} differ ({[i[k] for i in info]})")
     nsamp, peak, nfeat = info[0]["nsamp"], info[0]["peak"], info[0]["nfeatures"] or 3
     if peak is None or nsamp is None:
-        raise SystemExit("the source groups need nSamples and peakSampleIndex")
+        raise SystemExit("fiber-session-multishank: the source groups need nSamples and peakSampleIndex")
     chans = [c for i in info for c in i["channels"]]
     if len(set(chans)) != len(chans):
-        raise SystemExit("--groups: the groups share channels")
+        raise SystemExit("fiber-session-multishank: --groups: the groups share channels")
     sizes = [i["nchan"] for i in info]
     sdiff, why = combined_sdiff([i["sdiff_pairs"] for i in info], sizes)
     pids = {(groups_yaml[g - 1] or {}).get("probeId") for g in src}
@@ -284,11 +288,11 @@ def main(argv=None):
     if same:
         N = same[0]
         if a.group is not None and a.group != N:
-            raise SystemExit(f"--group {a.group}: group {N} already has these channels")
+            raise SystemExit(f"fiber-session-multishank: --group {a.group}: group {N} already has these channels")
         det("group", f"{N} (already in {os.path.basename(yp)})")
     else:
         if a.group is not None and a.group != len(groups_yaml) + 1:
-            raise SystemExit(f"--group {a.group}: the next free group is {len(groups_yaml) + 1}")
+            raise SystemExit(f"fiber-session-multishank: --group {a.group}: the next free group is {len(groups_yaml) + 1}")
         N = add_yaml_group(yp, lambda dash: _entry_text(chans, nsamp, peak, nfeat, sdiff, probe_id, src, dash),
                            groups_yaml, chans)
         det("group", f"{N} added to {os.path.basename(yp)} (backup {os.path.basename(yp)}.pre-multishank)")
@@ -342,7 +346,7 @@ def build(a, base, src, info, N, chans, nsamp, peak, nfeat, variants, yp):
     tol = int(round(a.tol_ms * 1e-3 * sr))
     t, g, r, nm = merge_times(per, amps, tol)
     if not len(t):
-        raise SystemExit("the groups have no spikes")
+        raise SystemExit("fiber-session-multishank: the groups have no spikes")
     nsrc = sum(len(tt) for _, tt in per)
     det("merged", f"{len(t):,} spikes ({nsrc - len(t):,} copies of a larger spike on another group within "
                   f"{a.tol_ms:g} ms dropped; {int((nm > 1).sum()):,} spikes seen on more than one group)")
@@ -357,7 +361,7 @@ def build(a, base, src, info, N, chans, nsamp, peak, nfeat, variants, yp):
             try:
                 tf.append(fst.space_transform(v, i["sdiff_pairs"]))
             except ValueError as e:
-                raise SystemExit(f"variant {v!r}: {e}") from None
+                raise SystemExit(f"fiber-session-multishank: variant {v!r}: {e}") from None
         path = nio.session_path(base, "spk", N, variant=v)
         tmp = path + ".tmp-multishank"
         mm = np.memmap(tmp, np.int16, "w+", shape=(len(t), nsamp, len(chans)))

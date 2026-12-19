@@ -27,7 +27,7 @@ except Exception:                                            # pragma: no cover
 
 def _need_gui():
     if not _HAVE_GUI:
-        raise SystemExit("fiber-view-gui needs PySide6 + pyqtgraph: "
+        raise SystemExit("fiber-view-gui: needs PySide6 + pyqtgraph: "
                          "pip install 'fiber-kit[viz]'")
 
 

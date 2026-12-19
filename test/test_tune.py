@@ -16,6 +16,8 @@
 Exits nonzero on failure.
 """
 import json
+import io
+import contextlib
 import os
 import sys
 import tempfile
@@ -319,11 +321,14 @@ try:
         pass
     check("--truth-stage replaces the spec's clu / res, keeps its other truth keys",
           seen == {"tol": 3, "stage": "cur", "method": "standard"}, str(seen))
+    _err = io.StringIO()
     try:
-        ft.main(["show", sb, "8", "--spec", spec_p, "--truth-method", "standard"])
+        with contextlib.redirect_stderr(_err):
+            ft.main(["show", sb, "8", "--spec", spec_p, "--truth-method", "standard"])
         check("--truth-method without --truth-stage is refused", False, "no error")
-    except SystemExit as e:
-        check("--truth-method without --truth-stage is refused", "needs --truth-stage" in str(e), str(e))
+    except SystemExit as e:                     # a usage error: exit 2, the message on stderr
+        check("--truth-method without --truth-stage is refused (exit 2)",
+              e.code == 2 and "needs --truth-stage" in _err.getvalue(), f"{e.code}: {_err.getvalue()[-200:]}")
 finally:
     ft.Tuner = _real
 

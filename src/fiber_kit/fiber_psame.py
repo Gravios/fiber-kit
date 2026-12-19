@@ -543,7 +543,7 @@ def main():
     var = a.spk_variant or nio.waveform_token(a.clu_method)
     spk = nio.open_spk_file(nio.session_path(base, "spk", a.elec, variant=var), ns, nc)
     if not (res.size == clu.size == spk.shape[0]):
-        raise SystemExit(f"{_LP} · res/clu/spk length mismatch ({res.size}/{clu.size}/{spk.shape[0]})")
+        raise SystemExit(f"fiber-psame-merge: res/clu/spk length mismatch ({res.size}/{clu.size}/{spk.shape[0]})")
     rng = np.random.default_rng(a.seed)
     w_rc, w_dbic, bias, w_geo = a.w_rc, a.w_dbic, a.bias, 0.0
     geo_term = None
@@ -553,7 +553,7 @@ def main():
         except ImportError:
             import fiber_srcgeom as sg, fiber_localize as loc
         if not cfg.get("probe"):
-            raise SystemExit(f"{_LP} · --geo 1 needs the probe geometry: name the probe file in <session>.yaml")
+            raise SystemExit("fiber-psame-merge: --geo 1 needs the probe geometry: name the probe file in <session>.yaml")
         S = sg.sites3(loc.load_geometry(cfg["probe"], cfg["channels"]))
         raw = nio.open_spk_file(nio.session_path(base, "spk", a.elec, variant="standard"), ns, nc)
         fits = {}

@@ -163,7 +163,7 @@ def main():
     if not os.path.exists(src):
         raise SystemExit(f"fiber-adlp: no {src}")
     if os.path.abspath(src) == os.path.abspath(dst):
-        raise SystemExit("fiber-adlp: --out-variant must differ from --in-variant")
+        ap.error("--out-variant must differ from --in-variant")
     spk_in = nio.open_spk_file(src, nsamp, nchan)
     N = spk_in.shape[0]
     log(f"group {g} · {N:,} spikes · {a.in_variant} → {a.out_variant}")

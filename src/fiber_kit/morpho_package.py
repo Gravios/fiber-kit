@@ -148,12 +148,12 @@ def describe(rep):
 def require(rep, mode="strict", who="morpho"):
     """Print the report; refuse a broken contract under `strict`.  Returns rep."""
     if mode not in MODES:
-        raise SystemExit(f"[{who}] contract mode is one of {', '.join(MODES)}, not {mode!r}")
+        raise SystemExit(f"{who}: contract mode is one of {', '.join(MODES)}, not {mode!r}")
     if mode == "off":
         return rep
     for ln in describe(rep):
         print(ln)
     if not rep["ok"] and mode == "strict":
-        raise SystemExit(f"[{who}] the morphology package {rep['directory']} does not meet the "
+        raise SystemExit(f"{who}: the morphology package {rep['directory']} does not meet the "
                          f"contract {rep['contract']}: " + "; ".join(rep["errors"]))
     return rep

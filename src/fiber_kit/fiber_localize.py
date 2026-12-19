@@ -76,7 +76,7 @@ def mirror_shanks_y(g, per_shank):
     g = np.asarray(g, float).copy()
     k = int(per_shank)
     if k <= 0 or len(g) % k:
-        raise SystemExit(f"[localize] cannot mirror: {len(g)} sites is not a multiple of {k} per shank")
+        raise SystemExit(f"fiber-localize: cannot mirror: {len(g)} sites is not a multiple of {k} per shank")
     for s in range(0, len(g), k):
         y = g[s:s + k, 1]
         g[s:s + k, 1] = y.min() + y.max() - y
@@ -100,14 +100,14 @@ def load_geometry(probe_paths, channels, flip_y=None):
         sites = (doc.get("probeFile", {}) or {}).get("sites", {}) or {}
         g = sites.get("geometry")
         if g is None:
-            raise SystemExit(f"[localize] {p}: no probeFile.sites.geometry")
+            raise SystemExit(f"fiber-localize: {p}: no probeFile.sites.geometry")
         if k in flips:
             g = mirror_shanks_y(g, sites.get("count_per_shank") or len(g)).tolist()
         geo.extend(g)
     geo = np.asarray(geo, float)
     ch = np.asarray(channels, int)
     if ch.max() >= len(geo):
-        raise SystemExit(f"[localize] channel {ch.max()} exceeds geometry table "
+        raise SystemExit(f"fiber-localize: channel {ch.max()} exceeds geometry table "
                          f"({len(geo)} sites) — pass all probe files in channel order")
     return geo[ch]
 
@@ -460,15 +460,15 @@ def main():
     elif cfg.get("channels"):
         channels = cfg["channels"]
     else:
-        raise SystemExit("[localize] need --channels or a <session>.yaml for the group's channel ids")
+        raise SystemExit("fiber-localize: need --channels or a <session>.yaml for the group's channel ids")
     probe = a.probe or cfg.get("probe")
     if not probe:
-        raise SystemExit("[localize] no probe geometry: pass --probe or name it in "
+        raise SystemExit("fiber-localize: no probe geometry: pass --probe or name it in "
                          "<session>.yaml (probeFile/probe/...)")
     nsamp = a.nsamp if a.nsamp is not None else cfg.get("nsamp")
     nchan = a.nchan if a.nchan is not None else cfg.get("nchan")
     if nsamp is None or nchan is None:
-        raise SystemExit("[localize] need nSamples/nChannels from <session>.yaml or --nsamp/--nchan")
+        raise SystemExit("fiber-localize: need nSamples/nChannels from <session>.yaml or --nsamp/--nchan")
     xy = load_geometry(probe, channels)
     rows = localize(a.base, a.elec, nsamp, nchan, xy, a.clu,
                     dipole=not a.no_dipole, min_n=a.min_n, nboot=a.nboot, max_resid=a.max_resid,

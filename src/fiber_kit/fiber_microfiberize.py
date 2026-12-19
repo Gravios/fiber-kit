@@ -60,7 +60,7 @@ def lift_atoms(clu, atoms):
     clu = np.asarray(clu, dtype=np.int64)
     atoms = np.asarray(atoms, dtype=np.int64)
     if atoms.size != clu.size:
-        raise SystemExit(f"[microfiberize] atom layer has {atoms.size} spikes, "
+        raise SystemExit(f"fiber-microfiberize: atom layer has {atoms.size} spikes, "
                          f"clu has {clu.size} -- they must index the same .res")
     parent = {}
     n_straddle = 0

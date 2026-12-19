@@ -95,7 +95,7 @@ def main():
     base, elec, channels = cfg["base"], cfg["group"], cfg["channels"]
     nsamp = cfg["nsamp"]; peak = cfg["peak"] if cfg.get("peak") is not None else a.peak
     if nsamp is None:
-        raise SystemExit("[cfiber] nSamples not in <session>.yaml; pass --nsamp")
+        raise SystemExit("fiber-cfiber: nSamples not in <session>.yaml; pass --nsamp")
     C = len(channels)
     res = nio.read_res(base, elec)
     if a.in_clu:

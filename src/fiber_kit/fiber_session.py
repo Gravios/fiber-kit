@@ -125,6 +125,10 @@ try:
     from . import fiber_ccg as cg
 except ImportError:
     import fiber_ccg as cg
+try:
+    from .usage import UsageError
+except ImportError:                                   # run as a script
+    from usage import UsageError
 # diptest and the availability flag are owned by fiber_split, which is where the
 # functions using them now live.  Re-exported so this module's body and anything
 # that reached fs._HAVE_DIP keep working, and so there is one definition rather
@@ -2338,10 +2342,10 @@ def load_input_stage(base, elec, method, stage, nspk, units):
     try:
         _, in_clu = nio.read_clu_at(base, elec, variant=method, tag=stage)
     except FileNotFoundError as e:
-        raise SystemExit(f"--in-stage: {e}") from None
+        raise SystemExit(f"fiber-session: --in-stage: {e}") from None
     in_clu = np.asarray(in_clu, np.int64)
     if in_clu.size != nspk:
-        raise SystemExit(f"--in-stage: {os.path.basename(path)} has {in_clu.size:,} labels but the .res has "
+        raise SystemExit(f"fiber-session: --in-stage: {os.path.basename(path)} has {in_clu.size:,} labels but the .res has "
                          f"{nspk:,} spikes -- the stage carries its own .res (e.g. decollided) or belongs to "
                          f"another detection; fiber-session reads the shared .res and cannot follow it")
     present = [u for u in units if np.any(in_clu == u)]
@@ -2538,13 +2542,13 @@ def main():
         try:
             _, _ex = nio.read_clu_file(a.exclude_clu, n_spikes=nspk)
         except ValueError as e:
-            raise SystemExit(f"--exclude-clu: {e}") from None
+            raise SystemExit(f"fiber-session: --exclude-clu: {e}") from None
         _ex = np.asarray(_ex)
         keep = (_ex == 0) | _fch.is_reserved(_ex)       # a reserved id = a chunk the mask did not evaluate
     # ── input stage + unit exclusions ──
     in_clu = None; excl_units = []
     if a.exclude_units is not None and a.in_stage is None:
-        raise SystemExit("--exclude-units names clusters of an input clu: give --in-stage "
+        raise UsageError("fiber-session: --exclude-units names clusters of an input clu: give --in-stage "
                          "(--in-stage '' for the stage-less <base>.clu.<method>.<elec>)")
     if a.in_stage is not None:
         in_method = a.in_method or a.method
@@ -2558,7 +2562,7 @@ def main():
                                       for v in (a.method, a.out_variant) if v]
         for o in outs:                                  # never write the sort over the clu it excludes from
             if os.path.abspath(o) == os.path.abspath(in_path):
-                raise SystemExit(f"--in-stage: the output {os.path.basename(o)} would overwrite the input "
+                raise SystemExit(f"fiber-session: --in-stage: the output {os.path.basename(o)} would overwrite the input "
                                  f"clu -- choose another --clu-stage")
         keep &= ~excl_mask
     spk, spkpath = open_spkD(a.base, a.elec, a.nsamp, a.nchan, prefer=a.method)
@@ -2576,7 +2580,7 @@ def main():
             nst_W, nst_mean, _nk = fl.nst_whitener(_st, mask)
             nst_note = f"{os.path.basename(_nstp)} ({_nk:,} windows)"
         elif a.whiten_source == "nst":
-            raise SystemExit(f"--whiten-source nst: no {_nstp or '.nst for ' + os.path.basename(spkpath)} "
+            raise SystemExit(f"fiber-session: --whiten-source nst: no {_nstp or '.nst for ' + os.path.basename(spkpath)} "
                              "(ndm_extractspikes writes it beside the .spk; noiseWindows > 0)")
     use_fil = (not a.no_whiten) and nst_W is None and a.whiten_source in ("fil", "auto")
     if use_fil:                                # fail here, not inside a chunk worker
@@ -2744,7 +2748,7 @@ def main():
         det("chunks", _fch.describe(chunks_sel, a.chunk_min) + (f"; {beyond} beyond the last chunk ({nchunks - 1})"
                                                                if beyond else ""))
         if nchunks > _fch.RESERVED_N:
-            raise SystemExit(f"--chunks: the session has {nchunks} chunks but only {_fch.RESERVED_N} reserved "
+            raise SystemExit(f"fiber-session: --chunks: the session has {nchunks} chunks but only {_fch.RESERVED_N} reserved "
                              "clusters exist; use a longer --chunk-min")
     tasks = []; ncore_of = {}; sparse = []     # sparse: chunks too small to sort (their spikes take the neighbours' clusters)
     for c in range(nchunks):
@@ -3279,7 +3283,7 @@ def _commit_realign(a, clu_path, space, sdiff, peak, log, det):
     if mode == "auto":
         mode = "reextract" if os.path.exists(fil) else "shift-spk"
     if mode == "reextract" and not os.path.exists(fil):
-        raise SystemExit(f"--realign reextract: no filtered signal {fil} (use --realign shift-spk, or "
+        raise SystemExit(f"fiber-session: --realign reextract: no filtered signal {fil} (use --realign shift-spk, or "
                          f"--realign-fil <path>)")
     # --park-duplicates: the sort is this run's own, so two detections the alignment stacks on one sample
     # go straight to cluster 0 (one child atom under 0) instead of being counted twice in their unit.

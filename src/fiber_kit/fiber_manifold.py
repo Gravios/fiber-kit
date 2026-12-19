@@ -533,10 +533,10 @@ def main(argv=None):
     clu = np.asarray(clu, np.int64)
     rs = nio.resolve(base, "spk", a.elec, a.spk_variant)
     if not rs.found or (rs.variant or "standard") != a.spk_variant:     # a named space, not custody's fallback
-        raise SystemExit(f"no .spk for '{a.spk_variant}' (looked for {nio.session_path(base, 'spk', a.elec, variant=a.spk_variant)})")
+        raise SystemExit(f"fiber-manifold: no .spk for '{a.spk_variant}' (looked for {nio.session_path(base, 'spk', a.elec, variant=a.spk_variant)})")
     spk = nio.open_spk_file(rs.path, NS, NC)
     if spk.shape[0] != res.size:
-        raise SystemExit(f".spk.{a.spk_variant} has {spk.shape[0]} spikes, .res {res.size}")
+        raise SystemExit(f"fiber-manifold: .spk.{a.spk_variant} has {spk.shape[0]} spikes, .res {res.size}")
     if a.off_channels:
         a.off_fixed = [int(x) for x in a.off_channels.split(",")]
     else:

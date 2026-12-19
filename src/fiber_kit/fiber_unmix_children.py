@@ -56,6 +56,10 @@ except ImportError:                                   # run as a script
     import neuro_io as nio
     import fiber_chunks as fch
     import fiber_doubtful as fdb
+try:
+    from .usage import UsageError
+except ImportError:                                   # run as a script
+    from usage import UsageError
 
 SELF_CHILD_BASE = 10000          # hierarchyfiles.h: kSelfChildBase
 FREE_CHILD_BASE = 20000          # hierarchyfiles.h: kFreeChildBase
@@ -221,7 +225,7 @@ def main(argv=None):
     base, stage = a.base, a.clu_stage
     out = a.out_tag or f"{stage}_h"
     if out == stage:
-        raise SystemExit("fiber-unmix-children: --out-tag is the input stage; the stage's .clu would be overwritten")
+        raise UsageError("fiber-unmix-children: --out-tag is the input stage; the stage's .clu would be overwritten")
     cpath = nio.session_path(base, "clu", a.elec, variant=a.clu_method, tag=stage)
     mpath = nio.session_path(base, "unmix", a.elec, variant=a.clu_method, tag=stage) + ".tsv"
     for p in (cpath, mpath):

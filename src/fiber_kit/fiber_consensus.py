@@ -70,13 +70,17 @@ try:
     from . import config as cfgmod
 except ImportError:                       # script use
     import config as cfgmod
+try:
+    from .usage import UsageError
+except ImportError:                                   # run as a script
+    from usage import UsageError
 
 
 def _need(mod):
     try:
         return __import__(mod)
     except ImportError as e:                      # pragma: no cover - environment dependent
-        raise SystemExit(f"fiber-consensus needs '{mod}' (pip install fiber-kit[consensus])") from e
+        raise SystemExit(f"fiber-consensus: needs '{mod}' (pip install fiber-kit[consensus])") from e
 
 
 _TSNE_BACKEND = "auto"            # auto | opentsne | cuml  (set from --tsne-backend; see _tsne_backend)
@@ -758,7 +762,7 @@ def _embedding_space(a, fet, fet_variant, nchan, n_spikes, log):
     """`(features, col_weight)` for the runs: one .fet, or two stacked under --fet-hybrid."""
     want = str(a.fet_drop_time).strip().lower()
     if want not in ("auto", "0", "1"):
-        raise SystemExit(f"--fet-drop-time takes auto, 0 or 1; got {a.fet_drop_time!r}")
+        raise UsageError(f"fiber-consensus: --fet-drop-time takes auto, 0 or 1; got {a.fet_drop_time!r}")
     drop_time = bool(a.fet_hybrid) if want == "auto" else bool(int(want))
     def _block(values, **kw):
         """One block, saying what actually happened to its last column."""
@@ -780,11 +784,11 @@ def _embedding_space(a, fet, fet_variant, nchan, n_spikes, log):
         return X, None
     token = str(a.hybrid_fet_variant)
     if token == fet_variant:
-        raise SystemExit(f"--fet-hybrid 1 with --hybrid-fet-variant {token!r} is the SAME space as "
+        raise UsageError(f"fiber-consensus: --fet-hybrid 1 with --hybrid-fet-variant {token!r} is the SAME space as "
                          f"--fet-variant: stacking it on itself only doubles its weight.")
     hyb, what = _read_fet_variant(a.base, a.elec, token)
     if hyb.values.shape[0] != n_spikes:
-        raise SystemExit(f"{what} holds {hyb.values.shape[0]} spikes, the .res {n_spikes} -- the hybrid "
+        raise SystemExit(f"fiber-consensus: {what} holds {hyb.values.shape[0]} spikes, the .res {n_spikes} -- the hybrid "
                          f"block must come from the same detection as the clustering space.")
     A, note_a = _block(fet.values)
     B, note_b = _block(hyb.values, nchan=nchan, pcs=a.hybrid_pcs)
@@ -873,7 +877,7 @@ def main(argv=None):
     fet_variant = a.fet_variant or a.clu_method
     fet = nio.read_fet_at(a.base, a.elec, variant=fet_variant)
     if fet.values.shape[0] != res_abs.size:
-        raise SystemExit(f".fet has {fet.values.shape[0]} rows, .res {res_abs.size}")
+        raise SystemExit(f"fiber-consensus: .fet has {fet.values.shape[0]} rows, .res {res_abs.size}")
     rel = res_abs - a.signal_start
     inwin = (rel >= 0) & (rel < sig.shape[0])
     if a.window:

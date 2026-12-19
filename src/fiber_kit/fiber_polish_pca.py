@@ -46,6 +46,10 @@ try:
     from . import fiber_polish as fpo
 except ImportError:                                    # run as a script from src/fiber_kit
     import fiber_polish as fpo
+try:
+    from .usage import UsageError
+except ImportError:                                   # run as a script
+    from usage import UsageError
 
 # fiber-polish's knobs (LEAF and ISLAND_RUNS are read by the t-SNE finder only) and the finder's own.
 _KNOBS = dict(fpo._KNOBS)
@@ -166,9 +170,9 @@ def _pca_island_cluster(task):
 
 def _island_hook(a, raw, spk_m, log):
     if a.pca_finder not in ("rkk", "tsne"):
-        raise SystemExit(f"fiber-polish-pca: --pca-finder must be rkk or tsne, not {a.pca_finder!r}")
+        raise UsageError(f"fiber-polish-pca: --pca-finder must be rkk or tsne, not {a.pca_finder!r}")
     if a.pca_space not in ("raw", "method"):
-        raise SystemExit(f"fiber-polish-pca: --pca-space must be raw or method, not {a.pca_space!r}")
+        raise UsageError(f"fiber-polish-pca: --pca-space must be raw or method, not {a.pca_space!r}")
     wave = raw
     if a.pca_space == "method":
         if spk_m is None:

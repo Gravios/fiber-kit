@@ -228,7 +228,7 @@ def main():
     channels = np.array(cfg["channels"], int)
     probe = a.probe or cfg.get("probe")            # CLI --probe wins; else the path(s) named in <session>.yaml
     if not probe:
-        raise SystemExit("[cpos] no probe geometry: <session>.yaml names no probe file "
+        raise SystemExit("fiber-cpos: no probe geometry: <session>.yaml names no probe file "
                          "(probeFile/probe/...) and no --probe was given")
     xy = loc.load_geometry(probe, channels)
 
@@ -248,10 +248,10 @@ def main():
     nsamp = cfg["nsamp"]                                # from <session>.yaml (CLI --nsamp overrides via cfg)
     peak = cfg["peak"] if cfg.get("peak") is not None else a.peak
     if nsamp is None:
-        raise SystemExit("[cpos] nSamples not in <session>.yaml; pass --nsamp")
+        raise SystemExit("fiber-cpos: nSamples not in <session>.yaml; pass --nsamp")
     if spk_path is not None:
         if spk_path.endswith((f".spkD.{elec}", f".spk.stderiv.{elec}", f".spk.D.{elec}")):
-            raise SystemExit(f"[cpos] refusing stderiv waveforms for localization: {spk_path} "
+            raise SystemExit(f"fiber-cpos: refusing stderiv waveforms for localization: {spk_path} "
                              f"(use a standard/raw .spk; stderiv breaks the amplitude-distance law)")
         spk = nio.open_spk_file(spk_path, nsamp, len(channels))
         extract = spk_extractor(spk); src = spk_path

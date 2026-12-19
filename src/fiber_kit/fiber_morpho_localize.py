@@ -141,7 +141,7 @@ def apply_lineage(a):
     try:
         new = nio.with_lineage(a.base, a.lineage)
     except ValueError as e:
-        raise SystemExit(f"[{a.stage}] {e}") from None
+        raise SystemExit(f"{a.stage}: {e}") from None
     if new != a.base:
         print(f"[{a.stage}] signal base {new} (lineage -{str(a.lineage).lstrip('-')})")
     a.base = new
@@ -151,7 +151,7 @@ def skip_missing(a, files=()):
     """FK_MORPHO_MISSING: True when the stage is to be skipped -- a package directory (or one of `files`)
     is not there and the setting is skip.  With error, the stage goes on and fails where it fails."""
     if a.missing not in ("error", "skip"):
-        raise SystemExit(f"[{a.stage}] FK_MORPHO_MISSING is error or skip, not {a.missing!r}")
+        raise SystemExit(f"{a.stage}: FK_MORPHO_MISSING is error or skip, not {a.missing!r}")
     if a.missing != "skip":
         return False
     gone = [p for p in [package_dir(a.pyr, a.base)] + [package_dir(x, a.base) for x in getattr(a, "_extra_pkgs", ())]
@@ -165,7 +165,7 @@ def skip_missing(a, files=()):
 def common_args(a):
     """The flags both stages hand to fiber-morpho for the package and the orientation."""
     if a.apical not in APICAL:
-        raise SystemExit(f"[{a.stage}] FK_MORPHO_APICAL is one of {', '.join(APICAL)}, not {a.apical!r}")
+        raise SystemExit(f"{a.stage}: FK_MORPHO_APICAL is one of {', '.join(APICAL)}, not {a.apical!r}")
     out = ["--morphologies", package_dir(a.pyr, a.base), "--kind", "pyramidal", "--jobs", str(a.jobs),
            "--contract-mode", a.contract_mode]
     if a.pyr_contract and a.contract_mode != "off":

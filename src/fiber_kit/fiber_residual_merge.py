@@ -367,9 +367,9 @@ def main():
     _stages.add_io_aliases(ap, "fiber-residual-merge")
     a = ap.parse_args()
     if a.merge_align not in ("stored", "peak", "klusters"):
-        raise SystemExit(f"{_LP} · --merge-align must be stored, peak or klusters, not {a.merge_align!r}")
+        ap.error(f"--merge-align must be stored, peak or klusters, not {a.merge_align!r}")
     if not 0.0 < a.acc_thr <= 1.0:
-        raise SystemExit(f"{_LP} · --acc-thr must be in (0, 1], not {a.acc_thr}")
+        ap.error(f"--acc-thr must be in (0, 1], not {a.acc_thr}")
     rng = np.random.default_rng(a.seed)
 
     cfg = sy.resolve_session_params(a.session, a.elec)
@@ -417,20 +417,20 @@ def main():
     elif a.replay:
         told, pairs = read_table(a.replay)
         if not told:
-            raise SystemExit(f"{_LP} · --replay {a.replay}: the table records no settings (written before 0.67.35); "
+            raise SystemExit(f"fiber-residual-merge: --replay {a.replay}: the table records no settings (written before 0.67.35); "
                              "it cannot be checked against this run")
         if float(told["acc_thr"]) > a.acc_thr + 1e-12:
-            raise SystemExit(f"{_LP} · --replay: the table was written at --acc-thr {told['acc_thr']} and holds no pair "
+            raise SystemExit(f"fiber-residual-merge: --replay: the table was written at --acc-thr {told['acc_thr']} and holds no pair "
                              f"below it; it cannot give a run at {a.acc_thr:g}")
         diff = [f"{k} {told.get(k)} -> {settings[k]}" for k in _SETTINGS
                 if k != "acc_thr" and str(settings[k]) != told.get(k)]
         if diff:
-            raise SystemExit(f"{_LP} · --replay: the table was written with other settings ({'; '.join(diff)}); "
+            raise SystemExit(f"fiber-residual-merge: --replay: the table was written with other settings ({'; '.join(diff)}); "
                              "a replay is exact only when everything but --acc-thr agrees")
         try:
             mapping, n_merge, n_veto, used = replay(big, pairs, a.acc_thr)
         except ValueError as e:
-            raise SystemExit(f"{_LP} · --replay: {e}") from None
+            raise SystemExit(f"fiber-residual-merge: --replay: {e}") from None
         _st.update(pairs=used, scored=0, prefiltered=0, unjudged=0)
         print(f"{_LP} · replayed {os.path.basename(a.replay)} (written at acceptance >= {told['acc_thr']}): "
               f"{len(used)} of its {len(pairs)} pairs are at or above {a.acc_thr:g}")

@@ -199,7 +199,7 @@ def main(argv=None):
         raise SystemExit(f"fiber-footprint: the .clu holds {clu.size:,} spikes, the .res {res.size:,}")
     sig_path = a.signal or f"{base}.fil"
     if not os.path.exists(sig_path):
-        raise SystemExit(f"fiber-footprint needs the filtered recording: {sig_path} not found (--signal)")
+        raise SystemExit(f"fiber-footprint: needs the filtered recording: {sig_path} not found (--signal)")
     mm = nio.open_signal(sig_path, ntotal)
     channels, chan_group = probe_channels(a.base, ntotal, a.all_channels)
     shift = max(1, int(round(a.shift_ms * sr / 1000.0)))

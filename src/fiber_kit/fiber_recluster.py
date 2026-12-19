@@ -110,6 +110,10 @@ except ImportError:
     from klustakwik import klustakwik as kk_classic
     import neuro_io as nio
     import session_yaml as sy
+try:
+    from .usage import UsageError
+except ImportError:                                   # run as a script
+    from usage import UsageError
 
 REPORT_COLS = ["round", "mixed", "n_mixed", "references", "pooled", "piece", "n", "sorted_with", "ref_share", "match",
                "xcorr", "ccg", "action"]
@@ -124,7 +128,7 @@ def find_kk(choice):
             return "python"
         p = shutil.which(choice) or (choice if os.path.isfile(choice) else None)
         if not p:
-            raise SystemExit(f"fiber-recluster --kk {choice}: not found")
+            raise SystemExit(f"fiber-recluster: --kk {choice}: not found")
         return p
     for c in (os.environ.get("FK_KK_BIN", ""), "KiloKlustaKwik_cpu"):
         p = shutil.which(c) if c else None
@@ -884,7 +888,7 @@ def chunk_arg(text):
     try:
         return float(t)
     except ValueError:
-        raise SystemExit(f"fiber-recluster --kk-chunk-min {text}: classic, one, sorter or minutes") from None
+        raise UsageError(f"fiber-recluster: --kk-chunk-min {text}: classic, one, sorter or minutes") from None
 
 
 def _ids(text):
@@ -1042,7 +1046,7 @@ def main(argv=None):
     path, _ = nio.method_spk_path(base, a.elec, meth)
     W = nio.open_spk_file(path, NS, NC) if path else None
     if W is not None and W.shape[0] != n:
-        raise SystemExit(f"{os.path.basename(path)} holds {W.shape[0]:,} spikes, the .res {n:,}")
+        raise SystemExit(f"fiber-recluster: {os.path.basename(path)} holds {W.shape[0]:,} spikes, the .res {n:,}")
     F = space_features(base, a.elec, meth, res, W, log=log)
     sp = nio.session_path(base, "spk", a.elec, variant="standard")      # the raw windows (curation axis)
     if os.path.exists(sp):

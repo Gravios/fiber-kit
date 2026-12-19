@@ -228,13 +228,13 @@ def main(argv=None):
         _, clu = nio.read_clu_at(base, a.elec, variant=a.clu_method, tag=a.clu_stage, n_spikes=res.size)
     spk = nio.open_spk_file(nio.session_path(base, "spk", a.elec, variant=a.spk_method), NS, NC)
     if not (res.size == clu.size == spk.shape[0]):
-        raise SystemExit(f"{_LP} · res/clu/spk length mismatch ({res.size}/{clu.size}/{spk.shape[0]})")
+        raise SystemExit(f"fiber-rdr: res/clu/spk length mismatch ({res.size}/{clu.size}/{spk.shape[0]})")
 
     nst_path = a.nst or nio.session_path(base, "nst", a.elec, variant=a.spk_method)
     if os.path.exists(nst_path):
         st = nio.read_nst(nst_path)
         if (st["nsamp"], st["nchan"]) != (NS, NC):
-            raise SystemExit(f"{_LP} · {nst_path}: {st['nsamp']}x{st['nchan']} windows, the .spk has {NS}x{NC}")
+            raise SystemExit(f"fiber-rdr: {nst_path}: {st['nsamp']}x{st['nchan']} windows, the .spk has {NS}x{NC}")
         sigma, sigma_d, src = np.asarray(st["sigma"], float), noise_sigma_d(st["cov"], NS, NC), os.path.basename(nst_path)
     else:
         sigma, sigma_d = noise_from_windows(spk, rng=rng)
@@ -257,7 +257,7 @@ def main(argv=None):
                                    cap=a.cap, min_score=a.align_min_score, rng=rng)
         rows.append((int(u), int(n), A, M))
     if not rows:
-        raise SystemExit(f"{_LP} · no cluster with >= {a.min_n} spikes")
+        raise SystemExit(f"fiber-rdr: no cluster with >= {a.min_n} spikes")
     AA = np.array([r[2] for r in rows]); MM = np.array([r[3] for r in rows])
     if a.line:
         d0, k = (float(v) for v in a.line.split(","))

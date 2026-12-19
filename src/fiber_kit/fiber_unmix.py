@@ -587,7 +587,7 @@ def _unresolved_collisions(base, elec, spec, clu, new, log):
     p = nio.session_path(base, "clu", elec, variant="standard", tag="artifact") if spec == "auto" else spec
     if not os.path.exists(p):
         if spec != "auto":
-            raise SystemExit(f"fiber-unmix --collision-mask: {p} not found")
+            raise SystemExit(f"fiber-unmix: --collision-mask: {p} not found")
         return None
     mask = np.asarray(nio.read_clu_file(p)[1], np.int64)
     if mask.size != new.size:
@@ -688,10 +688,10 @@ def main(argv=None):
     _, clu = nio.resolve_clu(a, base, a.elec, n_spikes=n, stage_dest="clu_stage")
     clu = np.asarray(clu, np.int64)
     if clu.size != n:
-        raise SystemExit(f"the .clu holds {clu.size:,} spikes, the .res {n:,}")
+        raise SystemExit(f"fiber-unmix: the .clu holds {clu.size:,} spikes, the .res {n:,}")
     sig = a.signal or f"{base}.fil"
     if not os.path.exists(sig):
-        raise SystemExit(f"fiber-unmix needs the filtered recording: {sig} not found (--signal)")
+        raise SystemExit(f"fiber-unmix: needs the filtered recording: {sig} not found (--signal)")
     mm = nio.open_signal(sig, int(cfg["ntotal"]))
     read_raw = fd.memmap_reader(mm, cfg["channels"])
     noise_ids = _id_list(a.noise_ids)

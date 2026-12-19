@@ -61,6 +61,10 @@ try:
     from .config import yaml_load as _yaml_load                  # YAML 1.2 booleans: `off` stays "off"
 except ImportError:                                              # script / direct execution
     from config import yaml_load as _yaml_load
+try:
+    from .usage import UsageError
+except ImportError:                                   # run as a script
+    from usage import UsageError
 
 _LP = "▸ fiber-bench"
 
@@ -198,12 +202,12 @@ def build_run(cfg, upto=None, keep_realign=False, allow_inplace=False, inputs=No
         cfg["FK_SESSION_REALIGN"] = "off"
     plan = list(cfg.get("pipeline") or [])
     if not plan:
-        raise SystemExit(f"{_LP} · the config has no `pipeline:` plan")
+        raise SystemExit("fiber-bench: the config has no `pipeline:` plan")
     if upto is None:
         upto = next((s.get("name") or s["stage"] for s in plan if s["stage"] == "fiber-session"), None)
     idx = next((i for i, s in enumerate(plan) if upto in (s.get("name"), s["stage"])), None)
     if idx is None:
-        raise SystemExit(f"{_LP} · --upto {upto!r} names no step of the plan "
+        raise UsageError(f"fiber-bench: --upto {upto!r} names no step of the plan "
                          f"({', '.join(s.get('name') or s['stage'] for s in plan)})")
     by_out, steps, flag_hash = {}, [], None
     for s in plan[:idx + 1]:
@@ -211,7 +215,7 @@ def build_run(cfg, upto=None, keep_realign=False, allow_inplace=False, inputs=No
         st = s["stage"]
         in0 = s.get("in")
         if st == "fiber-realign" and not s.get("out") and not allow_inplace:
-            raise SystemExit(f"{_LP} · step {s.get('name') or st!r} realigns IN PLACE (rewrites the shared .res/.spk); "
+            raise SystemExit(f"fiber-bench: step {s.get('name') or st!r} realigns IN PLACE (rewrites the shared .res/.spk); "
                              "stop the run before it (--upto) or pass --allow-inplace")
         up = []
         if s.get("in"):
@@ -296,7 +300,7 @@ def _pipeline_exe():
     c = plan_steps.runner_path()
     if os.path.exists(c):
         return os.path.abspath(c)
-    raise SystemExit(f"{_LP} · fiber-pipeline not found")
+    raise SystemExit("fiber-bench: fiber-pipeline not found")
 
 
 def cmd_run(a):
@@ -368,7 +372,7 @@ def cmd_run(a):
                            fiber_kit=_fk_version(), when=datetime.datetime.now().isoformat(timespec="seconds"),
                            keep_realign=bool(a.keep_realign)))
         if not ok and not a.keep_going:
-            raise SystemExit(f"{_LP} · run {h} failed; see its log (--keep-going to continue the sweep)")
+            raise SystemExit(f"fiber-bench: run {h} failed; see its log (--keep-going to continue the sweep)")
     return 0
 
 
@@ -761,7 +765,7 @@ def cmd_report(a):
     bd = bench_dir(sp["base"])
     M = _tsv_read(os.path.join(bd, "metrics.tsv"))
     if not M:
-        raise SystemExit(f"{_LP} · no metrics yet: run `fiber-bench score` first")
+        raise SystemExit("fiber-bench: no metrics yet: run `fiber-bench score` first")
     U = _tsv_read(os.path.join(bd, "units.tsv")); C = _tsv_read(os.path.join(bd, "clusters.tsv"))
     for r in M:
         r["_ov"] = json.loads(r.get("overrides") or "{}") if isinstance(r.get("overrides"), str) else {}

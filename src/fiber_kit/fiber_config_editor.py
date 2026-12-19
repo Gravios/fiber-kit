@@ -28,6 +28,10 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
+try:
+    from .usage import UsageError
+except ImportError:                                   # run as a script
+    from usage import UsageError
 
 _KNOB = re.compile(r"^(FK_[A-Z0-9_]+):([ \t]*)(.*)$")
 _BANNER = re.compile(r"^# ?={8,}\s*$")
@@ -1056,7 +1060,7 @@ def main(argv=None):
         return 0
     if argv and argv[0] == "--check":
         if len(argv) < 2:
-            raise SystemExit("fiber-config-edit --check needs a file")
+            raise UsageError("fiber-config-edit: --check needs a file")
         return check_main(argv[1])
     path = argv[0] if argv else default_path()
     if not os.path.exists(path):
@@ -1065,7 +1069,7 @@ def main(argv=None):
     try:
         from PySide6 import QtWidgets
     except ImportError:
-        raise SystemExit("fiber-config-edit needs PySide6 >= 6.8  (pip install 'fiber-kit[editor]')") from None
+        raise SystemExit("fiber-config-edit: needs PySide6 >= 6.8  (pip install 'fiber-kit[editor]')") from None
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv[:1])
     w = _build_window(path)
     w.show()

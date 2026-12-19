@@ -1039,9 +1039,9 @@ def main(argv=None):
     try:
         W, rs = nio.open_spk(base, a.elec, NS, NC, prefer=nio.prefer_standard())
     except FileNotFoundError:
-        raise SystemExit("fiber-cluster needs the raw waveforms (.spk.standard.<group>)") from None
+        raise SystemExit("fiber-cluster: needs the raw waveforms (.spk.standard.<group>)") from None
     if W.shape[0] != n:
-        raise SystemExit(f"{os.path.basename(rs.path)} holds {W.shape[0]:,} spikes, the .res {n:,}")
+        raise SystemExit(f"fiber-cluster: {os.path.basename(rs.path)} holds {W.shape[0]:,} spikes, the .res {n:,}")
     rng = np.random.default_rng(a.seed)
     art = np.zeros(n, bool)
     if a.zero_run > 0:
@@ -1054,7 +1054,7 @@ def main(argv=None):
         if mpath and os.path.abspath(mpath) != os.path.abspath(rs.path):
             Wq = nio.open_spk_file(mpath, NS, NC)
             if Wq.shape[0] != n:
-                raise SystemExit(f"{os.path.basename(mpath)} holds {Wq.shape[0]:,} spikes, the .res {n:,}")
+                raise SystemExit(f"fiber-cluster: {os.path.basename(mpath)} holds {Wq.shape[0]:,} spikes, the .res {n:,}")
     if a.clean:
         log(f"[cluster] clean: components >= {a.clean_min_n} spikes at quality >= {a.clean_q:g} on "
             + (os.path.basename(mpath) if Wq is not None else f"the raw windows (no .spk of method {a.clu_method}: "
@@ -1104,7 +1104,7 @@ def main(argv=None):
             raise SystemExit(f"fiber-cluster: {e} (--fet '' takes the features from the .spk)") from None
         F = np.asarray(fet.values, np.float64)
         if F.shape[0] != n:
-            raise SystemExit(f"the .fet.{a.fet} holds {F.shape[0]:,} spikes, the .res {n:,}")
+            raise SystemExit(f"fiber-cluster: the .fet.{a.fet} holds {F.shape[0]:,} spikes, the .res {n:,}")
         if looks_like_time_column(F):
             F = F[:, :-1]
         fname = f".fet.{a.fet} ({F.shape[1]} features)"

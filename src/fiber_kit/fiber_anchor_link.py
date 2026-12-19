@@ -643,7 +643,7 @@ def main():
         _, _am = nio.read_clu_file(a.artifact_clu, n_spikes=child.size)
         _am = np.asarray(_am)
         if _am.size != child.size:
-            raise SystemExit(f"--artifact-clu has {_am.size} labels, .res has {child.size}")
+            raise SystemExit(f"fiber-anchor-link: --artifact-clu has {_am.size} labels, .res has {child.size}")
         art = _am != 0
     if a.promote_noise:
         promo = (frag_clu == 0) & ~art

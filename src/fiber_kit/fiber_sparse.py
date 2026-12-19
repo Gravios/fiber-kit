@@ -367,10 +367,10 @@ def main(argv=None):
     try:
         rawmm, rs = nio.open_spk(base, a.elec, NS, NC, prefer=nio.prefer_standard())
     except FileNotFoundError:
-        raise SystemExit("fiber-sparse needs the RAW waveforms (.spk.standard.<group>): amplitude and shape are "
+        raise SystemExit("fiber-sparse: needs the RAW waveforms (.spk.standard.<group>): amplitude and shape are "
                          "taken on them") from None
     if rawmm.shape[0] != n:
-        raise SystemExit(f"{os.path.basename(rs.path)} holds {rawmm.shape[0]:,} spikes, the .res {n:,}")
+        raise SystemExit(f"fiber-sparse: {os.path.basename(rs.path)} holds {rawmm.shape[0]:,} spikes, the .res {n:,}")
     clc, clp = fac.read_hierarchy(base, a.elec, a.clu_method, a.clu_stage, n) if a.clu_stage else (None, None)
     log(f"[sparse] {os.path.basename(base)} group {a.elec}: {n:,} spikes, stage '{a.clu_stage}' | seeds at cosine "
         f"distance {a.seed_dist:g}, >= {a.seed_min} spikes | line of order {a.order} on {a.channels} channels, "

@@ -336,12 +336,12 @@ def main(argv=None):
     clu = np.asarray(clu, np.int64)
     rs = nio.resolve(base, "spk", a.elec, a.spk_variant)
     if not rs.found:
-        raise SystemExit(f"no .spk for '{a.spk_variant}' (looked for {rs.path})")
+        raise SystemExit(f"fiber-lowmix: no .spk for '{a.spk_variant}' (looked for {rs.path})")
     if rs.variant != a.spk_variant:
         log(f"[lowmix] .spk '{a.spk_variant}' resolved to '{rs.variant}' ({os.path.basename(rs.path)})")
     spk = nio.open_spk_file(rs.path, NS, NC)
     if spk.shape[0] != res.size:
-        raise SystemExit(f".spk.{a.spk_variant} has {spk.shape[0]} spikes, .res {res.size}")
+        raise SystemExit(f"fiber-lowmix: .spk.{a.spk_variant} has {spk.shape[0]} spikes, .res {res.size}")
     P = smoother(NS, a.deg)
     rng = np.random.default_rng(a.seed)
     sig = nio.open_signal(a.signal, ntot)
@@ -350,7 +350,7 @@ def main(argv=None):
     noise = noise_snippets(lambda s, e: np.asarray(sig[s:e][:, chans], np.float32), sig.shape[0],
                            rel[(rel >= 0) & (rel < sig.shape[0])] - pre, NS, a.noise_n, rng)
     if len(noise) < 1000:
-        raise SystemExit(f"only {len(noise)} spike-free noise snippets found in {a.signal}")
+        raise SystemExit(f"fiber-lowmix: only {len(noise)} spike-free noise snippets found in {a.signal}")
     noise_flat = prep(noise, P).reshape(len(noise), -1).astype(np.float64)
     Wh = whitener(noise_flat)
     log(f"[lowmix] noise: {len(noise)} spike-free snippets, whitened dims {Wh.shape[1]}")
