@@ -4,6 +4,18 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.144.0] — fk <stage>, fk help
+
+### Added
+- `fk <stage> ...` runs `fiber-<stage> ...` (`fk autosort rat01 7 --in fc_cluster_lowmix`); the full name
+  works too (`fk fiber-autosort ...`).  fk's own subcommands win: `fk clean` is fk's, the stage is
+  `fk fiber-clean`.
+- `fk help` prints fk's subcommands, the plan stages by group and the other commands; `fk help <topic>` the
+  help of a subcommand or a stage.
+- Completion: `fk <tab>` offers the stages too, and `fk <stage> ...` completes as the stage does (bash
+  rewrites the line to fiber-<stage>, zsh calls the stage's function); `fk help <tab>`.
+- test/test_fk_dispatch.py (an unknown help topic exits 2: the control).
+
 ## [0.143.0] — fk status, fk knob, fk doctor
 
 ### Added

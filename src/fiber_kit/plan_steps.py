@@ -575,13 +575,70 @@ def _cmd_subsession(a):
     return fss.main(a.rest)
 
 
+FK_COMMANDS = ("list", "run", "set", "completion", "install", "subsession", "ls", "copy", "diff", "clean",
+               "status", "knob", "doctor", "help")
+
+
+def stage_entry(word):
+    """(command, "module:function") of a fiber-* command named in full or without `fiber-` (`fk autosort`
+    = fiber-autosort), or None.  fk's own subcommands win: `fk clean` is fk's, `fk fiber-clean` the stage."""
+    try:
+        from .completion import console_scripts
+    except ImportError:
+        from completion import console_scripts
+    scripts = dict(console_scripts())
+    for n in (word, "fiber-" + word):
+        if n in scripts and n != "fk" and n.startswith("fiber"):
+            return n, scripts[n]
+    return None
+
+
+def run_stage(entry, args):
+    """Run a fiber-* command with `args`, as its own script would."""
+    import importlib
+    name, target = entry
+    mod, fn = target.split(":")
+    argv0 = sys.argv
+    sys.argv = [name] + list(args)
+    try:
+        rc = getattr(importlib.import_module(mod), fn)()
+    finally:
+        sys.argv = argv0
+    return rc if isinstance(rc, int) else 0
+
+
+def _cmd_help(topic, ap):
+    """`fk help`: fk's subcommands and the stages; `fk help <subcommand|stage>`: its help."""
+    if not topic:
+        ap.print_help()
+        try:
+            from .completion import console_scripts
+            from . import stages as _st
+        except ImportError:
+            from completion import console_scripts
+            import stages as _st
+        print("\nstages, by plan group (fk <stage> ... runs fiber-<stage> ...; fk help <stage> for its options):")
+        print(_st.listing())
+        plan = set(_st.names())
+        other = [n for n, _ in console_scripts() if n.startswith("fiber") and n not in plan]
+        print("\nother commands: " + ", ".join(n[6:] if n.startswith("fiber-") else n for n in other))
+        return 0
+    if topic in FK_COMMANDS and topic != "help":
+        return main([topic, "-h"])
+    ent = stage_entry(topic)
+    if ent is None:
+        raise PlanError(f"no fk subcommand or stage {topic!r} (fk help lists them)")
+    return run_stage(ent, ["-h"])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="fk", description="fiber-kit pipeline plans and configs: list the plan's steps by their unique "
                                "names, run the plan or chosen steps of it, list the shipped config profiles and "
                                "write one as ./fiber-kit.yaml.  A step is named <stage>-<k> (its k-th run of that "
                                "stage, in plan order) or by its own `name:` in the plan; a stage that runs once is "
-                               "also its bare stage name.")
+                               "also its bare stage name.  Every stage runs as fk <stage> ... (fk autosort ... = "
+                               "fiber-autosort ...); fk help lists them.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     pl = sub.add_parser("list", help="list the plan's steps and their names; `fk list profiles` (or `fk list "
                                      "config`) lists the shipped config profiles with their descriptions and "
@@ -668,9 +725,23 @@ def main(argv=None):
     ss.add_argument("rest", nargs=argparse.REMAINDER)
     _fk_files().add_parsers(sub)                              # fk ls / copy / diff / clean
     _fk_state().add_parsers(sub)                              # fk status / knob / doctor
+    hp = sub.add_parser("help", help="fk help [subcommand|stage]: fk's subcommands and the stages, or the help of one; "
+                                     "any stage also runs as fk <stage> ... (fk autosort = fiber-autosort)")
+    hp.add_argument("topic", nargs="?", default="", help="a subcommand or a stage (with or without fiber-)")
     # `fk run ... --FK_<knob> value`: any FK_* knob on the command line (a Klusters plugin descriptor's
     # parameters arrive this way); pulled out before argparse sees them, exported for the run.
     argv = list(sys.argv[1:] if argv is None else argv)
+    # `fk <stage> ...` runs the stage; `fk help [topic]`
+    if argv and argv[0] not in FK_COMMANDS and not argv[0].startswith("-"):
+        ent = stage_entry(argv[0])
+        if ent is not None:
+            return run_stage(ent, argv[1:])
+    if argv[:1] == ["help"]:
+        try:
+            return _cmd_help(argv[1] if len(argv) > 1 else "", ap)
+        except PlanError as e:
+            print(f"fk: {e}", file=sys.stderr)
+            return 2
     knobs, rest = [], []
     i = 0
     while i < len(argv):

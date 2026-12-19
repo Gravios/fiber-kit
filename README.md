@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.143.0-orange)
+![version](https://img.shields.io/badge/version-0.144.0-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -499,7 +499,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-refiberize` | Edit the fiber<-microfiber hierarchy and regenerate the aligned .clu/.clc/.clp from the child->parent map. |
 | `fiber-qc` | Per-group QC report (rate, ISI violation, SNR, amplitude, presence) rendered as an interactive HoloViz/Bokeh HTML, with a metrics CSV. |
 | `fiber-plan-lint` | Statically check plans: stage names, tag wiring, cycles, unknown or mistyped param flags. |
-| `fk` | Plan steps by name (`fk list`, `fk run <elec> <step>...`, `fk run --profile best`), a session's named configs (`fk run <elec> <profile>` reads `<session>[-<lineage>].fk.<profile>.yaml`, since 0.128.0), the config profiles (`fk list profiles`, `fk set config --profile best`), sub-sessions of chosen clusters for a plan to run on (`fk subsession`, `fk run --session --final-clu`), the Klusters plugin descriptor (`fk install klusters-plugin`), the GPU builds that match the machine's NVIDIA driver (`fk install gpu`) the stages of a session (`fk ls`, `fk copy OLD NEW`, `fk diff A B -g G`, `fk clean TAG`, since 0.142.0), a group's plan progress (`fk status G`), the knobs (`fk knob NAME`) and the installation (`fk doctor`, since 0.143.0), and tab completion for fk and every fiber-* command, generated from their parsers, with groups, sessions, methods, stage tags, plan steps, profiles and knobs from the session folder (`fk completion install`, since 0.141.0). |
+| `fk` | Plan steps by name (`fk list`, `fk run <elec> <step>...`, `fk run --profile best`), a session's named configs (`fk run <elec> <profile>` reads `<session>[-<lineage>].fk.<profile>.yaml`, since 0.128.0), the config profiles (`fk list profiles`, `fk set config --profile best`), sub-sessions of chosen clusters for a plan to run on (`fk subsession`, `fk run --session --final-clu`), the Klusters plugin descriptor (`fk install klusters-plugin`), the GPU builds that match the machine's NVIDIA driver (`fk install gpu`) the stages of a session (`fk ls`, `fk copy OLD NEW`, `fk diff A B -g G`, `fk clean TAG`, since 0.142.0), a group's plan progress (`fk status G`), the knobs (`fk knob NAME`) and the installation (`fk doctor`, since 0.143.0), every stage as `fk <stage> ...` with `fk help [topic]` (since 0.144.0), and tab completion for fk and every fiber-* command, generated from their parsers, with groups, sessions, methods, stage tags, plan steps, profiles and knobs from the session folder (`fk completion install`, since 0.141.0). |
 | `fiber-view` | Visualise fibers: template montages, a 3-D manifold of local fiber curves, and ISI/geometry panels. |
 | `fiber-view-gui` | A standalone, rotatable bundle viewer. |
 | `fiber-view-tour` | Interesting-projection tour video of the fibers. |

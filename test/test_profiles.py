@@ -311,7 +311,7 @@ t fk ""; t fk set ""; t fk set config --profile ""; t fk run 6 --from ""; t fk l
             env = {k: v for k, v in os.environ.items() if k != "FK_CONFIG"}
             r = subprocess.run(["bash", "-c", drive], cwd=tmp, env=env, capture_output=True, text=True)
             lines = r.stdout.splitlines()
-            check(len(lines) == 5 and lines[0].split() == ["list", "run", "set", "completion", "install", "subsession"], f"completes the subcommands ({lines[:1]})")
+            check(len(lines) == 5 and lines[0].split()[:6] == ["list", "run", "set", "completion", "install", "subsession"], f"completes the subcommands ({lines[:1]})")
             check(len(lines) == 5 and lines[1] == "config", "completes `fk set` -> config")
             check(len(lines) == 5 and lines[2].split()[:3] == ["base", "exp", "best"], f"completes --profile with the profiles ({lines[2:3]})")
             check(len(lines) == 5 and "psame-mine" in lines[3].split() and "unmix" in lines[3].split(),

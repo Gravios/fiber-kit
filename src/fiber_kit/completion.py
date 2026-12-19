@@ -70,6 +70,7 @@ class Positional:
 class Command:
     path: list                       # ["fk"], ["fk", "run"], ["fiber-autosort"]
     help: str = ""
+    alias_of: str = ""               # fk <stage>: completes as the stage command
     options: list = field(default_factory=list)
     positionals: list = field(default_factory=list)
     subcommands: list = field(default_factory=list)   # [(names, Command)]
@@ -226,9 +227,11 @@ def fk_command():
 
 def commands(include_stages=True):
     """[Command]: fk first, then every fiber-* command whose parser could be captured.  A command whose
-    parser cannot be (a GUI without Qt, a bash script) completes file names only."""
+    parser cannot be (a GUI without Qt, a bash script) completes file names only.  fk gets a subcommand
+    per stage (`fk autosort` = fiber-autosort; the full name where fk has a subcommand of that name)."""
     import importlib
-    out = [fk_command()]
+    fk = fk_command()
+    out = [fk]
     if not include_stages:
         return out
     for name, target in console_scripts():
@@ -242,6 +245,14 @@ def commands(include_stages=True):
         p = capture(f, name)
         if p is not None:
             out.append(describe(p, [name], p.description or ""))
+    own = {n for names, _ in fk.subcommands for n in names}
+    for c in out[1:]:
+        n = c.path[0]
+        short = n[len("fiber-"):] if n.startswith("fiber-") and n[len("fiber-"):] not in own else n
+        fk.subcommands.append(([short], Command(path=["fk", short], help=_short(c.help, 60), alias_of=n)))
+    for names, c in fk.subcommands:
+        if names[0] == "help":
+            c.positionals[0].kind = "w:" + ",".join(n for nm, _ in fk.subcommands for n in nm)
     return out
 
 
@@ -396,6 +407,8 @@ _fk_complete_kind() {  # $1: kind, or kinds joined by +; $2: the word being comp
 
 
 def _bash_entries(prog, command, out):
+    if command.alias_of:
+        return
     key = " ".join(command.path[1:])
     options = " ".join(f for o in command.options for f in o.flags)
     value_kinds = []
@@ -423,6 +436,7 @@ def bash_script(cmds, knobs, profiles):
     for c in cmds:
         _bash_entries(c.path[0], c, entries)
     names = " ".join(c.path[0] for c in cmds)
+    aliases = " ".join(f"{sub.path[1]}) w={sub.alias_of} ;;" for _, sub in cmds[0].subcommands if sub.alias_of)
     return (
         f"# bash completion for fiber-kit {_version()} (fk and the fiber-* commands), made by `fk completion bash`;\n"
         "# make it again after updating fiber-kit (`fk completion install`).\n"
@@ -435,6 +449,15 @@ _fk_complete() {
   local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]} prog=${COMP_WORDS[0]##*/}
   local path="" w i opts subs kind="" repeats=0 vals=""
   local -a pos=()
+  # `fk <stage> ...` completes as the stage: fk and the stage's short name become fiber-<stage>
+  if [[ $prog == fk ]] && (( COMP_CWORD >= 2 )); then
+    w=""
+    case ${COMP_WORDS[1]} in ''' + (aliases or "*) ;;") + r''' esac
+    if [[ -n $w ]]; then
+      COMP_WORDS=("$w" "${COMP_WORDS[@]:2}"); COMP_CWORD=$((COMP_CWORD - 1)); prog=$w
+      cur=${COMP_WORDS[COMP_CWORD]}; prev=${COMP_WORDS[COMP_CWORD-1]}
+    fi
+  fi
   # `fk run ... --FK_<knob> value`
   if [[ $prog == fk && $cur == --FK_* ]]; then COMPREPLY=( $(compgen -P -- -W "$_fk_knobs" -- "${cur#--}") ); return; fi
   if [[ $prog == fk && $prev == --FK_* ]]; then COMPREPLY=(); return; fi
@@ -571,7 +594,8 @@ def _zsh_action(kind):
 
 
 def _zsh_name(command):
-    return "_fk_c_" + "_".join(re.sub(r"\W", "_", p) for p in command.path)
+    path = [command.alias_of] if command.alias_of else command.path
+    return "_fk_c_" + "_".join(re.sub(r"\W", "_", p) for p in path)
 
 
 def _zsh_functions(command, knobs=()):
@@ -615,7 +639,8 @@ def _zsh_functions(command, knobs=()):
     lines.append("}")
     out = ["\n".join(lines)]
     for _, sub in command.subcommands:
-        out += _zsh_functions(sub, knobs)
+        if not sub.alias_of:
+            out += _zsh_functions(sub, knobs)
     return out
 
 

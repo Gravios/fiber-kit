@@ -88,6 +88,10 @@ def main():
         r = subprocess.run(["zsh", "-n"], input=zsh, capture_output=True, text=True)
         check(r.returncode == 0, "zsh -n accepts the zsh script" + (f": {r.stderr[:200]}" if r.returncode else ""))
     check(zsh.startswith("#compdef fk fiber-"), "the zsh script is a #compdef file for every command")
+    if shutil.which("bash"):
+        small = comp.bash_script(comp.commands(include_stages=False), knobs, profiles)
+        r = subprocess.run(["bash", "-n"], input=small, capture_output=True, text=True)
+        check(r.returncode == 0, "bash -n accepts the fk-only script (no stage aliases)")
 
     tmp = tempfile.mkdtemp(prefix="fkcomp-")
     try:
@@ -133,6 +137,11 @@ def main():
         check(sorted(t(sess, "fk", "ls", "-g", "")) == ["5", "7", "9"], "fk ls -g <tab>: the groups")
         check(sorted(t(sess, "fk", "status", "")) == ["5", "7", "9"], "fk status <tab>: the groups")
         check(t(sess, "fk", "knob", "FK_AUTOSORT_T") == ["FK_AUTOSORT_THR"], "fk knob <tab>: the knobs")
+        check("autosort" in subs and "fiber-clean" in subs and "clean" in subs, "fk's stage aliases (fiber-clean in full: fk clean is fk's)")
+        check(sorted(t(sess, "fk", "autosort", "rat01", "7", "--in", "")) == ["fc_cluster", "fc_cluster_lowmix"],
+              "fk autosort ... <tab>: completes as fiber-autosort")
+        check(sorted(t(sess, "fk", "autosort", "rat01", "")) == ["5", "7", "9"], "fk autosort rat01 <tab>: the groups")
+        check(sorted(t(sess, "fk", "help", "autos")) == ["autosort"], "fk help <tab>: subcommands and stages")
         check(sorted(t(sess, "fk", "run", "")) == ["5", "7", "9"], f"fk run <tab>: the groups ({t(sess, 'fk', 'run', '')})")
         got = t(sess, "fk", "run", "7", "--from", "")
         check(got and set(got) == expected_steps(os.path.join(sess, "rat01.fk.cluster.yaml")),
