@@ -20,6 +20,9 @@ precision 1.00 / recall 0.49 at --thr 0.12 (0.66 at 0.16, 0.79 at 0.20), joining
 clusters the curator had kept apart or not reached.  Without the veto (--veto-k 0) the same --thr
 gives precision 0.62 / recall 0.34 and joins 27.
 
+As a plan step (0.139.0): after fiber-lowmix in the `cluster` profile, fc_cluster_lowmix ->
+fc_cluster_lowmix_autosort; the FK_AUTOSORT_* knobs set its flags' defaults.
+
 Speed (0.138.0): moving the spikes by the sub-sample shifts is one matrix product (the Fourier shift of the
 mirror-padded window applied to unit impulses once), the pair comparisons are vectorised one group against
 all, and the pair table is an array: 14 s instead of 65 s for 421 clusters on one core, the same groups.
@@ -40,11 +43,24 @@ import sys
 import numpy as np
 
 try:
+    from . import config as cfgmod
     from . import neuro_io as nio
     from . import session_yaml as sy
 except ImportError:                                       # pragma: no cover
+    import config as cfgmod
     import neuro_io as nio
     import session_yaml as sy
+
+# FK_* knobs (CLI > env > $FK_CONFIG > default), as a plan step after fiber-lowmix (the `cluster` profile).
+_KNOBS = {
+    "FK_AUTOSORT_MIN_N": ("min_n", int), "FK_AUTOSORT_MAX_DEPTH": ("max_depth", float),
+    "FK_AUTOSORT_CHANNELS": ("channels", str), "FK_AUTOSORT_TOP_CH": ("top_ch", int),
+    "FK_AUTOSORT_HALF_WIN": ("half_win", int), "FK_AUTOSORT_MAX_SHIFT": ("max_shift", float),
+    "FK_AUTOSORT_PRUNE_K": ("prune_k", float), "FK_AUTOSORT_THR": ("thr", float),
+    "FK_AUTOSORT_MIN_RATIO": ("min_ratio", float), "FK_AUTOSORT_VETO_K": ("veto_k", float),
+    "FK_AUTOSORT_VETO_FRAC": ("veto_frac", float), "FK_AUTOSORT_MAX_SPIKES": ("max_spikes", int),
+    "FK_AUTOSORT_SKIP": ("skip", str), "FK_AUTOSORT_JOBS": ("jobs", int), "FK_AUTOSORT_SEED": ("seed", int),
+}
 
 
 # ── waveforms ────────────────────────────────────────────────────────────────────────────────────────
@@ -392,7 +408,7 @@ def main(argv=None):
     ap.add_argument("base"); ap.add_argument("elec", type=int)
     ap.add_argument("--clu-method", default="stderiv", help="method the clu stems from")
     ap.add_argument("--clu-stage", default="", help="the sort: <base>.clu.<method>.<g>.<stage> ('' = no stage tag)")
-    ap.add_argument("--out-tag", "--out", default=None, dest="out_tag", help="output stage tag (default <clu-stage>_autosort)")
+    ap.add_argument("--out-tag", default=None, dest="out_tag", help="output stage tag (default <clu-stage>_autosort)")
     ap.add_argument("--final-clu", default=None, metavar="PATH",
                     help="Klusters plugin mode (klusters/fiber-autosort.yaml): the input is the sub-session's seed "
                          ".clu; the groups are written to PATH (one id per group, from 2) with a .clc beside it whose "
@@ -425,6 +441,16 @@ def main(argv=None):
     ap.add_argument("--gpu", action="store_true",
                     help="realign on the GPU (CuPy, the [gpu] extra; FIBER_KIT_GPU as for the other stages); "
                          "the CPU without a device")
+    gcfg = cfgmod.load_global_config()
+    for name, (dest, typ) in _KNOBS.items():
+        act = next(x for x in ap._actions if x.dest == dest)
+        act.default = cfgmod.knob_value(name, typ, act.default, gcfg)
+        act.help = f"{act.help} [{name}; default {act.default!r}]"
+    try:                                                 # --in / --out / --method: one spelling on every stage
+        from . import stages as _stages
+    except ImportError:                                  # pragma: no cover
+        import stages as _stages
+    _stages.add_io_aliases(ap, "fiber-autosort")
     a = ap.parse_args(argv)
     log = lambda m: print(m, file=sys.stderr, flush=True)       # noqa: E731
     bad = [m for ok, m in ((a.min_n >= 2, "--min-n >= 2"), (a.half_win >= 2, "--half-win >= 2"),

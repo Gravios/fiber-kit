@@ -17,10 +17,11 @@ the package:
                                  the .fet.manifold feature space); the fiber-kit-manifold plugin's config
     rounds  fiber-kit-rounds.yaml  the cleaning-rounds profile: fiber-rounds alone (round 2's spikes given to
                                  round 1's curated units, FK_ROUNDS_DO=assign; both rounds merged, =merge)
-    cluster  fiber-kit-cluster.yaml  the energy-band profile: fiber-cluster, then fiber-autoclean, fiber-sparse and
-                                 fiber-lowmix (a sort with no input clu, in overlapping log-energy bands from the top
-                                 down, the whole group at once; then the swallowed sparse units and the low-amplitude
-                                 mixtures; fiber-lowmix needs the .fil)
+    cluster  fiber-kit-cluster.yaml  the energy-band profile: fiber-cluster, then fiber-autoclean, fiber-sparse,
+                                 fiber-lowmix and fiber-autosort (a sort with no input clu, in overlapping log-energy
+                                 bands from the top down, the whole group at once; then the swallowed sparse units, the
+                                 low-amplitude mixtures, and the small fragments grouped by their medians; fiber-lowmix
+                                 needs the .fil)
     morpho  fiber-kit-morpho.yaml  the morphology profile: fiber-morpho-localize, then fiber-morpho-pack, on a
                                  finished sort (where the cells sit, from packages of reconstructions held to
                                  their contracts, and how many cells are missing at each noise level; no .clu)

@@ -17,7 +17,8 @@
 #                             <base>.morpho-src.<g>.pyr.npz / .inter.npz the simulated cells (kept)
 #
 #  `in:` below is the sort the two stages read: change BOTH lines to the tag of your .clu
-#  (fc_cluster_lowmix is what the `cluster` profile ends with).
+#  (fc_cluster_lowmix_autosort is what the `cluster` profile ends with since 0.139.0;
+#  fc_cluster_lowmix the stage before it).
 #
 #  A CLEANED RECORDING.  A sort made on <session>-e (EMG removed) or <session>-es1 is under that
 #  signal base.  Say which with FK_MORPHO_LINEAGE: the cleaning codes as the ndm pipeline writes them

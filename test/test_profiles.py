@@ -240,12 +240,15 @@ def main():
               and "fiber-polish" not in o and "fiber-consensus" not in o,
               "fk run --profile cluster: then fiber-sparse into fc_cluster_sparse and fiber-lowmix into "
               "fc_cluster_lowmix, in that order (NEGATIVE CONTROL: no other post stage)")
+        check(r.returncode == 0 and "fc_cluster_lowmix_autosort" in o and o.index("fiber-lowmix") < o.index("fiber-autosort"),
+              "fk run --profile cluster: fiber-autosort last, fc_cluster_lowmix into fc_cluster_lowmix_autosort")
         import yaml as _yaml
         pl = _yaml.safe_load(ic.profile_text("cluster")[2])["pipeline"]
         chain = [(st["stage"], st.get("in"), st["out"]) for st in pl if "out" in st]
-        check(all(chain[i][1] == chain[i - 1][2] for i in range(1, len(chain))) and chain[-1][2] == "fc_cluster_lowmix"
-              and len(chain) == 4,
-              f"the cluster profile's sorting stages are chained, each on the one before; the last out is fc_cluster_lowmix ({chain})")
+        check(all(chain[i][1] == chain[i - 1][2] for i in range(1, len(chain))) and chain[-1][2] == "fc_cluster_lowmix_autosort"
+              and len(chain) == 5,
+              f"the cluster profile's sorting stages are chained, each on the one before; the last out is "
+              f"fc_cluster_lowmix_autosort ({chain})")
         extra = [(st["stage"], st.get("in")) for st in pl if "out" not in st]
         check(extra == [("fiber-morpho-localize", "fc_cluster"), ("fiber-morpho-pack", "fc_cluster")]
               and [st["stage"] for st in pl].index("fiber-morpho-localize") == 1,

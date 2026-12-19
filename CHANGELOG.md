@@ -4,6 +4,20 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.139.0] — fiber-autosort as a plan step, after fiber-lowmix in the `cluster` profile
+
+### Added
+- `fiber-autosort` is a plannable post stage (stages.py, `scripts/fiber-pipeline`, the pipeline editor):
+  `{stage: fiber-autosort, in: <stage>, out: <stage>_autosort}`; default input `fc_cluster_lowmix`.
+- The `cluster` profile ends with it: `fc_cluster_lowmix -> fc_cluster_lowmix_autosort` (the profile's
+  output).  Without a `.fil` the run stops at fiber-lowmix as before.
+- `FK_AUTOSORT_*` knobs (CLI > env > `$FK_CONFIG` > default) for its flags: THR, MIN_RATIO, VETO_K,
+  VETO_FRAC, MAX_DEPTH, TOP_CH, CHANNELS, MIN_N, HALF_WIN, MAX_SHIFT, PRUNE_K, MAX_SPIKES, SKIP, JOBS, SEED.
+  The cluster profile sets THR 0.12, MIN_RATIO 0.75, VETO_K 4, MAX_DEPTH 0, JOBS 0.
+- `--in` / `--out` / `--method` as on every stage (the `--out` alias of `--out-tag` is now that one).
+- Tests: test_autosort.py 25 checks (+ an FK_AUTOSORT_THR knob sets --thr; the plan runner runs the step);
+  test_profiles.py checks the chain ends in fc_cluster_lowmix_autosort.
+
 ## [0.138.0] — fiber-autosort: 4.5× faster, --jobs, --gpu
 
 ### Changed

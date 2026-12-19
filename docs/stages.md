@@ -2241,6 +2241,11 @@ id of its members; the `.clc` of the sort kept (whole clusters merge, so its chi
 with no hierarchy, one child per original cluster; the `.clp`; and `<base>.autosort.<method>.<g>.<out>.tsv`
 (the groups and the merges in order with their difference and trough ratio).
 
+**As a plan step** (0.139.0): `{stage: fiber-autosort, name: autosort, in: fc_cluster_lowmix, out:
+fc_cluster_lowmix_autosort}` -- the last step of the `cluster` profile.  `FK_AUTOSORT_<FLAG>` (THR, MIN_RATIO,
+VETO_K, VETO_FRAC, MAX_DEPTH, TOP_CH, CHANNELS, MIN_N, HALF_WIN, MAX_SHIFT, PRUNE_K, MAX_SPIKES, SKIP, JOBS, SEED)
+sets a flag's default from the environment or `$FK_CONFIG`.
+
 **In Klusters**: `fk install klusters-plugin` also installs `fiber-autosort.yaml`.  Select the small
 clusters (and the clusters they may belong to) and run *Plugins > fiber-autosort*: the groups replace the
 selection (one undo step) and the selected clusters come back as their children (the `.clc` written
@@ -2258,28 +2263,28 @@ Positional: `base`, `elec`
 
 | flag | default | description |
 |---|---|---|
-| `--clu-method` | `stderiv` | method the clu stems from |
-| `--clu-stage` | `""` | the sort: <base>.clu.<method>.<g>.<stage> ('' = no stage tag) |
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from |
+| `--clu-stage` (`--in`) | `""` | the sort: <base>.clu.<method>.<g>.<stage> ('' = no stage tag) |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_autosort) |
 | `--final-clu` | — | Klusters plugin mode (klusters/fiber-autosort.yaml): the input is the sub-session's seed .clu; the groups are written to PATH (one id per group, from 2) with a .clc beside it whose children are the selected clusters |
-| `--min-n` | `10` | smallest cluster that is compared |
-| `--max-depth` | `0.0` | clusters whose median trough is deeper than this (ADC units) are left as they are; 0 = all |
-| `--channels` | `""` | channels compared, 1-based within the group ('1,2,3'); '' = the --top-ch deepest of the larger median |
-| `--top-ch` | `3` | channels compared when --channels is not given |
-| `--half-win` | `8` | samples each side of the trough compared |
-| `--max-shift` | `2.0` | largest realignment shift, samples |
+| `--min-n` | `10` | smallest cluster that is compared [FK_AUTOSORT_MIN_N; default 10] |
+| `--max-depth` | `0.0` | clusters whose median trough is deeper than this (ADC units) are left as they are; 0 = all [FK_AUTOSORT_MAX_DEPTH; default 0.0] |
+| `--channels` | `""` | channels compared, 1-based within the group ('1,2,3'); '' = the --top-ch deepest of the larger median [FK_AUTOSORT_CHANNELS; default ''] |
+| `--top-ch` | `3` | channels compared when --channels is not given [FK_AUTOSORT_TOP_CH; default 3] |
+| `--half-win` | `8` | samples each side of the trough compared [FK_AUTOSORT_HALF_WIN; default 8] |
+| `--max-shift` | `2.0` | largest realignment shift, samples [FK_AUTOSORT_MAX_SHIFT; default 2.0] |
 | `--shift-step` | `0.25` | shift step, samples |
 | `--amp-lo` | `0.8` | smallest amplitude scale of a fit |
 | `--amp-hi` | `1.25` | largest amplitude scale of a fit |
-| `--prune-k` | `3.0` | spikes beyond median + k x 1.4826 MAD of the realignment residual are left out of the median (0 = none) |
-| `--thr` | `0.12` | largest relative difference of two medians that merge |
-| `--min-ratio` | `0.75` | smallest trough ratio of two medians that merge |
-| `--veto-k` | `4.0` | a channel outside the comparison vetoes a merge above this many standard errors (0 = no veto) |
-| `--veto-frac` | `0.25` | ... and above this fraction of the larger trough |
-| `--max-spikes` | `3000` | spikes per cluster or group its median is taken on |
-| `--skip` | `0,1` | clusters left as they are (noise) |
-| `--seed` | `0` |  |
-| `--jobs` (`-j`) | `1` | processes for the first pass, one realignment per cluster (0 = one per core). The merges that follow are sequential; the result does not depend on it |
+| `--prune-k` | `3.0` | spikes beyond median + k x 1.4826 MAD of the realignment residual are left out of the median (0 = none) [FK_AUTOSORT_PRUNE_K; default 3.0] |
+| `--thr` | `0.12` | largest relative difference of two medians that merge [FK_AUTOSORT_THR; default 0.12] |
+| `--min-ratio` | `0.75` | smallest trough ratio of two medians that merge [FK_AUTOSORT_MIN_RATIO; default 0.75] |
+| `--veto-k` | `4.0` | a channel outside the comparison vetoes a merge above this many standard errors (0 = no veto) [FK_AUTOSORT_VETO_K; default 4.0] |
+| `--veto-frac` | `0.25` | ... and above this fraction of the larger trough [FK_AUTOSORT_VETO_FRAC; default 0.25] |
+| `--max-spikes` | `3000` | spikes per cluster or group its median is taken on [FK_AUTOSORT_MAX_SPIKES; default 3000] |
+| `--skip` | `0,1` | clusters left as they are (noise) [FK_AUTOSORT_SKIP; default '0,1'] |
+| `--seed` | `0` | None [FK_AUTOSORT_SEED; default 0] |
+| `--jobs` (`-j`) | `1` | processes for the first pass, one realignment per cluster (0 = one per core). The merges that follow are sequential; the result does not depend on it [FK_AUTOSORT_JOBS; default 1] |
 | `--gpu` | flag (off) | realign on the GPU (CuPy, the [gpu] extra; FIBER_KIT_GPU as for the other stages); the CPU without a device |
 ### `fiber-spkc`
 

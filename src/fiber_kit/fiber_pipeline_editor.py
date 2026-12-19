@@ -196,6 +196,15 @@ CATALOG = {
         _p("order", "int", 1, "grow: order of the polynomial in amplitude (0 = a fixed template)"),
         _p("host-share", "float", 0.05, "gate: a unit taking more than this share of its host cluster is dropped"),
         _p("max-rate", "float", 0.2, "gate: a unit firing faster than this (Hz) is not sparse")]),
+    "fiber-autosort": dict(input=True, tags=["in", "out"], params=[  # small fragments grouped by medians; not in `all`
+        _p("thr", "float", 0.12, "largest relative difference of two medians that merge"),
+        _p("min-ratio", "float", 0.75, "smallest trough ratio of two medians that merge"),
+        _p("veto-k", "float", 4.0, "a channel outside the comparison vetoes above this many standard errors (0 = off)"),
+        _p("top-ch", "int", 3, "channels compared: the deepest of the larger median"),
+        _p("channels", "str", "", "channels compared, 1-based (empty = the top-ch deepest)"),
+        _p("max-depth", "float", 0.0, "clusters with a deeper median trough stay as they are (0 = all)"),
+        _p("min-n", "int", 10, "smallest cluster compared"),
+        _p("jobs", "int", 0, "processes for the first realignment (0 = one per core)")]),
     "fiber-recluster": dict(input=True, tags=["in", "out"], params=[  # Recluster Against References in rounds; not in `all`
         _p("clusters", "str", "", "only these clusters (empty = every cluster)"),
         _p("doubtful", "str", "", "a switch (tick, no value): only the input stage's doubtful clusters"),

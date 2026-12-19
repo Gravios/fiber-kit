@@ -108,6 +108,10 @@ STAGES = (
           "sparse high-amplitude units a sort swallowed: the large spikes unlike their cluster are grouped by shape, "
           "each group grows along a line in amplitude, and each unit found is a new cluster -> .<in>_sparse "
           "(+ .clc/.clp)"),
+    Stage("fiber-autosort", "fiber_autosort", "post",
+          "small fragments grouped by their median waveforms: each realigned to its own median and pruned, merged "
+          "greedily while they agree on the deepest channels; another channel that differs vetoes -> .<in>_autosort "
+          "(+ .clc/.clp)"),
     Stage("fiber-recluster", "fiber_recluster", "post",
           "Klusters' Recluster Against References per cluster, in rounds: pooled with random overlapping good "
           "clusters (unchanged by the sort), the new clusters checked by a windowed waveform xcorr and folded -> .<in>_recluster"),
@@ -143,7 +147,7 @@ for _n in ("fiber-peel", "fiber-cpos", "fiber-intrachunk", "fiber-link", "fiber-
            "fiber-anchor-link", "fiber-xcorr-merge", "fiber-residual-merge", "fiber-psame-merge"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-stage", "--method": "--clu-method"}
 for _n in ("fiber-consensus", "fiber-lowmix", "fiber-manifold", "fiber-polish", "fiber-polish-pca", "fiber-unmix",
-           "fiber-cnn", "fiber-clean", "fiber-autoclean", "fiber-sparse", "fiber-recluster",
+           "fiber-cnn", "fiber-clean", "fiber-autoclean", "fiber-sparse", "fiber-autosort", "fiber-recluster",
            "fiber-morpho-localize", "fiber-morpho-pack"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-tag", "--method": "--clu-method"}
 del _n

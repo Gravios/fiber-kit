@@ -1,4 +1,4 @@
-"""fiber-autosort (0.137.0; speed 0.138.0): small fragments grouped by the agreement of their realigned medians.
+"""fiber-autosort (0.137.0; speed 0.138.0; plan step 0.139.0): small fragments grouped by the agreement of their realigned medians.
 
 Synthetic session (32 samples x 8 channels): low-amplitude cells cut into fragments of 25-80 spikes,
 each fragment misaligned by its own offset (-1.5..+1.5 samples) and scaled by 0.9-1.1:
@@ -12,6 +12,7 @@ Checks:
   * the command: stage <in>_autosort (.clu relabelled to the smallest member id, .clc a child per
     original cluster, .clp, the report); Klusters plugin mode: %final with one id per group from 2 and a
     .clc beside it whose children are the original clusters;
+  * FK_AUTOSORT_THR sets --thr (the CLI wins); the plan runner runs the step;
   * --jobs 2 and --gpu (no device here) give the same groups; the shift matrix equals the Fourier shift;
   * NEGATIVE CONTROLS: --veto-k 0 lets A and B merge; --thr 0.005 merges nothing; --max-depth below the
     cells' troughs leaves them alone; fragments of pure noise do not join a cell.
@@ -146,6 +147,34 @@ def main():
         p = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_autosort", b, "1", "--clu-stage", "cur", "--out", "cur"],
                            capture_output=True, text=True, env=env)
         check("NEGATIVE CONTROL: --out equal to --clu-stage is refused", p.returncode != 0)
+        # knobs: FK_AUTOSORT_THR sets --thr's default (a tiny one merges nothing); the CLI still wins
+        ek = dict(env, FK_AUTOSORT_THR="0.005")
+        p = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_autosort", b, "1", "--in", "cur", "--out", "knob"],
+                           capture_output=True, text=True, env=ek)
+        kn = np.asarray(nio.read_clu_file(q("clu", "knob"))[1]) if p.returncode == 0 else None
+        check("FK_AUTOSORT_THR=0.005 in the environment: nothing merges (--in/--out aliases)",
+              kn is not None and np.array_equal(kn, clu), p.stderr[-400:])
+        p = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_autosort", b, "1", "--in", "cur", "--out", "knob2",
+                            "--thr", "0.12"], capture_output=True, text=True, env=ek)
+        check("... and --thr on the command line wins over it",
+              p.returncode == 0 and np.array_equal(np.asarray(nio.read_clu_file(q("clu", "knob2"))[1]), new))
+        # through the plan runner
+        pipe = os.path.join(HERE, "..", "scripts", "fiber-pipeline")
+        bind = os.path.join(td, "bin"); os.makedirs(bind)
+        with open(os.path.join(bind, "fiber-autosort"), "w") as fh:
+            fh.write(f"#!/bin/sh\nexec {sys.executable} -m fiber_kit.fiber_autosort \"$@\"\n")
+        os.chmod(os.path.join(bind, "fiber-autosort"), 0o755)
+        plan = os.path.join(td, "plan.yaml")
+        with open(plan, "w") as fh:
+            fh.write("pipeline:\n  - {stage: fiber-autosort, name: autosort, in: cur, out: viaplan}\n")
+        envp = {k: v for k, v in os.environ.items() if not k.startswith("FK_")}
+        envp.update(PATH=bind + os.pathsep + envp.get("PATH", ""), PYTHONPATH=SRC)
+        rp = subprocess.run(["bash", pipe, "1", "--session", b, "--plan", plan, "--method", "stderiv"],
+                            capture_output=True, text=True, env=envp, cwd=td)
+        via = q("clu", "viaplan")
+        check("scripts/fiber-pipeline runs the plan step and it writes the stage it names",
+              rp.returncode == 0 and os.path.exists(via) and np.array_equal(np.asarray(nio.read_clu_file(via)[1]), new),
+              (rp.stdout + rp.stderr)[-600:])
         # Klusters plugin mode: the sub-session's seed has no stage tag
         sub = os.path.join(td, "s--sel--t")
         for ext in ("yaml",):

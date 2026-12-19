@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.138.0"
+FK_RUNNER_VERSION="0.139.0"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -428,7 +428,7 @@ STAGES=(fiber-session fiber-realign fiber-refine fiber-peel fiber-cpos fiber-int
 CURATED_STAGES=(fiber-refit)                  # post-curation; recognized + plannable, but not part of `all`
 PRE_STAGES=(fiber-flag-artifacts fiber-flag-collisions)              # preprocessing; runs BEFORE fiber-session, plannable, not in `all`
 ALT_STAGES=(fiber-backbone-link fiber-anchor-link fiber-xcorr-merge fiber-residual-merge fiber-psame-merge fiber-cluster fiber-stochastic)              # alternative linker (fiber-session fragments); plannable, not in `all`
-POST_STAGES=(fiber-consensus fiber-lowmix fiber-rdr fiber-manifold fiber-polish fiber-polish-pca fiber-unmix fiber-cnn fiber-rounds fiber-clean fiber-autoclean fiber-sparse fiber-recluster fiber-morpho-localize fiber-morpho-pack)   # post-sort review / refinement: runs AFTER the plan's final stage; plannable, not in `all`
+POST_STAGES=(fiber-consensus fiber-lowmix fiber-rdr fiber-manifold fiber-polish fiber-polish-pca fiber-unmix fiber-cnn fiber-rounds fiber-clean fiber-autoclean fiber-sparse fiber-autosort fiber-recluster fiber-morpho-localize fiber-morpho-pack)   # post-sort review / refinement: runs AFTER the plan's final stage; plannable, not in `all`
 KNOWN_STAGES=("${STAGES[@]}" "${CURATED_STAGES[@]}" "${ALT_STAGES[@]}" "${PRE_STAGES[@]}" "${POST_STAGES[@]}")
 
 # The stage lists above are compared with fiber_kit/stages.py (the one table: name, module, group,
@@ -980,6 +980,17 @@ fiber_sparse() {   # sparse high-amplitude units a sort swallowed, as new cluste
         "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
 }
 
+fiber_autosort() {   # small fragments grouped by their median waveforms -> .<in>_autosort (+ .clc/.clp)
+    # Reads the clu at STEP_IN with its .clc/.clp when it has them and the RAW .spk.standard (the medians).
+    # Writes the .clu with each group under its smallest id, the .clc kept, the .clp and the
+    # .autosort.<method>.<elec>.<out>.tsv report.  FK_AUTOSORT_* knobs come from $FK_CONFIG / the env.
+    _hdr "fiber-autosort  (.${STEP_IN:-fc_cluster_lowmix} -> .${STEP_OUT:-${STEP_IN:-fc_cluster_lowmix}_autosort} + .clc/.clp)"
+    _run fiber-autosort "$SESS" "$ELEC" \
+        --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-fc_cluster_lowmix}" \
+        --out-tag "${STEP_OUT:-${STEP_IN:-fc_cluster_lowmix}_autosort}" \
+        "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
+}
+
 fiber_morpho_localize() {   # a position per cluster and atom, from a package of reconstructions -> .fk-cpos.<method>.<g>.<in> (no .clu)
     # Reads the clu at STEP_IN (+ .clc), the RAW .spk.standard, the session's parameter file and the pyramidal package
     # (FK_MORPHO_PYR, held to FK_MORPHO_PYR_CONTRACT).  Writes the fk-cpos sidecar, the .morpho-audit table and the group's
@@ -1217,6 +1228,7 @@ run_stage_direct() {
         fiber-clean)      fiber_clean      "${ov[@]}" ;;
         fiber-autoclean)  fiber_autoclean  "${ov[@]}" ;;
         fiber-sparse)     fiber_sparse     "${ov[@]}" ;;
+        fiber-autosort)   fiber_autosort   "${ov[@]}" ;;
         fiber-recluster)  fiber_recluster  "${ov[@]}" ;;
         fiber-morpho-localize) fiber_morpho_localize "${ov[@]}" ;;
         fiber-morpho-pack) fiber_morpho_pack "${ov[@]}" ;;
@@ -1261,6 +1273,7 @@ run_plan_stage_direct() {
         fiber-clean)      fiber_clean      ;;
         fiber-autoclean)  fiber_autoclean  ;;
         fiber-sparse)     fiber_sparse     ;;
+        fiber-autosort)   fiber_autosort   ;;
         fiber-recluster)  fiber_recluster  ;;
         fiber-morpho-localize) fiber_morpho_localize ;;
         fiber-morpho-pack) fiber_morpho_pack ;;
