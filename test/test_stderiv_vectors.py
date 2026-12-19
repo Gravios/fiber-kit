@@ -16,6 +16,7 @@ Rows fiber_stderiv does not cover are said so, not silently passed:
 Exits non-zero on failure.
 """
 import os
+from pathlib import Path
 import sys
 
 import numpy as np
@@ -43,7 +44,7 @@ def ints(text):
     return [int(v) for v in text.split()]
 
 
-for line in open(os.path.join(HERE, "stderiv_vectors.tsv"), encoding="utf-8"):
+for line in Path(os.path.join(HERE, "stderiv_vectors.tsv")).read_text(encoding="utf-8").splitlines(keepends=True):
     if not line.strip() or line.startswith("#"):
         continue
     f = line.rstrip("\n").split("\t")

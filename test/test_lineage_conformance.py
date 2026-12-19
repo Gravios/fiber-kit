@@ -6,6 +6,7 @@ recording's name (rat01-es1) is the session and which the cleaning codes.
 Usage: test_lineage_conformance.py [path-to-lineage_vectors.tsv]
 """
 import os
+from pathlib import Path
 import shutil
 import sys
 import tempfile
@@ -28,7 +29,7 @@ def make(d, spec):
 def main():
     table = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "lineage_vectors.tsv")
     fails = rows = 0
-    for line in open(table, encoding="utf-8"):
+    for line in Path(table).read_text(encoding="utf-8").splitlines(keepends=True):
         line = line.rstrip("\n")
         if not line or line.startswith("#"):
             continue

@@ -358,10 +358,7 @@ def rewrite_clu(clu_in, clu_out, oldgid2unit, clu2gid=None):
         if v in (0, 1) or _fch.is_reserved(v):
             out[i] = v; continue
         u = oldgid2unit.get(clu2gid.get(v, -1) if clu2gid is not None else v - 1, None)
-        if u is None:                               # gid absent from .fibers: keep distinct
-            key = ('g', v)
-        else:
-            key = ('u', u)
+        key = ('g', v) if u is None else ('u', u)   # gid absent from .fibers: keep distinct
         if key not in seen:
             seen[key] = nxt; nxt += 1
         out[i] = seen[key]

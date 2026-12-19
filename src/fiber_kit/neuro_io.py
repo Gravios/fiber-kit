@@ -47,6 +47,7 @@ import sys
 from collections import namedtuple
 
 import numpy as np
+from pathlib import Path
 
 __all__ = [
     "ResolvedInput", "resolve_input", "resolve_any", "prefer_derived", "prefer_canonical",
@@ -383,10 +384,7 @@ def read_res(base, elec, prefer=None):
     amplitude-distance law.  resolve_any on .spk would hand those callers a
     transformed waveform and call it success.
     """
-    if prefer is None:
-        r = resolve_any(base, "res", elec)
-    else:
-        r = resolve_input(base, "res", elec, prefer)
+    r = resolve_any(base, "res", elec) if prefer is None else resolve_input(base, "res", elec, prefer)
     if not r.found:
         raise FileNotFoundError(f"no .res for {base} elec {elec}")
     return read_res_file(r.path)
@@ -1077,7 +1075,7 @@ def read_nst(path):
     n_rejected_flat, n_rejected_outlier, zmax, seed, sigma (nchan,), mean (nsamp, nchan) and
     cov (nsamp*nchan, nsamp*nchan) -- both in the .spk row layout, element t*nchan + c.
     Raises ValueError on a wrong magic, a newer version or a short file."""
-    raw = open(path, "rb").read()
+    raw = Path(path).read_bytes()
     if len(raw) < 88:
         raise ValueError(f"{path}: too short for an NSTE header")
     h = np.frombuffer(raw, "<i4", 8, 0)
@@ -1404,7 +1402,7 @@ def read_wtl(base, elec, tag=""):
     have_header = False
     declared = None
     try:
-        f = open(path)
+        f = open(path)                          # noqa: SIM115 - closed by the `with f:` below
     except OSError:
         return empty
     with f:
@@ -2132,7 +2130,7 @@ def apply_spike_keep(base, elec, keep, n_orig, nsamp, nchan,
             atoms = {k: c for k, c in counts.items() if k[1] == "clc" and k not in core}
             vals = set(core.values())
             if vals == {n_orig}:
-                for (path, t), c in core.items():          # consistent derived stage -> dedup it too
+                for (path, t), _c in core.items():          # consistent derived stage -> dedup it too
                     if _try_subset(path, t):
                         rewritten.append(path)
             elif vals == {nkeep}:
@@ -2182,7 +2180,7 @@ def apply_spike_keep(base, elec, keep, n_orig, nsamp, nchan,
     # every file back, so the group is never left half-deduped.
     aside = []
     try:
-        for tmp, path in pending:
+        for _tmp, path in pending:
             os.replace(path, path + ".dedup.old"); aside.append(path)
         for tmp, path in pending:
             os.replace(tmp, path)
@@ -2275,7 +2273,7 @@ def apply_spike_keep(base, elec, keep, n_orig, nsamp, nchan,
                 os.replace(p, dst)
             except OSError as e:
                 raise RuntimeError(f"dedup: could not quarantine stale {os.path.basename(p)}: {e} "
-                                   f"(would otherwise leave group {elec} half-deduped)")
+                                   f"(would otherwise leave group {elec} half-deduped)") from e
             moved.append((dst, c))
         if verbose:
             for dst, c in moved:
@@ -2298,7 +2296,7 @@ def session_rates(yaml_path):
     shears the interleave.
     """
     import yaml as _yaml
-    d = _yaml.safe_load(open(yaml_path))
+    d = _yaml.safe_load(Path(yaml_path).read_text())
     acq = d.get("acquisitionSystem", {})
     fp = d.get("fieldPotentials", {})
     return dict(n_channels=int(acq["nChannels"]),

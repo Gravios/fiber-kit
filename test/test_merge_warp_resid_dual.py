@@ -12,7 +12,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-import numpy as np
+import numpy as np  # noqa: E402 - after the sys.path / backend set-up above
 
 try:
     from fiber_kit import fiber_refine as fr, fiber_geometry as fg
@@ -90,8 +90,8 @@ def main():
     check(cp == "pyr", f"wide footprint classified 'pyr' (got {cp})")
 
     # the constructed incongruity straddles the two thresholds for BOTH types (fair comparison)
-    check(INT_THR < inci and inci < PYR_THR, f"int-pair incongruity {inci:.2f} in (int_thr,pyr_thr)")
-    check(INT_THR < incp and incp < PYR_THR, f"pyr-pair incongruity {incp:.2f} in (int_thr,pyr_thr)")
+    check(inci > INT_THR and inci < PYR_THR, f"int-pair incongruity {inci:.2f} in (int_thr,pyr_thr)")
+    check(incp > INT_THR and incp < PYR_THR, f"pyr-pair incongruity {incp:.2f} in (int_thr,pyr_thr)")
 
     # dual OFF: both pairs merge (the sub-gate is not applied) -- backward compatible
     check(mi_off is True, "dual off: interneuron pair merges (no cell-type gate)")

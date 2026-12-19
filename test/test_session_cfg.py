@@ -25,6 +25,7 @@ Run:  python3 test/test_session_cfg.py
 import os
 import sys
 import tempfile
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
@@ -57,14 +58,14 @@ def main():
     bad = 0
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "sess.yaml")
-        open(path, "w").write(YAML)
+        Path(path).write_text(YAML)
 
         # 1. the construction that broke: a group WITH a custom pattern
         cfg = sy.resolve_session_params(path, 2, require=("ntotal", "sr"), verbose=False)
         bad += check(cfg.sdiff_pairs == PATTERN, "group with sdiffPairs: attribute access")
         bad += check(cfg["sdiff_pairs"] == PATTERN, "group with sdiffPairs: mapping access")
         bad += check(cfg.get("sdiff_pairs") == PATTERN, "group with sdiffPairs: .get()")
-        bad += check("sdiff_pairs" in cfg.keys(), "field listed in keys()")
+        bad += check("sdiff_pairs" in cfg, "field listed in keys()")
 
         # 2. a group WITHOUT one resolves to None rather than raising
         c1 = sy.resolve_session_params(path, 1, require=("ntotal", "sr"), verbose=False)
@@ -80,7 +81,7 @@ def main():
         # 4. every dataclass field must be reachable by BOTH access paths
         import dataclasses
         names = [f.name for f in dataclasses.fields(sy.SessionCfg)]
-        missing = [n for n in names if n not in cfg.keys()]
+        missing = [n for n in names if n not in cfg]
         bad += check(not missing,
                      f"all {len(names)} dataclass fields exposed to mapping access"
                      + (f" (missing {missing})" if missing else ""))

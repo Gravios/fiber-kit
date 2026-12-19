@@ -60,10 +60,10 @@ if _HAVE_GUI:
             self.cols = list(fv._BUNDLE_COLS)
             self.rows = rows
 
-        def rowCount(self, _=QtCore.QModelIndex()):
+        def rowCount(self, _=QtCore.QModelIndex()):      # noqa: B008 - Qt's own signature
             return len(self.rows)
 
-        def columnCount(self, _=QtCore.QModelIndex()):
+        def columnCount(self, _=QtCore.QModelIndex()):   # noqa: B008 - Qt's own signature
             return len(self.cols)
 
         def data(self, idx, role=QtCore.Qt.DisplayRole):

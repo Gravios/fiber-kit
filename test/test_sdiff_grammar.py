@@ -8,6 +8,7 @@ map (parse_sdiff_pairs) and reference sets (parse_sdiff_sets) it parses to, or E
 the C++ refuses it.  Exits non-zero on failure.
 """
 import os
+from pathlib import Path
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,7 +43,7 @@ def sets(spec):
         return "ERR"
 
 
-for line in open(os.path.join(HERE, "sdiff_grammar_vectors.tsv"), encoding="utf-8"):
+for line in Path(os.path.join(HERE, "sdiff_grammar_vectors.tsv")).read_text(encoding="utf-8").splitlines(keepends=True):
     if not line.strip() or line.startswith("#"):
         continue
     f = line.rstrip("\n").split("\t")

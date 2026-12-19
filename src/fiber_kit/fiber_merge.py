@@ -38,9 +38,7 @@ def is_interior(pos_i, probe_y=None):
     not on a terminal channel (one_flank) and its depth lands within the probe."""
     if pos_i.get("one_flank"):
         return False
-    if probe_y is not None and not (probe_y[0] <= pos_i["y0"] <= probe_y[1]):
-        return False
-    return True
+    return not (probe_y is not None and not probe_y[0] <= pos_i["y0"] <= probe_y[1])
 
 
 def pair_gate(i, j, pos, templates, mask, *, dy_um, dlogA, dz_um, min_cos, probe_y):
@@ -50,9 +48,8 @@ def pair_gate(i, j, pos, templates, mask, *, dy_um, dlogA, dz_um, min_cos, probe
         return False
     if abs(np.log(fi["A"]) - np.log(fj["A"])) > dlogA:           # source amplitude within ~exp(dlogA)
         return False
-    if is_interior(fi, probe_y) and is_interior(fj, probe_y):
-        if abs(fi["z0"] - fj["z0"]) > dz_um:                     # lateral only when reliable
-            return False
+    if is_interior(fi, probe_y) and is_interior(fj, probe_y) and abs(fi["z0"] - fj["z0"]) > dz_um:
+        return False                                             # lateral only when reliable
     return masked_cos(templates[i], templates[j], mask) >= min_cos   # shape co-gate (vetoes degeneracies)
 
 

@@ -201,7 +201,7 @@ def summarise(rows, rate, meta=None, top=15):
     wsec = sorted(sec(c) for c in workers.values())
     wall = meta.get("wall_s")
     busy = sum(sec(act[r]["compute"] + act[r]["pickle/IPC"] + act[r]["import"]) for r in act)
-    out = {
+    return {
         "command": meta.get("command"), "rate_hz": rate, "samples": total,
         "sampled_thread_s": sec(total), "wall_s": wall,
         "cpu_s": meta.get("cpu_s"), "cpu_user_s": meta.get("cpu_user_s"), "cpu_sys_s": meta.get("cpu_sys_s"),
@@ -219,7 +219,6 @@ def summarise(rows, rate, meta=None, top=15):
         "top_self_s": [(k, sec(v)) for k, v in by_func.most_common(top)],
         "top_fiber_kit_inclusive_s": [(k, sec(v)) for k, v in fk_incl.most_common(top)],
     }
-    return out
 
 
 def _dur(s):

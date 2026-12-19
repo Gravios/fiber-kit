@@ -77,8 +77,7 @@ def position_grid(geom, dx=10.0, x_span=None, dd=10.0, d_span=100.0, zs=tuple(ra
     xs = mid + np.arange(-x_span / 2, x_span / 2 + 1e-9, dx)
     dmid = 0.5 * (geom.xy[:, 1].min() + geom.xy[:, 1].max())
     ds = dmid + np.arange(-d_span / 2, d_span / 2 + 1e-9, dd)
-    g = np.array([(x, d, z, r) for r in rots for z in zs for d in ds for x in xs], float)
-    return g
+    return np.array([(x, d, z, r) for r in rots for z in zs for d in ds for x in xs], float)
 
 
 def build(geom, cells, grid, r_max=350.0, sigma=None, progress=None):

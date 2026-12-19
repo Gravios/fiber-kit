@@ -13,6 +13,7 @@
   * --check on a shipped file; the window builds off-screen when PySide6 is present.
 """
 import glob, os, subprocess, sys, tempfile
+from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from fiber_kit import fiber_config_editor as ce   # noqa: E402
 
@@ -60,7 +61,7 @@ def main():
     shipped = sorted(glob.glob(os.path.join(HERE, "fiber-kit*.yaml")))
     check(len(shipped) >= 5, f"{len(shipped)} shipped configs found")
     for p in shipped:
-        raw = open(p, encoding="utf-8", newline="").read()
+        raw = Path(p).read_bytes().decode("utf-8")              # as written: no newline translation
         d = ce.ConfigDoc(raw)
         n = sum(1 for ln in raw.split("\n") if ln.startswith("FK_"))
         check(d.text() == raw and len(d.knobs) == n and not d.validate(),
@@ -132,17 +133,17 @@ def main():
     # ── save: atomic, then the baseline moves; a broken edit is refused ─────
     with tempfile.TemporaryDirectory() as tmp:
         p = os.path.join(tmp, "c.yaml")
-        open(p, "w", newline="").write(SAMPLE)
+        Path(p).write_bytes(SAMPLE.encode("utf-8"))
         d = ce.ConfigDoc.load(p)
         d.set("FK_A_GATE_THR", "0.4"); d.save(p)
-        check(open(p, newline="").read() == d.text() and not d.changes() and os.listdir(tmp) == ["c.yaml"]
+        check(Path(p).read_bytes().decode() == d.text() and not d.changes() and os.listdir(tmp) == ["c.yaml"]
               and ce.ConfigDoc.load(p).knobs["FK_A_GATE_THR"].value == "0.4", "save writes the text, leaves no temp file, and clears the change list")
         d.lines[d.knobs["FK_A_PLAIN"].line] = "FK_A_PLAIN: [unclosed"
         try:
             d.save(p); ok = False
         except ValueError:
             ok = True
-        check(ok and "FK_A_PLAIN:              7" in open(p).read(), "text that is not valid YAML is refused and the file left alone")
+        check(ok and "FK_A_PLAIN:              7" in Path(p).read_text(), "text that is not valid YAML is refused and the file left alone")
         crlf = SAMPLE.replace("\n", "\r\n")
         c = ce.ConfigDoc(crlf); c.set("FK_A_PLAIN", "9")
         check(ce.ConfigDoc(crlf).text() == crlf and c.text().count("\r\n") == crlf.count("\r\n") and "\r\r" not in c.text(), "CRLF line endings survive")
@@ -168,7 +169,7 @@ def main():
         app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         with tempfile.TemporaryDirectory() as tmp:
             p = os.path.join(tmp, "c.yaml")
-            open(p, "w", newline="").write(SAMPLE)
+            Path(p).write_bytes(SAMPLE.encode("utf-8"))
             w = ce._build_window(p)
             w.show(); app.processEvents()
             dk = w.doc.knobs
@@ -184,7 +185,7 @@ def main():
             check(vis == ["FK_A_THR"] and w.boxes[1].isHidden(), "window: the filter searches help text and hides sections with no match")
             w.search.setText(""); w.revert_all(); app.processEvents()
             check(not w.doc.changes() and w.doc.text() == SAMPLE, "window: revert all restores the file")
-            w.doc.set("FK_A_PLAIN", "8"); check(w._write(p) and "FK_A_PLAIN:              8" in open(p).read(), "window: save writes the file")
+            w.doc.set("FK_A_PLAIN", "8"); check(w._write(p) and "FK_A_PLAIN:              8" in Path(p).read_text(), "window: save writes the file")
             w.close()
 
     print(f"test_config_editor: {'PASS' if not fails else 'FAIL'} ({fails} failed)")

@@ -184,7 +184,7 @@ def main():
                 check(False, f"{st}: {flag} (passed when {var} is {kind}) sets {a.dest}={a.const!r}, already the "
                              f"default: the knob {VARS.get(var, ('?',))[0]} does nothing")
     check(n >= 15, f"{n} switch flags of the runner each change their stage's default")
-    sess = dict((f, k) for f, _v, k in runner_flags("fiber-session"))
+    sess = {f: k for f, _v, k in runner_flags("fiber-session")}
     check(sess.get("--dipsplit") == "on" and sess.get("--no-dipsplit") == "off",
           "FK_SESSION_DIPSPLIT: on passes --dipsplit, off passes --no-dipsplit")
     tmp = tempfile.mkdtemp()

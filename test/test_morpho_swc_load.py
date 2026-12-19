@@ -67,7 +67,7 @@ def write(path, rows):
 def same(secs, ref):
     if len(secs) != len(ref):
         return False
-    for s, (t, pts) in zip(secs, ref):
+    for s, (_t, pts) in zip(secs, ref):
         if len(s.points) != len(pts) and not (len(pts) == 1 and len(s.points) == 2):
             return False
         if len(s.points) == len(pts) and not np.allclose(np.asarray(s.points, float), np.asarray(pts, float)):

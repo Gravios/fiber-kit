@@ -296,7 +296,7 @@ def unmix(read_raw, res, clu, nsamp, peak, sr, *, todo=None, noise_ids=(0, 1), n
              refrac_ms=refrac_ms, thr_floor=thr_floor, null_q=null_q, min_n=min_n, equiv_cos=equiv_cos,
              resid_q=resid_q, calib_n=calib_n, tol=tol, seed=seed, transform=transform, addback=addback)
     todo_b = [b for b in range(nb) if blocks is None or b in blocks]
-    for b, st, g, c, ab, line in _run_blocks(todo_b, P, jobs, log, start=start):
+    for _b, st, g, c, ab, line in _run_blocks(todo_b, P, jobs, log, start=start):
         if st is None:
             continue
         if g is not None:
@@ -742,7 +742,7 @@ def main(argv=None):
     path = nio.write_clu(base, a.elec, new, variant=a.clu_method, tag=tag)
     if dbt is not None:
         fdb.write(base, a.elec, a.clu_method, tag, fdb.carry(dbt, new))
-        left = int(np.isin(new, [c for c in dbt]).sum())
+        left = int(np.isin(new, list(dbt)).sum())
         log(f"[unmix] doubtful clusters keep {left:,} unexplained spikes (listed for '{tag}')")
     if unres:
         log(f"[unmix] {unres['n']:,} flagged collisions nothing explained -> cluster {unres['id']} "

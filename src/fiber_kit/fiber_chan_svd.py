@@ -51,7 +51,7 @@ def _need_mpl():
         mpl.use("Agg")
         import matplotlib.pyplot as plt
     except ImportError:                               # pragma: no cover
-        raise SystemExit("fiber-chan-svd: needs matplotlib: pip install 'fiber-kit[viz]'")
+        raise SystemExit("fiber-chan-svd: needs matplotlib: pip install 'fiber-kit[viz]'") from None
 
 
 def _load_clu(base, elec, n_spikes, in_clu, variant, stage):

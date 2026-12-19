@@ -308,7 +308,7 @@ def train(D, *, steps=3000, batch=64, width=64, lr=2e-3, seed=0, log=None):
 
     rng = np.random.default_rng(seed)
     t0, run = time.time(), []
-    for i in range(steps):
+    for _i in range(steps):
         x, y = make_batch(rng, D, batch)
         p, st, l = step(p, st, jnp.asarray(x), jnp.asarray(y))
         run.append(float(l))
@@ -537,7 +537,7 @@ def _cnn_sorted(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids, n_sampl
         rk = rk[np.isin(clu[rk], [c for m in D["members"] for c in m])]
         rc = np.sort(rng.choice(rk, min(calib_n, len(rk)), replace=False)) if len(rk) else rk
         got = explain_block(p, D, read_raw, res, rt, rc, thr=thr, resid_q=resid_q, on_dt=on_dt)
-        for r, (kind, named, rr, bound, ncal, n_net) in zip(rt, got):
+        for r, (kind, named, rr, bound, ncal, n_net) in zip(rt, got):   # noqa: B007 - ncal: the last block's, read below
             out["kind"][r] = kind
             out["n_net"][r] = n_net
             out["block"][r] = b
@@ -870,7 +870,7 @@ def curation(clu, noise_ids, *, quality=None, train_quality="", explain_quality=
     that holds one of them is left unexplained (or named by the residual-checked units it does hold)."""
     tq, eq = _words(train_quality), _words(explain_quality)
     ti, ei = _ids(train_ids), _ids(explain_ids)
-    dt = set(int(c) for c in dot_train) if dot_train is not None else None
+    dt = {int(c) for c in dot_train} if dot_train is not None else None
     if not (tq or eq or ti or ei or explain_rest or dt is not None):
         return None, (), ()
     if (tq or eq) and quality is None:
@@ -1060,14 +1060,15 @@ def main(argv=None):
             clu, noise_ids, quality=quality, train_quality=a.train_quality, explain_quality=a.explain_quality,
             train_ids=a.train_ids, explain_ids=a.explain_ids, explain_rest=a.explain_rest, dot_train=dot_train)
     except ValueError as e:
-        raise SystemExit(f"fiber-cnn: {e} ({os.path.basename(cli_path)})")
+        raise SystemExit(f"fiber-cnn: {e} ({os.path.basename(cli_path)})") from None
     curated = None
     if train_ids is not None:
-        nsp = lambda ids: int(np.isin(clu, list(ids)).sum())
+        def nsp(ids):
+            return int(np.isin(clu, list(ids)).sum())
         log(f"[cnn] curated: {len(train_ids)} units train ({nsp(train_ids):,} spikes), {len(explain_ids)} are "
             f"explained ({nsp(explain_ids):,}), {len(untouched)} left as they are ({nsp(untouched):,}, no class)")
-        role = {**{c: "train" for c in train_ids}, **{c: "explain" for c in explain_ids},
-                **{c: "untouched" for c in untouched}}
+        role = {**dict.fromkeys(train_ids, "train"), **dict.fromkeys(explain_ids, "explain"),
+                **dict.fromkeys(untouched, "untouched")}
         curated = [(c, role[c], int((clu == c).sum()), dots.get(c, (float("nan"), ""))[0],
                     dots.get(c, (0, ""))[1], (quality or {}).get(c, "")) for c in sorted(role)]
         noise_ids = tuple(noise_ids) + explain_ids

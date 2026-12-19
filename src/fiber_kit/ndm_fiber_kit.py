@@ -26,6 +26,7 @@ Protocol:   ndm_fiber-kit --ndm-describe [--format yaml]  NDManager program: sch
 import os
 import subprocess
 import sys
+import contextlib
 
 try:
     from .config import FiberKitPlugin
@@ -222,10 +223,8 @@ def main(argv=None):
         except OSError as e:
             sys.stderr.write("ndm_fiber-kit: could not write %s: %s\n" % (listing, e))
     elif os.path.exists(listing):
-        try:
+        with contextlib.suppress(OSError):
             os.remove(listing)
-        except OSError:
-            pass
     if failed and len(failed) == len(groups):
         sys.stderr.write("ndm_fiber-kit: every group failed\n")
         return rc

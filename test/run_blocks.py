@@ -36,6 +36,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SUITE = os.path.join(HERE, "test_morpho.py")
@@ -51,7 +52,7 @@ def split_blocks(path):
     would silently reproduce the monolith this exists to break up, and the
     caller would see a green run with none of the isolation they asked for.
     """
-    src = open(path).read()
+    src = Path(path).read_text()
     marks = list(MARKER.finditer(src))
     if not marks:
         raise SystemExit(f"[rig] no `# ── N. title ──` blocks found in {path}")
@@ -59,7 +60,7 @@ def split_blocks(path):
         end = src.rindex(SUMMARY)
     except ValueError:
         raise SystemExit(f"[rig] {path} has no final summary line to anchor on; "
-                         f"expected {SUMMARY!r}")
+                         f"expected {SUMMARY!r}") from None
     header = src[:marks[0].start()]
     blocks = []
     for i, m in enumerate(marks):

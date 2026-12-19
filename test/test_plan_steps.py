@@ -122,7 +122,7 @@ def main():
             if needle is None:
                 check(ps.load_steps(q)[0]["name"] == bad, f"name {bad!r} accepted")
             else:
-                check(raises(lambda: ps.load_steps(q), needle), f"name {bad!r} refused ({needle})")
+                check(raises(lambda q=q: ps.load_steps(q), needle), f"name {bad!r} refused ({needle})")
 
         print("selectors:")
         r = lambda *s: ps.resolve(st, list(s))              # noqa: E731

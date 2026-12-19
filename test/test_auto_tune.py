@@ -13,6 +13,7 @@ import platform
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
@@ -97,7 +98,7 @@ check("... and an exported variable still wins there", cfgmod.knob_value("FK_POL
 del os.environ["FK_POLISH_JOBS"]
 
 # the runner's export block
-src = open(os.path.join(ROOT, "scripts", "fiber-pipeline")).read()
+src = Path(os.path.join(ROOT, "scripts", "fiber-pipeline")).read_text()
 block = src[src.index("<<'PYCFG'\n") + len("<<'PYCFG'\n"):src.index("\nPYCFG\n")]
 env = dict(os.environ, PYTHONPATH=os.path.join(ROOT, "src"))
 r = subprocess.run([sys.executable, "-c", block, cfgp], env=env, capture_output=True, text=True)

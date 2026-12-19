@@ -118,7 +118,7 @@ def main():
         print(f"      {name}: rms jitter {jit.std():.2f} -> rms residual {resid.std():.2f} samples")
         check(f"the {name} space: every spike realigned, the space recorded", moved == n and rec["realign_space"] == name
               and rec["realigned"] == n)
-        check(f"... the known jitter is recovered (residual under a third of it)", resid.std() < jit.std() / 3)
+        check("... the known jitter is recovered (residual under a third of it)", resid.std() < jit.std() / 3)
         check("... raw windows, stderiv windows and features replaced; the stored arrays untouched",
               not np.array_equal(s.W, W) and not np.array_equal(s.Wq, Ws) and not np.allclose(s.F, f0)
               and s.W0 is W and s.Wq0 is Ws

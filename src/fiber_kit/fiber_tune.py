@@ -1047,7 +1047,7 @@ def main(argv=None):
         try:
             extra = [json.loads(x) for x in (a.extra or [])]
         except json.JSONDecodeError as e:
-            raise UsageError(f"fiber-tune: --extra is not JSON: {e}")
+            raise UsageError(f"fiber-tune: --extra is not JSON: {e}") from None
         if any(not isinstance(x, dict) for x in extra):
             ap.error("--extra takes JSON objects of overrides, e.g. '{\"FK_SESSION_DIP_ALPHA\": 0.02}'")
         t.confirm(a.top, a.chunks, a.keep_ws, extra_configs=extra)

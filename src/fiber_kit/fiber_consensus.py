@@ -52,7 +52,6 @@ used: the across-run VARIANCE of 2-D distances -- a density measure (inside one 
 every neighbour is as good as any other, so core spikes are the unstable ones), AUC 0.25-0.57.
 """
 import argparse
-import os
 import sys
 from collections import Counter, defaultdict
 

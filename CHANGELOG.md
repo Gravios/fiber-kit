@@ -4,6 +4,24 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.152.0] — ruff finds nothing: the whole repository passes fiber-kit's own rules
+
+### Changed
+- `ruff check .` (F, E, W, B, C4, SIM, RET, PIE; pyproject.toml) passed with 255 findings; now none.
+  morpho_study.py was not linted at all: `a, b = ...; match = (...)` on one line stopped ruff's parser.
+  - 78 `open(p).read()` / `.write()` / `.readlines()` one-liners are pathlib calls; the other open()s
+    without a `with` read through pathlib too, or say why not (neuro_io's `with f:`).
+  - closures called in the iteration that made them bind what they read (`def at(dist, cum=cum, ...)`,
+    `root(x, par=par)`, `lambda w, wraw=wraw:`), so a later change cannot make them read the next one.
+  - unused loop variables are `_name`; `raise ... from` inside `except`; nested ifs and if/else blocks
+    folded; `contextlib.suppress`; imports at the top of fiber_lib and fiber_refine; the remaining
+    E402 (after a sys.path or matplotlib set-up, in tests and a docs prototype), B006 and B008 (Qt's
+    signatures, a deliberate memo) say why on the line.
+
+### Fixed
+- fiber-stochastic's `_write_cluster_triplet` returned the fiber count only in partial mode.
+- fiber-adlp without a session yaml stopped with a TypeError; it now names the missing values.
+
 ## [0.151.0] — a wrong command line exits 2; every stopping message starts with its command's name
 
 ### Changed

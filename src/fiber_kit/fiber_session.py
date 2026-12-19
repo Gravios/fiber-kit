@@ -144,7 +144,7 @@ def cluster_chunk(waves, W, nmean, min_group=100, kappa=20.0, dr_frac=0.15,
                   mask=fl.MASK_FULL, seed_density=0.0):
     """waves (n,nsamp,nch) spkD + chunk whitener -> per-spike label (0-based, -1=none)."""
     N = len(waves)
-    if N < 2 * min_group:
+    if 2 * min_group > N:
         return np.full(N, -1, int)
     X = (fl.realign(waves)[:, mask, :].reshape(N, -1) - nmean) @ W
     r = np.linalg.norm(X, axis=1); d = X / (r[:, None] + 1e-12)
@@ -366,7 +366,7 @@ def _energy_band_split(wcf, mask, band_w=0.45, overlap=0.2, pca_k=6, max_sub=8,
     above establish (overlap-anchor continuity + nearest-feature fallback).  0.0
     (default) splits every band independently."""
     N = len(wcf)
-    if N < 2 * min_band:
+    if 2 * min_band > N:
         return None
     le = np.log10((wcf[:, mask, :].astype(np.float64) ** 2).sum(axis=(1, 2)) + 1e-12)
     if float(np.ptp(le)) < min_span:
@@ -915,7 +915,7 @@ def cluster_chunk_fine(waves, res_abs, W, nmean, coarse_mg, mask, sr, settings=N
         # raw windows appended as channels (fiber_pca.hybrid_stack); everything else keeps `wcf`.
         hyb = basis is not None and basis.get("_hyb") is not None and waves_std is not None
         wraw = waves_std[cidx] if hyb else None
-        H = (lambda w: _fpca.hybrid_stack(w, wraw)) if hyb else (lambda w: w)
+        H = (lambda w, wraw=wraw: _fpca.hybrid_stack(w, wraw)) if hyb else (lambda w: w)
         if s.deadapt:
             try:
                 from . import fiber_adapt as _fa
@@ -1020,7 +1020,7 @@ def cluster_chunk_fine(waves, res_abs, W, nmean, coarse_mg, mask, sr, settings=N
                 else:
                     newg.append(grp)                             # reject: no improvement
             groups = newg
-        def _keep_whole(gidx, why, cf=cf):
+        def _keep_whole(gidx, why, cf=cf, s=s):
             """keep_small: a group the size gates would shed becomes a fiber of its own (all its
             spikes, no inclusion gate) instead of noise.  Returns True if kept."""
             nonlocal nid
@@ -1602,7 +1602,7 @@ def link_continuity(gid, nglob, depth, sig, *, depth_gate=14.0, sig_thr=0.6,
     for (c, l), g in gid.items():
         members[g].append((c, l))
     step = defaultdict(list)                                   # coherent drift from linked multi-chunk globals
-    for g, ms in members.items():
+    for _g, ms in members.items():
         byc = {}
         for (c, l) in ms:
             byc.setdefault(c, depth[(c, l)])

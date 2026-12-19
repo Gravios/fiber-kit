@@ -32,8 +32,11 @@
 import argparse
 import os
 import time
+from collections import namedtuple
 import numpy as np
 from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+from sklearn.neighbors import NearestNeighbors
 try:
     from . import fiber_split as _fsplit
     from . import config as cfgmod
@@ -47,9 +50,6 @@ _LP = "\u25b8 fiber-refine"
 _IND = " " * (len(_LP) + 3)
 def _log(m=""): print(f"{_LP} \u00b7 {m}" if m else _LP)
 def _det(k, v, w=13): print(f"{_IND}{k:<{w}} {v}")
-from collections import namedtuple
-from sklearn.decomposition import PCA
-from sklearn.neighbors import NearestNeighbors
 
 try:
     from . import fiber_lib as fl
@@ -515,10 +515,9 @@ def merge_back(lab, waves, res, ctx, *, budget=1.0, min_sim=0.90,
     def _admit(a, b, sim):
         if sim >= min_sim and _warp_ok(a, b) and _warp_resid_ok(a, b):
             return True                      # cosine-selected merge (energy levels), warp-gated
-        if (warp_recall is not None and fg.warp_correlation(gd[a], gd[b]) >= warp_recall
-                and _amp_profile_corr(med[a], med[b]) >= amp_thr and _warp_resid_ok(a, b)):
-            return True                      # DRIFT-FRAGMENT recall: low cosine but coherent warp + amplitude
-        return False
+        # DRIFT-FRAGMENT recall: low cosine but coherent warp + amplitude
+        return bool(warp_recall is not None and fg.warp_correlation(gd[a], gd[b]) >= warp_recall
+                    and _amp_profile_corr(med[a], med[b]) >= amp_thr and _warp_resid_ok(a, b))
     sizes = {c: len(groups[c]) for c in u}
     active = set(u)
     nextid = max(u) + 1

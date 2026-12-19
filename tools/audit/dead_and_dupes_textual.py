@@ -1,11 +1,12 @@
 """Textual candidates: functions whose name appears nowhere else, function bodies that occur more than once, modules nothing imports."""
 import ast, glob, sys, re, collections, hashlib, os
+from pathlib import Path
 root = sys.argv[1]
 src = sorted(glob.glob(root + '/src/fiber_kit/*.py'))
 everything = src + glob.glob(root + '/test/*.py') + glob.glob(root + '/tools/*.py') + glob.glob(root + '/scripts/*') + [root + '/pyproject.toml'] + glob.glob(root + '/plans/**/*', recursive=True)
-text = {f: open(f, errors='replace').read() for f in everything if os.path.isfile(f)}
+text = {f: Path(f).read_text(errors='replace') for f in everything if os.path.isfile(f)}
 words = collections.Counter()
-for f, s in text.items(): words.update(re.findall(r'[A-Za-z_][A-Za-z0-9_]*', s))
+for _f, s in text.items(): words.update(re.findall(r'[A-Za-z_][A-Za-z0-9_]*', s))
 defs = []; bodies = collections.defaultdict(list)
 class Norm(ast.NodeTransformer):
     def visit_Name(self, n): return ast.copy_location(ast.Name(id='_', ctx=n.ctx), n)

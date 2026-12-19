@@ -25,6 +25,7 @@ import sys
 import tempfile
 
 import numpy as np
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -99,10 +100,8 @@ def main():
         returncode = 1; stdout = ""; stderr = ""
     _orig = frc.subprocess.run
     frc.subprocess.run = lambda cmd, **k: (calls.append(cmd), _R())[1]
-    try:
+    with contextlib.suppress(RuntimeError):
         frc.run_kk(np.zeros((5, 3)), "/x/KiloKlustaKwik_cpu", 2, 12, 20000.0, 0.0, 15, 0)
-    except RuntimeError:
-        pass
     frc.subprocess.run = _orig
     cmd = calls[0] if calls else []
     check("-MaxPossibleClusters" in cmd and cmd[cmd.index("-MaxPossibleClusters") + 1] == "15" and "-MaxIter" not in cmd
@@ -250,7 +249,7 @@ def main():
         hh = FiberHierarchy.load(base, 1, variant="stderiv_C5", tag="X_recluster")
         check(not hh.validate(out) and np.array_equal(hh.refiberize(renumber=False)[0], out),
               "the stage writes .clu + .clc + .clp, nested and agreeing")
-        rep = open(nio.session_path(base, "recluster", 1, variant="stderiv_C5", tag="X_recluster") + ".tsv").read()
+        rep = Path(nio.session_path(base, "recluster", 1, variant="stderiv_C5", tag="X_recluster") + ".tsv").read_text()
         mixed_on_disk = {int(l.split("\t")[1]) for l in rep.split("\n")[1:] if l.strip()}
         check(rc == 0 and out.size == res.size and mixed_on_disk == {6} and 6 in dl
               and set(np.unique(out[out != clu]).tolist()) <= set(dl) and np.array_equal(out[clu != 6], clu[clu != 6]),

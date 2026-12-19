@@ -375,7 +375,7 @@ def compartmentalize(secs, d_lambda=0.1, Ra=150.0, cm=1.0, f=100.0, max_comp=400
         n = nseg[si]
         edges = np.linspace(0.0, total, n + 1)
 
-        def at(dist):
+        def at(dist, cum=cum, seg_len=seg_len, p=p):          # this segment's arrays, bound
             j = int(np.clip(np.searchsorted(cum, dist) - 1, 0, len(seg_len) - 1))
             u = 0.0 if seg_len[j] <= 0 else (dist - cum[j]) / seg_len[j]
             pos = p[j, :3] + u * (p[j + 1, :3] - p[j, :3])
@@ -624,7 +624,7 @@ def load_cable_template(path, template=None, spread_deg=25.0):
     # place: walk parents-first, each section leaving its parent's attachment end
     secs = [None] * len(order)
     nchild = {}
-    for i, p in enumerate(parent):
+    for _i, p in enumerate(parent):
         if p >= 0:
             nchild[p] = nchild.get(p, 0) + 1
     seen = {}

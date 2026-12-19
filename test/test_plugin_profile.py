@@ -17,6 +17,7 @@ import io
 import os
 import sys
 import tempfile
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -71,7 +72,7 @@ def run_plugin(d, session, env_extra=None):
         plugin._runner = old_runner
         os.environ.clear()
         os.environ.update(old_env)
-    got = open(log).read().strip() if os.path.exists(log) else ""
+    got = Path(log).read_text().strip() if os.path.exists(log) else ""
     if os.path.exists(log):
         os.remove(log)
     return rc, got, err.getvalue()
@@ -86,7 +87,7 @@ def main():
               ic.materialize("best", "FK_SESSION_RKK_DIMS=9; FK_NEW_KNOB=on", t, err=e)[0],
               ic.materialize("best", "FK_SESSION_RKK_DIMS=8", t, err=e)[0]]
         check(st == ["written", "current", "updated"], f"written, current, updated on new overrides: {st}")
-        text = open(t).read()
+        text = Path(t).read_text()
         line = [ln for ln in text.splitlines() if ln.startswith("FK_SESSION_RKK_DIMS:")]
         check(len(line) == 1 and line[0].split()[1] == "8" and "SVD components" in line[0],
               "a knob the profile has is set in place, its comment kept", line)
@@ -111,17 +112,17 @@ def main():
             lines = fh.read().split("\n")
         body = "\n".join(lines[4:]) + "# a knob an older release had\n"
         lines[3] = "# text: sha1 " + ic._digest(body)
-        open(t, "w").write("\n".join(lines[:4]) + "\n" + body)
+        Path(t).write_text("\n".join(lines[:4]) + "\n" + body)
         check(ic.materialize("best", "FK_NEW_KNOB=on", t, err=e)[0] == "updated",
               "an unedited file of an older release is updated")
-        open(t, "a").write("FK_MY_EDIT: 1\n")
+        Path(t).write_text(Path(t).read_text() + "FK_MY_EDIT: 1\n")
         e = io.StringIO()
         check(ic.materialize("best", "", t, err=e)[0] == "kept" and "edited by hand" in e.getvalue(),
               "a hand-edited file is kept, with a warning")
         check(ic.materialize("best", "", t, "never", err=e)[0] == "unchanged", "never: an existing file is left")
-        check(ic.materialize("best", "", t, "force", err=e)[0] == "updated" and "FK_MY_EDIT" not in open(t).read(),
+        check(ic.materialize("best", "", t, "force", err=e)[0] == "updated" and "FK_MY_EDIT" not in Path(t).read_text(),
               "force: rewritten")
-        open(t, "w").write("FK_PLAIN: 1\n")
+        Path(t).write_text("FK_PLAIN: 1\n")
         e = io.StringIO()
         check(ic.materialize("exp", "", t, err=e)[0] == "kept" and "not a managed config" in e.getvalue(),
               "an unmanaged fiber-kit.yaml is kept")
@@ -144,7 +145,7 @@ def main():
         # a pipeline node of round 2 on the signal base rat01-es1, its own profile and file
         os.symlink("rat01.yaml", os.path.join(d, "rat01-es1.yaml"))
         node = os.path.join(d, "node.params")
-        open(node, "w").write("program: ndm_fiber-kit\nprofile\texp\nprofileFile\tfiber-kit-r2.yaml\n"
+        Path(node).write_text("program: ndm_fiber-kit\nprofile\texp\nprofileFile\tfiber-kit-r2.yaml\n"
                               "profileOverrides\t\n")
         rc, got, err = run_plugin(d, "rat01-es1", {"NDM_NODE_PARAMS": node})
         cfg2 = os.path.join(d, "fiber-kit-r2.yaml")
@@ -153,7 +154,7 @@ def main():
               "a node's own profile and file win; its empty override does not; FK_SESS is the signal base",
               (got, err))
 
-        open(node, "w").write("program: ndm_klustakwik\nprofile\tklusters\n")
+        Path(node).write_text("program: ndm_klustakwik\nprofile\tklusters\n")
         rc, got, err = run_plugin(d, "rat01", {"NDM_NODE_PARAMS": node})
         check(ic.read_managed(cfg)[0] == "best", "NEGATIVE CONTROL: a node file of another program is ignored")
 

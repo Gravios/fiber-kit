@@ -531,7 +531,7 @@ def island_pass(labels, raw, F, *, leaf=300, runs=8, island_min=10, min_clu=60, 
         return best, dB, dP
 
     jobs = []                                                 # (island rows, a future or a result), in order
-    for (ci, leaves, islands), f in zip(found, clus):
+    for (_ci, leaves, islands), f in zip(found, clus):
         m = rows[f]
         st["leaves"] += leaves
         for loc in islands:
@@ -768,7 +768,7 @@ def merge_pass(labels, raw, *, thr=0.7, cos=0.5, min_n=50, tpl_cap=1000, k=3.0, 
              if c >= min_n and int(f) not in skip]                 # drawn in order: the rng as before
     built = sc._map(lambda fp: (fp[0], _entry(raw(fp[1]), k)), picks)
     E = {f: e for f, e in built if e is not None}
-    ver = {f: 0 for f in E}
+    ver = dict.fromkeys(E, 0)
     heap, keys = [], list(E)
     cand = [(a, b) for i, a in enumerate(keys) for b in keys[i + 1:] if float(E[a]["tn"] @ E[b]["tn"]) > cos]
     S = sc.scores(cand, E)

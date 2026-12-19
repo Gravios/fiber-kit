@@ -334,13 +334,10 @@ def anchor_link(frags, byc, *, seeds, score, floor, rel, nspk, chunk_of,
 
     def gate_ok(i, j, use_warp):
         ri, rj = rel.get(i, np.nan), rel.get(j, np.nan)
-        if np.isfinite(ri) and np.isfinite(rj) and ri > 0 and rj > 0:
-            if abs(np.log2(ri / rj)) > rate_dev:
-                return False
-        if use_warp and nspk[i] >= hi_nspk and nspk[j] >= hi_nspk:
-            if not flc.warp_ok(frags[i], frags[j], **warp_kw):
-                return False
-        return True
+        if np.isfinite(ri) and np.isfinite(rj) and ri > 0 and rj > 0 and abs(np.log2(ri / rj)) > rate_dev:
+            return False
+        return not (use_warp and nspk[i] >= hi_nspk and nspk[j] >= hi_nspk
+                    and not flc.warp_ok(frags[i], frags[j], **warp_kw))
 
     def sweep(sel, gaps, use_warp, label):
         total = 0
@@ -369,7 +366,7 @@ def anchor_link(frags, byc, *, seeds, score, floor, rel, nspk, chunk_of,
                 fwd.setdefault(a, (s, i, j, b))
                 bwd.setdefault(b, (s, i, j, a))
             acc = 0
-            for a, (s, i, j, b) in sorted(fwd.items(), key=lambda kv: -kv[1][0]):
+            for a, (_s, i, j, b) in sorted(fwd.items(), key=lambda kv: -kv[1][0]):
                 if b in bwd and bwd[b][3] == a and merge(i, j):   # mutual-NN between cells
                     acc += 1
             total += acc

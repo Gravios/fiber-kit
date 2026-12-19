@@ -30,6 +30,7 @@ or FK_COLOR=0 turns it off, FK_COLOR=1 forces it.  FK_LOG=plain makes fiber-pipe
 import os
 import re
 import sys
+import contextlib
 
 ARROW = "▸"
 DOT = "·"
@@ -247,10 +248,8 @@ def main(argv=None):
         print("usage: python -m fiber_kit.fklog filter   (stdin -> stdout, as fiber-pipeline uses it)",
               file=sys.stderr)
         return 2
-    try:
+    with contextlib.suppress(BrokenPipeError, KeyboardInterrupt):
         filter_stream(sys.stdin.buffer, sys.stdout.buffer, Style(use_colour(sys.stdout)))
-    except (BrokenPipeError, KeyboardInterrupt):
-        pass
     return 0
 
 

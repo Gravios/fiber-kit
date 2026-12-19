@@ -68,7 +68,7 @@ def main():
     check(m is not None and set(m.group(1).split()) <= set(names), "the runner's SHIELD_STAGES are stages of the table")
 
     check(set(ed.CATALOG) == set(names), f"the editor's catalogue names the table's stages ({sorted(set(ed.CATALOG) ^ set(names))})")
-    check(ed.STAGE_MODULES == {n: stages.module(n) for n in names}, "the editor's module map is the table's")
+    check({n: stages.module(n) for n in names} == ed.STAGE_MODULES, "the editor's module map is the table's")
 
     # --in / --out / --method: one spelling on every stage (stages.IO)
     check(set(stages.IO) <= set(names), "stages.IO names stages of the table")

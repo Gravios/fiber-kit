@@ -74,10 +74,7 @@ def _window(nsamp, peak):
 
 def _top_components(Fc, n_pc, rng):
     """Right singular vectors and projections of centred Fc (n, d)."""
-    if Fc.shape[0] > 2000:                                        # subsample rows for the basis only
-        Fb = Fc[rng.permutation(Fc.shape[0])[:2000]]
-    else:
-        Fb = Fc
+    Fb = Fc[rng.permutation(Fc.shape[0])[:2000]] if Fc.shape[0] > 2000 else Fc   # subsample rows for the basis only
     try:
         _, _, Vt = np.linalg.svd(Fb, full_matrices=False)
     except np.linalg.LinAlgError:

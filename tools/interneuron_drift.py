@@ -89,7 +89,7 @@ def figure(tracks, seeds, pos, gch):
     axp.scatter(pos[:, 0], pos[:, 1], s=80, facecolors="none", edgecolors="gray")
     for c, (x, y) in zip(gch, pos):
         axp.text(x, y, f" {c}", fontsize=6, color="gray", va="center")
-    for k, rows in enumerate(tracks):
+    for _k, rows in enumerate(tracks):
         sc = axp.scatter([r["x"] for r in rows], [r["y"] for r in rows], c=[r["t"] for r in rows],
                          cmap="viridis", s=25)
     axp.set_xlabel("x (um)"); axp.set_ylabel("y (um)"); axp.set_title("footprint centroid path on the octrode")

@@ -29,6 +29,7 @@ import struct
 import os
 import warnings
 import numpy as np
+from pathlib import Path
 
 try:
     from . import neuro_io as nio, session_yaml as sy
@@ -104,7 +105,7 @@ def read_pcad(path):
     Header field order matches neurosuite::core (recShift BEFORE centered).  Means
     are always present (block-wise body).  v1 files (no transform descriptor) load
     as method=STANDARD, nInputChannels=0."""
-    raw = open(path, "rb").read()
+    raw = Path(path).read_bytes()
     if len(raw) < 8:
         raise ValueError(f"{path}: too short for a PCAE header")
     magic, version = struct.unpack("<2i", raw[:8])
@@ -417,7 +418,7 @@ def _method_block(w, basis):
         return project(extract_windows(w, int(lb["recShift"]), int(lb["data2use"])), lb)
     if lag > 0:
         warnings.warn(f"feature lag {lag} does not fit the PCA window "
-                      f"[{rs},{rs + d2u}) in {w.shape[1]} samples -- using the classic basis")
+                      f"[{rs},{rs + d2u}) in {w.shape[1]} samples -- using the classic basis", stacklevel=2)
     return project(extract_windows(w, rs, d2u), basis)
 
 

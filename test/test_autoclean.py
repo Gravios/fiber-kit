@@ -29,6 +29,7 @@ Checked:
   * through scripts/fiber-pipeline the plan step writes the stage it names.
 """
 import csv
+from pathlib import Path
 import os
 import subprocess
 import sys
@@ -97,7 +98,7 @@ def run(base, *args, out="ac"):
     P = lambda k: nio.session_path(base, k, 1, variant="standard", tag=out)   # noqa: E731
     rd = lambda k: np.asarray(nio.read_clu_file(P(k))[1], np.int64) if os.path.exists(P(k)) else None   # noqa: E731
     rep = P("autoclean") + ".tsv"
-    rows = {int(x["unit"]): x for x in csv.DictReader(open(rep), delimiter="\t")} if os.path.exists(rep) else {}
+    rows = {int(x["unit"]): x for x in csv.DictReader(Path(rep).read_text().splitlines(), delimiter="\t")} if os.path.exists(rep) else {}
     return r, rd("clu"), rd("clc"), rd("clp"), rows
 
 

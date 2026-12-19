@@ -12,12 +12,12 @@ from $FK_CONFIG (audit 2026-12-19, L2).
   * no stage reads a switch with `not in ("", "0")` or `== "1"` any more (the source, as a control on new
     code).
 """
-import argparse
 import os
 import re
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
@@ -119,7 +119,7 @@ print(int(c.knob_switch("FK_LINK_DR_CANDIDATES")), int(c.knob_switch("FK_LINK_CO
     check(r.stdout.split() == ["0", "0", "anchor"], f"fiber-link's knobs: off and no are off, the method from the yaml ({r.stdout.strip()})")
     r = run(code, {"FK_CONFIG": cfg, "FK_LINK_DR_CANDIDATES": "on"})
     check(r.stdout.split()[:1] == ["1"], "fiber-link: on in the environment is on")
-    src = open(os.path.join(SRC, "fiber_kit", "fiber_link.py")).read()
+    src = Path(os.path.join(SRC, "fiber_kit", "fiber_link.py")).read_text()
     check('knob_switch("FK_LINK_DR_CANDIDATES")' in src and 'knob_switch("FK_LINK_COMPLETE_EDGE")' in src,
           "fiber-link reads them with knob_switch")
 
@@ -142,7 +142,7 @@ m.main(["drift", "--help"])
     # fiber_chunks: FK_CHUNKS from the yaml
     yaml("FK_CHUNKS: 3,7\n")
     r = run("from fiber_kit import config as c; print(c.knob_value('FK_CHUNKS', str, ''))", {"FK_CONFIG": cfg})
-    src = open(os.path.join(SRC, "fiber_kit", "fiber_chunks.py")).read()
+    src = Path(os.path.join(SRC, "fiber_kit", "fiber_chunks.py")).read_text()
     check(r.stdout.strip() == "3,7" and 'knob_value("FK_CHUNKS"' in src and 'environ.get("FK_CHUNKS"' not in src,
           "fiber_chunks reads FK_CHUNKS through knob_value")
 
@@ -153,7 +153,7 @@ for dirpath, _, files in os.walk(os.path.join(SRC, "fiber_kit")):
     for f in files:
         if f.endswith(".py"):
             p = os.path.join(dirpath, f)
-            for no, line in enumerate(open(p, encoding="utf-8"), 1):
+            for no, line in enumerate(Path(p).read_text(encoding="utf-8").splitlines(), 1):
                 if rx.search(line):
                     bad.append(f"{f}:{no}")
 check(not bad, "no FK_* switch read with not in (\"\", \"0\") / == \"1\": " + (", ".join(bad) or "none"))

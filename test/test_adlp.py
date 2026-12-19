@@ -16,6 +16,7 @@ import sys
 import tempfile
 
 import numpy as np
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -71,8 +72,7 @@ def main():
         np.sort(rng.integers(0, 10 ** 7, n)).astype("<i8").tofile(base + ".res.1")
         means, evec = fpca.fit_basis(x[:, 14:39, :], 3, centered=False)
         fpca.write_pcad(base + ".pca.standard.1", means, evec, 14, centered=0)
-        open(base + ".yaml", "w").write(
-            "acquisitionSystem: {nBits: 16, nChannels: 4, samplingRate: 32552}\n"
+        Path(base + ".yaml").write_text("acquisitionSystem: {nBits: 16, nChannels: 4, samplingRate: 32552}\n"
             "spikeDetection:\n  channelGroups:\n    - channels: [0, 1, 2, 3]\n"
             f"      nSamples: {ns}\n      peakSampleIndex: {peak}\n")
         env = {k: v for k, v in os.environ.items() if not k.startswith("FK_")}
@@ -86,7 +86,7 @@ def main():
             return r.returncode
 
         check(run("--out-variant", "standard_PASS", "--fc-min", "16276", "--no-pca") == 0, "passthrough run")
-        check(open(base + ".spk.standard.1", "rb").read() == open(base + ".spk.standard_PASS.1", "rb").read(),
+        check(Path(base + ".spk.standard.1").read_bytes() == Path(base + ".spk.standard_PASS.1").read_bytes(),
               "passthrough settings write a byte-identical .spk")
         check(not os.path.exists(base + ".pca.standard_PASS.1"), "--no-pca writes no basis")
         check(run() == 0, "default run")

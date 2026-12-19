@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 import numpy as np
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -100,10 +101,10 @@ def main():
             sd_sub = spread(spk)
             check(sd_sub < 0.4 * sd_int, f"the windows of a unit agree at its peak sample: sd {sd_sub:.0f} "
                                          f"(whole samples, NEGATIVE CONTROL: {sd_int:.0f})")
-            before = open(base + ".spk.standard.1", "rb").read()
+            before = Path(base + ".spk.standard.1").read_bytes()
             quiet(frl.main, [base, "1", "--clu", base + ".clu.standard.1", "--variant", "standard", "--recut",
                              "--variants", "standard"])
-            check(open(base + ".spk.standard.1", "rb").read() == before
+            check(Path(base + ".spk.standard.1").read_bytes() == before
                   and np.array_equal(nio.read_res_file(base + ".res.1"), res1)
                   and np.array_equal(nio.read_rsf(base + ".rsf.1")["offsets"], r["offsets"]),
                   "--recut with the .rsf re-cuts the same bytes and keeps .res and .rsf")

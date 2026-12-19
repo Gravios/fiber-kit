@@ -405,7 +405,7 @@ def cmd_envelope(args):
                             groups.setdefault((c.name, ar, plat, dy, lat), []).append(W)
 
     R, D, AF, nsp = [], [], [], 0
-    for key, Ws in groups.items():
+    for _key, Ws in groups.items():
         # Pairs are formed WITHIN one cell at one electrode position, pooling
         # firing states.  Pairing across positions would fold the geometry
         # variance measured by `variance` back into a gate that must not
@@ -439,7 +439,7 @@ def cmd_envelope(args):
     for k in range(len(env.cos_thr)):
         lo = env.edges[k]
         hi = env.edges[k + 1] if k + 1 < len(env.edges) else np.inf
-        n = int(((R >= lo) & (R < hi)).sum())
+        n = int(((lo <= R) & (hi > R)).sum())
         rng = f"{lo:.2f} - {hi:.2f}" if np.isfinite(hi) else f">= {lo:.2f}"
         print(f"{rng:<22s}{env.cos_thr[k]:22.4f}{n:8d}")
     print(f"\nratio above {env.ratio_max:.2f} is not reachable by one cell at this "
@@ -537,7 +537,7 @@ def cmd_shape(args):
                         if len(W):
                             bank.setdefault((dy, lat), []).append(_post(args, W))
             D = []
-            for key, Ws in bank.items():
+            for _key, Ws in bank.items():
                 W = np.concatenate(Ws)
                 if len(W) < 2:
                     continue
@@ -1085,7 +1085,7 @@ def cmd_localize(args):
                 raise SystemExit("fiber-morpho localize: no morphology in --morphologies appears in "
                                  "--manifest; check that they describe the same directory")
             paths = keep
-        kinds = {q: args.kind for q in paths}
+        kinds = dict.fromkeys(paths, args.kind)
         if mans:
             # Repeatable, because a morphology set fetched per cell class has one
             # manifest per directory.  Later manifests win on a name collision.
@@ -1713,7 +1713,8 @@ def cmd_pack(args):
     match = None
     if args.match:
         try:
-            a, b = args.match.split("@"); match = (int(a), float(b))
+            a, b = args.match.split("@")
+            match = (int(a), float(b))
         except ValueError:
             raise UsageError("fiber-morpho pack: --match is N@K, e.g. 14@10: N units reach K sds") from None
     Cm = None

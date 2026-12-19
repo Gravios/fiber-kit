@@ -13,7 +13,7 @@ NCH, CHUNK, OVL, D = 8, 4.0, 1.0, 12          # chunks, min/chunk, overlap min, 
 def dz(tmin):                                  # coherent probe drift Δz(t), µm (smooth)
     x = tmin / (NCH * CHUNK)
     return 30.0 * x + 4.0 * np.sin(2.5 * x * np.pi)
-def sig(): 
+def sig():
     v = rng.randn(D); return v / np.linalg.norm(v)
 
 # units: (z0 µm, signature, rate Hz, chunk_start, chunk_end_inclusive)
@@ -156,8 +156,8 @@ np.save("/tmp/proto_state.npy", dict(dstep=dstep), allow_pickle=True)
 
 
 # ── figure: depth vs chunk, bridges drawn ───────────────────────────────────
-import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
-from matplotlib import cm
+import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt  # noqa: E402 - after the sys.path / backend set-up above
+from matplotlib import cm  # noqa: E402 - after the sys.path / backend set-up above
 uids = sorted(units); col = {u: cm.tab10(i % 10) for i, u in enumerate(uids)}
 def panel(ax, glist, bridges, title):
     for k, f in chunk_fibers.items():
@@ -174,7 +174,7 @@ def panel(ax, glist, bridges, title):
 fig, axes = plt.subplots(1, 2, figsize=(13, 5.2), sharey=True)
 panel(axes[0], g_hg, br_hg, f"signature-gated  →  {len(g_hg)} globals, {hg[1]} id-mixing  (= ground truth {GT})")
 panel(axes[1], g_ng, br_ng, f"NO signature gate  →  {len(g_ng)} globals, {ng[1]} id-mixing  (X↔Y mis-linked)")
-from matplotlib.lines import Line2D
+from matplotlib.lines import Line2D  # noqa: E402 - after the sys.path / backend set-up above
 axes[1].legend(handles=[Line2D([0],[0],color="#1a9850",lw=2.6,label="continuity link (correct)"),
                         Line2D([0],[0],color="#d73027",lw=2.6,ls="--",label="continuity link (WRONG: X↔Y)"),
                         Line2D([0],[0],color="0.6",lw=1.0,label="global track")],

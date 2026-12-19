@@ -27,6 +27,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 PROBE = r"""
 import sys, json, argparse, importlib
@@ -81,7 +82,7 @@ def console_scripts(root):
     and probing main() instead tests a different program from the one the command
     runs -- and, for that module, opens the GUI.
     """
-    text = open(os.path.join(root, "pyproject.toml"), errors="ignore").read()
+    text = Path(os.path.join(root, "pyproject.toml")).read_text(errors="ignore")
     m = re.search(r"^\[project\.scripts\]\s*$(.*?)(?=^\[)", text, re.M | re.S)
     out = {}
     for line in (m.group(1).splitlines() if m else []):
@@ -101,7 +102,7 @@ def entry_parses_args(path, fn="main"):
     fiber_pipeline_editor builds an ArgumentParser elsewhere.
     """
     try:
-        tree = ast.parse(open(path, errors="ignore").read())
+        tree = ast.parse(Path(path).read_text(errors="ignore"))
     except (OSError, SyntaxError):
         return True                       # unreadable: probe it and let it report
     for n in tree.body:

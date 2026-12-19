@@ -27,6 +27,7 @@
 #  columns.  That round-trip is the only reason to trust anything below.
 # ════════════════════════════════════════════════════════════════════════════
 import numpy as np
+from pathlib import Path
 
 # neurosuite::core::Method, from libneurosuite-core/pca_projection.hpp.  Mirrored
 # rather than re-derived; pca_method_vectors.tsv is the cross-repo contract that
@@ -106,7 +107,7 @@ def load_pca(path):
     KlustaKwik read.  An interleaved reader parses the header fine and returns
     silently wrong vectors, which is a bug this codebase has already had once.
     """
-    raw = open(path, "rb").read()
+    raw = Path(path).read_bytes()
     h = np.frombuffer(raw[:8], dtype=np.int32)
     if int(h[0]) != PCAE_MAGIC:
         raise ValueError(f"{path}: not a PCAE file (magic {int(h[0]):#x})")

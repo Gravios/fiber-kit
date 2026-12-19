@@ -1,12 +1,13 @@
 """Function metrics of fiber-kit's Python with lizard: length, cyclomatic complexity, parameters."""
 import glob, sys, json, lizard
+from pathlib import Path
 root = sys.argv[1]; files = sorted(glob.glob(root + '/src/fiber_kit/*.py'))
 fns = []
 for f in files:
     r = lizard.analyze_file(f)
     for fn in r.function_list:
         fns.append(dict(file=f.split('/')[-1], name=fn.name, nloc=fn.nloc, ccn=fn.cyclomatic_complexity, params=len(fn.parameters), line=fn.start_line, length=fn.end_line - fn.start_line + 1))
-json.dump(fns, open(sys.argv[2], 'w'))
+Path(sys.argv[2]).write_text(json.dumps(fns))
 n = len(fns); L = sorted(f['length'] for f in fns)
 print('files', len(files), '| functions', n, '| median length', L[n // 2], '| 90th', L[int(n * .9)], '| 99th', L[int(n * .99)])
 for t in (50, 100, 200, 400): print(f'  longer than {t} lines: {sum(l > t for l in L)}  ({sum(l for l in L if l > t) * 100 // sum(L)}% of function lines)')

@@ -14,7 +14,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-import numpy as np
+import numpy as np  # noqa: E402 - after the sys.path / backend set-up above
 
 try:
     from fiber_kit import fiber_chan_svd as cs

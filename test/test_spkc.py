@@ -25,6 +25,7 @@ import sys
 import tempfile
 
 import numpy as np
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -74,14 +75,14 @@ def main():
             except ValueError:
                 refused = True
             check(f"write_spkc refuses an index with {why}", refused)
-        raw = bytearray(open(p, "rb").read())
-        open(os.path.join(td, "short.spkc"), "wb").write(raw[:-5])
+        raw = bytearray(Path(p).read_bytes())
+        Path(os.path.join(td, "short.spkc")).write_bytes(raw[:-5])
         check("read_spkc rejects a short file", not nio.read_spkc_file(os.path.join(td, "short.spkc"))["ok"])
         raw2 = bytearray(raw); raw2[32:40] = (500).to_bytes(8, "little")
-        open(os.path.join(td, "order.spkc"), "wb").write(raw2)
+        Path(os.path.join(td, "order.spkc")).write_bytes(raw2)
         check("read_spkc rejects an index that is not ascending", not nio.read_spkc_file(os.path.join(td, "order.spkc"))["ok"])
         raw[3] = nio.SPKC_VERSION[0] + 1
-        open(os.path.join(td, "ver.spkc"), "wb").write(raw)
+        Path(os.path.join(td, "ver.spkc")).write_bytes(raw)
         check("read_spkc rejects a newer version", not nio.read_spkc_file(os.path.join(td, "ver.spkc"))["ok"])
         nio.write_spkc_file(p, [], np.zeros((0, 4, 2), np.int16), 10)
         check("an .spkc with no rows is valid", nio.read_spkc_file(p)["ok"] and nio.read_spkc_file(p)["rows"].size == 0)

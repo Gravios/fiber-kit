@@ -16,6 +16,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "src")
@@ -49,7 +50,7 @@ def main():
         listing = os.path.join(d, "s.fiber-kit.failed.tsv")
         r = run(d, [1, 2])                                           # group 1: no .res, fails
         out = r.stdout + r.stderr
-        rows = open(listing).read().splitlines() if os.path.exists(listing) else []
+        rows = Path(listing).read_text().splitlines() if os.path.exists(listing) else []
         check("one group failing of two: exit 0, a warning naming it, the listing has it",
               r.returncode == 0 and "1 of 2 group(s) failed and were skipped: g1" in out
               and len(rows) == 2 and rows[1].startswith("1\t"), out + str(rows))

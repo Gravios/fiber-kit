@@ -130,8 +130,10 @@ def main():
     inwin = np.flatnonzero((rel >= OFF) & (rel < len(span) - (a.nsamp - OFF)))
     raw = {int(i): span[rel[i] - OFF: rel[i] - OFF + a.nsamp] for i in inwin}
 
-    sd_feat = lambda idxs: dir_feat(spk[idxs], Wsd, nmsd, mask)
-    rw_feat = lambda idxs: dir_feat(np.array([raw[int(i)] for i in idxs]), Wraw, nmraw, mask)
+    def sd_feat(idxs):
+        return dir_feat(spk[idxs], Wsd, nmsd, mask)
+    def rw_feat(idxs):
+        return dir_feat(np.array([raw[int(i)] for i in idxs]), Wraw, nmraw, mask)
 
     cnt = {int(k): int(((fine == k) & np.isin(np.arange(len(fine)), inwin)).sum()) for k in np.unique(fine[fine >= 0])}
     fibs = [k for k, c in cnt.items() if c >= a.min_spikes]

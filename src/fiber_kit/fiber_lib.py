@@ -7,6 +7,7 @@
 # ════════════════════════════════════════════════════════════════════════════
 import numpy as np
 import os as _os
+from collections import namedtuple as _namedtuple
 from sklearn.covariance import LedoitWolf
 try:
     from . import backend as _bk
@@ -27,7 +28,6 @@ EXTRACT_OFFSET = 15              # .spkD window = [res-15, res+17]; detection pe
 # other window they should sit at the SAME sample offsets relative to the detection peak.
 # build_masks rebuilds them peak-relative for an arbitrary (nsamp, peak); at (32, 15) it returns
 # byte-identical masks/offsets to the constants above, so 32-sample sessions are unchanged.
-from collections import namedtuple as _namedtuple
 
 Masks = _namedtuple("Masks", "full narrow core offset realign_lo realign_hi")
 

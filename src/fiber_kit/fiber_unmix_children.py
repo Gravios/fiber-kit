@@ -257,7 +257,7 @@ def main(argv=None):
             f"({int(np.isin(clu, list(st['cuts'])).sum()):,} spikes)")
     if dbt is not None:
         ents = fdb.carry(dbt, parent)
-        for c, (src, ch) in st["cuts"].items():
+        for _c, (src, ch) in st["cuts"].items():
             ents.append(dict(cluster=ch, kind="cut", source=src, n=int((child == ch).sum()), level="child"))
         fdb.write(base, a.elec, a.clu_method, out, ents)
     if not a.no_collision_files:

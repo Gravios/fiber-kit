@@ -235,7 +235,7 @@ def _draw_worker(task):
     c, ext_d, res_d, di = task
     lab, geoms = fsess._process_chunk((c, ext_d, res_d))[2:4]
     members = [di[np.flatnonzero(lab == gk)]
-               for gk in sorted(set(int(x) for x in lab if x >= 0))]
+               for gk in sorted({int(x) for x in lab if x >= 0})]
     return geoms, members
 
 
@@ -551,6 +551,7 @@ def _write_cluster_triplet(a, n_spikes, vote_fiber, vote_submode, *, variant="st
     print(f"fiber_stochastic: wrote consensus triplet .clu/.clc/.clp (tag '{tag}') — "
           f"{nfib} fibers, {len(subkeys)} sub-modes, {nassigned}/{n_spikes} spikes assigned "
           f"({100*nassigned/max(n_spikes,1):.0f}%; rest -> cluster 1) [{paths['clu']}]")
+    return nfib
 
 
 # ── serialization: the fiber-space file (mirrors production .fibers.npz + extras) ──

@@ -11,6 +11,7 @@
 """
 import io
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -69,7 +70,7 @@ bad = []
 rx = re.compile(r'raise SystemExit\(f?["\'](\[[a-z-]+\] |\{_LP\} · |fiber-[a-z-]+ (?!·|[a-z]+: ))')   # "fiber-morpho pack: " is fine
 for f in sorted(os.listdir(os.path.join(SRC, "fiber_kit"))):
     if f.endswith(".py"):
-        for no, line in enumerate(open(os.path.join(SRC, "fiber_kit", f), encoding="utf-8"), 1):
+        for no, line in enumerate(Path(os.path.join(SRC, "fiber_kit", f)).read_text(encoding="utf-8").splitlines(), 1):
             if rx.search(line):
                 bad.append(f"{f}:{no}")
 check(not bad, "every SystemExit message starts with 'name: ': " + (", ".join(bad[:8]) or "all do"))

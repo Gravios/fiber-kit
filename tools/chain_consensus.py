@@ -110,7 +110,7 @@ def consensus(memb, present, thr):
         co_mem += pp & same
     C = np.where(co_pres > 0, co_mem / np.maximum(co_pres, 1.0), 0.0)
     np.fill_diagonal(C, 1.0)
-    A = C >= thr
+    A = thr <= C
     comp = -np.ones(n, dtype=int); k = 0
     for s in range(n):
         if comp[s] >= 0:

@@ -10,11 +10,12 @@ import glob
 import inspect
 import os
 import sys
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-import numpy as np
+import numpy as np  # noqa: E402 - after the sys.path / backend set-up above
 
 try:
     from fiber_kit import morpho_geom as mg, morpho_chan as mch, morpho_cable as mc
@@ -319,7 +320,7 @@ ok_amp, rho_a, _, _ = env.admissible(base, base * 40.0)
 check(not ok_amp and rho_a > env.ratio_max,
       "an unreachable amplitude ratio is rejected on RATIO, separately from shape")
 
-import tempfile as _tf
+import tempfile as _tf  # noqa: E402 - after the sys.path / backend set-up above
 with _tf.TemporaryDirectory() as td:
     pth = os.path.join(td, "env.npz")
     env.save(pth)
@@ -440,8 +441,8 @@ try:
 except ImportError:
     import morpho_features as mf
 
-import struct as _st
-import tempfile as _tf2
+import struct as _st  # noqa: E402 - after the sys.path / backend set-up above
+import tempfile as _tf2  # noqa: E402 - after the sys.path / backend set-up above
 
 
 def _write_pcae(path, nch, d2u, ncomp, rec, cen, method, evec, means):
@@ -576,7 +577,7 @@ endtemplate TestCell
 """
 with _tf.TemporaryDirectory() as td:
     tp = os.path.join(td, "t.hoc")
-    open(tp, "w").write(_tpl)
+    Path(tp).write_text(_tpl)
     secs_t = mg.load_cable_template(tp)
     check(len(secs_t) == 6, f"all six sections are created ({len(secs_t)})")
     tot = sum(s.length() for s in secs_t)
@@ -607,7 +608,7 @@ with _tf.TemporaryDirectory() as td:
     # in the docstring is about something real.
     sym = _tpl.replace("oriT1 { L = 80  diam = 2 }", "oriT1 { L = 250 diam = 3 }")
     sym = sym.replace("oriT2 { L = 80  diam = 2 }", "oriT2 { L = 250 diam = 3 }")
-    sp = os.path.join(td, "sym.hoc"); open(sp, "w").write(sym)
+    sp = os.path.join(td, "sym.hoc"); Path(sp).write_text(sym)
     cs = mg.compartmentalize(mg.load_cable_template(sp))
     a_free = mg.orient(cs)
     a_fix = mg.orient(cs, axis=(0.0, 1.0, 0.0))
@@ -752,7 +753,7 @@ with _tf2.TemporaryDirectory() as td2:
           f"estimate ({rep2['radius_corrected']/rep['radius_corrected']:.2f}x)")
     F2 = mf.to_features(spk_syn + phys, b2, sdiff_sets=None)
     R2 = float(np.sqrt(((F2 - F2.mean(0)) ** 2).sum(1).mean()))
-    check(R2 > R_true * 1.2,
+    check(R_true * 1.2 < R2,
           "...while the cluster's own radius does grow, so the control has bite")
 
 # ── 15. fast/slow decomposition ─────────────────────────────────────────────
@@ -927,7 +928,7 @@ rngb = np.random.default_rng(97)
 # APERIODIC slow modulator.  A pure sinusoid makes the circular-shift null
 # degenerate -- shifting a periodic signal reproduces it, so the null reaches
 # 1.0 and nothing can ever clear it.  Real band power is not periodic.
-from scipy import signal as _sg
+from scipy import signal as _sg  # noqa: E402 - after the sys.path / backend set-up above
 slow = _sg.filtfilt(*_sg.butter(2, 0.2 / (SRB / 2), btype="low"),
                     rngb.normal(0, 1, nb))
 slow = slow / slow.std()
@@ -1008,7 +1009,7 @@ check(H[0] < 0.02 * H.max(), f"DC is removed ({H[0]/H.max():.4f} of peak)")
 # opposite first and the test caught it.  What matters for the claim in the
 # docstring is that the response differs materially from a Butterworth of
 # matched cutoff across the band where spike energy lives.
-from scipy import signal as _sg2
+from scipy import signal as _sg2  # noqa: E402 - after the sys.path / backend set-up above
 bw = _sg2.filtfilt(*_sg2.butter(2, [300 / (32552 / 2), 6000 / (32552 / 2)], btype="band"), imp)
 Hb = np.abs(np.fft.rfft(bw))
 band = (fr > 100) & (fr < 2000)
@@ -1070,7 +1071,7 @@ proc geom() {
 }
 """
 with _tf.TemporaryDirectory() as td3:
-    tp3 = os.path.join(td3, "bc.hoc"); open(tp3, "w").write(_tpl2)
+    tp3 = os.path.join(td3, "bc.hoc"); Path(tp3).write_text(_tpl2)
     secs3 = mg.load_cable_template(tp3)
     c3 = mg.compartmentalize(secs3)
     check(int((c3.parent < 0).sum()) == 1,
@@ -1109,7 +1110,7 @@ check(np.all(np.diff(hi) < 0) and hi[0] > 0.6 and hi[-1] < 0.05,
       "Ih is activated by HYPERPOLARIZATION, not depolarization — the sign that "
       "distinguishes it from every other channel here")
 check(abs(hi[1] - 0.5) < 0.05, f"half-activation sits at the stated -91 mV ({hi[1]:.3f} at -90)")
-check(120.0 <= ht2.min() and ht2.max() <= 260.0,
+check(ht2.min() >= 120.0 and ht2.max() <= 260.0,
       f"tau spans {ht2.min():.0f}-{ht2.max():.0f} ms — the 50–200 ms band the measured "
       "adaptation profile peaks in, unlike Kv3 (sub-ms) or Kdrfast (a few ms)")
 (kn3, kt3), = mca.Kv3(34.0).rates(vh)
@@ -1276,7 +1277,7 @@ _root = os.path.join(HERE, "..")
 _pj = os.path.join(_root, "pyproject.toml")
 if os.path.exists(_pj):
     import tomllib as _tl
-    _scripts = _tl.load(open(_pj, "rb")).get("project", {}).get("scripts", {})
+    _scripts = _tl.loads(Path(_pj).read_text()).get("project", {}).get("scripts", {})
     # A module with a main() and no entry point is invisible to the user: it was
     # shipped, tested and documented, and `command not found` was the first
     # anyone knew.  Assert the mapping rather than trusting that an edit landed.
@@ -1378,7 +1379,7 @@ _p = _ms.main.__globals__
 check(callable(_p.get("cmd_localize")), "cmd_localize is defined")
 # the raw-waveform default is the load-bearing one: localising on a
 # channel-differenced waveform reads a signal the transform has removed
-import io as _io, contextlib as _ctx
+import io as _io, contextlib as _ctx  # noqa: E402 - after the sys.path / backend set-up above
 _buf = _io.StringIO()
 try:
     with _ctx.redirect_stdout(_buf):
@@ -1565,7 +1566,7 @@ def _resolve(spec):
 with _tf.TemporaryDirectory() as tdA, _tf.TemporaryDirectory() as tdB:
     for d, names in ((tdA, ("x", "y")), (tdB, ("z",))):
         for n in names:
-            open(os.path.join(d, n + ".CNG.swc"), "w").write("1 1 0 0 0 1 -1\n")
+            Path(os.path.join(d, n + ".CNG.swc")).write_text("1 1 0 0 0 1 -1\n")
     # THE case that failed in the field: two DIRECTORIES in a comma list.  The
     # old resolver treated every comma entry as a file path, so these passed the
     # existence check as directories and surfaced two entries whose basename was
@@ -1638,7 +1639,7 @@ check(len({a, b, c}) == 3,
 print("[32] unmanifested files are fetch-gate rejects, not biophysics failures")
 with _tf.TemporaryDirectory() as tdD:
     for n in ("good1", "good2", "reject1", "reject2"):
-        open(os.path.join(tdD, n + ".CNG.swc"), "w").write("1 1 0 0 0 1 -1\n")
+        Path(os.path.join(tdD, n + ".CNG.swc")).write_text("1 1 0 0 0 1 -1\n")
     manD = os.path.join(tdD, "morphologies.tsv")
     mfe.write_manifest(manD, [
         dict(neuron_name="good1", cell_type="Cannabinoid receptor (CB1R)-negative,basket,interneuron"),
@@ -1711,17 +1712,17 @@ check("prefer_standard()" in _src2,
 # and the underlying resolvers must behave that way
 with _tf.TemporaryDirectory() as tdE:
     b2 = os.path.join(tdE, "s")
-    open(f"{b2}.res.stderiv.5", "w").write("0\n")
+    Path(f"{b2}.res.stderiv.5").write_text("0\n")
     r = nio.resolve_any(b2, "res", 5, preferred="stderiv_C5_D34")
     check(r.found and r.variant == "stderiv",
           f"a .res tagged with ANY token is found under a different --variant "
           f"({r.variant}) — the case that rejected a real session")
-    open(f"{b2}.spk.stderiv_C5.5", "w").write("0")
+    Path(f"{b2}.spk.stderiv_C5.5").write_text("0")
     rp = nio.resolve_input(b2, "spk", 5, nio.prefer_standard())
     check(not rp.found,
           "but a .spk present only as stderiv is NOT accepted for a standard "
           "request — refusing is the point")
-    open(f"{b2}.spk.standard.5", "w").write("0")
+    Path(f"{b2}.spk.standard.5").write_text("0")
     rp2 = nio.resolve_input(b2, "spk", 5, nio.prefer_standard())
     check(rp2.found and rp2.variant == "standard",
           "negative control: it is accepted once the raw copy exists")
@@ -1731,7 +1732,7 @@ print("[35] build_table --jobs")
 check(callable(getattr(mlz, "_one_morphology", None)),
       "the per-morphology worker is a TOP-LEVEL function, so it can be pickled "
       "into a spawned process")
-import inspect as _ins
+import inspect as _ins  # noqa: E402 - after the sys.path / backend set-up above
 _bt = _ins.signature(mlz.build_table)
 check("jobs" in _bt.parameters and _bt.parameters["jobs"].default == 1,
       "build_table takes jobs, defaulting to serial")
@@ -1752,7 +1753,7 @@ _swc = ("1 1 0 0 0 5 -1\n2 3 0 20 0 1 1\n3 3 0 60 0 1 2\n"
 _tdP = _tf.mkdtemp()
 _paths = []
 for _n in ("tiny1", "tiny2"):
-    _q = os.path.join(_tdP, _n + ".swc"); open(_q, "w").write(_swc); _paths.append(_q)
+    _q = os.path.join(_tdP, _n + ".swc"); Path(_q).write_text(_swc); _paths.append(_q)
 if len(_paths) >= 2:
     _kw = dict(rotations=(0,), depths=np.arange(0, 41, 20.0),
                laterals=np.arange(10.0, 31.0, 10.0), d_lambda=1.2, max_comp=60,

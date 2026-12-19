@@ -71,9 +71,7 @@ def warp_ok(A, B, *, warp_thr, amp_thr, resid_thr):
         return False
     if amp_thr is not None and fg.amp_profile_correlation(A["med"], B["med"]) < amp_thr:
         return False
-    if resid_thr is not None and fg.warp_channel_incongruity(A["gd"], B["gd"]) > resid_thr:
-        return False
-    return True
+    return not (resid_thr is not None and fg.warp_channel_incongruity(A["gd"], B["gd"]) > resid_thr)
 
 
 def _compose_transform(R, t, k0, k1):

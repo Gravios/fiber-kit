@@ -71,7 +71,8 @@ def values(cfg, cores, ram):
         except (TypeError, ValueError):
             return d
     job_mem = num("FK_SESSION_JOB_MEM_GIB", 4.0) or 4.0
-    by_mem = (lambda per: max(1, int(ram // per)) if ram > 0 else cores)
+    def by_mem(per):
+        return (max(1, int(ram // per)) if ram > 0 else cores)
     return {
         "FK_SESSION_JOBS": 1,
         "FK_REFINE_CHUNK_JOBS": max(1, min(cores, by_mem(job_mem))),

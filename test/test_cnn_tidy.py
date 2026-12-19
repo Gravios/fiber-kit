@@ -18,6 +18,7 @@ With a net (the command, --tidy both on test_unmix's group):
 Skipped without JAX / optax for the command part.
 """
 import csv
+from pathlib import Path
 import os
 import subprocess
 import sys
@@ -129,13 +130,13 @@ def main():
               rows and all(int(x["core_cut"]) + int(x["residual"]) == sum(int(x[k]) for k in
                            ("vouched", "one", "collision", "shadow", "unexplained")) for x in rows))
         _, new = nio.read_clu_file(f"{base}.clu.stderiv.1.cur_cnn")
-        man = {int(x["row"]) for x in csv.DictReader(open(f"{base}.cnn.stderiv.1.cur_cnn.tsv"), delimiter="\t")}
+        man = {int(x["row"]) for x in csv.DictReader(Path(f"{base}.cnn.stderiv.1.cur_cnn.tsv").read_text().splitlines(), delimiter="\t")}
         units = {int(x["cluster"]) for x in rows}
         stay = np.isin(clu, list(units)) & ~np.isin(np.arange(len(clu)), list(man))
         check("every unit spike not in the manifest (kept, or tidied and named as its own unit) keeps its cluster",
               np.array_equal(np.asarray(new)[stay], clu[stay]))
         hp = {t_: np.asarray(nio.read_clu_file(f"{base}.{t_}.stderiv.1.cur_cnn_h")[1]) for t_ in ("clu", "clc")}
-        ct = list(csv.DictReader(open(f"{base}.cnn.stderiv.1.cur_cnn_h.children.tsv"), delimiter="\t"))
+        ct = list(csv.DictReader(Path(f"{base}.cnn.stderiv.1.cur_cnn_h.children.tsv").read_text().splitlines(), delimiter="\t"))
         tidy_children = [x for x in ct if x["kind"] in ("spurious", "outlier")]
         check("the hierarchy nests; spurious / outlier children sit under their unit",
               fuc.check_nesting(hp["clu"], hp["clc"])

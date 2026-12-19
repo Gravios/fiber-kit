@@ -36,7 +36,7 @@ sys.path.insert(0, HERE)
 from fiber_kit import fiber_cnn as fc             # noqa: E402
 from fiber_kit import fiber_unmix as fu           # noqa: E402
 from fiber_kit import neuro_io as nio             # noqa: E402
-from test_deconv import NSAMP, PEAK, SR, C        # noqa: E402
+from test_deconv import NSAMP, PEAK, C        # noqa: E402
 from test_unmix import A, B, CC, build            # noqa: E402
 
 M = 7            # the messy unit: a third of A's spikes
@@ -90,7 +90,8 @@ def main():
     check("read_cli: quality per cluster of the group, lower-cased; a row without one, or with an old merge's "
           "dashes, reads ''", q == {2: "good", 3: "messy", 5: "", 6: ""})
     clu = np.array([0, 1, 2, 2, 3, 4, 5, 6, 6])
-    cur = lambda **kw: fc.curation(clu, (0, 1), **kw)
+    def cur(**kw):
+        return fc.curation(clu, (0, 1), **kw)
     check("curation: nothing asked -> every kept unit trains", cur() == (None, (), ()))
     check("curation: good trains, messy is explained, the rest is left as it is",
           cur(quality=q, train_quality="good", explain_quality="messy") == ((2,), (3,), (4, 5, 6)))

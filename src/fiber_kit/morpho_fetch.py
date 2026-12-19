@@ -29,6 +29,7 @@
 # ════════════════════════════════════════════════════════════════════════════
 import argparse
 import json
+from pathlib import Path
 import os
 import sys
 import time
@@ -178,7 +179,7 @@ def validate(path, min_axon_um=0.0, max_comp=4000, d_lambda=0.25, diam="off"):
         raise ValueError(f"{os.path.basename(path)}: axon is {axon:.0f} um, below the "
                          f"{min_axon_um:.0f} um required — a dendrite-only reconstruction "
                          f"cannot carry the off-peak extracellular field")
-    npts = sum(1 for ln in open(path, errors="ignore")
+    npts = sum(1 for ln in Path(path).read_text(errors="ignore").splitlines()
                if ln.strip() and not ln.lstrip().startswith("#"))
     return dict(n_sections=len(secs), n_comps=len(c), axon_um=axon, dend_um=dend,
                 diam=dst["status"], diam_distinct=dst["distinct"],
@@ -463,7 +464,7 @@ def main(argv=None):
                 ",".join(r.get("cell_type") or [])[:34]))
         if args.cmd == "search":
             if getattr(args, "json", None):
-                json.dump(recs, open(args.json, "w"), indent=1)
+                Path(args.json).write_text(json.dumps(recs, indent=1))
                 print(f"wrote {args.json}")
             return 0
         if args.limit:
@@ -495,7 +496,7 @@ def main(argv=None):
         return 0
 
     if args.cmd == "adopt":
-        meta = json.load(open(args.meta)) if args.meta else None
+        meta = json.loads(Path(args.meta).read_text()) if args.meta else None
         added, failed = adopt(args.files, args.manifest, meta, args.min_axon,
                               diam=args.diam, diam_cal=args.diam_cal)
         for p, v_ in added:

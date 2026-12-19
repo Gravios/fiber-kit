@@ -69,13 +69,12 @@ def main():
         env0 = dict(os.environ, PYTHONPATH=SRC); env0.pop("FIBER_PROBE_FLIP_Y", None)
 
         def loc(tag, extra, probe="top.probe", env=env0):
-            r = subprocess.run([sys.executable, "-m", "fiber_kit.morpho_study", "localize", "--base", "r", "--group", "1", "--variant", "stderiv", "--tag", "t",
+            return subprocess.run([sys.executable, "-m", "fiber_kit.morpho_study", "localize", "--base", "r", "--group", "1", "--variant", "stderiv", "--tag", "t",
                                 "--nsamp", "32", "--nchan", "8", "--probe", os.path.join(tmp, probe), "--channels", "0,1,2,3,4,5,6,7", "--min-spikes", "100",
                                 "--step", "20", "--depth-min", "20", "--depth-max", "120", "--lat-min", "10", "--lat-max", "70", "--rotations", "0", "--atoms", "0",
                                 "--morphologies", cell, "--allow-unmanifested", "--kind", "pyramidal",
                                 "--table", os.path.join(tmp, tag + ".npz"), "--out", os.path.join(tmp, tag + ".tsv")] + extra,
                                cwd=ses, env=env, capture_output=True, text=True)
-            return r
         a = loc("tip", ["--apical", "tip"]); b = loc("flip", ["--flip-y", "0"]); c = loc("surf", ["--apical", "surface"]); d = loc("none", [])
         check(all(r.returncode == 0 for r in (a, b, c, d)), "localize runs with --apical tip, --flip-y 0, --apical surface and neither" + ("" if a.returncode == 0 else ": " + a.stderr[-300:]))
         if all(r.returncode == 0 for r in (a, b, c, d)):

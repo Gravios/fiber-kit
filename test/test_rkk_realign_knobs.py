@@ -7,6 +7,7 @@
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.abspath(os.path.join(HERE, "..", "src"))
@@ -33,7 +34,7 @@ def probe(env):
 check(probe({}) == ["6", "6"], "defaults: half-width 6 (the former literal), rkk-dims 6")
 check(probe({"FK_SESSION_RKK_REALIGN_MAXLAG": "12", "FK_SESSION_RKK_DIMS": "9"}) == ["12", "9"],
       "FK_SESSION_RKK_REALIGN_MAXLAG and FK_SESSION_RKK_DIMS move them")
-src = open(os.path.join(SRC, "fiber_kit", "fiber_session.py")).read()
+src = Path(os.path.join(SRC, "fiber_kit", "fiber_session.py")).read_text()
 check("maxlag=6" not in src.replace("maxlag=6)", "", 0).split("def _rkk_realign")[1].split("\ndef ")[0],
       "the rkk realign loop no longer carries a literal half-width")
 print("test_rkk_realign_knobs:", "PASS" if not fails else f"{fails} FAILED")

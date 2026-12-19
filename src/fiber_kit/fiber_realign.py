@@ -18,6 +18,7 @@
 #  spikes, the offsets are correctly small (mostly 0, +-1); the tool still writes
 #  them and the corrected .res so the convention is explicit and reproducible.
 # ════════════════════════════════════════════════════════════════════════════
+import contextlib
 import argparse
 import glob
 import os
@@ -917,10 +918,8 @@ def _with_done(refreshed, R, base, group, nsamp, nch):
     out = dict(refreshed)
     for v in R["done"]:
         if v not in out:
-            try:
+            with contextlib.suppress(Exception):   # a variant without a .spk has no alias to refresh
                 out[v] = np.asarray(open_waveforms(base, group, nsamp, nch, v)[0])
-            except Exception:  # noqa: BLE001 -- a variant without a .spk has no alias to refresh
-                pass
     return out
 
 

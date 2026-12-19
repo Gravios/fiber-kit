@@ -19,6 +19,7 @@ import sys
 import tempfile
 
 import numpy as np
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -218,7 +219,7 @@ def main():
              "    - channels: [0,1,2,3,4,5,6,7]\n      nSamples: 42\n      peakSampleIndex: 21\n      nFeatures: 3\n")
         b1, b2 = os.path.join(td, "syn-e"), os.path.join(td, "syn-es1")
         for b in (b1, b2):
-            open(f"{b}.yaml", "w").write(y)
+            Path(f"{b}.yaml").write_text(y)
         res1.tofile(f"{b1}.res.1"); spk1.astype(np.int16).tofile(f"{b1}.spk.1")
         spk1.astype(np.int16).tofile(f"{b1}.spk.stderiv.1")               # stands in for the method's waveforms
         nio.write_clu(b1, 1, clu1, variant="stderiv", tag="curated")
@@ -238,7 +239,7 @@ def main():
               np.array_equal(got, lab_ref) and "syn-e.clu.stderiv.1.curated" in r.stderr, r.stderr[-800:])
         man = f"{b2}.rounds.stderiv.1.r1.tsv"
         h = fr.read_manifest_header(man)
-        rows = [l for l in open(man).read().splitlines() if not l.startswith("#")]
+        rows = [l for l in Path(man).read_text().splitlines() if not l.startswith("#")]
         check("the manifest: units and residue cluster in its header, a row per round-2 spike",
               h["units"] == f"{A},{B},{CC}" and int(h["residue_cluster"]) == R and len(rows) - 1 == len(res2)
               and rows[0].split("\t") == list(fr.MANIFEST_COLS))

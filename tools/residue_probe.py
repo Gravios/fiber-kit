@@ -182,10 +182,7 @@ def main(argv=None):
     clu = np.asarray(clu, np.int64)
     std = nio.session_path(base, "spk", a.elec, variant="standard")
     mpath, _ = nio.method_spk_path(base, a.elec, a.method)
-    if a.spk == "standard" or (a.spk == "auto" and os.path.exists(std)):
-        path = std
-    else:
-        path = mpath
+    path = std if a.spk == "standard" or a.spk == "auto" and os.path.exists(std) else mpath
     if not path or not os.path.exists(path):
         raise SystemExit("no .spk to score on (--spk)")
     W = nio.open_spk_file(path, NS, NC)
@@ -319,7 +316,7 @@ def main(argv=None):
     print(f"RECEIVERS (top {a.top} groups by confident residue spikes; refractory: share within 2 ms of one of "
           f"the group's own spikes)")
     print(f"  {'group (clusters)':30s} {'kept':>8s} {'would take':>10s} {'taken <2ms':>11s} {'own <2ms':>9s}")
-    for g, (members, taken) in sorted(recv.items(), key=lambda kv: -len(kv[1][1]))[:a.top]:
+    for _g, (members, taken) in sorted(recv.items(), key=lambda kv: -len(kv[1][1]))[:a.top]:
         own = np.sort(res[np.isin(clu, members)])
         tk = res[np.asarray(taken, np.int64)]
         d = np.diff(own)

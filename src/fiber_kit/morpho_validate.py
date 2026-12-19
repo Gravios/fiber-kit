@@ -427,8 +427,8 @@ def ccg_asymmetry(values, times_s, win=0.05, lag_lo=0.0, lag_hi=None, split=None
         return np.nan, 0
     L = np.concatenate(parts)
     L = L[np.abs(L) > 1e-9]
-    p = int(((L > lag_lo) & (L <= hi_l)).sum())
-    n = int(((L < -lag_lo) & (L >= -hi_l)).sum())
+    p = int(((lag_lo < L) & (hi_l >= L)).sum())
+    n = int(((-lag_lo > L) & (-hi_l <= L)).sum())
     return ((p - n) / max(p + n, 1)), p + n
 
 

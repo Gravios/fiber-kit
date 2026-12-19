@@ -86,7 +86,7 @@ def fit_rigid_drift(chains, P, iters=40):
     """Fit y = baseline[chain] + Delta[chunk] by alternating amplitude^2-weighted means; Delta gauged
     mean-zero.  Returns (baselines list, Delta dict)."""
     chunks = sorted({P[u]["chunk"] for c in chains for u in c})
-    base = [0.0] * len(chains); delta = {k: 0.0 for k in chunks}
+    base = [0.0] * len(chains); delta = dict.fromkeys(chunks, 0.0)
     for _ in range(iters):
         for k in chunks:
             num = den = 0.0
@@ -117,7 +117,7 @@ def refine(pool, P, *, iters, gap_min, cos_thr, amp_ratio, prim_frac, pos_tol, c
     """EM loop: fit drift, then re-assign each fragment by waveform cosine + drift-predicted depth."""
     chains = peel_init(pool, P, gap_min=gap_min, cos_thr=cos_thr, amp_ratio=amp_ratio, prim_frac=prim_frac)
     hist = []; prev = None
-    for it in range(iters):
+    for _it in range(iters):
         base, delta = fit_rigid_drift(chains, P)
         rms = drift_rms(chains, P, base, delta)
         span = max(delta.values()) - min(delta.values())

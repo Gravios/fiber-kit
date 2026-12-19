@@ -179,9 +179,7 @@ def cogated_links(x0, y0, z0, logA, tmpl, chunk, chunks, D, mask, *, cos_thr=0.9
             return False
         if warp_amp_thr is not None and fg.amp_profile_correlation(tc[i], tc[j]) < warp_amp_thr:
             return False
-        if warp_resid_thr is not None and fg.warp_channel_incongruity(gd[i], gd[j]) > warp_resid_thr:
-            return False
-        return True
+        return not (warp_resid_thr is not None and fg.warp_channel_incongruity(gd[i], gd[j]) > warp_resid_thr)
     Scf = _cfiber_shapes(np.asarray(tmpl), cfiber_win) if cfiber_thr is not None else None
     sy_ = y0.std() + 1e-9; sx = x0.std() + 1e-9; sz = z0.std() + 1e-9; sa = logA.std() + 1e-9
     links = []; linked_fwd = set()
@@ -456,7 +454,7 @@ def suggest_min_a(A, *, clip_factor=3.0, min_clip_frac=0.02, search_quantile=0.5
     if gaps[j] < gap_factor * float(np.median(pos)):
         return 0.0
     floor = float(np.exp(0.5 * (lo[j] + lo[j + 1])))
-    below = A[A < floor]
+    below = A[floor > A]
     if below.size < max(1, int(min_clip_frac * A.size)):
         return 0.0
     if float(below.max()) > clip_factor * float(A.min()):   # not a tight clip pile-up

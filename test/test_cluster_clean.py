@@ -25,6 +25,7 @@ import sys
 import tempfile
 
 import numpy as np
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -130,7 +131,7 @@ def main():
                                 "--fet", "", "--out-tag", tag, "--clean-q", str(QD), "--zero-eps", str(EPS), *args],
                                capture_output=True, text=True, env=env)
             rd = lambda k: np.asarray(nio.read_clu_file(nio.session_path(base, k, 1, variant="standard", tag=tag))[1], np.int64)  # noqa: E731
-            tree = open(nio.session_path(base, "cluster_tree", 1, variant="standard", tag=tag) + ".tsv").read() \
+            tree = Path(nio.session_path(base, "cluster_tree", 1, variant="standard", tag=tag) + ".tsv").read_text() \
                 if r.returncode == 0 else ""
             return r, (rd("clu"), rd("clc"), rd("clp")) if r.returncode == 0 else None, tree
         r, out, tree = stage("on")

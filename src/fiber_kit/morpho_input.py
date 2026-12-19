@@ -27,6 +27,7 @@
 # ════════════════════════════════════════════════════════════════════════════
 import os
 import numpy as np
+from pathlib import Path
 
 try:
     from . import morpho_geom as mg
@@ -118,18 +119,18 @@ def parse_bezaire(datasets_dir, num="101", conn="430", syn="120", post=None):
     import re
     d = datasets_dir
     counts = {}
-    for ln in open(os.path.join(d, f"cellnumbers_{num}.dat")).read().splitlines()[1:]:
+    for ln in Path(os.path.join(d, f"cellnumbers_{num}.dat")).read_text().splitlines()[1:]:
         f = ln.split()
         if len(f) >= 3:
             counts[f[0]] = float(f[2])
     cn = {}
-    for ln in open(os.path.join(d, f"conndata_{conn}.dat")).read().splitlines()[1:]:
+    for ln in Path(os.path.join(d, f"conndata_{conn}.dat")).read_text().splitlines()[1:]:
         f = ln.split()
         if len(f) >= 5:
             cn[(f[1], f[0])] = (float(f[2]), float(f[3]), float(f[4]))
     ext = {"ca3cell", "eccell", "ca3ripcell", "msgabacell"}
     out = []
-    for ln in open(os.path.join(d, f"syndata_{syn}.dat")).read().splitlines()[1:]:
+    for ln in Path(os.path.join(d, f"syndata_{syn}.dat")).read_text().splitlines()[1:]:
         f = ln.split()
         if len(f) < 6:
             continue
@@ -198,7 +199,7 @@ def laminar_profile(pathways, cmp_, layers=LAYERS):
     prof = {}
     for p in pathways:
         n = allocate(p, cmp_)
-        row = {k: 0.0 for k in names}
+        row = dict.fromkeys(names, 0.0)
         for k in names:
             m = (lay == k) if k != "outside" else (lay == "")
             row[k] = float(n[m].sum())

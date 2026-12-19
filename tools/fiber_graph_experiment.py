@@ -33,7 +33,7 @@ class FiberStore:
     def __init__(self, nodes):
         self.zsh = {u: nodes[u]["zshape"].astype(float).copy() for u in nodes}
         self.zpr = {u: nodes[u]["zprof"].astype(float).copy() for u in nodes}
-        self.n   = {u: 1 for u in nodes}
+        self.n   = dict.fromkeys(nodes, 1)
         self.cd  = {u: {nodes[u]["chunk"]: [nodes[u]["depth"], nodes[u]["amp"]]} for u in nodes}
         self.mem = {u: [u] for u in nodes}
         self.nspk = {u: nodes[u]["n"] for u in nodes}
@@ -308,7 +308,8 @@ def main():
         members = list(comp.values()); D = None; label = "union-find baseline"
     else:
         store = FiberStore(nodes)
-        intra_cost = lambda s, x, y: s.shape_cost(x, y) + a.intra_beta * s.prof_cost(x, y)
+        def intra_cost(s, x, y):
+            return s.shape_cost(x, y) + a.intra_beta * s.prof_cost(x, y)
         mnn_agglomerate(store, remap_adj(intra, store), intra_cost, intra_thr, a.anchor_min)
         n_intra = len(store.roots())
         D = np.zeros(len(chunks))

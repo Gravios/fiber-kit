@@ -22,6 +22,7 @@ import sys
 import tempfile
 
 import numpy as np
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -233,8 +234,7 @@ check(nb == 4 and pur == 1.0 and good == 1.0 and abs(comp - 0.75) < 1e-9,
 # ── the CLI ──
 with tempfile.TemporaryDirectory() as d:
     base = os.path.join(d, "sess")
-    open(base + ".yaml", "w").write(
-        "acquisitionSystem:\n  nChannels: 8\n  samplingRate: 32552\n  nBits: 16\n"
+    Path(base + ".yaml").write_text("acquisitionSystem:\n  nChannels: 8\n  samplingRate: 32552\n  nBits: 16\n"
         "spikeDetection:\n  channelGroups:\n  - channels: [0, 1, 2, 3, 4, 5, 6, 7]\n"
         f"    nSamples: {S}\n    peakSampleIndex: 20\n    nFeatures: 3\n")
     nio.write_res_file(base + ".res.1", np.arange(len(W)) * 100)
@@ -307,8 +307,7 @@ check(len(calls) == 3, f"polish: the realign runs before each of the 2 loops and
 
 with tempfile.TemporaryDirectory() as d:
     base = os.path.join(d, "sess")
-    open(base + ".yaml", "w").write(
-        "acquisitionSystem:\n  nChannels: 8\n  samplingRate: 32552\n  nBits: 16\n"
+    Path(base + ".yaml").write_text("acquisitionSystem:\n  nChannels: 8\n  samplingRate: 32552\n  nBits: 16\n"
         "spikeDetection:\n  channelGroups:\n  - channels: [0, 1, 2, 3, 4, 5, 6, 7]\n"
         f"    nSamples: {S}\n    peakSampleIndex: 20\n    nFeatures: 3\n")
     nio.write_res_file(base + ".res.1", np.arange(len(W)) * 100)

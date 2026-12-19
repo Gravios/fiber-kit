@@ -166,7 +166,8 @@ def merge_shape(A, tA, B, tB, all_t, max_shift=4, burst_s=0.020, min_sub=5):
     X = X[np.arange(len(X))[:, None], idx]
     ia, ib = np.arange(nA), np.arange(nA, nA + nB)
     nan = np.full((nS, nC), np.nan, np.float32)
-    med = lambda r: _median(X[r]) if len(r) >= min_sub else nan
+    def med(r):
+        return _median(X[r]) if len(r) >= min_sub else nan
 
     def rs(r, m):
         if not len(r) or np.isnan(m).any():
@@ -190,7 +191,8 @@ def merge_shape(A, tA, B, tB, all_t, max_shift=4, burst_s=0.020, min_sub=5):
     m32a, m32b = mats["median_a"], mats["median_b"]
     ma, mb, mab = (mats[n].astype(np.float64) for n in ("median_a", "median_b", "median_ab"))
     # float products summed in double, as the header's loop does
-    f64 = lambda x: np.asarray(x, np.float32).astype(np.float64).sum()
+    def f64(x):
+        return np.asarray(x, np.float32).astype(np.float64).sum()
     den = np.sqrt(f64(m32a * m32a) * f64(m32b * m32b))
 
     def spread(m, mu, var):

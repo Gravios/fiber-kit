@@ -27,6 +27,7 @@ import sys
 import tempfile
 
 import numpy as np
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -106,7 +107,7 @@ SET = ["res.1", "spk.standard.1", "spk.cmstd.1", "spk.standard_ADLP.1", "fet.sta
 
 def blob(base, ext):
     p = f"{base}.{ext}"
-    return open(p, "rb").read() if os.path.exists(p) else None
+    return Path(p).read_bytes() if os.path.exists(p) else None
 
 
 def main():

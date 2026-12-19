@@ -270,7 +270,7 @@ def write_eap_membership(base, elec, *, parent_tag, n_spikes, manifest,
     else:
         N = int(n_spikes)
         cells = np.full((N, grow_by), nio.EAP_ABSENT, dtype=np.int8)
-    if N != int(n_spikes):
+    if int(n_spikes) != N:
         return None                   # parent spike count disagrees -> refuse
 
     reg = nio.read_tcl(base, elec)

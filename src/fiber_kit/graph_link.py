@@ -174,7 +174,8 @@ def astar_path_cost(adj, coords, src, dst):
     """A* shortest path cost src->dst on the metric kNN graph `adj`, heuristic =
     Euclidean(node, dst) (admissible: Euclidean <= geodesic).  inf if no path."""
     coords = np.asarray(coords, float)
-    h = lambda u: float(np.sqrt(((coords[u] - coords[dst]) ** 2).sum()))
+    def h(u):
+        return float(np.sqrt(((coords[u] - coords[dst]) ** 2).sum()))
     g = {src: 0.0}; pq = [(h(src), 0.0, src)]; seen = set()
     while pq:
         f, gu, u = heapq.heappop(pq)

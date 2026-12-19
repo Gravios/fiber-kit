@@ -33,6 +33,7 @@ import ast
 import os
 import re
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from stage_probe import console_scripts, introspect  # noqa: E402
@@ -139,7 +140,7 @@ HELPERS = {
 }
 
 
-def helper_rows(src_dir, fname, consts_cache={}):
+def helper_rows(src_dir, fname, consts_cache={}):  # noqa: B006 - a memo shared by every call, on purpose
     """(positionals, rows, gate_of_row) for a shared flag-adding helper.
 
     gate_of_row[i] is the keyword that suppresses row i when passed False, taken
@@ -153,7 +154,7 @@ def helper_rows(src_dir, fname, consts_cache={}):
     key = (path, fn)
     if key in consts_cache:
         return consts_cache[key]
-    tree = ast.parse(open(path, errors="ignore").read())
+    tree = ast.parse(Path(path).read_text(errors="ignore"))
     consts = module_constants(tree)
     target = next((n for n in ast.walk(tree)
                    if isinstance(n, ast.FunctionDef) and n.name == fn), None)
@@ -225,7 +226,7 @@ def build_row(node, names, consts):
 
 def parse_stage(path):
     """(prog, description, positionals, rows) or None if the file is not a stage."""
-    tree = ast.parse(open(path, errors="ignore").read())
+    tree = ast.parse(Path(path).read_text(errors="ignore"))
     consts = module_constants(tree)
     prog = desc = None
     positionals, rows = [], []
@@ -319,7 +320,7 @@ def rebuild(doc_text, stages):
         return doc_text, [], []
     out, used, missing_in_code, dynamic_skipped = [], set(), [], []
     prev_end = 0
-    for i, (name, hs, he) in enumerate(heads):
+    for i, (name, _hs, he) in enumerate(heads):
         body_end = heads[i + 1][1] if i + 1 < len(heads) else len(doc_text)
         out.append(doc_text[prev_end:he])
         body = doc_text[he:body_end]
@@ -383,9 +384,7 @@ def render_template_block(cmd, stage):
         key = m.group(1).lstrip("-")
         if default.startswith("flag ("):
             val = "true" if default == "flag (on)" else "false"
-        elif default == "\u2014":
-            val = '""'
-        elif default == "(from config)":
+        elif default == "\u2014" or default == "(from config)":
             val = '""'
         else:
             val = default.strip("`")
@@ -402,7 +401,7 @@ def rebuild_template(text, stages):
     if not heads:
         return text, []
     out, prev, unknown = [], 0, []
-    for i, (name, hs, he) in enumerate(heads):
+    for i, (name, hs, _he) in enumerate(heads):
         end = heads[i + 1][1] if i + 1 < len(heads) else len(text)
         out.append(text[prev:hs])
         st = stages.get(name)
@@ -460,7 +459,7 @@ def main():
               "--no-introspect on its own to inspect.")
         return 2
 
-    doc = open(a.doc, errors="ignore").read()
+    doc = Path(a.doc).read_text(errors="ignore")
     new, undocumented, unknown, dynamic = rebuild(doc, stages)
 
     for n in undocumented:
@@ -482,7 +481,7 @@ def main():
 
     tpl_new = tpl_old = None
     if a.template and os.path.exists(TPL):
-        tpl_old = open(TPL, errors="ignore").read()
+        tpl_old = Path(TPL).read_text(errors="ignore")
         tpl_new, tpl_unknown = rebuild_template(tpl_old, stages)
         for n in tpl_unknown:
             print(f"  note: template block '{n}' has no matching console script")
@@ -504,13 +503,13 @@ def main():
         return 0
 
     if new != doc:
-        open(a.doc, "w").write(new)
+        Path(a.doc).write_text(new)
         print(f"rewrote {a.doc} from {len(stages)} parsers")
     else:
         print(f"{a.doc} already matches the parsers")
     if tpl_new is not None:
         if tpl_new != tpl_old:
-            open(TPL, "w").write(tpl_new)
+            Path(TPL).write_text(tpl_new)
             print(f"rewrote {TPL}")
         else:
             print(f"{TPL} already matches the parsers")

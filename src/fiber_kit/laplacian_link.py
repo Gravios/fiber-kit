@@ -90,8 +90,7 @@ def energy_banding_report(geoms):
         for j in range(i + 1, K):
             a, b = (i, j) if rmid[i] < rmid[j] else (j, i)
             gap = rlo[b] - rhi[a]
-            if gap > 0: adj += 1
-            elif gap > -0.5 * min(span[a], span[b]): adj += 1   # small overlap ~ adjacent
+            if gap > 0 or gap > -0.5 * min(span[a], span[b]): adj += 1
             else: ov += 1
     print(f"{K} fibers, {adj+ov} pairs: {adj} energy-adjacent (gap), {ov} energy-overlapping")
     print("  -> laplacian_link helps only if a meaningful fraction is energy-adjacent")

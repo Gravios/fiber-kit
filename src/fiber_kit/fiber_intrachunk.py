@@ -392,7 +392,7 @@ def group_intrachunk(sig, *, cos_thr=DEFAULT_COS_THR, off_thr=DEFAULT_OFF_THR,
                     edges.append((strength - o, a, b))      # strongest agreement first
         edges.sort(reverse=True)
         par = list(range(n)); mem = {k: [k] for k in range(n)}
-        def root(x):
+        def root(x, par=par):                 # this chunk's forest, bound
             while par[x] != x:
                 par[x] = par[par[x]]; x = par[x]
             return x
@@ -923,10 +923,7 @@ def _std_shape_ok(Ra, Rb, std_cos_thr, warp_thr, raw_waves):
         return False                                         # no boundary standard template -> untrusted
     if cos_on and float(Ra.ravel() @ Rb.ravel()) < std_cos_thr:
         return False
-    if warp_thr is not None and \
-            fg.warp_correlation(fg.group_delay_profile(Ra), fg.group_delay_profile(Rb)) < warp_thr:
-        return False
-    return True
+    return not (warp_thr is not None and fg.warp_correlation(fg.group_delay_profile(Ra), fg.group_delay_profile(Rb)) < warp_thr)
 
 
 def member_spike_index(src_ids, members):
@@ -1440,7 +1437,7 @@ def main():
                 else:
                     fold[ci] = -1; n_reserve += 1          # matches nothing -> reserve
             out_lab[sel[fold < 0]] = 1                     # reserved small atoms -> reserve id 1
-            atoms = [b for b in bigs]                      # group only the big (+ folded) atoms
+            atoms = list(bigs)                      # group only the big (+ folded) atoms
             if len(atoms) < 2:                             # single big atom: still split it
                 gi_local = np.flatnonzero(fold == atoms[0])
                 sub = _split_mrkk(sel[gi_local])

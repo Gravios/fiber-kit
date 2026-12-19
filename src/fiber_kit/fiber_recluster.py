@@ -482,8 +482,8 @@ def recluster(clu, F, res, sr, *, Wt, peak, clusters=None, pairs=None, doubtful=
     res = np.asarray(res, np.int64)
     F = np.asarray(F, np.float64)
     Fs = F[:, :-1]
-    keep = set(int(k) for k in keep_ids)
-    doubt = set(int(d) for d in doubtful)
+    keep = {int(k) for k in keep_ids}
+    doubt = {int(d) for d in doubtful}
     nxt = int(cur.max()) + 1
     report = []
     p = dict(kk=kk, kmin=int(kmin), kmax=int(kmax), sr=float(sr), chunk_min=chunk_min, ref_cap=int(ref_cap),

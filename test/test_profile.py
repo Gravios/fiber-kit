@@ -7,6 +7,7 @@
   * record keeps the command's exit status (py-spy itself always exits 0) and follows pool workers.
 """
 import json
+from pathlib import Path
 import os
 import shutil
 import subprocess
@@ -84,7 +85,7 @@ def main():
             else:
                 check(r.returncode == 3, f"record exits with the command's status (got {r.returncode})")
                 check(len(raws) == 1, "one .raw written")
-                meta = json.load(open(os.path.join(out, raws[0][:-4] + ".json")))
+                meta = json.loads(Path(os.path.join(out, raws[0][:-4] + ".json")).read_text())
                 check(meta["exit"] == 3 and meta["wall_s"] > 0 and meta["cpu_s"] > 0, ".json: exit, wall, cpu")
                 s = fp.summarise(fp.parse_raw(os.path.join(out, raws[0]), meta["shim"]), meta["rate"], meta)
                 check(s["workers"]["n"] >= 1, f"pool workers sampled ({s['workers']['n']})")

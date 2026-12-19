@@ -114,10 +114,7 @@ def trajectory(X_fiber, n_grid=40, bw_frac=0.10, min_eff=12.0):
         dr = r - rg
         S0 = w.sum(); S1 = (w * dr).sum(); S2 = (w * dr * dr).sum()
         det = S0 * S2 - S1 * S1
-        if abs(det) < 1e-9:
-            a = w @ d
-        else:
-            a = (S2 * (w @ d) - S1 * ((w * dr) @ d)) / det
+        a = w @ d if abs(det) < 1e-09 else (S2 * (w @ d) - S1 * (w * dr @ d)) / det
         n = np.linalg.norm(a)
         D[k] = a / n if n > 1e-9 else d[np.argmin(np.abs(r - rg))]
     return grid, D

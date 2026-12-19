@@ -16,6 +16,7 @@ import sys
 import tempfile
 
 import numpy as np
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -64,13 +65,13 @@ def main():
         back = nio.read_nst(p)
         check(all(np.array_equal(np.asarray(back[k]), np.asarray(st[k])) for k in st),
               "round trip is exact (every field)")
-        raw = bytearray(open(p, "rb").read())
+        raw = bytearray(Path(p).read_bytes())
         for what, mut in (("wrong magic", lambda b: b.__setitem__(slice(0, 4), b"XXXX")),
                           ("newer version", lambda b: b.__setitem__(slice(4, 8),
                                                                     np.int32(nio.NST_VERSION[0] + 1).tobytes())),
                           ("short body", lambda b: b.__delitem__(slice(len(b) - 8, len(b))))):
             bb = bytearray(raw); mut(bb)
-            q = os.path.join(d, "bad.nst"); open(q, "wb").write(bytes(bb))
+            q = os.path.join(d, "bad.nst"); Path(q).write_bytes(bytes(bb))
             try:
                 nio.read_nst(q); ok = False
             except ValueError:

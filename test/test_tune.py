@@ -315,10 +315,8 @@ class _T:
         seen.update(spec["truth"]); raise SystemExit("stop")
 _real = ft.Tuner; ft.Tuner = _T
 try:
-    try:
+    with contextlib.suppress(SystemExit):
         ft.main(["show", sb, "8", "--spec", spec_p, "--truth-stage", "cur", "--truth-method", "standard"])
-    except SystemExit:
-        pass
     check("--truth-stage replaces the spec's clu / res, keeps its other truth keys",
           seen == {"tol": 3, "stage": "cur", "method": "standard"}, str(seen))
     _err = io.StringIO()

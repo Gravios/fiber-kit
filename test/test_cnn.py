@@ -143,7 +143,7 @@ def main():
     parent, child, clp, table, P = fc.build_children(clu, u)
     expl = np.isin(u["kind"], (fc.ONE, fc.COLLISION, fc.SHADOW))
     check("hierarchy: every explained detection, and nothing else, is under the new collision cluster",
-          P == int(clu.max()) + 1 and np.array_equal(parent == P, expl))
+          int(clu.max()) + 1 == P and np.array_equal(parent == P, expl))
     check("hierarchy: kept and unexplained spikes keep their cluster as their self child",
           np.array_equal(parent[~expl], clu[~expl]) and np.array_equal(child[~expl], fuc.self_child(clu[~expl])))
     want = {(fc.KIND_NAMES[k], int(x)) for k in (fc.ONE, fc.COLLISION) for x in np.unique(u["k1"][u["kind"] == k])}

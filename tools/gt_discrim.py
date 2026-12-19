@@ -195,7 +195,7 @@ def main():
         rows = [(k, *_auc([r.get(k, np.nan) for r in s], [r.get(k, np.nan) for r in d]),
                  float(np.nanmedian([r.get(k, np.nan) for r in s])),
                  float(np.nanmedian([r.get(k, np.nan) for r in d]))) for k in order]
-        base = dict((k, a_) for k, a_, *_ in rows).get("full_cos", np.nan)
+        base = {k: a_ for k, a_, *_ in rows}.get("full_cos", np.nan)
         best = max((r[1] for r in rows if np.isfinite(r[1])), default=np.nan)
         for k, auc, _n1, _n2, ms, md in sorted(rows, key=lambda r: -(r[1] if np.isfinite(r[1]) else -1)):
             tag = "" if k == "full_cos" else f"{auc - base:+.3f}"

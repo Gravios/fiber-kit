@@ -114,7 +114,7 @@ def main():
 
     # the workers are SPAWNED by default (a forked worker can hang under MKL / Intel OpenMP): the reader
     # pickles a file-backed memmap as its file name, never its data, and the result does not change
-    import pickle, tempfile
+    import pickle
     tmpd = tempfile.mkdtemp(prefix="fk-unmix-")
     path = os.path.join(tmpd, "x.fil")
     np.asarray(fil, np.float64).tofile(path)

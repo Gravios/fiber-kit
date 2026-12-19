@@ -135,7 +135,7 @@ def review(clu, gt_all, units, res, sr, spk=None, min_n=50, frac=0.1, cap=500, r
     """The disagreement rows (dicts) and the spike sets they name {set id: spike indices}."""
     rng = rng or np.random.default_rng(0)
     clu = np.asarray(clu, np.int64); g = np.asarray(gt_all, np.int64); res = np.asarray(res, np.int64)
-    units = set(int(u) for u in units)
+    units = {int(u) for u in units}
     ok = (clu >= 2) & ~fch.is_reserved(clu) & (g >= 0)
     lab = np.where(np.isin(g, list(units)), g, -2)        # -2 = the curator's noise / artefact (0/1, not a unit)
     key = np.stack([clu[ok], lab[ok]], 1)

@@ -23,6 +23,7 @@ import sys
 import tempfile
 
 import numpy as np
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -69,8 +70,7 @@ def main():
         bg = rng.integers(500, n - 500, size=10 * T)
         seen2 = t2[rng.random(t2.size) < 0.3] + 2
         nio.write_res_file(base + ".res.2", np.sort(np.concatenate([tc, bg, seen2])))
-        open(base + ".yaml", "w").write(
-            f"acquisitionSystem: {{nBits: 16, nChannels: {nch}, samplingRate: {sr}}}\n"
+        Path(base + ".yaml").write_text(f"acquisitionSystem: {{nBits: 16, nChannels: {nch}, samplingRate: {sr}}}\n"
             "spikeDetection:\n  channelGroups:\n"
             f"    - channels: [0, 1, 2, 3]\n      nSamples: {ns}\n      peakSampleIndex: {peak}\n"
             f"    - channels: [4, 5, 6, 7]\n      nSamples: {ns}\n      peakSampleIndex: {peak}\n")
@@ -82,7 +82,7 @@ def main():
                                capture_output=True, text=True, env=env, timeout=600)
             if r.returncode:
                 print(r.stdout[-2000:], r.stderr[-2000:])
-            rows = [ln.rstrip("\n").split("\t") for ln in open(base + ".footprint.standard.1.tsv")]
+            rows = [ln.rstrip("\n").split("\t") for ln in Path(base + ".footprint.standard.1.tsv").read_text().splitlines(keepends=True)]
             hdr = rows[0]
             return r.returncode, np.load(base + ".footprint.standard.1.npz"), \
                 {int(rr[0]): dict(zip(hdr, rr)) for rr in rows[1:]}

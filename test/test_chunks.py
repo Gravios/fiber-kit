@@ -24,6 +24,7 @@ import sys
 import tempfile
 
 import numpy as np
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -230,7 +231,7 @@ def main():
             fh.write("pipeline:\n"
                      "  - {stage: fiber-backbone-link, in: c1, out: c1bb}\n"
                      "  - {stage: fiber-anchor-link,   in: c1, out: c1al}\n")
-        before = {k: open(f"{base}.{k}.stderiv.1.c1", "rb").read() for k in ("clu", "clc", "clp")}
+        before = {k: Path(f"{base}.{k}.stderiv.1.c1").read_bytes() for k in ("clu", "clc", "clp")}
         penv = _env({"FK_CONFIG": cfgp, "FK_DIR": td, "FK_SESS": "mini", "FK_SESSION_CHUNK_MIN": "0.5"})
         r = subprocess.run(["bash", os.path.join(HERE, "..", "scripts", "fiber-pipeline"), "1", "--plan", plan,
                             "--dry-run"], capture_output=True, text=True, cwd=td, env=penv, timeout=300)
@@ -257,7 +258,7 @@ def main():
             check(len(files) >= 8 and not bad_h,
                   f"the headers of the chunk run's {len(files)} .clu/.clc/.clp files: distinct ids (entries for "
                   f".clp), all within Klusters' 0-65536" + (f"; off: {bad_h}" if bad_h else ""))
-            after = {k: open(f"{base}.{k}.stderiv.1.c1", "rb").read() for k in ("clu", "clc", "clp")}
+            after = {k: Path(f"{base}.{k}.stderiv.1.c1").read_bytes() for k in ("clu", "clc", "clp")}
             check(after == before, "the input .c1 triple is restored byte for byte")
             left = [f for f in os.listdir(td) if "chunkshield" in f]
             check(not left, f"no shield state or backup left ({left})")
@@ -266,15 +267,15 @@ def main():
                 fh.write("pipeline:\n  - {stage: fiber-backbone-link, in: c1, out: c1x, params: {no-such-flag: 1}}\n")
             r = subprocess.run(["bash", os.path.join(HERE, "..", "scripts", "fiber-pipeline"), "1", "--plan", bad],
                                capture_output=True, text=True, cwd=td, env=penv, timeout=600)
-            after = {k: open(f"{base}.{k}.stderiv.1.c1", "rb").read() for k in ("clu", "clc", "clp")}
+            after = {k: Path(f"{base}.{k}.stderiv.1.c1").read_bytes() for k in ("clu", "clc", "clp")}
             check(r.returncode != 0 and after == before and not [f for f in os.listdir(td) if "chunkshield" in f],
                   "a shielded stage that fails: the step fails, the input is restored, nothing left over")
             st = os.path.join(td, "mini.chunkshield.1.json")      # a run killed between shield and unshield
             fch.shield(os.path.join(td, "mini"), 1, "stderiv", "c1", "c1y", st, [1], 0.5, log=lambda m: None)
-            masked = open(f"{base}.clu.stderiv.1.c1", "rb").read()
+            masked = Path(f"{base}.clu.stderiv.1.c1").read_bytes()
             fch.shield(os.path.join(td, "mini"), 1, "stderiv", "c1", "c1y", st, [1], 0.5, log=lambda m: None)
             fch.unshield(st, log=lambda m: None)
-            after = {k: open(f"{base}.{k}.stderiv.1.c1", "rb").read() for k in ("clu", "clc", "clp")}
+            after = {k: Path(f"{base}.{k}.stderiv.1.c1").read_bytes() for k in ("clu", "clc", "clp")}
             check(masked != before["clu"] and after == before,
                   "a shield left by a killed run is undone by the next one (the input is not shielded twice)")
             try:

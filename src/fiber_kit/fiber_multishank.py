@@ -43,6 +43,7 @@ import subprocess
 import sys
 
 import numpy as np
+from pathlib import Path
 
 try:
     from . import fiber_pca as fpca
@@ -127,7 +128,7 @@ def add_yaml_group(path, entry_fn, old_groups, chans):
     """Append a group after the last spikeDetection.channelGroups item; returns the new group id.  A text
     edit (comments and layout kept); the result is re-read, and kept only if every old group is unchanged
     and the new one is the last, with `chans`.  entry_fn(dash_indent) -> the entry's text."""
-    text = open(path).read()
+    text = Path(path).read_text()
     lines = text.splitlines(keepends=True)
     try:
         sd = next(i for i, l in enumerate(lines) if re.match(r"^spikeDetection\s*:\s*(#.*)?$", l))

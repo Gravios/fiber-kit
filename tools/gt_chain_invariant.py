@@ -169,8 +169,8 @@ def main():
           f"{100*np.mean(overlap):.0f}%  (low => invariance picks DIFFERENT channels than amplitude)\n")
 
     rows = [(k, *_auc(POS[k], NEG[k]), float(np.nanmedian(POS[k])), float(np.nanmedian(NEG[k]))) for k in schemes]
-    base = dict((k, au) for k, au, *_ in rows)["full"]
-    prim = dict((k, au) for k, au, *_ in rows)["primary_amp"]
+    base = {k: au for k, au, *_ in rows}["full"]
+    prim = {k: au for k, au, *_ in rows}["primary_amp"]
     best = max(r[1] for r in rows if np.isfinite(r[1]))
     print(f"{'channel weighting':<18}{'AUC':>8}{'med_cont':>10}{'med_impostor':>14}{'vs full':>10}{'vs primary':>12}")
     print("-" * 74)

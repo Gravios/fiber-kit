@@ -42,8 +42,8 @@ with open(VECTORS) as fh:
         if kind == "format":
             magic = int(f[1], 0)
             version = int(f[2])
-            check(fp.PCAE_MAGIC == magic, f"format magic {f[1]}")
-            check(fp.PCAE_VERSION == version, f"format version {f[2]}")
+            check(magic == fp.PCAE_MAGIC, f"format magic {f[1]}")
+            check(version == fp.PCAE_VERSION, f"format version {f[2]}")
         elif kind == "method":
             value = int(f[1])
             name = f[2]

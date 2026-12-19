@@ -154,7 +154,7 @@ def main():
     def det(k, v):  print(f"{IND}{k:<11} {v}")
 
     cfg = sy.resolve_session_params(a.session, a.group, nchan=a.nchan, nsamp=a.nsamp, sr=a.sr,
-                                    require=())
+                                    require=("nchan", "nsamp", "sr", "peak"))
     base, g = cfg["base"], a.group
     nsamp, nchan, sr, peak = int(cfg["nsamp"]), int(cfg["nchan"]), float(cfg["sr"]), int(cfg["peak"])
     fc_max = sr / 2.0 if a.fc_max is None else float(a.fc_max)

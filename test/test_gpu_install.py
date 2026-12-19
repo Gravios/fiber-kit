@@ -17,6 +17,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
@@ -74,13 +75,13 @@ check("nvidia-smi --query-gpu is read (name, memory, compute capability, driver)
 def fake_root(meminfo_kb, memmax=None, cpumax=None, cpuinfo=None):
     r = tempfile.mkdtemp()
     os.makedirs(os.path.join(r, "proc")); os.makedirs(os.path.join(r, "sys/fs/cgroup"))
-    open(os.path.join(r, "proc/meminfo"), "w").write(f"MemTotal:       {meminfo_kb} kB\nMemFree: 1 kB\n")
+    Path(os.path.join(r, "proc/meminfo")).write_text(f"MemTotal:       {meminfo_kb} kB\nMemFree: 1 kB\n")
     if memmax is not None:
-        open(os.path.join(r, "sys/fs/cgroup/memory.max"), "w").write(memmax + "\n")
+        Path(os.path.join(r, "sys/fs/cgroup/memory.max")).write_text(memmax + "\n")
     if cpumax is not None:
-        open(os.path.join(r, "sys/fs/cgroup/cpu.max"), "w").write(cpumax + "\n")
+        Path(os.path.join(r, "sys/fs/cgroup/cpu.max")).write_text(cpumax + "\n")
     if cpuinfo is not None:
-        open(os.path.join(r, "proc/cpuinfo"), "w").write(cpuinfo)
+        Path(os.path.join(r, "proc/cpuinfo")).write_text(cpuinfo)
     return r
 
 

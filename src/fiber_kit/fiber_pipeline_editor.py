@@ -15,6 +15,7 @@ import sys
 import time as _time
 import os
 from dataclasses import dataclass, field
+import contextlib
 
 try:
     import yaml
@@ -339,7 +340,7 @@ _STRUCTURAL_FLAGS = {
 
 
 def _is_structural_flag(flag):
-    return flag in _STRUCTURAL_FLAGS or flag.endswith("-method") or flag.endswith("-stage")
+    return flag in _STRUCTURAL_FLAGS or flag.endswith(("-method", "-stage"))
 
 
 class _CaptureParser(Exception):
@@ -722,10 +723,8 @@ def render_dry_run(steps, elec="5", exe=None, timeout=20):
         return "preview failed: %s" % e, False
     finally:
         for path in (planfile, tmpd):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(path) if os.path.isfile(path) else os.rmdir(path)
-            except OSError:
-                pass
 
 
 def _strip_pipeline_block(text):
@@ -781,7 +780,7 @@ def auto_layout(steps, dx=220.0, dy=130.0):
 
 
 def new_step(stage, x=0.0, y=0.0):
-    tags = {k: "" for k in CATALOG[stage]["tags"]}
+    tags = dict.fromkeys(CATALOG[stage]["tags"], "")
     return PlanStep(stage=stage, tags=tags, x=x, y=y)
 
 
@@ -1109,7 +1108,7 @@ def _build_qt():
                 btn.setCheckable(True)
                 btn.setChecked(start_open)
 
-                def _label(on, n=len(advanced)):
+                def _label(on, n=len(advanced)):            # noqa: B008 - the count, bound when the box is built
                     return ("\u25be " if on else "\u25b8 ") + "advanced module flags (%d)" % n
                 btn.setText(_label(start_open))
                 btn.toggled.connect(lambda on, b=btn, w=adv_host: (w.setVisible(on), b.setText(_label(on))))
@@ -1136,8 +1135,7 @@ def _build_qt():
                 if i >= 0:
                     c.setCurrentIndex(i)
                 return c
-            e = QtWidgets.QLineEdit(str(value))
-            return e
+            return QtWidgets.QLineEdit(str(value))
 
         def _wire_editor(self, pm, ed):
             if isinstance(ed, QtWidgets.QComboBox):
@@ -1177,10 +1175,8 @@ def _build_qt():
         def _set_param(self, pm, t):
             if self.node is None or pm["flag"] not in self.node.step.params:
                 return
-            try:
+            with contextlib.suppress(ValueError):
                 self.node.step.params[pm["flag"]] = self._coerce(pm, t)
-            except ValueError:
-                pass
             self.editor.schedule_preview()
 
     class Palette(QtWidgets.QListWidget):
@@ -1459,10 +1455,11 @@ def _build_qt():
             try:
                 text = dump_plan(self.steps)
             except ValueError as e:
-                QtWidgets.QMessageBox.critical(self, "Save", "Cannot serialise plan:\n%s" % e); return
+                QtWidgets.QMessageBox.critical(self, "Save", "Cannot serialise plan:\n%s" % e); return None
             with open(self.path, "w") as fh:
                 fh.write(text)
             self.statusBar().showMessage("saved %s" % self.path)
+            return None
 
         def save_as(self):
             p, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save plan as", self.path or "fiber-plan.yaml",
