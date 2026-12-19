@@ -150,8 +150,12 @@ def session_leftovers():
         clu = np.asarray(clu)
         check(clu[-1] >= 2, f"the last spike (on the chunk edge) is in a fiber ({clu[-1]})")
         small = slice(n + 1, n + 31)
-        check((clu[small] >= 2).all() and np.unique(clu[small]).size == 1,
-              f"the 30 spikes of the too-small chunk are one unsorted fiber ({np.unique(clu[small])})")
+        # 0.108.0: a chunk too small to sort takes the clusters of its sorted neighbor where a spike is
+        # close enough to one, and the rest stay in ONE unsorted fiber -- none goes to cluster 0
+        extra = set(np.unique(clu[small]).tolist()) - set(np.unique(clu[1:n + 1]).tolist())
+        check((clu[small] >= 2).all() and len(extra) <= 1,
+              f"the 30 spikes of the too-small chunk: the neighbor chunk's fibers, the rest one unsorted fiber "
+              f"({np.unique(clu[small])}; {len(extra)} fiber(s) of their own)")
         check(int((clu == 0).sum()) == 0, f"no spike in cluster 0 ({int((clu == 0).sum())})")
         check("unsorted fiber" in out, "the log names the unsorted fiber")
     finally:

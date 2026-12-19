@@ -4,6 +4,17 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.154.1] — test/run_all.py --fast passes again (164/164)
+
+### Fixed
+- test_merge_rules expected the 30 spikes of a chunk too small to sort to be ONE unsorted fiber. Since
+  0.108.0 they take the clusters of the sorted neighbor chunk where close enough, and only the rest form
+  the unsorted fiber; the test now checks that (none in cluster 0, at most one fiber of their own). It
+  had failed on main since 0.108.0.
+- test_completion: `FK_AUTOSORT_T<tab>` offers FK_AUTOSORT_TOP_CH too since the FK_AUTOSORT_* knobs are
+  listed (0.148.0); the test completes `FK_AUTOSORT_TH` for the one answer, and checks that every knob
+  with the shorter prefix is offered.
+
 ## [0.154.0] — a ruff finding fails test/run_all.py
 
 ### Changed

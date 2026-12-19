@@ -137,7 +137,9 @@ def main():
         check(sorted(t(sess, "fk", "copy", "")) == ["fc_cluster", "fc_cluster_lowmix"], "fk copy <tab>: the stages")
         check(sorted(t(sess, "fk", "ls", "-g", "")) == ["5", "7", "9"], "fk ls -g <tab>: the groups")
         check(sorted(t(sess, "fk", "status", "")) == ["5", "7", "9"], "fk status <tab>: the groups")
-        check(t(sess, "fk", "knob", "FK_AUTOSORT_T") == ["FK_AUTOSORT_THR"], "fk knob <tab>: the knobs")
+        check(t(sess, "fk", "knob", "FK_AUTOSORT_TH") == ["FK_AUTOSORT_THR"], "fk knob <tab>: the knobs")
+        check({"FK_AUTOSORT_THR", "FK_AUTOSORT_TOP_CH"} <= set(t(sess, "fk", "knob", "FK_AUTOSORT_T")),
+              "fk knob <tab>: every knob with the prefix")
         check("autosort" in subs and "fiber-clean" in subs and "clean" in subs, "fk's stage aliases (fiber-clean in full: fk clean is fk's)")
         check(sorted(t(sess, "fk", "autosort", "rat01", "7", "--in", "")) == ["fc_cluster", "fc_cluster_lowmix"],
               "fk autosort ... <tab>: completes as fiber-autosort")
@@ -150,7 +152,7 @@ def main():
         check(sorted(t(sess, "fk", "run", "7", "--from", "au")) == ["autoclean", "autosort"], "... by prefix")
         got = t(sess, "fk", "run", "7", "--plan", bp, "--from", "")
         check(set(got) == expected_steps(bp), "--plan on the line wins over the folder's config")
-        check(t(sess, "fk", "run", "7", "--FK_AUTOSORT_T") == ["--FK_AUTOSORT_THR"], "fk run --FK_<tab>: the knobs")
+        check(t(sess, "fk", "run", "7", "--FK_AUTOSORT_TH") == ["--FK_AUTOSORT_THR"], "fk run --FK_<tab>: the knobs")
         got = t(sess, "fk", "set", "config", "--profile", "")
         check(got[:3] == ["base", "exp", "best"] and "cluster-morpho" in got and got.count("cluster") == 1,
               "fk set config --profile <tab>: the profiles, the folder's config once")
