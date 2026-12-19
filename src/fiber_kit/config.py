@@ -135,6 +135,14 @@ def knob_value(name, typ=str, fallback=None, gcfg=None, choices=None, env=None):
     return fallback
 
 
+def knob_switch(name, fallback=False, gcfg=None, env=None):
+    """A 0/1 FK_* switch (environment, then $FK_CONFIG, then `fallback`), read as the runner's _on reads
+    it: 1/on/yes/true and 0/off/no/false, any case; anything else is a KnobError.  YAML 1.2 hands `off`
+    over as the word, so a test like `not in ("", "0")` would take it as on."""
+    v = knob_value(name, str, None, gcfg, env=env)
+    return bool(fallback) if v is None else knob_is_on(name, v, "the environment or $FK_CONFIG")
+
+
 def check_choice_defaults(ap):
     """argparse never checks a `default=` against `choices=`, and these defaults come from FK_* knobs.
     Normalise an off/on spelling and refuse any other value outside the choices, before parsing."""

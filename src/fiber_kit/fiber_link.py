@@ -788,11 +788,16 @@ def main():
     _stages.add_io_aliases(ap, "fiber-link")
     a = ap.parse_args()
     import os as _os
-    if _os.environ.get("FK_LINK_DR_CANDIDATES", "").strip() not in ("", "0"):
-        a.dr_candidates = True
-    if _os.environ.get("FK_LINK_COMPLETE_EDGE", "").strip() not in ("", "0"):
-        a.complete_edge = True
-    _dm = _os.environ.get("FK_LINK_DRIFT_METHOD", "").strip()
+    # Knobs that turn a flag on or name the drift method: the environment, then $FK_CONFIG (a run by
+    # hand reads the yaml too), and a switch read as the runner reads it (off/no/false are off).
+    try:
+        if cfgmod.knob_switch("FK_LINK_DR_CANDIDATES"):
+            a.dr_candidates = True
+        if cfgmod.knob_switch("FK_LINK_COMPLETE_EDGE"):
+            a.complete_edge = True
+        _dm = (cfgmod.knob_value("FK_LINK_DRIFT_METHOD", str, "") or "").strip()
+    except cfgmod.KnobError as e:
+        ap.error(str(e))
     if _dm:
         a.drift_method = _dm
 

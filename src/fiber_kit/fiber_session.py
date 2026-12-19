@@ -2140,8 +2140,7 @@ def add_core_arguments(ap):
                          "projection on the global basis (the feature space the fine split used, before "
                          "its per-chunk reduction), so Klusters can display it.")
     ap.add_argument("--feat-lag", type=int,
-                    default=int(os.environ.get("FK_SESSION_FEAT_LAG") or
-                                (cfgmod.load_global_config() or {}).get("FK_SESSION_FEAT_LAG") or 0),
+                    default=cfgmod.knob_value("FK_SESSION_FEAT_LAG", int, 0),
                     help="FK_SESSION_FEAT_LAG. >0 = fine-split shape features become PC1 sampled at "
                          "-N/0/+N samples plus PC2 (4 per channel) instead of PC1,PC2,PC3.  0 = classic.")
     ap.add_argument("--feat-lag-pc2", type=int, default=1,
@@ -2199,8 +2198,7 @@ def add_core_arguments(ap):
                     help="post-group stage tag for the clu: <base>.clu.<method>.<elec>[.<stage>] "
                          "(default 'fiber_session'); pass --clu-stage '' for an untagged .clu")
     ap.add_argument("--skip-extant", dest="skip_extant", type=int,
-                    default=int(os.environ.get("FK_SESSION_SKIP_EXTANT") or
-                                (cfgmod.load_global_config() or {}).get("FK_SESSION_SKIP_EXTANT") or 0),
+                    default=int(cfgmod.knob_switch("FK_SESSION_SKIP_EXTANT")),
                     help="FK_SESSION_SKIP_EXTANT.  1 = if the destination .clu this run would write "
                          "already exists (--out, else <base>.clu.<out-variant or method>.<elec>"
                          "[.<clu-stage>]), log it and exit before any compute -- a plan re-run "

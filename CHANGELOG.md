@@ -4,6 +4,26 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.149.0] — 0/1 switches read as the runner reads them, and from $FK_CONFIG on a run by hand
+
+### Fixed
+- **`off` turned two fiber-link switches ON.** fiber-link read `FK_LINK_DR_CANDIDATES` and
+  `FK_LINK_COMPLETE_EDGE` with `not in ("", "0")`; the config is read with YAML 1.2 booleans, so
+  `off` / `no` / `false` reach the stages as words, and the runner (`_on`) took them as off and passed no
+  flag while fiber-link turned the switch on.
+- `FK_SESSION_SKIP_EXTANT: off` stopped fiber-session with a ValueError (`int("off")`).
+- Read from the environment only, `FK_LINK_DR_CANDIDATES`, `FK_LINK_COMPLETE_EDGE`, `FK_LINK_DRIFT_METHOD`,
+  `FK_SESSION_SKIP_EXTANT`, `FK_SESSION_FEAT_LAG`, `FK_CHUNKS` and `FK_MORPHO_APICAL` (fiber-morpho drift)
+  ignored `$FK_CONFIG` on a stage run by hand, against what fiber-kit.yaml's header promises.
+
+### Changed
+- `config.knob_switch(name, fallback)`: a 0/1 knob from the environment, then `$FK_CONFIG`, read as
+  `_on` reads it (anything else stops with the knob's name). The seven knobs above go through
+  knob_switch / knob_value.
+- test_knob_switches: every spelling of on and off, from either level; the stages' defaults from a
+  `$FK_CONFIG` alone (fiber-session, fiber-link's knobs, fiber-morpho drift, FK_CHUNKS); and, as the control
+  on new code, no FK_* switch read with `not in ("", "0")` or `== "1"`.
+
 ## [0.148.0] — every knob the code reads is in the shipped yaml again
 
 ### Fixed

@@ -317,7 +317,6 @@ def unshield(state_path, log=print):
 
 def main(argv=None):
     import argparse
-    import os
     ap = argparse.ArgumentParser(prog="fiber_chunks", description="chunk shield for fiber-pipeline (see module doc)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("shield")
@@ -329,7 +328,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     pre = "▸ chunk-shield · "
     if a.cmd == "shield":
-        chunks = parse(a.chunks if a.chunks else os.environ.get("FK_CHUNKS", ""))
+        chunks = parse(a.chunks if a.chunks else (cfgmod.knob_value("FK_CHUNKS", str, "") or ""))
         if chunks is None:
             return 0
         shield(a.session, a.elec, a.variant, a.in_tag, a.out_tag, a.state, chunks, a.chunk_length,

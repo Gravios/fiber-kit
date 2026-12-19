@@ -45,6 +45,7 @@ try:
     from . import session_yaml as sy
     from . import morpho_package as mpkg
     from . import morpho_clu as mcl
+    from . import config as cfgmod
 except ImportError:
     import morpho_geom as mg, morpho_cable as mc, morpho_eap as me
     import morpho_input as mi, morpho_archetype as ma
@@ -61,6 +62,7 @@ except ImportError:
     import session_yaml as sy
     import morpho_package as mpkg
     import morpho_clu as mcl
+    import config as cfgmod
 
 
 # ── shared plumbing ─────────────────────────────────────────────────────────
@@ -2284,7 +2286,7 @@ def main(argv=None):
     dr.add_argument("--nsamp", type=int, default=None); dr.add_argument("--sr", type=float, default=None)
     dr.add_argument("--lo", type=float, default=None, help="the recording's high-pass, Hz (default: ndm_hipass's)")
     dr.add_argument("--hi", type=float, default=None, help="its low-pass, Hz (default: none)")
-    dr.add_argument("--apical", choices=("tip", "surface"), default=os.environ.get("FK_MORPHO_APICAL", "tip"),
+    dr.add_argument("--apical", choices=("tip", "surface"), default=cfgmod.knob_value("FK_MORPHO_APICAL", str, "tip"),
                     help="as in localize, whose stage default is tip (FK_MORPHO_APICAL); the same orientation "
                          "the units were localised with -- the other one gives a wrong, nearly flat trace")
     dr.add_argument("--flip-y", default=None, dest="flip_y", help="as in localize")
