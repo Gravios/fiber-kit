@@ -2,7 +2,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 #  plan_steps.py — unique, addressable names for the steps of a pipeline plan,
 #  and the `fk` command (`fk list`, `fk run`, `fk list profiles` (= `fk list config`), `fk set config`,
-#  `fk completion`).
+#  `fk completion`, completion.py).
 #
 #  A plan may run a stage several times (fiber-kit-exp.yaml runs fiber-realign
 #  three times, fiber-cpos twice), so the stage name does not say WHICH run is
@@ -407,75 +407,21 @@ def _cmd_set(a):
     return _profiles.set_profile(a.profile, a.output, a.force, session=a.session, lineage=a.lineage, name=a.name)
 
 
-COMPLETION_BASH = r"""# bash completion for fk (fiber-kit).  Install:  eval "$(fk completion bash)"   (e.g. in ~/.bashrc)
-# zsh:  autoload -Uz bashcompinit && bashcompinit && eval "$(fk completion bash)"
-_fk_complete() {
-    local cur prev words cword
-    if type _init_completion >/dev/null 2>&1; then
-        _init_completion || return
-    else
-        COMPREPLY=(); cur="${COMP_WORDS[COMP_CWORD]}"; prev="${COMP_WORDS[COMP_CWORD-1]}"
-        words=("${COMP_WORDS[@]}"); cword=$COMP_CWORD
-    fi
-    local cmd="${words[1]}" plan="" i opts="" files=""
-    for ((i = 1; i < ${#words[@]} - 1; i++)); do      # --plan FILE on the line: the step names come from it
-        [[ "${words[i]}" == "--plan" ]] && plan="${words[i+1]}"
-    done
-    local steps=""
-    _fk_steps() { if [[ -n "$plan" ]]; then fk list --names --plan "$plan" 2>/dev/null; else fk list --names 2>/dev/null; fi; }
-    case "$prev" in
-        --plan)              files=yaml ;;
-        --profile|-p)        opts=$(fk list profiles --names 2>/dev/null); files=yaml ;;
-        -o|--output|--session|--final-clu|--clu|--out|--config)  files=any ;;
-        --from|--to)         opts=$(_fk_steps) ;;
-        --method|--variant)  return ;;
-    esac
-    if [[ -z "$opts$files" ]]; then
-        if (( cword == 1 )); then
-            opts="list run set subsession install completion"
-        else
-            case "$cmd" in
-                list)
-                    if (( cword == 2 )); then opts="profiles config $(_fk_steps) --plan --names"
-                    elif [[ "${words[2]}" == "profiles" || "${words[2]}" == "profile" || "${words[2]}" == "config" ]]; then opts="--names"
-                    else opts="$(_fk_steps) --plan --names"; fi ;;
-                run)
-                    if (( cword == 2 )); then opts="1 2 3 4 5 6 7 8 9 10 11 12"
-                    else opts="$(_fk_steps) --from --to --plan --method --profile --config --session --lineage --final-clu --prefix --dry-run -n"; fi ;;
-                set)
-                    if (( cword == 2 )); then opts="config"; else opts="--profile --output --force"; fi ;;
-                completion)
-                    (( cword == 2 )) && opts="bash zsh" ;;
-                install)
-                    if (( cword == 2 )); then opts="klusters-plugin gpu"
-                    elif [[ "${words[2]}" == "gpu" ]]; then opts="--cuda --only --dry-run --check --no-hold --no-torch"
-                    else opts="--dir --force"; files=any; fi ;;
-                subsession)
-                    if (( cword == 2 )); then opts="export clean"
-                    else opts="--clu --clusters --out --variant --seed-tag --no-links --force --quiet"; files=any; fi ;;
-            esac
-        fi
-    fi
-    local reply=""
-    [[ -n "$opts" ]] && reply=$(compgen -W "$opts" -- "$cur")
-    if [[ "$files" == yaml ]]; then
-        reply="$reply"$'\n'"$(compgen -f -X '!*.y*ml' -- "$cur")"$'\n'"$(compgen -d -- "$cur")"
-    elif [[ "$files" == any ]]; then
-        reply="$reply"$'\n'"$(compgen -f -- "$cur")"
-    fi
-    COMPREPLY=($reply)
-}
-complete -F _fk_complete fk
-"""
-
-COMPLETION_ZSH = r"""# zsh completion for fk (fiber-kit): bash's script through bashcompinit.
-# Install:  eval "$(fk completion zsh)"   (e.g. in ~/.zshrc)
-autoload -Uz bashcompinit && bashcompinit
-""" + COMPLETION_BASH
-
-
 def _cmd_completion(a):
-    sys.stdout.write(COMPLETION_ZSH if a.shell == "zsh" else COMPLETION_BASH)
+    """`fk completion [bash|zsh]` prints the script; `fk completion install [--shell S] [--dry-run]` installs it
+    (completion.py: generated from the commands' own parsers, values from the session folder)."""
+    try:
+        from . import completion as comp
+    except ImportError:
+        import completion as comp
+    if a.shell == "install":
+        try:
+            for line in comp.install(a.install_shell, dry_run=a.dry_run):
+                print(line)
+        except ValueError as e:
+            raise PlanError(str(e)) from None
+        return 0
+    sys.stdout.write(comp.completion_script(a.shell, include_stages=not a.fk_only))
     return 0
 
 
@@ -671,8 +617,15 @@ def main(argv=None):
     st.add_argument("--name", default=None, help="the config's name in its file name (default: the profile's), "
                                                  "what `fk run <group> <name>` then takes")
     st.add_argument("-f", "--force", action="store_true", help="overwrite an existing destination")
-    cp = sub.add_parser("completion", help="print the shell completion script: eval \"$(fk completion bash)\"")
-    cp.add_argument("shell", nargs="?", default="bash", choices=["bash", "zsh"])
+    cp = sub.add_parser("completion", help="tab completion for fk and every fiber-* command: `fk completion install` "
+                                           "puts it where the shell finds it; `fk completion bash|zsh` prints it "
+                                           "(eval \"$(fk completion bash)\")")
+    cp.add_argument("shell", nargs="?", default="bash", choices=["bash", "zsh", "install"],
+                    help="print the bash or zsh script, or install it")
+    cp.add_argument("--shell", dest="install_shell", choices=["bash", "zsh"], default=None,
+                    help="install: for this shell (default: the login shell, from $SHELL)")
+    cp.add_argument("-n", "--dry-run", action="store_true", help="install: say what would be written, write nothing")
+    cp.add_argument("--fk-only", action="store_true", help="print: fk alone, not the fiber-* commands")
     ins = sub.add_parser("install", help="fk install klusters-plugin [--dir D] [--force]: install the Klusters "
                                          "plugin descriptor (Recluster with fiber-kit) where Klusters finds it; "
                                          "fk install gpu [--cuda auto|13|12|cpu] [--only cupy,cnn,consensus] "

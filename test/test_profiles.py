@@ -7,7 +7,8 @@
 #   * a profile is named by short name, file name (with/without .yaml) or a path; an unknown one fails;
 #   * `fk set config --profile best` writes ./fiber-kit.yaml, refuses to overwrite without --force,
 #     `fk list config` marks it (exact, then edited); `--names` lists the short names;
-#   * `fk completion bash` / `zsh` is valid bash and completes the subcommands, the profiles and the steps.
+#   * `fk completion bash` / `zsh` is a complete script; bash completes the subcommands, the profiles and the steps
+#     (the rest: test_completion.py).
 import json
 import os
 import re
@@ -293,26 +294,24 @@ def main():
         # completion
         for shell in ("bash", "zsh"):
             r = fk("completion", shell, cwd=tmp)
-            ok = r.returncode == 0 and "complete -F _fk_complete fk" in r.stdout
+            ok = r.returncode == 0 and ("-F _fk_complete fk " in r.stdout if shell == "bash" else "compdef _fiber_kit fk " in r.stdout)
             if shell == "bash" and shutil.which("bash"):
                 ok = ok and subprocess.run(["bash", "-n"], input=r.stdout, capture_output=True, text=True).returncode == 0
             check(ok, f"fk completion {shell} is a complete script" + (" (bash -n ok)" if shell == "bash" else ""))
         if shutil.which("bash"):
-            script = fk("completion", "bash", cwd=tmp).stdout
-            # a stand-in `fk` on PATH for the script's own calls
-            with open(os.path.join(tmp, "fk"), "w") as fh:
-                fh.write("#!/bin/bash\nexec " + sys.executable + " -c 'from fiber_kit.plan_steps import main; import sys; "
-                         "sys.exit(main(sys.argv[1:]))' \"$@\"\n")
-            os.chmod(os.path.join(tmp, "fk"), 0o755)
-            drive = script + '''
+            script = fk("completion", "bash", "--fk-only", cwd=tmp).stdout   # the script makes no calls to fk
+            sp = os.path.join(tmp, "fk-completion.bash")
+            with open(sp, "w") as fh:
+                fh.write(script)
+            drive = f"source {sp}\n" + '''
 t() { COMP_WORDS=("$@"); COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 )); COMP_LINE="$*"; COMP_POINT=${#COMP_LINE}
       COMPREPLY=(); _fk_complete; echo "${COMPREPLY[*]}"; }
 t fk ""; t fk set ""; t fk set config --profile ""; t fk run 6 --from ""; t fk list ""
 '''
-            env = dict(os.environ, PATH=tmp + os.pathsep + os.environ.get("PATH", ""), PYTHONPATH=os.path.join(ROOT, "src"))
+            env = {k: v for k, v in os.environ.items() if k != "FK_CONFIG"}
             r = subprocess.run(["bash", "-c", drive], cwd=tmp, env=env, capture_output=True, text=True)
             lines = r.stdout.splitlines()
-            check(len(lines) == 5 and lines[0].split() == ["list", "run", "set", "subsession", "install", "completion"], f"completes the subcommands ({lines[:1]})")
+            check(len(lines) == 5 and lines[0].split() == ["list", "run", "set", "completion", "install", "subsession"], f"completes the subcommands ({lines[:1]})")
             check(len(lines) == 5 and lines[1] == "config", "completes `fk set` -> config")
             check(len(lines) == 5 and lines[2].split()[:3] == ["base", "exp", "best"], f"completes --profile with the profiles ({lines[2:3]})")
             check(len(lines) == 5 and "psame-mine" in lines[3].split() and "unmix" in lines[3].split(),

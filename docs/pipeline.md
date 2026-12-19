@@ -280,10 +280,23 @@ fk run 5                               # the whole plan (same as fiber-pipeline 
 fk run 5 --session <sub> --final-clu <sub>.clu.5   # the plan on a sub-session (see "Reclustering a selection")
 fk run 5 --prefix test1_               # the plan with test1_ before every tag it writes: test1_fc_session ... test1_fc_rc_xcm
 fk list --prefix test1_                # the steps with the tags such a run uses
-eval "$(fk completion bash)"           # tab completion for all of the above (zsh: fk completion zsh)
+fk completion install                  # tab completion for fk and every fiber-* command (bash or zsh, see below)
 fiber-pipeline 5 fiber-realign-2       # run ONE plan step (its plan in/out/params)
 fiber-pipeline 5 --from fiber-cpos-2   # the plan from that step on (--to <step> ends a span)
 ```
+
+**Tab completion** (0.141.0): `fk completion install` writes a script for the login shell (bash:
+`~/.local/share/bash-completion/completions/fk` and a link per command; zsh: `~/.zfunc/_fk` and the
+`fpath` line in `~/.zshrc` before compinit); `fk completion bash|zsh` prints it instead
+(`eval "$(fk completion bash)"`). The script is generated from the commands' own parsers, so it
+knows every command, subcommand, option and choice of the fiber-kit that made it: run
+`fk completion install` again after an update. A tab runs no Python. The values come from the
+session folder (the folder of `--session`, `--base` or the session argument on the line, else the
+current one): electrode groups (from `.res` / `.clu` names and `units/probe_*/spk_group_*`), session
+bases (`<base>.yaml`), methods before the group and stage tags after it (from the `.clu` names;
+backups and tables left out), the plan's step ids, names and once-run stages (from `--plan`,
+`--config`, `$FK_CONFIG`, the config named on the line, `./fiber-kit.yaml`, else the folder's only
+`<session>.fk.<name>.yaml`), the profiles and the folder's configs, and for `fk run` every `--FK_` knob.
 
 **Keeping runs apart: `--prefix P`** (`fk run`, `fiber-pipeline`; plans only) puts P before every stage tag
 the plan writes -- each step's `out:`, and each `in:` / `units:` / `cpos:` / `drift:` that names one -- so

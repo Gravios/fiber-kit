@@ -4,6 +4,26 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.141.0] — tab completion for fk and every fiber-* command, generated from their parsers
+
+### Added
+- `fiber_kit/completion.py`: `fk completion bash|zsh` prints a script made from the commands' own argparse
+  parsers (captured without running a stage, as fiber-plan-edit does): fk with its subcommands
+  (`fk subsession` with its own parser) and every fiber-* command whose parser can be captured (77 of 81;
+  the GUIs without Qt and the bash scripts complete file names).  A tab runs no Python: groups, session
+  bases, methods, stage tags, the plan's steps, the profiles and the folder's configs come from the session
+  folder by globs and awk, `fk run --FK_<knob>` from the knobs of the shipped profiles.  zsh gets a native
+  script (`#compdef`, descriptions); bash one function for all commands.
+- `fk completion install [--shell bash|zsh] [-n]`: puts the script where the shell finds it (bash:
+  bash-completion's per-user folder and a link per command, a sourcing line only without bash-completion 2
+  or on macOS; zsh: `~/.zfunc/_fk` and the fpath line before compinit), a backup of a startup file before
+  its first change.  Modelled on FreeDLC's `fdlc completion`.
+- test/test_completion.py: the scripts parse (bash, zsh), the awk step list equals plan_steps' for every
+  shipped profile and a block-style plan, completions in a session folder and an empty one (control), install.
+
+### Changed
+- `fk completion` no longer calls `fk list` at every tab (the old script started Python per key press).
+
 ## [0.140.0] — the drift in fiber-autosort, fiber-morpho-drift as a stage, the `cluster-morpho` profile
 
 ### Added
