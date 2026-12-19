@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.149.0-orange)
+![version](https://img.shields.io/badge/version-0.150.0-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -53,7 +53,7 @@ The narrative sections below are the overview.  Exhaustive per-stage / per-param
   alternative drift linkers (`fiber-backbone-link`, `fiber-xcorr-merge`), the matching methods
   ("band matching"), and how to run stages/plans with `fiber-pipeline`.
 - **[docs/stages.md](docs/stages.md)** — every `fiber-*` stage with all its positionals, flags,
-  defaults and choices (generated from the argument parsers — ~36 stages, ~700 parameters).
+  defaults and choices (generated from the argument parsers — every fiber-* command, about 2000 options).
 - **[docs/config.md](docs/config.md)** — every `FK_*` configuration knob, grouped by stage.
 - **[docs/methods.md](docs/methods.md)** — the core primitives: energy-scaled median±σ band overlap,
   the Omlor–Giese drift-warp veto, waveform complexity, and the refractory cross-correlogram gate.

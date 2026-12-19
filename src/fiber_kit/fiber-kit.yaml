@@ -22,7 +22,9 @@
 #  Structural data-flow flags (--method, --*-stage, --variants, --out-tag) are NOT exposed:
 #  they define the file-naming contract, not tuning.
 #
-#  Each comment gives:  DEFAULT | useful RANGE | the reasoning.
+#  Each comment gives:  DEFAULT | useful RANGE | the reasoning.  In the FIBER-INTRACHUNK section the first
+#  column is the `recommended` profile's value, which the pipeline runs (IntrachunkConfig's own default
+#  can differ: FK_INTRA_GATE is band there).
 #  The plan (0.72.0, the embedded pipeline below): the COLLISION plan, as in fiber-kit-exp.yaml:
 #    fiber-flag-artifacts -> fiber-flag-collisions -> fiber-session -> fiber-polish -> fiber-clean
 #    -> fiber-xcorr-merge -> fiber-unmix  [-> fiber-recluster -> fiber-xcorr-merge, since 0.87.1]
@@ -522,7 +524,7 @@ FK_PEEL_BURST_FOOT_LO:   0        # 0 | 0.75-0.88.  BURST pass after the anneal:
 # These FK_INTRA_* keys are the typed
 # IntrachunkConfig (config.py).  Set here, they OVERRIDE the <session>.yaml fiber_kit.intrachunk
 # section.  Values below are the `recommended` profile the pipeline runs.
-FK_INTRA_GATE:           cfiber   # cfiber | band | cosine | mmd | kcov.  Shape gate.  cfiber (default, affine-invariant)
+FK_INTRA_GATE:           cfiber   # cfiber | band | cosine | mmd | kcov.  Shape gate.  cfiber (recommended, affine-invariant)
                                   #   replaces the mutual-centre-dependent cosine and self-calibrates from the split-half
                                   #   null; marginally better on the hard look-alike subset (cosine>0.85) -- the regime that
                                   #   matters under drift.  band = energy-scaled median+/-sigma band-overlap (the exp

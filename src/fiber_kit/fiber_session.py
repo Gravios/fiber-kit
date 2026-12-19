@@ -2129,7 +2129,7 @@ def add_core_arguments(ap):
     ap.add_argument("--method", default="stderiv", help="extraction method tag in the .fibers filename")
     ap.add_argument("--out-variant", default=None,
                     help="ALSO write .clu/.clc/.clp under this variant token, in addition to the "
-                         "--method-named copies.  READS are unaffected (the .pca basis and .spk still "
+                         "copies named by --method.  READS are unaffected (the .pca basis and .spk still "
                          "resolve under --method), so an alias like stderiv_C5_D34 can name a feature "
                          "space without needing its own basis or waveform file.")
     ap.add_argument("--emit-pca", action="store_true",
@@ -3008,7 +3008,7 @@ def main():
     # ── optional ALIAS copies under a second variant token ──
     #   Klusters resolves .fet/.clu/.spk by the SAME token, so viewing a clustering in a differently
     #   named feature space needs the clu under that name too.  Written as a copy rather than a move:
-    #   the --method-named artifacts stay canonical and keep their real chain of custody.
+    #   the artifacts named by --method stay canonical and keep their real chain of custody.
     alias_paths = {}
     if a.out_variant and not a.out:
         if a.emit_hierarchy:

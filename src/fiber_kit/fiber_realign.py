@@ -1033,7 +1033,7 @@ def main(argv=None):
                          "Pass a tag only if you want a side-by-side copy, e.g. --out-tag realigned")
     ap.add_argument("--variant", default="",
                     help="feature variant the .clu/.spk/.fet adhere to (e.g. stderiv_C5): drives which "
-                         ".spk is aligned and which .fet is refreshed, OVERRIDING the --clu-name inference. "
+                         ".spk is aligned and which .fet is refreshed, OVERRIDING the variant inferred from the .clu name. "
                          "The pipeline hard-codes 'stderiv' in the clu path, so a custom-sdiffPairs session "
                          "(stderiv_C5) needs this to name its real variant instead of leaning on "
                          "family-matching.  The .res stays the single shared copy (resolve_any).  "

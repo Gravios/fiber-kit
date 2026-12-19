@@ -222,7 +222,7 @@ def main():
     ap.add_argument("--sr", type=float, default=32552.0)
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--chunk-min", type=float, help="drift chunk duration in minutes")
-    g.add_argument("--n-chunks", type=int, help="drift: fixed number of chunks (default 6)")
+    g.add_argument("--n-chunks", type=int, help="drift: fixed number of chunks (default 6; with --eap 12-minute chunks instead)")
     ap.add_argument("--n-energy", type=int, default=5, help="adapt: number of energy bins")
     ap.add_argument("--energy-variant", help="variant whose energy defines the adapt bins "
                                              "(default: standard if present, else the first)")

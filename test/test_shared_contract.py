@@ -124,21 +124,21 @@ def main():
                f"{name}: {h}" + ("" if mine["vectors"].get(name) == h
                                  else f" (contract.yaml says {mine['vectors'].get(name)})"))
 
-    fk = os.environ.get("NS3_ROOT")
-    if not fk:
+    ns3 = os.environ.get("NS3_ROOT")
+    if not ns3:
         print("\nNS3_ROOT not set: neurosuite-3 not compared.  To compare:\n"
               "    NS3_ROOT=/path/to/neurosuite-3 python3 test/test_shared_contract.py")
     else:
-        print(f"\nAgainst neurosuite-3 at {fk}:")
+        print(f"\nAgainst neurosuite-3 at {ns3}:")
         for name, rel in sorted(SHARED.items()):
-            theirs = os.path.join(fk, rel)
+            theirs = os.path.join(ns3, rel)
             if not os.path.exists(theirs):
                 report(False, f"{name}: not at {theirs}")
                 continue
             mine_file = os.path.join(HERE, name)
             if os.path.exists(mine_file):
                 report(md5(mine_file) == md5(theirs), f"{name}: identical")
-        theirs_path = os.path.join(fk, "contract.yaml")
+        theirs_path = os.path.join(ns3, "contract.yaml")
         if not os.path.exists(theirs_path):
             report(False, f"neurosuite-3 has no contract.yaml at {theirs_path}")
         else:
@@ -151,7 +151,7 @@ def main():
                 (mr, mw), (tr, tw) = mine["formats"][name], theirs["formats"][name]
                 report(tr >= mw, f"{name}: neurosuite-3 reads up to v{tr}, fiber-kit writes v{mw}")
                 report(mr >= tw, f"{name}: fiber-kit reads up to v{mr}, neurosuite-3 writes v{tw}")
-        check_reserved_ids(os.path.join(fk, TYPES_H))
+        check_reserved_ids(os.path.join(ns3, TYPES_H))
 
     print(f"\n{'FAIL' if bad else 'PASS'}: {bad} problem(s)")
     return 1 if bad else 0

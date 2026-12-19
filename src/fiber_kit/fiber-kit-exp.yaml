@@ -21,7 +21,9 @@
 #  Structural data-flow flags (--method, --*-stage, --variants, --out-tag) are NOT exposed:
 #  they define the file-naming contract, not tuning.
 #
-#  Each comment gives:  DEFAULT | useful RANGE | the reasoning.
+#  Each comment gives:  DEFAULT | useful RANGE | the reasoning.  In the FIBER-INTRACHUNK section the first
+#  column is the `recommended` profile's value, which the pipeline runs (IntrachunkConfig's own default
+#  can differ).
 #  Plan order (the embedded pipeline below: the COLLISION plan, since 0.72.0):
 #    fiber-flag-artifacts -> fiber-flag-collisions -> fiber-session (+ its end-of-run realign)
 #      -> fiber-polish (each cluster realigned on its two largest channels) -> fiber-clean

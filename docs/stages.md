@@ -196,7 +196,7 @@ Positional: `session`, `group`
 | `--no-link` | flag (off) |  |
 | `--n-grid` | `40` |  |
 | `--method` | `stderiv` | extraction method tag in the .fibers filename |
-| `--out-variant` | — | ALSO write .clu/.clc/.clp under this variant token, in addition to the --method-named copies. READS are unaffected (the .pca basis and .spk still resolve under --method), so an alias like stderiv_C5_D34 can name a feature space without needing its own basis or waveform file. |
+| `--out-variant` | — | ALSO write .clu/.clc/.clp under this variant token, in addition to the copies named by --method. READS are unaffected (the .pca basis and .spk still resolve under --method), so an alias like stderiv_C5_D34 can name a feature space without needing its own basis or waveform file. |
 | `--emit-pca` | flag (off) | with --emit-fet: also write <base>.pca.<out-variant or method>.<elec>, the basis the .fet is the projection of, so Klusters can realign/reproject in that space |
 | `--emit-fet` | flag (off) | write <base>.fet.<out-variant or method>.<elec> -- the FULL-WIDTH session-wide projection on the global basis (the feature space the fine split used, before its per-chunk reduction), so Klusters can display it. |
 | `--feat-lag` | `0` | FK_SESSION_FEAT_LAG. >0 = fine-split shape features become PC1 sampled at -N/0/+N samples plus PC2 (4 per channel) instead of PC1,PC2,PC3. 0 = classic. |
@@ -332,7 +332,7 @@ Positional: `session`, `group`
 | `--fil` | — | filtered signal path (default <base>.fil) |
 | `--variants` | — | 'all' = every base-rate waveform variant with a .spk for the group (+ the --variant's waveform token; a super-sampled _U<factor> space is never written by a commit -- Klusters' Sync Feature Spaces or ndm_extractspikes --supersample rebuilds it); or a comma list of feature spaces to refresh from .fil (default: standard + stderiv if present). Each is re-derived from the re-extracted raw window: standard=raw; stderiv=SDIFF_ALLPAIRS+temporal-diff; stderiv_C4/_C5 use the session's own spikeDetection.channelGroups[N].sdiffPairs pattern (partner map / reference sets); then projected onto its .pca |
 | `--out-stage` (`--out-tag`, `--out`) | `""` | stage tag for committed outputs (default: empty -> overwrite the canonical .res/.clu/.spk/.fet[.<variant>].<group> in place; the realign IS the commit). Pass a tag only if you want a side-by-side copy, e.g. --out-tag realigned |
-| `--variant` | `""` | feature variant the .clu/.spk/.fet adhere to (e.g. stderiv_C5): drives which .spk is aligned and which .fet is refreshed, OVERRIDING the --clu-name inference. The pipeline hard-codes 'stderiv' in the clu path, so a custom-sdiffPairs session (stderiv_C5) needs this to name its real variant instead of leaning on family-matching. The .res stays the single shared copy (resolve_any). (FK_REALIGN_VARIANT) |
+| `--variant` | `""` | feature variant the .clu/.spk/.fet adhere to (e.g. stderiv_C5): drives which .spk is aligned and which .fet is refreshed, OVERRIDING the variant inferred from the .clu name. The pipeline hard-codes 'stderiv' in the clu path, so a custom-sdiffPairs session (stderiv_C5) needs this to name its real variant instead of leaning on family-matching. The .res stays the single shared copy (resolve_any). (FK_REALIGN_VARIANT) |
 | `--out-variant` | — | variant the .res/.clu adhere to (default: inferred from --clu, e.g. stderiv; falls back to standard). There is one .res/.clu under this variant; .spk/.fet are written per feature space in --variants (standard raw, stderiv transform) |
 | `--emit-clu` | flag (off) | re-emit the (label-unchanged) clu next to the committed .res/.spk/.fet so the set opens in Klusters as a unit (default on) |
 | `--no-emit-clu` | flag (on) | do NOT write the clu. Use when the input --clu is a stage-tagged clu but the outputs commit canonically (--out-tag ''): re-emitting would overwrite the BASE .clu.<variant>.<group> with this stage's labels. The stage clu already exists and its labels are unchanged, so skipping the write keeps the base over-cluster intact. |
@@ -3119,7 +3119,7 @@ Positional: `base`, `elec`
 | `--nchan` | — |  |
 | `--sr` | `32552.0` |  |
 | `--chunk-min` | — | drift chunk duration in minutes |
-| `--n-chunks` | — | drift: fixed number of chunks (default 6) |
+| `--n-chunks` | — | drift: fixed number of chunks (default 6; with --eap 12-minute chunks instead) |
 | `--n-energy` | `5` | adapt: number of energy bins |
 | `--energy-variant` | — | variant whose energy defines the adapt bins (default: standard if present, else the first) |
 | `--max-per` | `800` |  |
@@ -3468,7 +3468,7 @@ Positional: `session`, `group`
 | `--no-link` | flag (off) |  |
 | `--n-grid` | `40` |  |
 | `--method` | `stderiv` | extraction method tag in the .fibers filename |
-| `--out-variant` | — | ALSO write .clu/.clc/.clp under this variant token, in addition to the --method-named copies. READS are unaffected (the .pca basis and .spk still resolve under --method), so an alias like stderiv_C5_D34 can name a feature space without needing its own basis or waveform file. |
+| `--out-variant` | — | ALSO write .clu/.clc/.clp under this variant token, in addition to the copies named by --method. READS are unaffected (the .pca basis and .spk still resolve under --method), so an alias like stderiv_C5_D34 can name a feature space without needing its own basis or waveform file. |
 | `--emit-pca` | flag (off) | with --emit-fet: also write <base>.pca.<out-variant or method>.<elec>, the basis the .fet is the projection of, so Klusters can realign/reproject in that space |
 | `--emit-fet` | flag (off) | write <base>.fet.<out-variant or method>.<elec> -- the FULL-WIDTH session-wide projection on the global basis (the feature space the fine split used, before its per-chunk reduction), so Klusters can display it. |
 | `--feat-lag` | `0` | FK_SESSION_FEAT_LAG. >0 = fine-split shape features become PC1 sampled at -N/0/+N samples plus PC2 (4 per channel) instead of PC1,PC2,PC3. 0 = classic. |

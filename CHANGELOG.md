@@ -4,6 +4,20 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.150.0] — help texts that named options no parser has, and other small corrections
+
+### Fixed
+- fiber-realign `--variant`: "OVERRIDING the --clu-name inference" -- there is no --clu-name; it is the
+  variant inferred from the .clu name.
+- fiber-session / fiber-stochastic `--out-variant`: "the --method-named copies" -> "the copies named by
+  --method" (no such option).
+- fiber-template `--n-chunks`: the default is 6 chunks, or 12-minute chunks with `--eap`.
+- README: docs/stages.md covers every fiber-* command, about 2000 options (it said ~36 stages, ~700).
+- fiber-kit.yaml / fiber-kit-exp.yaml: the header says that in the FIBER-INTRACHUNK section the first
+  column is the `recommended` value (IntrachunkConfig's own default can differ); fiber-kit.yaml's
+  FK_INTRA_GATE says "cfiber (recommended, ...)", not "(default, ...)" -- the code's default is band.
+- test_shared_contract: the neurosuite-3 checkout is `ns3`, not `fk`.
+
 ## [0.149.0] — 0/1 switches read as the runner reads them, and from $FK_CONFIG on a run by hand
 
 ### Fixed
