@@ -1668,6 +1668,35 @@ FK_LOWMIX_NOVEL:         noise    # noise | keep.  noise = novel groups to clust
 FK_LOWMIX_SEED:          0
 FK_LOWMIX_SIGNAL:        ""       # "" = <session>.fil | path.  The continuous filtered int16 file fiber-lowmix measures
                                   #   the noise on (fiber-pipeline passes it as --signal).
+# ============================================================================
+#  FIBER-AUTOSORT -- group the small fragments whose median waveforms agree  (plan step after fiber-lowmix
+#  in the `cluster` profile, 0.139.0).  Each knob is the default of the flag in brackets; the values are
+#  the stage's own defaults.  Measured on g7 0316 -e: precision 1.00 / recall 0.49 at THR 0.12.
+# ============================================================================
+FK_AUTOSORT_MIN_N:       10       # 10 (--min-n).  Smallest cluster that is compared.
+FK_AUTOSORT_MAX_DEPTH:   0        # 0 | ADC units (--max-depth).  Clusters whose median trough is deeper are left as
+                                  #   they are; 0 = all.
+FK_AUTOSORT_CHANNELS:    ""       # "" | 1,2,3 (--channels).  Channels compared, 1-based within the group; "" = the
+                                  #   TOP_CH deepest of the larger median.
+FK_AUTOSORT_TOP_CH:      3        # 3 (--top-ch).  Channels compared when CHANNELS is "".
+FK_AUTOSORT_HALF_WIN:    8        # 8 (--half-win).  Samples each side of the trough compared.
+FK_AUTOSORT_MAX_SHIFT:   2.0      # 2.0 (--max-shift).  Largest realignment shift, samples.
+FK_AUTOSORT_PRUNE_K:     3.0      # 3.0 | 0 = none (--prune-k).  Spikes beyond median + k x 1.4826 MAD of the
+                                  #   realignment residual are left out of the median (no spike is dropped).
+FK_AUTOSORT_THR:         0.12     # 0.12 | 0.12-0.20 (--thr).  Largest relative difference of two medians that merge
+                                  #   (recall 0.49 / 0.66 / 0.79 at 0.12 / 0.16 / 0.20).
+FK_AUTOSORT_MIN_RATIO:   0.75     # 0.75 (--min-ratio).  Smallest trough ratio of two medians that merge.
+FK_AUTOSORT_VETO_K:      4.0      # 4.0 | 0 = no veto (--veto-k).  A channel outside the comparison vetoes a merge
+                                  #   above this many standard errors ...
+FK_AUTOSORT_VETO_FRAC:   0.25     # 0.25 (--veto-frac).  ... and above this fraction of the larger trough.
+FK_AUTOSORT_MAX_SPIKES:  3000     # 3000 (--max-spikes).  Spikes per cluster or group its median is taken on.
+FK_AUTOSORT_SKIP:        "0,1"    # "0,1" (--skip).  Clusters left as they are (noise).
+FK_AUTOSORT_JOBS:        1        # 1 | 0 = one per core (--jobs).  Processes for the first realignment pass.
+FK_AUTOSORT_SEED:        0        # 0 (--seed).
+FK_AUTOSORT_DRIFT:       ""       # "" | path | tag (--drift).  Correct every spike for the shank's drift first: a
+                                  #   fiber-morpho drift table, or the tag of the sort it was measured on.
+FK_AUTOSORT_DRIFT_MISSING: error  # error | skip (--drift-missing).  A DRIFT table that is not there stops the stage,
+                                  #   or the stage runs without it.
 
 
 # ============================================================================
@@ -1967,3 +1996,12 @@ FK_MORPHO_PACK_ACTIVE:   0.15     # Share of the pyramidal cells firing at any o
 FK_MORPHO_PACK_EVER:     1        # Share of the pyramidal cells that fire at all in the session (not seeded; seeded, the share is found).
 FK_MORPHO_PACK_INTER_DENSITY: 10000 # Interneuron somata per mm3 (assumed).
 FK_MORPHO_PACK_MATCH:    ""       # Not seeded: N@K, the noise is set so that N cells reach K sds.
+# ============================================================================
+#  FIBER-MORPHO-DRIFT -- the shank's drift from the units' fitted places  (plan step of the
+#  `cluster-morpho` profile, 0.140.0).  Each knob is the default of the flag in brackets.
+# ============================================================================
+FK_MORPHO_DRIFT_MAX_RMSE: 0.07    # 0.07 (--max-rmse).  Units whose localize fit is worse are not used.
+FK_MORPHO_DRIFT_MIN_UNIT_SPIKES: 400 # 400 (--min-unit-spikes).  A unit needs this many spikes to be used.
+FK_MORPHO_DRIFT_MIN_SPIKES: 20    # 20 (--min-spikes).  Spikes of a unit a time window needs to use it.
+FK_MORPHO_DRIFT_SCALES:  "30,60,120,300,900" # (--scales).  Window lengths, s; the shortest is the bin.
+FK_MORPHO_DRIFT_RANGE:   40.0     # 40 (--range).  Largest shift tried, um.

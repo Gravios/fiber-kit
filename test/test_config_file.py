@@ -16,6 +16,7 @@
 """
 import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -171,7 +172,9 @@ def main():
         ic.set_profile("cluster", os.path.join(leg, "fiber-kit.yaml"), err=io.StringIO(), out=io.StringIO())
         a = fk("run", "7", "--dry-run", cwd=leg); b = fk("run", "7", "cluster", "--dry-run", cwd=leg)
         check(a.returncode == 0 and "fiber-cluster rat02 7" in a.stdout and "config " not in a.stderr and "signal base" not in a.stderr, "a folder with ./fiber-kit.yaml alone runs as before, without a word")
-        check(b.returncode == 0 and "step 1/4" in b.stdout and "step 2/4" not in b.stdout, "and there `fk run 7 cluster` is still the plan step named cluster")
+        nsteps = re.search(r"step 1/(\d+) · cluster", b.stdout)          # the cluster plan's length is the profile's business
+        check(b.returncode == 0 and nsteps is not None and f"step 2/{nsteps.group(1)}" not in b.stdout,
+              "and there `fk run 7 cluster` is still the plan step named cluster")
         check(cfgmod.load_global_config(os.path.join(leg, "fiber-kit.yaml")).get("FK_CLUSTER_REASSIGN") == "cnn", "load_global_config(path) is unchanged")
 
     print("\n%s" % ("ALL OK" if not fails else f"{fails} FAILED"))

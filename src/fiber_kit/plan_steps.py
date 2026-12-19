@@ -632,7 +632,7 @@ def _cmd_subsession(a):
     return fss.main(a.rest)
 
 
-FK_COMMANDS = ("list", "run", "set", "completion", "install", "subsession", "ls", "copy", "diff", "clean",
+_FK_COMMANDS = ("list", "run", "set", "completion", "install", "subsession", "ls", "copy", "diff", "clean",
                "status", "knob", "doctor", "version", "help")
 LIST_NOUNS = ("steps", "profiles", "profile", "config", "stages", "knobs", "groups")
 
@@ -695,7 +695,7 @@ def _cmd_help(topic, ap):
         other = [n for n, _ in console_scripts() if n.startswith("fiber") and n not in plan]
         print("\nother commands: " + ", ".join(n[6:] if n.startswith("fiber-") else n for n in other))
         return 0
-    if topic in FK_COMMANDS and topic != "help":
+    if topic in _FK_COMMANDS and topic != "help":
         return main([topic, "-h"])
     ent = stage_entry(topic)
     if ent is None:
@@ -810,7 +810,7 @@ def main(argv=None):
     # parameters arrive this way); pulled out before argparse sees them, exported for the run.
     argv = list(sys.argv[1:] if argv is None else argv)
     # `fk <stage> ...` runs the stage; `fk help [topic]`
-    if argv and argv[0] not in FK_COMMANDS and not argv[0].startswith("-"):
+    if argv and argv[0] not in _FK_COMMANDS and not argv[0].startswith("-"):
         ent = stage_entry(argv[0])
         if ent is not None:
             return run_stage(ent, argv[1:])

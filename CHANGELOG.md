@@ -4,6 +4,17 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.148.0] — every knob the code reads is in the shipped yaml again
+
+### Fixed
+- `tools/gen_config_doc.py --check` (part of `test/run_all.py`) failed since 0.139.0: the
+  `FK_AUTOSORT_*` (17) and `FK_MORPHO_DRIFT_*` (5) knobs were read but listed in no shipped yaml, so
+  docs/config.md lacked them. They are in fiber-kit-exp.yaml now, with the stages' own defaults (no run
+  changes), and so in fiber-kit-best.yaml, fiber-kit-klusters.yaml and docs/config.md.
+- plan_steps' tuple of fk's commands is `_FK_COMMANDS`: as `FK_COMMANDS` the check took it for a knob.
+- test_config_file expected the `cluster` profile's plan to have 4 steps; it has 7 since 0.139.0 (lowmix,
+  autosort, morpho), so `fk run 7 cluster` was counted wrong. The test reads the length from the output.
+
 ## [0.147.0] — fk install completion
 
 ### Changed
