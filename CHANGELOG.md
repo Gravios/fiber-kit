@@ -4,6 +4,29 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.145.0] — fk keeps the shared command-line lexicon (cli-lexicon 1)
+
+fk follows [cli-lexicon](https://github.com/Gravios/cli-lexicon)'s LEXICON.md, the vocabulary fk, ndm, fdlc
+and mufasa share, and depends on it (no dependencies of its own) for the completion engine and the doctor
+report.
+
+### Added
+- `fk version [--json]`: fiber-kit's version, the runner's, the contract number with neurosuite-3, the
+  lexicon kept and the cli-lexicon package.
+- `--json` on `fk list`, `fk ls`, `fk status`, `fk doctor`.
+- `fk list steps|profiles|stages|knobs|groups` (`fk list` alone = steps; `stages` = `fk ls`; `knobs` =
+  `fk knob --names`).
+- `-s` for `--session` on every fk subcommand.
+- `cli-lexicon.toml` (tool fk, context session, lexicon 1) and test/test_cli_lexicon.py: `cli-lexicon check`
+  on fk's parser has no error; -p for --profile is one (the control).
+
+### Changed
+- **`fk set config`: `-p` is gone** (the lexicon reserves it for `--project`): write `--profile NAME`.
+  `-o/--output` is `-o/--out` (`--output` still works).
+- `fk completion` is made by cli-lexicon's engine (`cli_lexicon.completion`): the same completions; the zsh
+  entry function is `_fk_main`; the scripts' header is `… completion for fiber-kit <version> (fk)`.
+- `fk doctor` reports through `cli_lexicon.report` (the same lines; `--json`).
+
 ## [0.144.0] — fk <stage>, fk help
 
 ### Added

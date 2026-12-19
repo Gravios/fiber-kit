@@ -23,7 +23,7 @@ def check(cond, what):
 
 
 def fk(*args):
-    env = dict(os.environ, PYTHONPATH=os.path.join(ROOT, "src"))
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(x for x in (os.path.join(ROOT, "src"), os.environ.get("PYTHONPATH", "")) if x))
     return subprocess.run([sys.executable, "-c", "import sys; from fiber_kit.plan_steps import main; "
                            "sys.exit(main(sys.argv[1:]))", *args], capture_output=True, text=True, env=env)
 

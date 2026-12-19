@@ -44,7 +44,7 @@ def read(path):
 
 
 def fk(*args, cwd=None):
-    env = dict(os.environ, PYTHONPATH=os.path.join(ROOT, "src"))
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(x for x in (os.path.join(ROOT, "src"), os.environ.get("PYTHONPATH", "")) if x))
     return subprocess.run([sys.executable, "-c", "from fiber_kit.plan_steps import main; import sys; "
                            "sys.exit(main(sys.argv[1:]))", *args], cwd=cwd, env=env, capture_output=True, text=True)
 
@@ -294,7 +294,7 @@ def main():
         # completion
         for shell in ("bash", "zsh"):
             r = fk("completion", shell, cwd=tmp)
-            ok = r.returncode == 0 and ("-F _fk_complete fk " in r.stdout if shell == "bash" else "compdef _fiber_kit fk " in r.stdout)
+            ok = r.returncode == 0 and ("-F _fk_complete fk " in r.stdout if shell == "bash" else "compdef _fk_main fk " in r.stdout)
             if shell == "bash" and shutil.which("bash"):
                 ok = ok and subprocess.run(["bash", "-n"], input=r.stdout, capture_output=True, text=True).returncode == 0
             check(ok, f"fk completion {shell} is a complete script" + (" (bash -n ok)" if shell == "bash" else ""))
@@ -316,8 +316,8 @@ t fk ""; t fk set ""; t fk set config --profile ""; t fk run 6 --from ""; t fk l
             check(len(lines) == 5 and lines[2].split()[:3] == ["base", "exp", "best"], f"completes --profile with the profiles ({lines[2:3]})")
             check(len(lines) == 5 and "psame-mine" in lines[3].split() and "unmix" in lines[3].split(),
                   "completes --from with the plan's step names")
-            check(len(lines) == 5 and lines[4].split()[:2] == ["profiles", "config"] and "session" in lines[4].split(),
-                  "completes `fk list` with profiles, config + steps")
+            check(len(lines) == 5 and lines[4].split()[:6] == ["steps", "profiles", "config", "stages", "knobs", "groups"] and "session" in lines[4].split(),
+                  "completes `fk list` with its nouns + steps")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f"test_profiles: {'PASS' if not fails else 'FAIL'} ({fails} failed)")

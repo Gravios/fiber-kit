@@ -17,6 +17,7 @@
 #    fk clean TAG ... [-g G ...] --yes   delete a stage's files (the curated sort is kept unless --force)
 # ─────────────────────────────────────────────────────────────────────────────
 import glob
+import json
 import os
 import re
 import shutil
@@ -146,14 +147,12 @@ def _read_ids(path):
 
 
 # ── fk ls ────────────────────────────────────────────────────────────────────
-def cmd_ls(base, groups=(), method=None, out=sys.stdout):
+def stage_rows(base, groups=(), method=None):
+    """One dict per stage .clu: group, method, stage, spikes, clusters, kept, tree, reports, curated, path,
+    modified (ISO)."""
     files = scan(base)
     clus = [f for f in files if f.type == "clu" and not f.suffix and (not groups or f.group in groups)
             and (method is None or f.method == method)]
-    out.write(f"session base: {base}\n")
-    if not clus:
-        out.write("no .clu files" + (f" for group(s) {', '.join(map(str, groups))}" if groups else "") + "\n")
-        return 1
     have = {(f.type, f.method, f.group, f.tag) for f in files if not f.suffix}
     nrep = {}
     for f in files:
@@ -165,20 +164,47 @@ def cmd_ls(base, groups=(), method=None, out=sys.stdout):
         for f in sorted((x for x in clus if x.group == g), key=lambda x: os.path.getmtime(x.path)):
             try:
                 ids = _read_ids(f.path)
-                n, k, kept = ids.size, np.unique(ids).size, np.unique(ids[ids > 1]).size
+                n, k, kept = int(ids.size), int(np.unique(ids).size), int(np.unique(ids[ids > 1]).size)
             except (OSError, ValueError):
                 n = k = kept = -1
-            hier = "clc" if ("clc", f.method, g, f.tag) in have and ("clp", f.method, g, f.tag) in have else ""
-            rows.append([str(g), f.method or "-", (f.tag or "(no stage)") + (" *" if cur == os.path.abspath(f.path) else ""),
-                         f"{n:,}", str(k), str(kept), hier, str(nrep.get((g, f.tag), 0) if f.tag else ""),
-                         _when(os.path.getmtime(f.path))])
+            rows.append(dict(group=g, method=f.method, stage=f.tag, spikes=n, clusters=k, kept=kept,
+                             tree=("clc", f.method, g, f.tag) in have and ("clp", f.method, g, f.tag) in have,
+                             reports=nrep.get((g, f.tag), 0) if f.tag else 0,
+                             curated=cur == os.path.abspath(f.path), path=os.path.abspath(f.path),
+                             modified=time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(os.path.getmtime(f.path)))))
+    return rows
+
+
+def cmd_ls(base, groups=(), method=None, out=None, as_json=False):
+    out = out or sys.stdout
+    rows = stage_rows(base, groups, method)
+    if as_json:
+        out.write(json.dumps(rows, indent=1) + "\n")
+        return 0 if rows else 1
+    out.write(f"session base: {base}\n")
+    if not rows:
+        out.write("no .clu files" + (f" for group(s) {', '.join(map(str, groups))}" if groups else "") + "\n")
+        return 1
+    table = [[str(r["group"]), r["method"] or "-", (r["stage"] or "(no stage)") + (" *" if r["curated"] else ""),
+              f"{r['spikes']:,}", str(r["clusters"]), str(r["kept"]), "clc" if r["tree"] else "",
+              str(r["reports"]) if r["stage"] else "", r["modified"].replace("T", " ")[:16]] for r in rows]
     head = ["group", "method", "stage", "spikes", "clusters", "kept", "tree", "reports", "modified"]
-    w = [max(len(h), *(len(r[i]) for r in rows)) for i, h in enumerate(head)]
+    w = [max(len(h), *(len(r[i]) for r in table)) for i, h in enumerate(head)]
     out.write("  ".join(h.ljust(w[i]) for i, h in enumerate(head)).rstrip() + "\n")
-    for r in rows:
+    for r in table:
         out.write("  ".join(c.rjust(w[i]) if i in (3, 4, 5, 7) else c.ljust(w[i]) for i, c in enumerate(r)).rstrip() + "\n")
     out.write("kept = clusters other than 0 and 1; tree = .clc/.clp beside it; * = the curated sort in the .lineage\n")
     return 0
+
+
+def group_rows(base):
+    """One dict per group with stages: group, stages, methods."""
+    files = scan(base)
+    out = []
+    for g in sorted({f.group for f in files}):
+        st = sorted({f.tag for f in files if f.group == g and f.type == "clu" and not f.suffix})
+        out.append(dict(group=g, stages=st, methods=sorted({f.method for f in files if f.group == g and f.method})))
+    return out
 
 
 # ── fk copy ──────────────────────────────────────────────────────────────────
@@ -371,7 +397,7 @@ def cmd_clean(base, tags, groups=(), method=None, yes=False, dry_run=False, forc
 
 # ── the fk subcommands ───────────────────────────────────────────────────────
 def _session_args(p):
-    p.add_argument("--session", default=None, metavar="BASE", help="the session by its base path (default: this folder's)")
+    p.add_argument("-s", "--session", default=None, metavar="BASE", help="the session by its base path (default: this folder's)")
     p.add_argument("--lineage", default="", metavar="CODES", help="the cleaned recording <session>-<CODES> (e, es1, ...)")
 
 
@@ -381,6 +407,7 @@ def add_parsers(sub):
                                   "the curated sort")
     p.add_argument("-g", "--group", type=int, action="append", default=[], help="only this group (repeat for more)")
     p.add_argument("--method", default=None, help="only this method (the feature space before the group)")
+    p.add_argument("--json", action="store_true", help="the stages as JSON")
     _session_args(p)
     p = sub.add_parser("copy", help="fk copy OLD NEW: copy a stage's .clu/.clc/.clp (and its .cli, .cur and per-row "
                                     ".res/.rsf/.spk/.fet/.spkx/.spkc) under a new stage name")
@@ -421,7 +448,7 @@ def run(a):
     """Run the fk subcommand a.cmd; FilesError for a refusal."""
     base = session_base(a.session, a.lineage)
     if a.cmd == "ls":
-        return cmd_ls(base, a.group, a.method)
+        return cmd_ls(base, a.group, a.method, as_json=a.json)
     if a.cmd == "copy":
         return cmd_copy(base, a.old, a.new, a.group, a.method, a.triplet, a.everything, a.dry_run, a.force)
     if a.cmd == "diff":

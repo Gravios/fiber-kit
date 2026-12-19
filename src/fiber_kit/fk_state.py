@@ -89,7 +89,8 @@ def step_states(steps, files, group):
     return out
 
 
-def cmd_status(group, plan=None, session=None, lineage="", profile="", prefix="", out=sys.stdout):
+def cmd_status(group, plan=None, session=None, lineage="", profile="", prefix="", out=None, as_json=False):
+    out = out or sys.stdout
     prof = ps.take_profile([profile] if profile else [], session, lineage)[0]
     rc = ps.run_config(session, lineage, prof)
     path = ps.default_plan(plan, rc["base"], "", rc["profile"] or prof)
@@ -98,19 +99,25 @@ def cmd_status(group, plan=None, session=None, lineage="", profile="", prefix=""
     steps = ps.apply_prefix(ps.load_steps(path), prefix) if prefix else ps.load_steps(path)
     base = rc["base"]
     files = ff.scan(base)
-    out.write(f"plan: {path}\nsession base: {base}   group {group}\n")
-    rows = []
+    rows, recs = [], []
     for k, (s, st, o) in enumerate(step_states(steps, files, group), 1):
         when = time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(o.path))) if o else ""
         io = (s["in"] or "·") + " -> " + (s["out"] or "·")
         rows.append([str(k), s["id"], s["name"], io, st, when])
+        recs.append(dict(position=k, id=s["id"], name=s["name"], stage=s["stage"], input=s["in"], output=s["out"],
+                         state=st, written=when.replace(" ", "T") if when else None, path=o.path if o else None))
+    first = next((r for r in rows if r[4] in ("missing", "stale")), None)
+    if as_json:
+        out.write(json.dumps(dict(plan=path, base=base, group=group, steps=recs,
+                                  next=(first[2] or first[1]) if first else None), indent=1) + "\n")
+        return 0
+    out.write(f"plan: {path}\nsession base: {base}   group {group}\n")
     head = ["#", "step", "name", "in -> out", "state", "written"]
     w = [max(len(h), *(len(r[i]) for r in rows)) for i, h in enumerate(head)]
     out.write("  ".join(h.ljust(w[i]) for i, h in enumerate(head)).rstrip() + "\n")
     for r in rows:
         out.write("  ".join(c.ljust(w[i]) for i, c in enumerate(r)).rstrip() + "\n")
     n = {x: sum(1 for r in rows if r[4] == x) for x in ("done", "stale", "missing")}
-    first = next((r for r in rows if r[4] in ("missing", "stale")), None)
     out.write(f"{n['done']} done, {n['stale']} stale, {n['missing']} missing"
               + (f"; next: fk run {group} --from {first[2] or first[1]}" if first else "") + "\n")
     out.write("stale = its input stage was written after it; - = the step names no output stage\n")
@@ -212,17 +219,6 @@ def cmd_knob(patterns, names_only=False, session=None, lineage="", out=sys.stdou
 
 
 # ── fk doctor ────────────────────────────────────────────────────────────────
-class Report:
-    def __init__(self, out):
-        self.out, self.fails, self.warns = out, 0, 0
-
-    def __call__(self, level, what, detail=""):
-        mark = {"ok": "ok  ", "warn": "warn", "fail": "FAIL", "info": "    "}[level]
-        self.fails += level == "fail"
-        self.warns += level == "warn"
-        self.out.write(f"  {mark} {what}" + (f": {detail}" if detail else "") + "\n")
-
-
 def _version():
     try:
         from . import __version__
@@ -231,26 +227,22 @@ def _version():
     return __version__
 
 
-def installed_completion(home=None, environ=None):
-    """[(path, version or '')] of installed fk completion scripts."""
-    environ = os.environ if environ is None else environ
-    home = home or os.path.expanduser("~")
-    data = environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
-    out = []
-    for p in (os.path.join(data, "bash-completion", "completions", "fk"), os.path.join(home, ".zfunc", "_fk")):
-        if os.path.isfile(p):
-            with open(p, encoding="utf-8", errors="replace") as fh:
-                head = fh.read(600)
-            m = re.search(r"fiber-kit (\d+\.\d+\.\d+)", head)
-            out.append((p, m.group(1) if m else ""))
-    return out
+def _completion():
+    try:
+        from . import completion
+    except ImportError:
+        import completion
+    return completion
 
 
-def cmd_doctor(out=sys.stdout, home=None, environ=None):
+def cmd_doctor(out=None, home=None, environ=None, as_json=False):
+    from cli_lexicon.report import Report
+    out = out or sys.stdout
     environ = os.environ if environ is None else environ
-    r = Report(out)
+    r = Report(out, as_json)
     v = _version()
-    out.write(f"fiber-kit {v} ({PKG})\n")
+    if not as_json:
+        out.write(f"fiber-kit {v} ({PKG})\n")
     r("ok" if sys.version_info >= (3, 10) else "fail", f"Python {sys.version.split()[0]}", sys.executable)
     # the runner script that fk run calls must be this package's version
     runner = ps.runner_path()
@@ -325,7 +317,7 @@ def cmd_doctor(out=sys.stdout, home=None, environ=None):
                 r("ok", "Klusters plugin", dest)
         except Exception as e:                         # noqa: BLE001
             r("warn", "Klusters plugin", f"could not compare ({type(e).__name__})")
-    comp = installed_completion(home, environ)
+    comp = _completion().installed(home, environ)
     if not comp:
         r("warn", "tab completion", "not installed: fk completion install")
     for p, cv in comp:
@@ -345,8 +337,56 @@ def cmd_doctor(out=sys.stdout, home=None, environ=None):
             r("info", "config here", "none in this folder (fk set config --profile <name>)")
     except ps.PlanError as e:
         r("warn", "config here", str(e))
-    out.write(f"{r.fails} problem(s), {r.warns} warning(s)\n")
-    return 1 if r.fails else 0
+    return r.finish(f"fiber-kit {v}")
+
+
+# ── fk version ───────────────────────────────────────────────────────────────
+CONTRACT_RE = re.compile(r"^contract:\s*(\d+)", re.M)
+LEXICON_RE = re.compile(r"^lexicon\s*=\s*(\d+)", re.M)
+
+
+def version_info():
+    """fiber-kit's version, the runner's, the contract number (contract.yaml, in a checkout) and the
+    cli-lexicon version kept (cli-lexicon.toml)."""
+    root = os.path.normpath(os.path.join(PKG, "..", ".."))
+    info = dict(version=_version(), runner=None, contract=None, lexicon=None, cli_lexicon=None,
+                python=sys.version.split()[0], package=PKG)
+    runner = ps.runner_path()
+    if os.path.isfile(runner):
+        with open(runner, encoding="utf-8") as fh:
+            m = re.search(r'^FK_RUNNER_VERSION="([^"]+)"', fh.read(), re.M)
+        info["runner"] = m.group(1) if m else None
+    for fn, rx, key in (("contract.yaml", CONTRACT_RE, "contract"), ("cli-lexicon.toml", LEXICON_RE, "lexicon")):
+        for d in (root, PKG):
+            p = os.path.join(d, fn)
+            if os.path.isfile(p):
+                with open(p, encoding="utf-8") as fh:
+                    m = rx.search(fh.read())
+                info[key] = int(m.group(1)) if m else None
+                break
+    try:
+        info["cli_lexicon"] = _md.version("cli-lexicon")
+    except _md.PackageNotFoundError:
+        try:
+            import cli_lexicon
+            info["cli_lexicon"] = cli_lexicon.__version__
+        except ImportError:
+            pass
+    return info
+
+
+def cmd_version(as_json=False, out=None):
+    out = out or sys.stdout
+    v = version_info()
+    if as_json:
+        out.write(json.dumps(v, indent=1) + "\n")
+        return 0
+    out.write(f"fiber-kit {v['version']}\n")
+    out.write(f"  runner      {v['runner'] or 'not found'}\n")
+    out.write(f"  contract    {v['contract'] if v['contract'] is not None else '(not in this install)'} (with neurosuite-3)\n")
+    out.write(f"  cli-lexicon {v['lexicon'] if v['lexicon'] is not None else '?'} (kept), "
+              f"package {v['cli_lexicon'] or 'not installed'}\n")
+    return 0
 
 
 # ── the fk subcommands ───────────────────────────────────────────────────────
@@ -357,25 +397,32 @@ def add_parsers(sub):
     p.add_argument("profile", nargs="?", default="", help="the recording's config of that name (as fk run)")
     p.add_argument("--plan", help="plan file (default as for fk run)")
     p.add_argument("--prefix", default="", metavar="P", help="the tags a fk run --prefix P writes")
-    p.add_argument("--session", default=None, metavar="BASE", help="the session by its base path")
+    p.add_argument("-s", "--session", default=None, metavar="BASE", help="the session by its base path")
     p.add_argument("--lineage", default="", metavar="CODES", help="the cleaned recording <session>-<CODES>")
+    p.add_argument("--json", action="store_true", help="the steps as JSON")
     p = sub.add_parser("knob", help="fk knob NAME...: what an FK_* knob does, its value in each profile, the "
                                     "environment and this folder's config, and the code that reads it")
     p.add_argument("patterns", nargs="*", metavar="NAME", help="names, prefixes (AUTOSORT), substrings or globs "
                                                            "(FK_*_JOBS); FK_ may be left out")
     p.add_argument("--names", action="store_true", help="the matching names only")
-    p.add_argument("--session", default=None, metavar="BASE", help="the session by its base path")
+    p.add_argument("-s", "--session", default=None, metavar="BASE", help="the session by its base path")
     p.add_argument("--lineage", default="", metavar="CODES", help="the cleaned recording <session>-<CODES>")
-    sub.add_parser("doctor", help="check the installation: versions, the runner, packages, KlustaKwik, the GPU, "
-                                  "the Klusters plugin, tab completion, this folder's config")
+    p = sub.add_parser("doctor", help="check the installation: versions, the runner, packages, KlustaKwik, the GPU, "
+                                      "the Klusters plugin, tab completion, this folder's config")
+    p.add_argument("--json", action="store_true", help="the checks as JSON")
+    p = sub.add_parser("version", help="fiber-kit's version, the runner's, the contract with neurosuite-3 and the "
+                                       "cli-lexicon it keeps")
+    p.add_argument("--json", action="store_true", help="as JSON")
 
 
-COMMANDS = ("status", "knob", "doctor")
+COMMANDS = ("status", "knob", "doctor", "version")
 
 
 def run(a):
     if a.cmd == "status":
-        return cmd_status(a.elec, a.plan, a.session, a.lineage, a.profile, a.prefix)
+        return cmd_status(a.elec, a.plan, a.session, a.lineage, a.profile, a.prefix, as_json=a.json)
+    if a.cmd == "version":
+        return cmd_version(a.json)
     if a.cmd == "knob":
         return cmd_knob(a.patterns, a.names, a.session, a.lineage)
-    return cmd_doctor()
+    return cmd_doctor(as_json=a.json)

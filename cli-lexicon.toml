@@ -1,0 +1,5 @@
+# cli-lexicon.toml -- fiber-kit's place in the shared command-line lexicon (github.com/Gravios/cli-lexicon,
+# LEXICON.md).  test/test_cli_lexicon.py runs `cli-lexicon check` on fk's command line with this file.
+tool = "fk"
+context = "session"          # --session/-s: the session by its base path; the folder's by default
+lexicon = 1

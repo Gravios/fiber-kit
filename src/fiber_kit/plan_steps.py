@@ -293,11 +293,50 @@ def _table(steps, selected=None):
 PROFILE_WORDS = ("profiles", "profile", "config")      # `fk list <word>` lists the shipped config profiles
 
 
+def _profile_rows():
+    rows = []
+    for short, fn in _profiles.PROFILES.items():
+        try:
+            text = _profiles.profile_text(short)[2]
+            knobs, steps = _profiles.summarize(text)
+            rows.append(dict(name=short, file=fn, description=_profiles.describe(text), knobs=knobs, steps=list(steps)))
+        except (OSError, ValueError):
+            rows.append(dict(name=short, file=fn, description=None, knobs=None, steps=None))
+    return rows
+
+
 def _cmd_list(a):
-    if a.select and a.select[0] in PROFILE_WORDS:            # `fk list profiles|config [--names]`
-        if len(a.select) > 1:
-            raise PlanError(f"`fk list {a.select[0]}` takes no further arguments")
+    noun = a.select[0] if a.select and a.select[0] in LIST_NOUNS else ""
+    rest = a.select[1:] if noun else a.select
+    if noun in ("stages", "groups"):                         # fk list stages = fk ls; fk list groups
+        ff = _fk_files()
+        base = ff.session_base(a.session, a.lineage)
+        if noun == "stages":
+            return ff.cmd_ls(base, a.group, None, as_json=a.json)
+        rows = ff.group_rows(base)
+        if a.json:
+            print(json.dumps(rows, indent=1))
+        else:
+            for r in rows:
+                print(f"{r['group']:>4d}  {len(r['stages'])} stage(s)" + (f": {', '.join(r['stages'])}" if r["stages"] else ""))
+        return 0 if rows else 1
+    if noun == "knobs":                                      # fk list knobs [pattern...] = fk knob --names
+        st = _fk_state()
+        if a.json:
+            prof = {s: st.profile_knobs(_profiles.profile_text(s)[2]) for s in _profiles.PROFILES}
+            names = sorted({k for d in prof.values() for k in d})
+            hit = st.match_knobs(rest, names) if rest else names
+            print(json.dumps([dict(name=k, profiles={s: prof[s][k][0] for s in prof if k in prof[s]}) for k in hit], indent=1))
+            return 0
+        return st.cmd_knob(rest, names_only=True)
+    if noun in PROFILE_WORDS:                                # `fk list profiles|config [--names]`
+        if rest:
+            raise PlanError(f"`fk list {noun}` takes no further arguments")
+        if a.json:
+            print(json.dumps(_profile_rows(), indent=1))
+            return 0
         return _profiles.list_profiles(names_only=a.names)
+    a.select = rest                                          # fk list [steps] [selector ...]
     prof, a.select = take_profile(a.select, a.session, a.lineage)
     rc = run_config(a.session, a.lineage, prof)
     path = default_plan(a.plan, rc["base"], "", rc["profile"] or prof)
@@ -306,6 +345,11 @@ def _cmd_list(a):
                         "(or $FK_CONFIG) has a 'pipeline:' section")
     steps = apply_prefix(load_steps(path), getattr(a, "prefix", "") or "")
     selected = set(resolve(steps, a.select)) if a.select else None
+    if a.json:
+        print(json.dumps([dict(position=i + 1, id=s["id"], name=s["name"], stage=s["stage"], input=s["in"],
+                               output=s["out"], selected=selected is None or i in selected)
+                          for i, s in enumerate(steps)], indent=1))
+        return 0
     if a.names:
         for i, s in enumerate(steps):
             if selected is None or i in selected:
@@ -410,7 +454,8 @@ def _cmd_set(a):
 
 def _cmd_completion(a):
     """`fk completion [bash|zsh]` prints the script; `fk completion install [--shell S] [--dry-run]` installs it
-    (completion.py: generated from the commands' own parsers, values from the session folder)."""
+    (completion.py on cli-lexicon's engine: generated from the commands' own parsers, values from the
+    session folder)."""
     try:
         from . import completion as comp
     except ImportError:
@@ -576,16 +621,33 @@ def _cmd_subsession(a):
 
 
 FK_COMMANDS = ("list", "run", "set", "completion", "install", "subsession", "ls", "copy", "diff", "clean",
-               "status", "knob", "doctor", "help")
+               "status", "knob", "doctor", "version", "help")
+LIST_NOUNS = ("steps", "profiles", "profile", "config", "stages", "knobs", "groups")
+
+
+def console_scripts():
+    """[(name, "module:function")] of fiber-kit's Python commands: the checkout's pyproject.toml when
+    the package runs from one, else the installed entry points."""
+    from pathlib import Path
+    here = Path(__file__).resolve().parent
+    pp = here.parent.parent / "pyproject.toml"
+    out = []
+    if pp.is_file():
+        text = pp.read_text(encoding="utf-8")
+        block = text.split("[project.scripts]", 1)[1].split("\n[", 1)[0] if "[project.scripts]" in text else ""
+        for line in block.splitlines():
+            m = re.match(r'\s*"?([\w.-]+)"?\s*=\s*"([\w.]+):(\w+)"', line)
+            if m:
+                out.append((m.group(1), f"{m.group(2)}:{m.group(3)}"))
+    if not out:
+        from importlib.metadata import entry_points
+        out = [(e.name, e.value) for e in entry_points(group="console_scripts") if e.value.startswith("fiber_kit.")]
+    return sorted(set(out))
 
 
 def stage_entry(word):
     """(command, "module:function") of a fiber-* command named in full or without `fiber-` (`fk autosort`
     = fiber-autosort), or None.  fk's own subcommands win: `fk clean` is fk's, `fk fiber-clean` the stage."""
-    try:
-        from .completion import console_scripts
-    except ImportError:
-        from completion import console_scripts
     scripts = dict(console_scripts())
     for n in (word, "fiber-" + word):
         if n in scripts and n != "fk" and n.startswith("fiber"):
@@ -612,10 +674,8 @@ def _cmd_help(topic, ap):
     if not topic:
         ap.print_help()
         try:
-            from .completion import console_scripts
             from . import stages as _st
         except ImportError:
-            from completion import console_scripts
             import stages as _st
         print("\nstages, by plan group (fk <stage> ... runs fiber-<stage> ...; fk help <stage> for its options):")
         print(_st.listing())
@@ -640,14 +700,15 @@ def main(argv=None):
                                "also its bare stage name.  Every stage runs as fk <stage> ... (fk autosort ... = "
                                "fiber-autosort ...); fk help lists them.")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    pl = sub.add_parser("list", help="list the plan's steps and their names; `fk list profiles` (or `fk list "
-                                     "config`) lists the shipped config profiles with their descriptions and "
-                                     "which one ./fiber-kit.yaml is")
-    pl.add_argument("select", nargs="*", help="only these steps (names, positions, ranges A..B); or `profiles` "
-                                              "(= `config`)")
+    pl = sub.add_parser("list", help="fk list steps|profiles|stages|knobs|groups: the plan's steps (also with no "
+                                     "noun), the shipped profiles, the session's stages (= fk ls), the knobs, the groups")
+    pl.add_argument("select", nargs="*", help="steps, profiles (= config), stages, knobs or groups; then, for steps, "
+                                              "only these steps (names, positions, ranges A..B), for knobs patterns")
+    pl.add_argument("-g", "--group", type=int, action="append", default=[], help="stages: only this group")
+    pl.add_argument("--json", action="store_true", help="as JSON")
     pl.add_argument("--plan", help="plan file (default: the 'pipeline:' section of $FK_CONFIG or "
                                    "./fiber-kit.yaml, as fiber-pipeline)")
-    pl.add_argument("--session", default=None, metavar="BASE", help="the session by its base path")
+    pl.add_argument("-s", "--session", default=None, metavar="BASE", help="the session by its base path")
     pl.add_argument("--lineage", default="", metavar="CODES", help="the cleaned recording <session>-<CODES>")
     pl.add_argument("--names", action="store_true", help="print only the step names, one per line")
     pl.add_argument("--prefix", default="", metavar="P", help="show the tags as `fk run --prefix P` would use them")
@@ -663,7 +724,7 @@ def main(argv=None):
     pr.add_argument("--profile", metavar="NAME", help="run with a shipped config profile (base, exp, best; or a "
                                                        "file) instead of ./fiber-kit.yaml / $FK_CONFIG")
     pr.add_argument("--config", metavar="PATH", help="run with this fiber-kit.yaml (knobs and plan)")
-    pr.add_argument("--session", metavar="BASE", help="the session by its base path (= FK_DIR/FK_SESS), e.g. a "
+    pr.add_argument("-s", "--session", metavar="BASE", help="the session by its base path (= FK_DIR/FK_SESS), e.g. a "
                                                        "Klusters recluster sub-session (fk subsession)")
     pr.add_argument("--lineage", default="", metavar="CODES",
                     help="run on the cleaned recording <session>-<CODES> (e, es1, ...: the ndm pipeline's "
@@ -679,13 +740,13 @@ def main(argv=None):
                                     "as the config of a recording, <session>[-<lineage>].fk.<profile>.yaml (./fiber-kit.yaml "
                                     "outside a session folder)")
     st.add_argument("what", help="`config`")
-    st.add_argument("-p", "--profile", required=True,
+    st.add_argument("--profile", required=True,
                     help="profile: " + ", ".join(f"{k} ({v})" for k, v in _profiles.PROFILES.items())
                          + "; a short name, a file name, or a path to a yaml of your own")
-    st.add_argument("-o", "--output", default=None,
+    st.add_argument("-o", "--out", "--output", dest="output", default=None,
                     help="destination (default: <session>[-<lineage>].fk.<profile>.yaml in a session folder, else "
                          "./fiber-kit.yaml)")
-    st.add_argument("--session", default=None, metavar="BASE", help="the session by its base path (default: this folder's)")
+    st.add_argument("-s", "--session", default=None, metavar="BASE", help="the session by its base path (default: this folder's)")
     st.add_argument("--lineage", default="", metavar="CODES",
                     help="the config is for the cleaned recording <session>-<CODES> (e, es1, ...)")
     st.add_argument("--name", default=None, help="the config's name in its file name (default: the profile's), "

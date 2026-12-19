@@ -69,11 +69,12 @@ FK_CHUNKS: ""
 
 
 def main():
-    cmds = comp.commands()
+    spec = comp.spec()
+    cmds = spec.commands
     names = [c.path[0] for c in cmds]
-    knobs, profiles = comp.knob_names(), comp.profile_names()
-    bash = comp.bash_script(cmds, knobs, profiles)
-    zsh = comp.zsh_script(cmds, knobs, profiles)
+    knobs = comp.knob_names()
+    bash = comp.lc.bash_script(spec)
+    zsh = comp.lc.zsh_script(spec)
     check(names[0] == "fk" and len(names) >= 70, f"fk and the fiber-* commands are described ({len(names)})")
     for must in ("fiber-autosort", "fiber-cluster", "fiber-lowmix", "fiber-morpho-drift", "fiber-morpho"):
         check(must in names, f"{must} is in the scripts")
@@ -89,7 +90,7 @@ def main():
         check(r.returncode == 0, "zsh -n accepts the zsh script" + (f": {r.stderr[:200]}" if r.returncode else ""))
     check(zsh.startswith("#compdef fk fiber-"), "the zsh script is a #compdef file for every command")
     if shutil.which("bash"):
-        small = comp.bash_script(comp.commands(include_stages=False), knobs, profiles)
+        small = comp.lc.bash_script(comp.spec(include_stages=False))
         r = subprocess.run(["bash", "-n"], input=small, capture_output=True, text=True)
         check(r.returncode == 0, "bash -n accepts the fk-only script (no stage aliases)")
 
@@ -172,38 +173,21 @@ def main():
               "control: an empty folder has no groups and no tags")
         check(t(empty, "fk", "run", "7", "--from", "") == [], "control: no plan, no steps")
 
-        # install
+        # install (the engine's own behaviour is cli-lexicon's test_completion)
         home = os.path.join(tmp, "home")
         os.makedirs(home)
-        script = "# test script\n"
         env = {"SHELL": "/bin/bash", "XDG_DATA_HOME": os.path.join(home, "data")}
-        comp.install("bash", home=home, environ=env, platform="darwin", script=script, names=names)
+        comp.install("bash", home=home, environ=env, platform="linux")
         folder = os.path.join(home, "data", "bash-completion", "completions")
-        check(Path(folder, "fk").read_text() == script, "bash: writes the script")
-        check(os.path.islink(os.path.join(folder, "fiber-autosort"))
-              and os.readlink(os.path.join(folder, "fiber-autosort")) == "fk", "bash: a link per command")
-        prof = os.path.join(home, ".bash_profile")
-        check(os.path.isfile(prof) and comp._MARK in Path(prof).read_text(), "bash on macOS: a sourcing line in ~/.bash_profile")
-        comp.install("bash", home=home, environ=env, platform="darwin", script=script, names=names)
-        check(Path(prof).read_text().count(comp._MARK) == 1, "a second install leaves the startup file alone")
-        zrc = os.path.join(home, ".zshrc")
-        with open(zrc, "w") as fh:
-            fh.write("export X=1\nautoload -Uz compinit && compinit\n")
-        comp.install("zsh", home=home, environ={"SHELL": "/bin/zsh"}, platform="linux", script=script, names=names)
-        text = Path(zrc).read_text()
-        check(os.path.isfile(os.path.join(home, ".zfunc", "_fk")), "zsh: writes ~/.zfunc/_fk")
-        check(text.index("fpath=(~/.zfunc $fpath)") < text.index("autoload -Uz compinit"), "zsh: fpath before compinit")
-        check(text.count("compinit") == 2 and os.path.isfile(zrc + ".fk-backup"), "zsh: no second compinit, a backup kept")
-        for bad, kw in (("windows", dict(platform="win32")), ("unknown shell", dict(environ={"SHELL": "/bin/fish"}))):
-            try:
-                comp.install(home=home, script=script, names=names, **kw)
-                check(False, f"{bad} is refused")
-            except ValueError:
-                check(True, f"{bad} is refused")
-        lines = comp.install("bash", home=os.path.join(tmp, "dry"), environ=env, platform="linux", dry_run=True,
-                             script=script, names=names)
-        check(lines and lines[0].startswith("would write") and not os.path.exists(os.path.join(tmp, "dry", ".bashrc")),
-              "--dry-run writes nothing")
+        check(Path(folder, "fk").read_text().startswith(f"# bash completion for fiber-kit {comp._version()} (fk)"),
+              "install: the script, stamped with fiber-kit's version")
+        check(os.path.islink(os.path.join(folder, "fiber-autosort")), "install: a link per command")
+        check(comp.installed(home, env) == [(os.path.join(folder, "fk"), comp._version())], "installed(): path and version")
+        try:
+            comp.install(home=home, environ={"SHELL": "/bin/fish"})
+            check(False, "an unknown shell is refused")
+        except ValueError:
+            check(True, "an unknown shell is refused")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

@@ -288,6 +288,8 @@ fk autosort <session> 7 --in fc_cluster_lowmix   # any stage as fk <stage> (= fi
 fk help [topic]                        # fk's subcommands and the stages; the help of one
 fk status 7                            # each plan step of group 7: done / stale / missing, and where to go on
 fk knob autosort_thr                   # what a knob does, its value in each profile and here, who reads it
+fk version                             # fiber-kit, the runner, the contract with neurosuite-3, the CLI lexicon
+fk list stages -g 7 --json             # every listing, status and doctor takes --json
 fk doctor                              # versions, runner, packages, KlustaKwik, GPU, Klusters plugin, completion
 fk completion install                  # tab completion for fk and every fiber-* command (bash or zsh, see below)
 fiber-pipeline 5 fiber-realign-2       # run ONE plan step (its plan in/out/params)
