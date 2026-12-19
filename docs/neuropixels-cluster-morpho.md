@@ -116,6 +116,52 @@ probe with two columns at the same y that picks the wrong neighbour. It becomes 
   the data: per column, or the shifted template from the forward model (the model gives a unit's
   profile at any position). Plan 5.4's whole-row shifts stay the rule for the tile's channel set.
 
+## 4a. A drift-corrected signal file (added 2026-12-19, Justin)
+
+At NP 2.0 density the field D0 can be applied to the signal itself: a `.dat` / `.fil` in tissue
+coordinates, per shank, in which the tiles stay on the same cells and the per-tile stages run as on
+a fixed probe. The two columns of NP 2.0 are aligned row by row, so each column is shifted along its
+own sites.
+
+**What interpolation does to the noise.** The recorded noise has two parts:
+
+- **site noise** (amplifier, electrode), fixed to a site and independent between sites;
+- **tissue background** (the hash of distant cells), fixed to the tissue and smooth across rows.
+
+In the raw file the background moves over the sites as the probe drifts, so the noise is not
+stationary there either. Correction holds the background still and moves the site noise instead:
+interpolating a fraction f of a row between rows with noise correlation rho scales the noise
+variance by `(1 - f)^2 + f^2 + 2 f (1 - f) rho`, which at a half row is `0.5 (1 + rho)`. With
+rho near 0 the variance halves at half-row shifts; with rho = 0.8 it changes by 10 %.
+
+**Two arms, chosen by the measured rho.**
+
+1. **Whole rows** (always): the integer part of the shift is a relabelling of channels per time
+   block. Nothing is blended; noise, waveforms and stderiv are exact. The rest, at most half a row
+   (7.5 um on NP 2.0), is corrected where it is modelled: `fiber-autosort --drift` and the forward
+   model.
+2. **Full interpolation** (kriging along each column), kept if rho is high enough that the variance
+   change at a half row stays within the run-to-run spread of the noise estimate.
+
+**In both arms:**
+
+- the offset changes only between events on the rows concerned, with hysteresis, so a drift near
+  half a row does not flip back and forth and no spike is cut at a block edge;
+- per shank: the common curve plus that shank's term (5a);
+- rows shifted out at the ends of a shank are masked; the end tiles do not use them;
+- the noise is estimated **per channel and time block** and written beside the file; detection
+  thresholds, lowmix's noise snippets and `channel_noise` read it;
+- the block's row offset is recorded, so morpho places a cell against the sites it was recorded on;
+- the file is a new signal base with a lineage code, made once from D0 on the first base (plan 10.4).
+
+**Measurement first** (on the raw recording, before any sort): spike-free windows per shank, rho
+between neighbouring rows of a column, along the shank and over time. Control: rho between rows of
+different shanks (250 um apart) must be near the value for rows far apart on one shank.
+
+**Check on the result:** per-channel noise over time in both arms against the raw file. The
+whole-row arm must keep the site noise flat; the interpolated arm shows the variance tracking the
+fractional shift by the formula above, which is the check that rho was measured right.
+
 ## 5. Autosort across tiles
 
 What autosort does now: medians on the top 3 channels, a greedy merge while the relative difference
@@ -233,6 +279,8 @@ tests, as in the repos now.
 | 3 | fk | `fiber_probe.py`: the tiling rule (plan 3.1) in um, written as `channelGroups` with `tile:` keys; ns's tile generator calls it | every site in two tiles, zones abut, no tile over a gap; half-stride offset gives the same zones shifted |
 | 4 | ns | detection once per shank: peaks in space and time (5a), centroid, spread, event id, a two-event profile fit for pairs F/2-F apart with the partner's id; per-tile `.res` / `.spk` by zone, border band to both | a spike detected in two tiles has one event id; two synthetic spikes 60 um apart at 0.2 ms give two events with their own centroids (one event with a group-wide dead time); the zone counts sum to the events plus the border band |
 | 5 | fk | `fiber-drift-field` (D0): loose groups, rigid then windows; writes the drift table with a depth axis | shuffled bins: no displacement beyond noise; an imposed 20 um step in a synthetic raster is recovered |
+| 5a | fk | the noise split: rho between neighbouring rows in spike-free windows, per shank, along depth and over time | rows on different shanks give the far-row value |
+| 5b | ns | `ndm_driftremap`: the drift-corrected base (4a), whole rows by relabelling (hysteresis, switch between events), optional kriging arm; noise per channel and block; row offsets per block; lineage code | an imposed whole-row drift in a synthetic recording is removed exactly (byte-identical to the undrifted file); zero drift gives the input back; the whole-row arm keeps the noise flat |
 | 6 | fk | `morpho_drift` per window from D0; `drift_correct` column-aware; `--drift` reads `d(t, z)` | the one-window table equals today's; on NP 2.0 synthetic, the column-aware correction restores the template, the y-only one does not |
 | 7 | fk | autosort across tiles (section 5) | tiles 1 mm apart: no merge; a synthetic cell split by a border is rejoined; place fields of merged pairs agree (on data with positions) |
 | 8 | fk | `fiber-tile-reconcile`: home tile, each spike once, shank-level `.res` / `.clu` | each physical spike once; a second run with half-stride tiles gives the same cells |
