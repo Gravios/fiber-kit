@@ -34,6 +34,10 @@ with the Qt/C++ **neurosuite-3** toolchain (klusters, neuroscope, ndmanager) for
   source (2026-11-25): function sizes, the two routes of a knob, the stage lists that disagree, option
   names, the profiles; findings and fixes, nothing changed.
 
+- **[files.md](files.md)** — every file fiber-kit writes: the naming axes (method before the group,
+  stage after it), which stages write the neurosuite-3 formats, and fiber-kit's own sidecars, tables,
+  morpho files and caches, with their writers, readers and layouts.
+
 - **[neuropixels-plan.md](neuropixels-plan.md)** — a **design plan** for high-density probes (built
   so far: the Neuropixels 2.0 four-shank geometry and `fiber-morpho identify`; the sorting design
   below is not): tiles with a detection set wider than the sorting set, sizes from the row
