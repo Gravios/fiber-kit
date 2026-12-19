@@ -139,6 +139,40 @@ share the same channels. On a shank they do not. The extension:
 The `.clc` written beside the result keeps each merged unit's origins, as now, so the cross-tile
 merges can be undone in Klusters.
 
+## 5a. Detection: collisions across depth (added 2026-12-19, Justin)
+
+The recordings to start with are NP 2.0 **four-shank**. Two consequences:
+
+- **Shanks are independent for sorting.** 250 um apart, no cell is seen on two shanks, so tiles,
+  autosort and reconcile run per shank, never across.
+- **Drift is joint.** The four shanks sit on one rigid base: D0 and D1 are fitted as one common
+  curve plus a per-shank term (what `fiber_drift.py` already does with groups: a joint `D(t)` and a
+  `D_g(t)` per group). The per-shank term shows tilt; a shank with few cells takes the common curve.
+
+**Two spikes at once, at different depths, are two events.** The octrode detector takes one event
+per window over the whole group (a dead time across all channels), so a second spike inside the
+window is lost or merged into the first. That is one source of the 0.3-0.6 ms coincidence
+suppression seen for every pair on g7. On a shank the spatial profile tells the two apart at
+detection:
+
+1. **Peaks in space and time.** An event is a trough that is the most negative within +-0.4 ms
+   **and** within +-F/2 in depth (and on its own shank). There is no shank-wide or tile-wide dead
+   time. Two cells more than about F/2 apart give two events with their own centroids.
+2. **Partial overlap, F/2 to F apart.** The two profiles add on the rows between them, which pulls
+   each centroid towards the other and inflates both amplitudes. The pair is fitted at once: each
+   event's depth profile as a footprint (the monopole width from F, later the forward model) with
+   its own amplitude and centre, by least squares on the rows of both. Each event gets the corrected
+   centroid and amplitude, which set its tile, and the id of its partner.
+3. **The waveform is extracted raw.** Nothing is subtracted at detection; the partner's id and the
+   predicted leak go with the event (an `.evt`-side table), so `fiber-collide` and the templates
+   after sorting can remove the leak where it is measured, not where a model guessed it.
+4. **Closer than F/2** the profile has one peak: a collision for `fiber-collide` after sorting, as
+   on the octrode.
+
+Check on the data: cross-correlograms of unit pairs against their depth distance. Pairs more than
+F apart must show no dip at 0.3-0.6 ms with this detector; with a group-wide dead time they will.
+Control: the same detector with the depth radius set to the whole shank must bring the dip back.
+
 ## 6. Order, and why
 
 Each reason below is the octrode result that carries over, or the probe property that forces it.
@@ -169,7 +203,7 @@ tests, as in the repos now.
 | 1 | ns | `ndm_spikeglx2dat`: `.bin` + `.meta` to `.dat`, the IMRO selection to a `.probe` and a `probes:` entry, the sync channel to an event file, gains to uV; NP 1.0 AP and LFP streams, NP 2.0 full band | synthetic `.bin`/`.meta` for 1.0, 2.0 1-shank, 2.0 4-shank; site positions equal to the IMRO table; a channel-order swap in the `.meta` changes the `.probe`, not the `.dat` |
 | 2 | fk | `morpho_probes`: NP 1.0 builtin (checkerboard), NP 2.0 single shank; geometry from the converter's `.probe` | positions against the IMRO; `shanks_from_x` on 4 shanks |
 | 3 | fk | `fiber_probe.py`: the tiling rule (plan 3.1) in um, written as `channelGroups` with `tile:` keys; ns's tile generator calls it | every site in two tiles, zones abut, no tile over a gap; half-stride offset gives the same zones shifted |
-| 4 | ns | detection once per shank with centroid, spread and event id; per-tile `.res` / `.spk` by zone, border band to both | a spike detected in two tiles has one event id; the zone counts sum to the events plus the border band |
+| 4 | ns | detection once per shank: peaks in space and time (5a), centroid, spread, event id, a two-event profile fit for pairs F/2-F apart with the partner's id; per-tile `.res` / `.spk` by zone, border band to both | a spike detected in two tiles has one event id; two synthetic spikes 60 um apart at 0.2 ms give two events with their own centroids (one event with a group-wide dead time); the zone counts sum to the events plus the border band |
 | 5 | fk | `fiber-drift-field` (D0): loose groups, rigid then windows; writes the drift table with a depth axis | shuffled bins: no displacement beyond noise; an imposed 20 um step in a synthetic raster is recovered |
 | 6 | fk | `morpho_drift` per window from D0; `drift_correct` column-aware; `--drift` reads `d(t, z)` | the one-window table equals today's; on NP 2.0 synthetic, the column-aware correction restores the template, the y-only one does not |
 | 7 | fk | autosort across tiles (section 5) | tiles 1 mm apart: no merge; a synthetic cell split by a border is rejoined; place fields of merged pairs agree (on data with positions) |
@@ -198,8 +232,8 @@ project.
 
 ## 9. Compute and disk
 
-- Tiles: NP 2.0 single shank, 384 channels: 192 rows; at a 4-row stride, 48 tiles. The 96x4
-  read-out: 12 per shank, 4 shanks.
+- Tiles: the four-shank 96x4 read-out (the recordings to start with): 48 rows per shank, 12 tiles
+  per shank at a 4-row stride, 48 in all. NP 2.0 single shank, 384 channels: 192 rows, 48 tiles.
 - Per tile the work is one octrode group's (8 sorting channels), so 48 tiles on 64 cores run in
   about the time of one group, given memory. The tiles over the cell layer hold most of the spikes
   and set the wall time.
@@ -209,7 +243,7 @@ project.
 
 ## 10. Open questions
 
-1. The NP 2.0 recordings: single or four shanks, which read-out (IMRO), which region, how long,
+1. The NP 2.0 recordings are four-shank (2026-12-19). Open: which read-out (IMRO), which region, how long,
    and is there position tracking? Phase 1 and the hybrid GT depend on it.
 2. Curation: is a tile curated in Klusters as a group, and the shank-level `.clu` derived (plan
    open question 1)? The `.clc` of autosort makes cross-tile merges visible there.
