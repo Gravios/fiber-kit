@@ -40,6 +40,11 @@ with the Qt/C++ **neurosuite-3** toolchain (klusters, neuroscope, ndmanager) for
   pitch and the cell size, spikes assigned to a tile by their spatial profile, a drift field from
   the signal's depth profile, a transient filtered file and a sparse kept one.
 
+- **[neuropixels-cluster-morpho.md](neuropixels-cluster-morpho.md)** — a **design** for the `cluster-morpho`
+  profile on Neuropixels (nothing built): the stages per tile, drift from the events then the units on one
+  table with a depth axis, autosort across tiles on the shared channels, the work list and phases with a
+  hybrid ground truth from the forward model.
+
 - **[profiling.md](profiling.md)** — `fiber-profile`: sample a stage or a plan run with py-spy (pool
   workers included) and read where the time goes: imports, waiting, pickling, computing by package and
   function; the options, the permissions, and the first measurements to take.

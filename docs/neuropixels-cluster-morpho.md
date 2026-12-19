@@ -1,0 +1,229 @@
+# The cluster-morpho profile on Neuropixels
+
+2026-12-19. Written against fiber-kit 0.140.0 (the `cluster-morpho` profile, fk-0194) and
+neurosuite-3 `da283ec`. **A design, not a description**: nothing here is built or run on
+Neuropixels data. It applies [neuropixels-plan.md](neuropixels-plan.md) (tiles, a spike sorted in
+one tile, the drift field, the linker) to the stages of `cluster-morpho`, which did not exist when
+that plan was written, and it changes the plan in three places (section 1).
+
+## 1. In brief
+
+`cluster-morpho` on an octrode is:
+
+    fiber-cluster -> localize + drift -> autoclean -> sparse -> lowmix
+                  -> autosort (with drift) -> localize + pack
+
+On a Neuropixels shank the same stages run, in the same order, inside one frame:
+
+    convert -> filter -> detect once per shank -> drift field D0 (loose groups)
+      -> tiles in tissue coordinates
+      -> per tile, in parallel:  fiber-cluster -> autoclean -> sparse -> lowmix
+      -> per tile:               localize -> unit drift; D1 = D0 refined by the units
+      -> per shank:              autosort with D1, within and across tiles
+      -> per shank:              reconcile (one home tile per unit, each spike once)
+      -> per region:             localize + pack
+
+Three changes to neuropixels-plan.md:
+
+1. **Autosort replaces most of the linker.** A cell split by a tile border is two fragments with
+   the same median waveform on the channels both tiles hold. That is exactly the case autosort
+   already solves inside one group (it rebuilt the t-SNE-split cells of g7 0316). Across tiles it
+   compares a pair on the channels the two tiles share, so nothing is re-extracted. The anchors of
+   the border band (plan 5.1) become one more piece of evidence in autosort's pair table, not a
+   separate linker. The (tile, chunk) linker of plan 5.2 is needed only if chunks are used, and
+   `cluster-morpho` sorts the whole group at once (`FK_CHUNKS` empty).
+2. **Drift has three estimates on one table.** D0 from the events before sorting (the decided
+   spike-based field, plan 5.4). D1 from the sorted units by `fiber-morpho drift`, per window along
+   the shank. Both are written in the format `fiber-autosort --drift` reads now, extended by a depth
+   axis. D1 does not replace D0. It is fitted with D0 as the starting point, and the field is still
+   one for all rounds (plan 10.4).
+3. **The full `.fil` stays for the first runs.** A tile is a channel group of one shared `.dat`
+   and `.fil`, so the sparse filtered file (plan 6a) is not needed to start. It is a disk saving
+   for later. The user's sorting server has the room for a 2 h, 384-channel `.fil` (166 GB).
+
+## 2. The probes (checked 2026-12-19)
+
+| | NP 1.0 | NP 2.0 |
+|---|---|---|
+| sites / channels | 960 / 384 | 1280 per shank (5120 on 4 shanks) / 384 |
+| layout | 4 columns in a checkerboard, 2 sites per row, rows 20 um apart | 2 columns 32 um apart, rows 15 um apart |
+| shanks | 1 | 1 or 4, 250 um apart |
+| streams | AP 30 kHz (high-pass 300-500 Hz) + LFP 2.5 kHz | one full-band stream, 30 kHz, 0.5 Hz - 10 kHz |
+| ADC | 10 bit; 32 ADCs, each sampling 12 channels in turn | 12 bit |
+| per-channel sample offset | yes: 13 slots per sample period at 390 kHz, about 2.6 us apart, ~0.85 sample across one ADC's channels | to read from the probe metadata, not assumed |
+
+The NP 2.0 pitches match what `morpho_probes.py` already has (`NP2_ROW_PITCH = 15`,
+`NP2_COL_PITCH = 32`, `NP2_SHANK_PITCH = 250`). The sample offsets are taken per channel from the
+`.meta` / IMRO table (as probeinterface does, its `adc_group` / `adc_sample_order` annotations),
+never from a hard-coded order.
+
+## 3. Each stage on a tile
+
+A tile here is the plan's: a sorting set inside a detection set, an assignment zone inside the
+sorting set, all sized in um from the row pitch and the measured footprint F (plan 3.1).
+
+**One sizing choice made here.** Pick the detection set so that its span matches the octrode
+(Buzsaki64, 8 sites over 140 um). Then the knobs measured on g5-g8 carry over with the least
+change: the footprint fills the window as it does on the octrode, and the hybrid features (24 of
+them) are drawn from about the same amount of signal. On NP 2.0 that is 9-10 rows (18-20
+channels); on NP 1.0, 7 rows (14 channels). The sorting set is then the central 60 um, about 8
+channels on both probes, which is the octrode's sorting dimension. This is plan 3.1 with F = 60 um
+and a halo of 40 um; phase 0 decides it.
+
+| stage | on a tile | what has to change |
+|---|---|---|
+| fiber-cluster | runs as is on the sorting set | sample knobs (`SHIFT` 6, `REALIGN_MAXLAG` 3) are at 32552 Hz; at 30 kHz they are 8 % shorter in time, kept in samples at first; the energy bands per tile, not per shank |
+| autoclean | as is | none |
+| sparse | as is | `channel_noise` per channel from the tile's own rows |
+| lowmix | as is | the noise snippets are drawn from the tile's rows in the windows no event of the **shank** touches (not only the tile's events), or a neighbour's spike leaks into the noise model; covariance on 8 sorting channels x window is the octrode's size |
+| morpho localize | per tile, on the detection set | the geometry from the session `.probe` (already supported by `morpho_probes.geometry`); a NP 1.0 builtin is missing; the x offset in the plane is now resolved by 2 (NP 2.0) or 4 (NP 1.0) columns, so `--x-offset` gains, not loses |
+| morpho drift | per window along the shank | today one rigid value per shank; see section 4 |
+| autosort | per shank, across tiles | see section 5 |
+| morpho pack | per region | packages per region (CA1 pyramidal + basket now; a cortical set for the stretch above), the region from depth |
+| collide | per tile | none |
+
+## 4. Drift: one field, three estimates
+
+**D0, before sorting** (plan 5.4, as decided 2026-12-10). Events detected once across the shank,
+each with depth (centroid), amplitude and vertical spread. Per time bin, the depth x amplitude map;
+the maps registered against each other, rigid first, then a depth-dependent term in windows along
+the shank where it exceeds the shuffled-bins noise. It sets the tile of each spike in tissue
+coordinates. Without it, a cell that drifts by half a stride (20-30 um) changes tile back and
+forth, and every later stage sees two half-cells.
+
+**D1, after the per-tile sort.** `fiber-morpho drift` fits each unit's per-spike position with the
+forward model and combines time scales (its `SCALES`). On a probe it runs per window along the
+shank, each window about one tile tall, with units from the tile and its neighbours. Two changes to
+`morpho_drift`:
+
+- the table gains a depth axis: one column per window centre, the existing `SITES_HEAD` line plus a
+  `WINDOWS_HEAD` line with the centres; a one-window table is today's table, so the octrode files
+  stay valid;
+- the fit starts from D0 at each window, and a window with fewer than `FK_MORPHO_DRIFT_MIN_UNIT_SPIKES`
+  in its units takes D0 (the shank is rigid; a sparse stretch moves with the rest).
+
+**D2, later: the packed model as the tracker** (Justin's idea of 2026-12-18). Once `pack` has a
+model of the cells around a tile, a window's displacement is the shift that best explains the
+recorded templates by the packed model. It sees motion where the units alone are too few. It
+belongs after the first full run, as a check on D1 and then as a third input to the combine.
+
+**Use in autosort.** `fiber-autosort --drift` reads the field at each spike's time and, now, its
+depth: `d(t, z)` by linear interpolation in both. `drift_correct` interpolates along y only; on a
+probe with two columns at the same y that picks the wrong neighbour. It becomes column-aware:
+
+- NP 2.0: interpolate within each column (15 um pitch, as fine as the octrode's 20 um);
+- NP 1.0: within a column the pitch is 40 um (the checkerboard). Two candidates, to be compared on
+  the data: per column, or the shifted template from the forward model (the model gives a unit's
+  profile at any position). Plan 5.4's whole-row shifts stay the rule for the tile's channel set.
+
+## 5. Autosort across tiles
+
+What autosort does now: medians on the top 3 channels, a greedy merge while the relative difference
+is under `thr` and the trough ratio is at least 0.75, a veto from any other channel. All clusters
+share the same channels. On a shank they do not. The extension:
+
+1. **Candidates by position.** A pair is compared only if the units localise within `R` of each
+   other (default F / 2, after drift). The positions come from `localize` (section 3). With
+   hundreds of units per shank this keeps the pair table linear in units, not quadratic.
+2. **Compared on the shared channels.** The two tiles' detection sets overlap (by design, the halo);
+   the pair is compared on that overlap, on each unit's existing `.spk` rows, so nothing is
+   re-extracted. A pair whose top channels do not both lie in the overlap is not a candidate: such
+   units are further apart than one footprint.
+3. **The veto on the shared channels too**, with the same `veto_k` and `veto_frac`.
+4. **Anchors as evidence.** Border-band spikes are written to both tiles (plan 3.2). If two
+   fragments share more than `FK_AUTOSORT_ANCHOR_MIN` (default 0.5) of the smaller one's border
+   spikes, they are the same cell: the pair is merged at a looser `thr`, the veto still applies. The
+   control: tile h's event ids permuted, no anchor survives (plan phase 0).
+5. **Within a tile** nothing changes: autosort runs as on the octrode first, then across tiles.
+
+The `.clc` written beside the result keeps each merged unit's origins, as now, so the cross-tile
+merges can be undone in Klusters.
+
+## 6. Order, and why
+
+Each reason below is the octrode result that carries over, or the probe property that forces it.
+
+- **Detect once per shank, before tiling.** The tile of a spike depends on where it is, so its
+  position must be known before it is sorted (plan 3.2). One detection per event also gives D0 and
+  the event ids that make anchors possible.
+- **D0 before tiling.** The tile is taken in tissue coordinates; otherwise drift moves cells across
+  borders (section 4).
+- **cluster, autoclean, sparse, lowmix per tile and before autosort.** As on g7 0316: lowmix brings
+  back small units and sparse the rare large ones; autosort then joins fragments. All four are local
+  to a tile, so the tiles run in parallel.
+- **localize and unit drift before autosort.** On the octrode, autosort with the unit drift made 226
+  merges against 212 without (ARI 0.855 against 0.847), and the sign-flipped drift dropped to 0.758.
+  On a probe it matters more: a drift of one row moves a unit's top channels, which are what
+  autosort compares.
+- **autosort before reconcile.** Reconcile gives each unit one home tile and moves its strays
+  there; that needs the units joined first.
+- **localize + pack last**, on the final units, per region.
+
+## 7. Work list
+
+In the order that unblocks the rest. Each item is one patch with tests; negative controls in the
+tests, as in the repos now.
+
+| # | repo | item | test and control |
+|---|---|---|---|
+| 1 | ns | `ndm_spikeglx2dat`: `.bin` + `.meta` to `.dat`, the IMRO selection to a `.probe` and a `probes:` entry, the sync channel to an event file, gains to uV; NP 1.0 AP and LFP streams, NP 2.0 full band | synthetic `.bin`/`.meta` for 1.0, 2.0 1-shank, 2.0 4-shank; site positions equal to the IMRO table; a channel-order swap in the `.meta` changes the `.probe`, not the `.dat` |
+| 2 | fk | `morpho_probes`: NP 1.0 builtin (checkerboard), NP 2.0 single shank; geometry from the converter's `.probe` | positions against the IMRO; `shanks_from_x` on 4 shanks |
+| 3 | fk | `fiber_probe.py`: the tiling rule (plan 3.1) in um, written as `channelGroups` with `tile:` keys; ns's tile generator calls it | every site in two tiles, zones abut, no tile over a gap; half-stride offset gives the same zones shifted |
+| 4 | ns | detection once per shank with centroid, spread and event id; per-tile `.res` / `.spk` by zone, border band to both | a spike detected in two tiles has one event id; the zone counts sum to the events plus the border band |
+| 5 | fk | `fiber-drift-field` (D0): loose groups, rigid then windows; writes the drift table with a depth axis | shuffled bins: no displacement beyond noise; an imposed 20 um step in a synthetic raster is recovered |
+| 6 | fk | `morpho_drift` per window from D0; `drift_correct` column-aware; `--drift` reads `d(t, z)` | the one-window table equals today's; on NP 2.0 synthetic, the column-aware correction restores the template, the y-only one does not |
+| 7 | fk | autosort across tiles (section 5) | tiles 1 mm apart: no merge; a synthetic cell split by a border is rejoined; place fields of merged pairs agree (on data with positions) |
+| 8 | fk | `fiber-tile-reconcile`: home tile, each spike once, shank-level `.res` / `.clu` | each physical spike once; a second run with half-stride tiles gives the same cells |
+| 9 | fk | `fiber-pipeline --tiles` job pool; profile `cluster-morpho-np` (tile part + shank part) | the profile test: order, stage outputs, `--tiles 1` equals today's run on an octrode |
+| 10 | ns | NP 1.0 sample-offset correction, optional, with a lineage code | measured, not assumed (section 8) |
+| later | both | sparse `.fil` (plan 6a), cleaning rounds on tiles (plan 10) | as in the plan |
+
+Items 1 and 2 alone let one hand-made tile of a real NP 2.0 recording through today's
+`cluster-morpho`: the first look at the data, before any of the tiling exists.
+
+## 8. Phases
+
+| # | what | passes when | control |
+|---|---|---|---|
+| 0 | g7 0316 split into two overlapping half-tiles (detect on channels 0-5 and 2-7, sort on 0-3 and 4-7), `cluster-morpho` per tile, autosort across | the joined sort matches the whole-group sort on the GT units within the run-to-run spread | anchors with event ids permuted: no anchor merge |
+| 1 | items 1-2; one 18-channel tile over the CA1 pyramidal layer of an NP 2.0 recording through today's `cluster-morpho` | it opens in Klusters; units with place fields; refractory periods clean | the same tile with channels shuffled within rows: positions change, unit count does not |
+| 2 | **hybrid ground truth**: g7's GT units, with their own spike trains (place fields included), injected into an NP 2.0 recording through the forward model at chosen positions, with an imposed drift | per injected unit: recall, precision, position error, the drift recovered | units injected where no cell is recorded are found there and nowhere else; with the drift switched off, D0 and D1 read zero |
+| 3 | items 3-9 on one shank | each physical spike once; units per depth; hybrid units recovered across borders | half-stride tiles give the same cells |
+| 4 | NP 1.0 data (when found): the sample offset | with and without the correction, the same units and stderiv features within the run-to-run spread, or the correction is kept | the offsets in the wrong order must make it worse; if it does not, the offset does not matter here (Justin's expectation) |
+
+Phase 2 is the step that is new here. The forward model of `morpho` gives a cell's template at any
+position on any geometry, so GT cells from the octrode can be placed on the probe with known
+positions, known drift and real place fields. It is the only ground truth on Neuropixels in the
+project.
+
+## 9. Compute and disk
+
+- Tiles: NP 2.0 single shank, 384 channels: 192 rows; at a 4-row stride, 48 tiles. The 96x4
+  read-out: 12 per shank, 4 shanks.
+- Per tile the work is one octrode group's (8 sorting channels), so 48 tiles on 64 cores run in
+  about the time of one group, given memory. The tiles over the cell layer hold most of the spikes
+  and set the wall time.
+- autosort across tiles and lowmix whitening on the GPU (backend.xp, as now).
+- Disk for 2 h: `.dat` 166 GB, `.fil` 166 GB, `.spk` per tile about the octrode's per group times
+  the tile count. The sparse `.fil` comes later, when the disk asks for it.
+
+## 10. Open questions
+
+1. The NP 2.0 recordings: single or four shanks, which read-out (IMRO), which region, how long,
+   and is there position tracking? Phase 1 and the hybrid GT depend on it.
+2. Curation: is a tile curated in Klusters as a group, and the shank-level `.clu` derived (plan
+   open question 1)? The `.clc` of autosort makes cross-tile merges visible there.
+3. Common reference along the shank: stderiv removes what is common within a tile; whether a
+   shank-wide median reference is needed is measured in phase 1, not added by default.
+4. Interneurons with footprints larger than F are sorted with a clipped flank (plan 3.1). If the
+   hybrid shows them split, autosort across tiles is where they are joined.
+
+## Sources
+
+- Neuropixels 2.0 probe datasheet (neuropixels.org): pitches 15 / 32 um, 250 um shank pitch, 12-bit, 30 kHz, 0.5 Hz - 10 kHz, gain 100, 384 full-band channels
+- Allen Institute, Neuropixels probes: https://allenswdb.github.io/background/neuropixels-description.html
+- Steinmetz et al. 2021, Neuropixels 2.0, Science 372: eabf4588
+- Mora Lopez et al. 2017 (the NP 1.0 base chip): 12 channels per 10-bit SAR ADC at 390 kHz
+- Power Pixels (bioRxiv 2025.06.27.661890): the inter-sample shift across 12 channel banks
+- probeinterface 0.3.0 release notes: per-channel ADC index for the inter-sample shift
+- [neuropixels-plan.md](neuropixels-plan.md), fiber-kit 0.140.0

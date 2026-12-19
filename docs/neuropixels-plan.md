@@ -15,6 +15,10 @@ as it is now. Still nothing here is built, beyond the probe geometry and `fiber-
 Stages added since that also read the filtered file: fiber-cnn, fiber-unmix, fiber-cluster,
 fiber-rounds (31 modules now, where 6a says 30).
 
+2026-12-19: [neuropixels-cluster-morpho.md](neuropixels-cluster-morpho.md) applies this plan to the
+`cluster-morpho` profile and changes it in three places (autosort across tiles for most of the linker,
+three drift estimates on one table, the full `.fil` kept for the first runs).
+
 ## 1. Summary
 
 Keep fiber-kit's unit of work -- one channel group, cut into time chunks -- and make the group a
