@@ -4,6 +4,25 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.143.0] — fk status, fk knob, fk doctor
+
+### Added
+- `fk status G [profile] [--plan P] [--prefix P]`: each plan step of group G with its in -> out stages:
+  done, stale (its input stage was written after its output), missing, and the step to run from
+  (`fk run G --from <step>`).  Steps without an output stage show what they wrote under their input.
+- `fk knob NAME...`: an FK_* knob's comment, its value in every shipped profile, an exported value, its
+  value in the config a run here reads, and the code that reads it (by its name, else -- for stages that
+  build knob names from a table, as fiber-cluster -- by its prefix).  Names, prefixes, substrings and
+  globs (`fk knob '*_JOBS' --names`).
+- `fk doctor`: the Python, the runner script's version against the package's (a mismatch fails), the
+  dependencies (core ones fail when missing, GUI ones warn), KlustaKwik, the GPU and cupy, the Klusters
+  plugin against this version's descriptors, the tab completion's version stamp, this folder's config
+  and plan.
+- The completion scripts carry the fiber-kit version that made them (for `fk doctor`).
+- `fiber_kit/fk_state.py`, test/test_fk_state.py (an input newer than its output turns done into stale;
+  a runner of another version fails the doctor: the controls; every knob of the shipped profiles has a
+  reader).
+
 ## [0.142.0] — fk ls, fk copy, fk diff, fk clean: the stages of a session
 
 ### Added

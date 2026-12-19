@@ -284,6 +284,9 @@ fk ls                                  # the stages of each group: spikes, clust
 fk copy fc_cluster fc_mine -g 7        # the fc_cluster triplet (and its per-row files) as stage fc_mine
 fk diff fc_cluster fc_cluster_lowmix -g 7   # kept / merged / split / to noise, ARI
 fk clean fc_test -g 7                  # delete a stage's files, reports included (asks first)
+fk status 7                            # each plan step of group 7: done / stale / missing, and where to go on
+fk knob autosort_thr                   # what a knob does, its value in each profile and here, who reads it
+fk doctor                              # versions, runner, packages, KlustaKwik, GPU, Klusters plugin, completion
 fk completion install                  # tab completion for fk and every fiber-* command (bash or zsh, see below)
 fiber-pipeline 5 fiber-realign-2       # run ONE plan step (its plan in/out/params)
 fiber-pipeline 5 --from fiber-cpos-2   # the plan from that step on (--to <step> ends a span)

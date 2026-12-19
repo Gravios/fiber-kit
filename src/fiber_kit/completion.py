@@ -211,6 +211,10 @@ def fk_command():
         for p in c.positionals:
             if p.name == "what" and names[0] in words:
                 p.kind = words[names[0]]
+            if names[0] == "knob" and p.name == "NAME":    # dest patterns
+                p.kind = "w:" + ",".join(knob_names())
+            if names[0] == "status" and p.name == "profile":
+                p.kind = PROFILES
     sp = capture(fiber_subsession.main, "fk subsession", [])
     if sp is not None:
         for i, (names, c) in enumerate(cmd.subcommands):
@@ -257,6 +261,11 @@ def knob_names():
 def profile_names():
     from . import init_config as ic
     return list(ic.PROFILES)
+
+
+def _version():
+    from . import __version__
+    return __version__
 
 
 def _short(text, limit=70):
@@ -415,7 +424,7 @@ def bash_script(cmds, knobs, profiles):
         _bash_entries(c.path[0], c, entries)
     names = " ".join(c.path[0] for c in cmds)
     return (
-        "# bash completion for fiber-kit (fk and the fiber-* commands), made by `fk completion bash`;\n"
+        f"# bash completion for fiber-kit {_version()} (fk and the fiber-* commands), made by `fk completion bash`;\n"
         "# make it again after updating fiber-kit (`fk completion install`).\n"
         f"_fk_awk_names={_sh_single(AWK_NAMES)}\n"
         f"_fk_awk_steps={_sh_single(AWK_STEPS)}\n"
@@ -616,7 +625,7 @@ def zsh_script(cmds, knobs, profiles):
     dispatch = "\n".join(f"    {n}) {_zsh_name(c)} \"$@\" ;;" for n, c in zip(names, cmds))
     return (
         "#compdef " + " ".join(names) + "\n"
-        "# zsh completion for fiber-kit (fk and the fiber-* commands), made by `fk completion zsh`;\n"
+        f"# zsh completion for fiber-kit {_version()} (fk and the fiber-* commands), made by `fk completion zsh`;\n"
         "# make it again after updating fiber-kit (`fk completion install`).\n"
         f"_fk_awk_names={_sh_single(AWK_NAMES)}\n"
         f"_fk_awk_steps={_sh_single(AWK_STEPS)}\n"
