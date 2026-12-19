@@ -8,6 +8,10 @@ stages write them. The files that are fiber-kit's own are described here or in t
 
 ## Names
 
+`fk ls` lists the stages of a session by these names; `fk copy OLD NEW` copies a stage under a new
+name, `fk clean TAG` deletes one ([pipeline.md](pipeline.md#step-names)).
+
+
 All names are built by `neuro_io.session_path`:
 
     <base>.<type>[.<method>].<group>[.<stage>]

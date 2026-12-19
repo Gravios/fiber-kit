@@ -4,6 +4,23 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.142.0] — fk ls, fk copy, fk diff, fk clean: the stages of a session
+
+### Added
+- `fk ls [-g G]`: the stages of each group (a stage = the tag after the group in the file names): spikes,
+  clusters, kept clusters (not 0/1), whether a .clc/.clp is beside it, the number of reports, the time it
+  was written, and the curated sort recorded in the `.lineage` marked `*`.
+- `fk copy OLD NEW [-g G] [--triplet | --all] [-n] [--force]`: the .clu/.clc/.clp of stage OLD under the
+  name NEW, with the stage's .cli, .cur and its own per-row files (.res/.rsf/.spk/.fet/.spkx/.spkc), in each
+  group's folder (databank `units/` included).  Refuses a name with '.', an existing destination without
+  --force, and an unknown stage (naming the stages there).
+- `fk diff A B -g G [--method M] [--all]`: how the clusters of A became those of B on the same spikes:
+  ARI, spikes that change id, each cluster kept / merged / split / to noise / changed with where its
+  spikes went, the merges in B.
+- `fk clean TAG... [-g G] [-n] [-y] [--force]`: delete every file of the stage(s), reports included; asks
+  first (or --yes); the curated sort of the `.lineage` is refused without --force.
+- `fiber_kit/fk_files.py`, test/test_fk_files.py (a stage against its own copy is all kept, ARI 1: the control).
+
 ## [0.141.0] — tab completion for fk and every fiber-* command, generated from their parsers
 
 ### Added

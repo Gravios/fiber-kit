@@ -93,6 +93,12 @@ def value_kind(prog, dest, help_text="", metavar=None, positional=False):
             return "w:profiles,config+" + STEPS
         if dest == "profile":
             return PROFILES + "+" + FILES
+        if dest in ("old", "tags"):
+            return TAGS
+        if dest in ("a", "b"):
+            return TAGS + "+" + FILES
+        if dest == "new":
+            return NOTHING
     if dest in ("elec", "group", "g", "electrode") and (positional or "group" in text or "elec" in text):
         return GROUPS if not ("new group" in text or "default: one above" in text) else NOTHING
     if dest in ("session", "base"):

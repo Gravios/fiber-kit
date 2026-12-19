@@ -79,7 +79,7 @@ def main():
         check(must in names, f"{must} is in the scripts")
     fk = cmds[0]
     subs = [n for names_, _ in fk.subcommands for n in names_]
-    check(subs == ["list", "run", "set", "completion", "install", "subsession"], f"fk's subcommands ({subs})")
+    check(subs[:6] == ["list", "run", "set", "completion", "install", "subsession"], f"fk's subcommands ({subs})")
     check(knobs and all(k.startswith("FK_") for k in knobs) and "FK_AUTOSORT_THR" in knobs, f"the knobs ({len(knobs)})")
     if shutil.which("bash"):
         r = subprocess.run(["bash", "-n"], input=bash, capture_output=True, text=True)
@@ -129,6 +129,8 @@ def main():
             return [w for w in r.stdout.split("\n") if w]
 
         check(t(sess, "fk", "") == subs, "fk <tab>: the subcommands")
+        check(sorted(t(sess, "fk", "copy", "")) == ["fc_cluster", "fc_cluster_lowmix"], "fk copy <tab>: the stages")
+        check(sorted(t(sess, "fk", "ls", "-g", "")) == ["5", "7", "9"], "fk ls -g <tab>: the groups")
         check(sorted(t(sess, "fk", "run", "")) == ["5", "7", "9"], f"fk run <tab>: the groups ({t(sess, 'fk', 'run', '')})")
         got = t(sess, "fk", "run", "7", "--from", "")
         check(got and set(got) == expected_steps(os.path.join(sess, "rat01.fk.cluster.yaml")),

@@ -2,7 +2,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 #  plan_steps.py — unique, addressable names for the steps of a pipeline plan,
 #  and the `fk` command (`fk list`, `fk run`, `fk list profiles` (= `fk list config`), `fk set config`,
-#  `fk completion`, completion.py).
+#  `fk completion`, completion.py; `fk ls|copy|diff|clean`, fk_files.py).
 #
 #  A plan may run a stage several times (fiber-kit-exp.yaml runs fiber-realign
 #  three times, fiber-cpos twice), so the stage name does not say WHICH run is
@@ -549,6 +549,14 @@ def _cmd_install(a):
     return 0
 
 
+def _fk_files():
+    try:
+        from . import fk_files
+    except ImportError:
+        import fk_files
+    return fk_files
+
+
 def _cmd_subsession(a):
     """`fk subsession ...`: the sub-session export / cleanup (fiber_subsession)."""
     try:
@@ -649,6 +657,7 @@ def main(argv=None):
                                            "(what Klusters' fiber-kit recluster does), or remove one: "
                                            "fk subsession export|clean ... (-h for the options)", add_help=False)
     ss.add_argument("rest", nargs=argparse.REMAINDER)
+    _fk_files().add_parsers(sub)                              # fk ls / copy / diff / clean
     # `fk run ... --FK_<knob> value`: any FK_* knob on the command line (a Klusters plugin descriptor's
     # parameters arrive this way); pulled out before argparse sees them, exported for the run.
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -678,6 +687,12 @@ def main(argv=None):
             return _cmd_subsession(a)
         if a.cmd == "install":
             return _cmd_install(a)
+        if a.cmd in _fk_files().COMMANDS:
+            ff = _fk_files()
+            try:
+                return ff.run(a)
+            except ff.FilesError as e:
+                raise PlanError(str(e)) from None
         return _cmd_completion(a)
     except PlanError as e:
         print(f"fk: {e}", file=sys.stderr)
