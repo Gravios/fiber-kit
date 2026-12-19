@@ -753,12 +753,12 @@ def main(argv=None):
                                                  "what `fk run <group> <name>` then takes")
     st.add_argument("-f", "--force", action="store_true", help="overwrite an existing destination")
     cp = sub.add_parser("completion", help="tab completion for fk and every fiber-* command: `fk completion install` "
-                                           "puts it where the shell finds it; `fk completion bash|zsh` prints it "
-                                           "(eval \"$(fk completion bash)\")")
-    cp.add_argument("shell", nargs="?", default="bash", choices=["bash", "zsh", "install"],
-                    help="print the bash or zsh script, or install it")
-    cp.add_argument("--shell", dest="install_shell", choices=["bash", "zsh"], default=None,
-                    help="install: for this shell (default: the login shell, from $SHELL)")
+                                           "puts it where the shell finds it; `fk completion bash|zsh|powershell` "
+                                           "prints it (eval \"$(fk completion bash)\")")
+    cp.add_argument("shell", nargs="?", default="bash", choices=["bash", "zsh", "powershell", "install"],
+                    help="print the bash, zsh or PowerShell script, or install it")
+    cp.add_argument("--shell", dest="install_shell", choices=["bash", "zsh", "powershell"], default=None,
+                    help="install: for this shell (default: the login shell, from $SHELL; PowerShell on Windows)")
     cp.add_argument("-n", "--dry-run", action="store_true", help="install: say what would be written, write nothing")
     cp.add_argument("--fk-only", action="store_true", help="print: fk alone, not the fiber-* commands")
     ins = sub.add_parser("install", help="fk install klusters-plugin [--dir D] [--force]: install the Klusters "

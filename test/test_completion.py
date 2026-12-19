@@ -156,7 +156,7 @@ def main():
               "fk set config --profile <tab>: the profiles, the folder's config once")
         check(t(sess, "fk", "set", "") == ["config"], "fk set <tab>: config")
         check(t(sess, "fk", "install", "") == ["klusters-plugin", "gpu"], "fk install <tab>")
-        check(t(sess, "fk", "completion", "") == ["bash", "zsh", "install"], "fk completion <tab>")
+        check(t(sess, "fk", "completion", "") == ["bash", "zsh", "powershell", "install"], "fk completion <tab>")
         check(t(sess, "fk", "subsession", "") == ["export", "clean"], "fk subsession <tab>: its own parser")
         check("--clusters" in t(sess, "fk", "subsession", "export", "--"), "fk subsession export --<tab>: its options")
         check(sorted(t(sess, "fiber-autosort", "")) == ["rat01", "units/"], "fiber-autosort <tab>: the sessions and folders")
@@ -172,6 +172,35 @@ def main():
         check(t(empty, "fiber-autosort", "x", "") == [] and t(empty, "fiber-autosort", "x", "7", "--in", "") == [],
               "control: an empty folder has no groups and no tags")
         check(t(empty, "fk", "run", "7", "--from", "") == [], "control: no plan, no steps")
+
+        # PowerShell: cli-lexicon's lookup in Python, fk's kinds from completion_values.py (loaded alone)
+        data = comp.lc.tree(spec)
+
+        def p(cwd, *words):
+            here = os.getcwd()
+            os.chdir(cwd)
+            try:
+                return [x[0] for x in comp.lc.complete(data, list(words), len(words) - 1)]
+            finally:
+                os.chdir(here)
+        same = [(sess, "fk", ""), (sess, "fk", "copy", ""), (sess, "fk", "ls", "-g", ""), (sess, "fk", "status", ""),
+                (sess, "fk", "knob", "FK_AUTOSORT_T"), (sess, "fk", "autosort", "rat01", "7", "--in", ""),
+                (sess, "fk", "autosort", "rat01", ""), (sess, "fk", "run", ""), (sess, "fk", "run", "7", "--from", ""),
+                (sess, "fk", "run", "7", "--plan", bp, "--from", ""), (sess, "fk", "set", "config", "--profile", ""),
+                (sess, "fk", "completion", ""), (sess, "fiber-autosort", "rat01", ""),
+                (sess, "fiber-autosort", "rat01", "7", "--clu-method", ""), (sess, "fiber-autosort", "rat01", "7", "--in", ""),
+                (empty, "fiber-autosort", "x", "7", "--in", ""), (empty, "fk", "run", "7", "--from", "")]
+        for case in same:
+            got, want = sorted(w.rstrip("/") for w in p(*case)), sorted(w.rstrip("/") for w in t(*case))  # folders: x/ vs x
+            check(got == want, f"PowerShell = bash: {' '.join(case[1:])}<tab>" + ("" if got == want else f": only PowerShell {sorted(set(got) - set(want))}, only bash {sorted(set(want) - set(got))}"))
+        check("rat01" in p(sess, "fiber-autosort", ""), "PowerShell: the sessions")
+        ps_text = comp.completion_script("powershell")
+        check(ps_text.startswith(f"# powershell completion for fiber-kit {comp._version()} (fk)")
+              and "'fiber-autosort', 'fiber-autosort.exe'" in ps_text, "PowerShell: the script, every command")
+        r = subprocess.run([sys.executable, "-X", "importtime", os.path.join(os.path.dirname(comp.__file__),
+                            "completion_values.py")], capture_output=True, text=True)
+        check("sklearn" not in r.stderr and "fiber_kit" not in r.stderr, "completion_values.py imports no fiber_kit, no sklearn")
+        check(comp.lc.bash32_problems(bash) == [], "macOS: the bash script has nothing bash 3.2 lacks")
 
         # install (the engine's own behaviour is cli-lexicon's test_completion)
         home = os.path.join(tmp, "home")

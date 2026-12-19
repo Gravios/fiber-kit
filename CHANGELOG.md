@@ -4,6 +4,20 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.146.0] — tab completion for PowerShell (Windows) and macOS
+
+### Added
+- `fk completion powershell`, and `fk completion install` sets PowerShell up (Windows PowerShell 5.1 and 7;
+  pwsh on macOS and Linux): `%LOCALAPPDATA%\cli-lexicon\completions\fk.ps1` and a line loading it in the
+  profile PowerShell names. The script runs cli-lexicon 0.3.0's lookup in Python; the groups, sessions,
+  methods, tags, plan steps and profiles come from `src/fiber_kit/completion_values.py`, the bash helpers'
+  rules in Python, loaded by its path without the fiber_kit package (whose import takes a second).
+- test_completion: PowerShell's lookup gives bash's answers for 17 lines (the empty-folder controls
+  included); completion_values.py imports no fiber_kit; the bash script has nothing macOS's bash 3.2 lacks.
+
+### Changed
+- Needs cli-lexicon 0.3.0.
+
 ## [0.145.0] — fk keeps the shared command-line lexicon (cli-lexicon 1)
 
 fk follows [cli-lexicon](https://github.com/Gravios/cli-lexicon)'s LEXICON.md, the vocabulary fk, ndm, fdlc

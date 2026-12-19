@@ -27,6 +27,7 @@
 import argparse
 import contextlib
 import io
+import os
 import re
 import sys
 
@@ -190,8 +191,9 @@ def _version():
 def spec(include_stages=True):
     """The engine's Spec for fiber-kit."""
     cmds, aliases = commands(include_stages)
+    values = os.path.join(os.path.dirname(os.path.abspath(__file__)), "completion_values.py") + ":values"
     return lc.Spec(tool="fk", display="fiber-kit", version=_version(), commands=cmds,
-                   bash_helpers=BASH_HELPERS, zsh_helpers=ZSH_HELPERS, aliases=aliases,
+                   bash_helpers=BASH_HELPERS, zsh_helpers=ZSH_HELPERS, aliases=aliases, values=values,
                    variables={"_fk_awk_names": AWK_NAMES, "_fk_awk_steps": AWK_STEPS,
                               "_fk_profiles": " ".join(profile_names())})
 
