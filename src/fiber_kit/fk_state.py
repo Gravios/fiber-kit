@@ -319,10 +319,10 @@ def cmd_doctor(out=None, home=None, environ=None, as_json=False):
             r("warn", "Klusters plugin", f"could not compare ({type(e).__name__})")
     comp = _completion().installed(home, environ)
     if not comp:
-        r("warn", "tab completion", "not installed: fk completion install")
+        r("warn", "tab completion", "not installed: fk install completion")
     for p, cv in comp:
         r("ok" if cv == v else "warn", "tab completion", f"{p}" + ("" if cv == v else
-          f" was made by fiber-kit {cv or 'before 0.142.0'}: fk completion install"))
+          f" was made by fiber-kit {cv or 'before 0.142.0'}: fk install completion"))
     # this folder's config and plan
     try:
         rc = ps.run_config(None, "", "")

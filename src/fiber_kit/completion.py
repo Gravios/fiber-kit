@@ -2,7 +2,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 #  completion.py — tab completion for `fk` and every fiber-* command.
 #
-#  `fk completion bash|zsh` prints a script; `fk completion install` puts it where the
+#  `fk completion bash|zsh|powershell` prints a script; `fk install completion` puts it where the
 #  shell looks for it.  The engine is cli-lexicon's (cli_lexicon.completion, shared with
 #  ndm, fdlc and mufasa): the scripts are GENERATED from the commands' own argparse
 #  parsers (captured without running a stage), so they know every command, option and
@@ -132,7 +132,7 @@ def fk_command():
     from . import plan_steps, fiber_subsession
     p = capture(plan_steps.main, "fk", [])
     cmd = lc.describe(p, ["fk"], value_kind, p.description or "")
-    words = {"set": "w:config", "install": "w:klusters-plugin,gpu"}    # `what`: checked by fk itself, not argparse
+    words = {"set": "w:config", "install": "w:completion,klusters-plugin,gpu"}    # `what`: checked by fk itself, not argparse
     for names, c in cmd.subcommands:
         for p in c.positionals:
             if p.name == "what" and names[0] in words:

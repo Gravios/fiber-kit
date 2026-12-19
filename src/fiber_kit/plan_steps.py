@@ -452,21 +452,31 @@ def _cmd_set(a):
     return _profiles.set_profile(a.profile, a.output, a.force, session=a.session, lineage=a.lineage, name=a.name)
 
 
+def _install_completion(shell, dry_run):
+    """`fk install completion [--shell S] [-n]` (completion.py on cli-lexicon's engine)."""
+    try:
+        from . import completion as comp
+    except ImportError:
+        import completion as comp
+    try:
+        for line in comp.install(shell, dry_run=dry_run):
+            print(line)
+    except ValueError as e:
+        raise PlanError(str(e)) from None
+    return 0
+
+
 def _cmd_completion(a):
-    """`fk completion [bash|zsh]` prints the script; `fk completion install [--shell S] [--dry-run]` installs it
-    (completion.py on cli-lexicon's engine: generated from the commands' own parsers, values from the
-    session folder)."""
+    """`fk completion [bash|zsh|powershell]` prints the script (generated from the commands' own parsers,
+    values from the session folder); `fk install completion` installs it.  `fk completion install` is the old
+    form of that: it still works, with a note, until the release after next."""
     try:
         from . import completion as comp
     except ImportError:
         import completion as comp
     if a.shell == "install":
-        try:
-            for line in comp.install(a.install_shell, dry_run=a.dry_run):
-                print(line)
-        except ValueError as e:
-            raise PlanError(str(e)) from None
-        return 0
+        print("fk: `fk completion install` is now `fk install completion`", file=sys.stderr)
+        return _install_completion(a.install_shell, a.dry_run)
     sys.stdout.write(comp.completion_script(a.shell, include_stages=not a.fk_only))
     return 0
 
@@ -509,7 +519,9 @@ def klusters_plugin_dir():
 
 def _cmd_install(a):
     """`fk install klusters-plugin [--dir D]`: copy the shipped Klusters descriptor(s) where Klusters
-    finds them."""
+    finds them.  `fk install completion` and `fk install gpu`: see their functions."""
+    if a.what == "completion":
+        return _install_completion(a.install_shell, a.dry_run)
     if a.what == "gpu":
         try:
             from . import gpu_install as _gpu
@@ -518,7 +530,7 @@ def _cmd_install(a):
         return _gpu.main(cuda=a.cuda, only=a.only, dry_run=a.dry_run, hold=not a.no_hold, check_only=a.check,
                          torch=not a.no_torch)
     if a.what != "klusters-plugin":
-        raise PlanError(f"`fk install` knows `klusters-plugin` and `gpu`, not {a.what!r}")
+        raise PlanError(f"`fk install` knows `completion`, `klusters-plugin` and `gpu`, not {a.what!r}")
     try:
         from importlib.resources import files
     except ImportError:                                   # pragma: no cover
@@ -752,24 +764,29 @@ def main(argv=None):
     st.add_argument("--name", default=None, help="the config's name in its file name (default: the profile's), "
                                                  "what `fk run <group> <name>` then takes")
     st.add_argument("-f", "--force", action="store_true", help="overwrite an existing destination")
-    cp = sub.add_parser("completion", help="tab completion for fk and every fiber-* command: `fk completion install` "
-                                           "puts it where the shell finds it; `fk completion bash|zsh|powershell` "
-                                           "prints it (eval \"$(fk completion bash)\")")
+    cp = sub.add_parser("completion", help="tab completion for fk and every fiber-* command: `fk completion "
+                                           "bash|zsh|powershell` prints it (eval \"$(fk completion bash)\"); "
+                                           "`fk install completion` puts it where the shell finds it")
     cp.add_argument("shell", nargs="?", default="bash", choices=["bash", "zsh", "powershell", "install"],
-                    help="print the bash, zsh or PowerShell script, or install it")
+                    help="print the bash, zsh or PowerShell script (install: the old form of fk install completion)")
     cp.add_argument("--shell", dest="install_shell", choices=["bash", "zsh", "powershell"], default=None,
-                    help="install: for this shell (default: the login shell, from $SHELL; PowerShell on Windows)")
-    cp.add_argument("-n", "--dry-run", action="store_true", help="install: say what would be written, write nothing")
+                    help=argparse.SUPPRESS)
+    cp.add_argument("-n", "--dry-run", action="store_true", help=argparse.SUPPRESS)
     cp.add_argument("--fk-only", action="store_true", help="print: fk alone, not the fiber-* commands")
-    ins = sub.add_parser("install", help="fk install klusters-plugin [--dir D] [--force]: install the Klusters "
+    ins = sub.add_parser("install", help="fk install completion [--shell bash|zsh|powershell] [-n]: tab completion "
+                                         "for fk and every fiber-* command where the shell finds it; "
+                                         "fk install klusters-plugin [--dir D] [--force]: install the Klusters "
                                          "plugin descriptor (Recluster with fiber-kit) where Klusters finds it; "
                                          "fk install gpu [--cuda auto|13|12|cpu] [--only cupy,cnn,consensus] "
                                          "[--dry-run]: pip-install the GPU builds that match this machine's driver")
-    ins.add_argument("what", help="`klusters-plugin` or `gpu`")
+    ins.add_argument("what", help="`completion`, `klusters-plugin` or `gpu`")
+    ins.add_argument("--shell", dest="install_shell", choices=["bash", "zsh", "powershell"], default=None,
+                     help="completion: for this shell (default: the login shell, from $SHELL; PowerShell on Windows)")
     ins.add_argument("--cuda", default="auto", choices=("auto", "13", "12", "cpu"),
                      help="gpu: the CUDA builds to install (default auto: from nvidia-smi's 'CUDA Version')")
     ins.add_argument("--only", default="", help="gpu: these parts only, from cupy,cnn,consensus (default all)")
-    ins.add_argument("-n", "--dry-run", action="store_true", help="gpu: print the pip commands, install nothing")
+    ins.add_argument("-n", "--dry-run", action="store_true",
+                     help="completion: say what would be written; gpu: print the pip commands; install nothing")
     ins.add_argument("--check", action="store_true",
                      help="gpu: install nothing; check the GPU libraries, record the machine (GPU, RAM, cores) and "
                           "list what changed since the last record")

@@ -4,6 +4,16 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.147.0] — fk install completion
+
+### Changed
+- **Tab completion is installed by `fk install completion`** [`--shell bash|zsh|powershell`] [`-n`], beside
+  `fk install klusters-plugin` and `fk install gpu` (cli-lexicon 0.4.0). `fk completion bash|zsh|powershell`
+  prints the script. `fk completion install` still works, with a note on stderr, until the release after
+  next; a startup-file line it wrote counts (no second one). `fk doctor` and the scripts name the new form.
+- test_completion: `fk install completion -n` writes nothing; the old form with its note; `fk install <tab>`.
+- Needs cli-lexicon 0.4.0.
+
 ## [0.146.0] — tab completion for PowerShell (Windows) and macOS
 
 ### Added

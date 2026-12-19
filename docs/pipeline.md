@@ -291,19 +291,20 @@ fk knob autosort_thr                   # what a knob does, its value in each pro
 fk version                             # fiber-kit, the runner, the contract with neurosuite-3, the CLI lexicon
 fk list stages -g 7 --json             # every listing, status and doctor takes --json
 fk doctor                              # versions, runner, packages, KlustaKwik, GPU, Klusters plugin, completion
-fk completion install                  # tab completion for fk and every fiber-* command (bash or zsh, see below)
+fk install completion                  # tab completion for fk and every fiber-* command (bash, zsh, PowerShell; see below)
 fiber-pipeline 5 fiber-realign-2       # run ONE plan step (its plan in/out/params)
 fiber-pipeline 5 --from fiber-cpos-2   # the plan from that step on (--to <step> ends a span)
 ```
 
-**Tab completion** (0.141.0): `fk completion install` writes a script for the login shell (bash:
+**Tab completion** (0.141.0; `fk install completion` since 0.147.0, before it `fk completion install`,
+which still works with a note): `fk install completion` writes a script for the login shell (bash:
 `~/.local/share/bash-completion/completions/fk` and a link per command; zsh: `~/.zfunc/_fk` and the
 `fpath` line in `~/.zshrc` before compinit; macOS: bash 3.2 (a line in `~/.bash_profile`) or zsh;
 PowerShell (Windows 5.1 and 7, pwsh elsewhere, since 0.146.0): `%LOCALAPPDATA%\cli-lexicon\completions\fk.ps1`
 and a line loading it in the profile PowerShell names); `fk completion bash|zsh|powershell` prints it
 instead (`eval "$(fk completion bash)"`). The script is generated from the commands' own parsers, so it
 knows every command, subcommand, option and choice of the fiber-kit that made it: run
-`fk completion install` again after an update. In bash and zsh a tab runs no Python; PowerShell's script
+`fk install completion` again after an update. In bash and zsh a tab runs no Python; PowerShell's script
 runs cli-lexicon's lookup in the Python that made it, with the values from `completion_values.py` (the
 same rules in Python, loaded without the fiber_kit package). The values come from the
 session folder (the folder of `--session`, `--base` or the session argument on the line, else the

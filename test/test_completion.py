@@ -155,8 +155,9 @@ def main():
         check(got[:3] == ["base", "exp", "best"] and "cluster-morpho" in got and got.count("cluster") == 1,
               "fk set config --profile <tab>: the profiles, the folder's config once")
         check(t(sess, "fk", "set", "") == ["config"], "fk set <tab>: config")
-        check(t(sess, "fk", "install", "") == ["klusters-plugin", "gpu"], "fk install <tab>")
+        check(t(sess, "fk", "install", "") == ["completion", "klusters-plugin", "gpu"], "fk install <tab>")
         check(t(sess, "fk", "completion", "") == ["bash", "zsh", "powershell", "install"], "fk completion <tab>")
+        check("--shell" in t(sess, "fk", "install", "completion", "--sh"), "fk install completion --sh<tab>")
         check(t(sess, "fk", "subsession", "") == ["export", "clean"], "fk subsession <tab>: its own parser")
         check("--clusters" in t(sess, "fk", "subsession", "export", "--"), "fk subsession export --<tab>: its options")
         check(sorted(t(sess, "fiber-autosort", "")) == ["rat01", "units/"], "fiber-autosort <tab>: the sessions and folders")
@@ -212,6 +213,30 @@ def main():
               "install: the script, stamped with fiber-kit's version")
         check(os.path.islink(os.path.join(folder, "fiber-autosort")), "install: a link per command")
         check(comp.installed(home, env) == [(os.path.join(folder, "fk"), comp._version())], "installed(): path and version")
+        import contextlib
+        import io
+
+        def fk(*args):
+            out, err = io.StringIO(), io.StringIO()
+            env_was = {k: os.environ.get(k) for k in ("HOME", "XDG_DATA_HOME", "SHELL")}
+            os.environ.update({"HOME": home, "XDG_DATA_HOME": os.path.join(home, "data2"), "SHELL": "/bin/bash"})
+            try:
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    rc = ps.main(list(args))
+            finally:
+                for k, v in env_was.items():
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
+            return rc, out.getvalue(), err.getvalue()
+        rc, out, err = fk("install", "completion", "--shell", "bash", "-n")
+        check(rc in (0, None) and out.startswith("would write") and "data2" in out and not err,
+              "fk install completion -n: says, writes nothing")
+        check(not os.path.exists(os.path.join(home, "data2")), "... and nothing is written")
+        rc, out, err = fk("completion", "install", "--shell", "bash", "-n")
+        check(rc in (0, None) and out.startswith("would write") and "is now `fk install completion`" in err,
+              "fk completion install: the old form still works, with a note")
         try:
             comp.install(home=home, environ={"SHELL": "/bin/fish"})
             check(False, "an unknown shell is refused")
