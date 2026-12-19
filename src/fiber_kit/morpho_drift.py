@@ -188,6 +188,22 @@ def read_table(path):
     return a[:, 0], a[:, 1], a[:, 2], a[:, 3]
 
 
+SITES_HEAD = "sites along the shank (um, + = the shift's direction): "
+
+
+def read_sites(path):
+    """The sites' coordinates along the shank that a drift table was measured in (its header line
+    SITES_HEAD, 0.140.0), or None for an older table."""
+    with open(path, encoding="utf-8") as fh:
+        for ln in fh:
+            if not ln.startswith("#"):
+                break
+            h = ln[1:].strip()
+            if h.startswith(SITES_HEAD.strip()):
+                return np.array([float(v) for v in h[len(SITES_HEAD.strip()):].split(",") if v.strip()])
+    return None
+
+
 def shift_at(table, t):
     """The drift (um) at times t (s), from read_table's output (piecewise constant per bin)."""
     t0, t1, x, _ = table

@@ -204,7 +204,8 @@ CATALOG = {
         _p("channels", "str", "", "channels compared, 1-based (empty = the top-ch deepest)"),
         _p("max-depth", "float", 0.0, "clusters with a deeper median trough stay as they are (0 = all)"),
         _p("min-n", "int", 10, "smallest cluster compared"),
-        _p("jobs", "int", 0, "processes for the first realignment (0 = one per core)")]),
+        _p("jobs", "int", 0, "processes for the first realignment (0 = one per core)"),
+        _p("drift", "str", "", "a fiber-morpho drift table, or the tag of the sort it was measured on (empty = none)")]),
     "fiber-recluster": dict(input=True, tags=["in", "out"], params=[  # Recluster Against References in rounds; not in `all`
         _p("clusters", "str", "", "only these clusters (empty = every cluster)"),
         _p("doubtful", "str", "", "a switch (tick, no value): only the input stage's doubtful clusters"),
@@ -315,6 +316,11 @@ CATALOG = {
         _p("radius", "float", 200.0, "radius of the packed cylinder, um"),
         _p("seeds", "int", 6, "random packings"),
         _p("k-ref", "float", 10.0, "every cell at or above this many noise sds is taken as sorted")]),
+    "fiber-morpho-drift": dict(input=True, tags=["in", "out"], params=[  # the shank's drift from the placed units; no .clu; not in `all`
+        _p("max-rmse", "float", 0.07, "units whose localize fit is worse are not used"),
+        _p("min-unit-spikes", "int", 400, "a unit needs this many spikes to be used"),
+        _p("scales", "str", "30,60,120,300,900", "window lengths, s; the shortest is the bin"),
+        _p("range", "float", 40.0, "largest shift tried, um")]),
 }
 STAGES = list(CATALOG)
 

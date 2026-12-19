@@ -12,6 +12,8 @@ Checks:
   * the command: stage <in>_autosort (.clu relabelled to the smallest member id, .clc a child per
     original cluster, .clp, the report); Klusters plugin mode: %final with one id per group from 2 and a
     .clc beside it whose children are the original clusters;
+  * the drift: one cell whose place moves 8 um each way is one group only with the drift brought back
+    (NEGATIVE CONTROL: its sign flipped); --drift <tag>, a missing table (error / skip);
   * FK_AUTOSORT_THR sets --thr (the CLI wins); the plan runner runs the step;
   * --jobs 2 and --gpu (no device here) give the same groups; the shift matrix equals the Fourier shift;
   * NEGATIVE CONTROLS: --veto-k 0 lets A and B merge; --thr 0.005 merges nothing; --max-depth below the
@@ -74,6 +76,39 @@ def cells_of(groups, clu, cell):
     return [sorted({first[m] for m in g}) for g in groups], first
 
 
+def drift_checks():
+    """One cell whose place moves 8 um each way along the shank: its early and late fragments differ unless
+    each spike is brought back by the drift (sites 20 um apart)."""
+    rng = np.random.default_rng(11)
+    y = np.arange(NC) * 20.0
+    W, clu, dz = [], [], []
+    for f in range(6):
+        late = f >= 3
+        d = 8.0 if late else -8.0
+        for _ in range(int(rng.integers(40, 70))):
+            dd = d + rng.normal(0, 0.5)
+            prof = np.exp(-0.5 * ((y - 60.0 - dd) / 22.0) ** 2) + 0.03
+            W.append(170 * rng.normal(1, 0.05) * np.outer(shape(rng.uniform(-1, 1) * 0.3), prof)
+                     + rng.normal(0, 18, (NS, NC)))
+            clu.append(2 + f); dz.append(dd)
+    W = np.clip(np.array(W), -32000, 32000).astype(np.int16); clu = np.array(clu); dz = np.array(dz)
+    early, late = [2, 3, 4], [5, 6, 7]
+
+    def joined(r):
+        g = [g for g in r["groups"] if 2 in g][0]
+        return any(c in g for c in late)
+    r0 = fa.autosort(clu, W, veto_k=0)
+    check("without the drift the early and late fragments stay apart", not joined(r0)
+          and all(any(set(early) <= set(g) for g in r0["groups"]) for _ in [0]), str(r0["groups"]))
+    r1 = fa.autosort(clu, W, veto_k=0, drift=(dz, y))
+    check("with the drift every fragment of the cell is one group", [sorted(early + late)] == [g for g in r1["groups"]
+          if 2 in g], str(r1["groups"]))
+    r2 = fa.autosort(clu, W, veto_k=0, drift=(-dz, y))
+    check("NEGATIVE CONTROL: the drift with its sign flipped does not join them", not joined(r2), str(r2["groups"]))
+    X = fa.drift_correct(W[:5].astype(float), np.zeros(5), y)
+    check("drift_correct with no drift returns the spikes", np.allclose(X, W[:5]))
+
+
 def main():
     rng = np.random.default_rng(3)
     spk, clu, cell = session(rng)
@@ -121,6 +156,8 @@ def main():
     check("relabel: every member takes the group's smallest id",
           all((fa.relabel(clu, r["groups"])[np.isin(clu, g)] == g[0]).all() for g in r["groups"]))
 
+    print("drift")
+    drift_checks()
     print("the command")
     with tempfile.TemporaryDirectory() as td:
         b = os.path.join(td, "s")
@@ -158,6 +195,24 @@ def main():
                             "--thr", "0.12"], capture_output=True, text=True, env=ek)
         check("... and --thr on the command line wins over it",
               p.returncode == 0 and np.array_equal(np.asarray(nio.read_clu_file(q("clu", "knob2"))[1]), new))
+        # --drift: a table with its sites line; a missing table stops the stage unless --drift-missing skip
+        sys.path.insert(0, SRC)
+        from fiber_kit import morpho_drift as mdr
+        tp = nio.session_path(b, "morpho-drift", 1, variant="stderiv", tag="cur") + ".tsv"
+        mdr.write_table(tp, np.zeros(4), np.ones(4), np.full(4, 5), 1e6,
+                        ["test", mdr.SITES_HEAD + ",".join(str(v) for v in np.arange(NC) * 20.0)])
+        p = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_autosort", b, "1", "--in", "cur", "--out", "dz",
+                            "--drift", "cur"], capture_output=True, text=True, env=env)
+        check("--drift <tag>: a table of zero drift gives the same .clu",
+              p.returncode == 0 and "drift" in p.stderr
+              and np.array_equal(np.asarray(nio.read_clu_file(q("clu", "dz"))[1]), new), p.stderr[-400:])
+        p = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_autosort", b, "1", "--in", "cur", "--out", "dz2",
+                            "--drift", "nope"], capture_output=True, text=True, env=env)
+        check("NEGATIVE CONTROL: a missing drift table stops the stage", p.returncode != 0 and "drift table" in p.stderr)
+        p = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_autosort", b, "1", "--in", "cur", "--out", "dz3",
+                            "--drift", "nope", "--drift-missing", "skip"], capture_output=True, text=True, env=env)
+        check("... and with --drift-missing skip it sorts without", p.returncode == 0
+              and np.array_equal(np.asarray(nio.read_clu_file(q("clu", "dz3"))[1]), new))
         # through the plan runner
         pipe = os.path.join(HERE, "..", "scripts", "fiber-pipeline")
         bind = os.path.join(td, "bin"); os.makedirs(bind)

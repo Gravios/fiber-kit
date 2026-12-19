@@ -555,7 +555,12 @@ fiber-morpho drift --base <session>-e --group 7 --variant stderiv --tag fc_clust
 - Writes `<base>.morpho-drift.<method>.<g>.<tag>.tsv`: `t_start_s`, `t_end_s`, `shift_um` (relative to
   the session's mean; + = the cells sit further from the first site), `sd_um` (posterior), `units`
   (units in the 30 s bin); `#` lines name the units, each scale's noise and the prior.
-  `morpho_drift.read_table` / `shift_at` read it.
+  `morpho_drift.read_table` / `shift_at` read it.  Since 0.140.0 a `#` line also gives the sites'
+  coordinates along the shank (`morpho_drift.read_sites`), so `fiber-autosort --drift` can bring every
+  spike back to the cells' average place; the noise clusters 0 and 1 are no longer used as units.
+- As a plan step: `fiber-morpho-drift` (`{stage: fiber-morpho-drift, in: fc_cluster}`), knobs
+  `FK_MORPHO_DRIFT_MAX_RMSE`, `_MIN_UNIT_SPIKES`, `_MIN_SPIKES`, `_SCALES`, `_RANGE`; in the
+  `cluster-morpho` profile it runs on the first sort and feeds `fiber-autosort`.
 
 On g7 0316 (the 39-unit reference sort, 12 units used): −5.5 … +5.7 um about the mean over 80 min,
 posterior sd 0.8 um; spikes shuffled in time give a flat trace (sd 0.2 um); a planted drift (20 um

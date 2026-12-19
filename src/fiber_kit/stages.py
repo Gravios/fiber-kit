@@ -121,6 +121,9 @@ STAGES = (
     Stage("fiber-morpho-pack", "fiber_morpho_pack", "post",
           "the layer around the shank packed with cells around the sorted units of fiber-morpho-localize: how many "
           "cells are missing at each noise level -> .morpho-pack.<method>.<g>.<in>.tsv (no .clu)"),
+    Stage("fiber-morpho-drift", "fiber_morpho_drift", "post",
+          "the shank's drift along its axis from the units fiber-morpho-localize placed, at several timescales "
+          "combined -> .morpho-drift.<method>.<g>.<in>.tsv (no .clu; fiber-autosort --drift reads it)"),
 )
 _BY_NAME = {s.name: s for s in STAGES}
 
@@ -148,7 +151,7 @@ for _n in ("fiber-peel", "fiber-cpos", "fiber-intrachunk", "fiber-link", "fiber-
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-stage", "--method": "--clu-method"}
 for _n in ("fiber-consensus", "fiber-lowmix", "fiber-manifold", "fiber-polish", "fiber-polish-pca", "fiber-unmix",
            "fiber-cnn", "fiber-clean", "fiber-autoclean", "fiber-sparse", "fiber-autosort", "fiber-recluster",
-           "fiber-morpho-localize", "fiber-morpho-pack"):
+           "fiber-morpho-localize", "fiber-morpho-pack", "fiber-morpho-drift"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-tag", "--method": "--clu-method"}
 del _n
 

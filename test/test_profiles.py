@@ -118,9 +118,9 @@ def main():
         r = fk("list", "profiles", "extra", cwd=tmp)
         check(r.returncode != 0 and "no further arguments" in (r.stderr + r.stdout), "fk list profiles takes no further arguments")
         r = fk("list", "profiles", "--names", cwd=tmp)
-        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold", "rounds", "cluster", "morpho"], f"fk list profiles --names ({r.stdout.split()})")
+        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold", "rounds", "cluster", "cluster-morpho", "morpho"], f"fk list profiles --names ({r.stdout.split()})")
         r = fk("list", "config", "--names", cwd=tmp)
-        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold", "rounds", "cluster", "morpho"], f"fk list config --names ({r.stdout.split()})")
+        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold", "rounds", "cluster", "cluster-morpho", "morpho"], f"fk list config --names ({r.stdout.split()})")
         r = fk("set", "config", "--profile", "best.yaml", cwd=tmp)
         same = os.path.exists(os.path.join(tmp, "fiber-kit.yaml")) and \
             read(os.path.join(tmp, "fiber-kit.yaml")) == read(os.path.join(PKG, "fiber-kit-best.yaml"))
@@ -249,6 +249,23 @@ def main():
               and len(chain) == 5,
               f"the cluster profile's sorting stages are chained, each on the one before; the last out is "
               f"fc_cluster_lowmix_autosort ({chain})")
+        r = fk("run", "6", "--profile", "cluster-morpho", "--dry-run", cwd=tmp)
+        o = r.stdout
+        order = ["fiber-cluster", "fiber-morpho-localize", "fiber-morpho-drift", "fiber-autoclean", "fiber-sparse",
+                 "fiber-lowmix", "fiber-autosort", "fiber-morpho-pack"]
+        pos = [o.find(x) for x in order]
+        check(r.returncode == 0 and all(p >= 0 for p in pos) and pos == sorted(pos)
+              and o.count("fiber-morpho-localize") >= 2 and o.rfind("fiber-morpho-localize") > o.find("fiber-autosort"),
+              "fk run --profile cluster-morpho: sort, localize + drift on fc_cluster, autoclean, sparse, lowmix, "
+              "autosort, then localize again and pack on the final sort")
+        cm = _yaml.safe_load(ic.profile_text("cluster-morpho")[2])
+        cmp_ = [(st["stage"], st.get("in"), st.get("out")) for st in cm["pipeline"]]
+        check(("fiber-morpho-drift", "fc_cluster", None) in cmp_
+              and ("fiber-morpho-localize", "fc_cluster_lowmix_autosort", None) in cmp_
+              and ("fiber-morpho-pack", "fc_cluster_lowmix_autosort", None) in cmp_
+              and str(cm["FK_AUTOSORT_DRIFT"]) == "fc_cluster" and cm["FK_AUTOSORT_DRIFT_MISSING"] == "skip"
+              and cm["FK_MORPHO_MISSING"] == "skip",
+              "the cluster-morpho profile: the drift of fc_cluster feeds fiber-autosort; without a package both go on")
         extra = [(st["stage"], st.get("in")) for st in pl if "out" not in st]
         check(extra == [("fiber-morpho-localize", "fc_cluster"), ("fiber-morpho-pack", "fc_cluster")]
               and [st["stage"] for st in pl].index("fiber-morpho-localize") == 1,

@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.139.0"
+FK_RUNNER_VERSION="0.140.0"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -428,7 +428,7 @@ STAGES=(fiber-session fiber-realign fiber-refine fiber-peel fiber-cpos fiber-int
 CURATED_STAGES=(fiber-refit)                  # post-curation; recognized + plannable, but not part of `all`
 PRE_STAGES=(fiber-flag-artifacts fiber-flag-collisions)              # preprocessing; runs BEFORE fiber-session, plannable, not in `all`
 ALT_STAGES=(fiber-backbone-link fiber-anchor-link fiber-xcorr-merge fiber-residual-merge fiber-psame-merge fiber-cluster fiber-stochastic)              # alternative linker (fiber-session fragments); plannable, not in `all`
-POST_STAGES=(fiber-consensus fiber-lowmix fiber-rdr fiber-manifold fiber-polish fiber-polish-pca fiber-unmix fiber-cnn fiber-rounds fiber-clean fiber-autoclean fiber-sparse fiber-autosort fiber-recluster fiber-morpho-localize fiber-morpho-pack)   # post-sort review / refinement: runs AFTER the plan's final stage; plannable, not in `all`
+POST_STAGES=(fiber-consensus fiber-lowmix fiber-rdr fiber-manifold fiber-polish fiber-polish-pca fiber-unmix fiber-cnn fiber-rounds fiber-clean fiber-autoclean fiber-sparse fiber-autosort fiber-recluster fiber-morpho-localize fiber-morpho-pack fiber-morpho-drift)   # post-sort review / refinement: runs AFTER the plan's final stage; plannable, not in `all`
 KNOWN_STAGES=("${STAGES[@]}" "${CURATED_STAGES[@]}" "${ALT_STAGES[@]}" "${PRE_STAGES[@]}" "${POST_STAGES[@]}")
 
 # The stage lists above are compared with fiber_kit/stages.py (the one table: name, module, group,
@@ -1012,6 +1012,16 @@ fiber_morpho_pack() {   # the layer packed with cells around the sorted units ->
         "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
 }
 
+fiber_morpho_drift() {   # the shank's drift from the units fiber-morpho-localize placed -> .morpho-drift.<method>.<g>.<in>.tsv (no .clu)
+    # Reads the sort at STEP_IN, its fk-cpos sidecar, the raw .spk and the .res, and the simulated cells (FK_MORPHO_PYR,
+    # kept in the root session's .morpho-src).  Writes the drift table fiber-autosort --drift reads.
+    _hdr "fiber-morpho-drift  (.${STEP_IN:-fc_cluster} -> $GSESS.morpho-drift.$(clu_variant).$ELEC.${STEP_OUT:-${STEP_IN:-fc_cluster}}.tsv)"
+    _run fiber-morpho-drift "$SESS" "$ELEC" \
+        --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-fc_cluster}" \
+        --out-tag "${STEP_OUT:-${STEP_IN:-fc_cluster}}" \
+        "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
+}
+
 fiber_recluster() {   # Klusters' Recluster Against References per cluster, in rounds (random overlapping references, unchanged; windowed-xcorr check) -> .<in>_recluster
     # Reads the clu at STEP_IN and the space's .fet (else .pca / .spk).  KlustaKwik: KiloKlustaKwik_cpu when it is on the PATH
     # (or FK_KK_BIN), else fiber-kit's own.  Writes .clu/.clc/.clp (a child per recluster piece), the .recluster.<method>.<elec>.<out>.tsv report (a row per
@@ -1232,6 +1242,7 @@ run_stage_direct() {
         fiber-recluster)  fiber_recluster  "${ov[@]}" ;;
         fiber-morpho-localize) fiber_morpho_localize "${ov[@]}" ;;
         fiber-morpho-pack) fiber_morpho_pack "${ov[@]}" ;;
+        fiber-morpho-drift) fiber_morpho_drift "${ov[@]}" ;;
         *) echo "unknown stage: $1" >&2; usage >&2; exit 2 ;;
     esac
 }
@@ -1277,6 +1288,7 @@ run_plan_stage_direct() {
         fiber-recluster)  fiber_recluster  ;;
         fiber-morpho-localize) fiber_morpho_localize ;;
         fiber-morpho-pack) fiber_morpho_pack ;;
+        fiber-morpho-drift) fiber_morpho_drift ;;
         *) echo "unknown stage in plan: $1" >&2; exit 2 ;;
     esac
 }

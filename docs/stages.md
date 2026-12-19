@@ -2241,6 +2241,13 @@ id of its members; the `.clc` of the sort kept (whole clusters merge, so its chi
 with no hierarchy, one child per original cluster; the `.clp`; and `<base>.autosort.<method>.<g>.<out>.tsv`
 (the groups and the merges in order with their difference and trough ratio).
 
+**Drift** (0.140.0): `--drift <tag>` (or a path) reads the `fiber-morpho-drift` table of the sort at `<tag>`
+(`FK_AUTOSORT_DRIFT`), and every spike is brought back to the cells' average place first -- each site takes
+the value the spike had d um further along the shank, interpolated between the sites -- so fragments of one
+cell from different times compare as one.  A missing table stops the stage unless `--drift-missing skip`.
+On g7 0316: 226 merges instead of 212, ARI against the old curation 0.855 vs 0.847; the drift's sign
+flipped, 0.758.  The `cluster-morpho` profile measures the drift on fc_cluster and passes it here.
+
 **As a plan step** (0.139.0): `{stage: fiber-autosort, name: autosort, in: fc_cluster_lowmix, out:
 fc_cluster_lowmix_autosort}` -- the last step of the `cluster` profile.  `FK_AUTOSORT_<FLAG>` (THR, MIN_RATIO,
 VETO_K, VETO_FRAC, MAX_DEPTH, TOP_CH, CHANNELS, MIN_N, HALF_WIN, MAX_SHIFT, PRUNE_K, MAX_SPIKES, SKIP, JOBS, SEED)
@@ -2285,6 +2292,8 @@ Positional: `base`, `elec`
 | `--skip` | `0,1` | clusters left as they are (noise) [FK_AUTOSORT_SKIP; default '0,1'] |
 | `--seed` | `0` | None [FK_AUTOSORT_SEED; default 0] |
 | `--jobs` (`-j`) | `1` | processes for the first pass, one realignment per cluster (0 = one per core). The merges that follow are sequential; the result does not depend on it [FK_AUTOSORT_JOBS; default 1] |
+| `--drift` | `""` | correct every spike for the shank's drift first: a fiber-morpho drift table (a path), or the tag of the sort it was measured on (<base>.morpho-drift.<method>.<g>.<tag>.tsv); '' = none [FK_AUTOSORT_DRIFT; default ''] |
+| `--drift-missing` | `error` | a --drift table that is not there stops the stage, or the stage runs without it [FK_AUTOSORT_DRIFT_MISSING; default 'error'] — choices: `error`, `skip` |
 | `--gpu` | flag (off) | realign on the GPU (CuPy, the [gpu] extra; FIBER_KIT_GPU as for the other stages); the CPU without a device |
 ### `fiber-spkc`
 
@@ -3200,7 +3209,7 @@ Write a shipped config profile (`--profile base|exp|best`, or a path) into the c
 
 | flag | default | description |
 |---|---|---|
-| `-p` (`--profile`) | — | profile: base (fiber-kit.yaml), exp (fiber-kit-exp.yaml), best (fiber-kit-best.yaml), klusters (fiber-kit-klusters.yaml), klusters-manifold (fiber-kit-klusters-manifold.yaml), rounds (fiber-kit-rounds.yaml), cluster (fiber-kit-cluster.yaml), morpho (fiber-kit-morpho.yaml), or a path to a yaml (default: base; --exp = exp) |
+| `-p` (`--profile`) | — | profile: base (fiber-kit.yaml), exp (fiber-kit-exp.yaml), best (fiber-kit-best.yaml), klusters (fiber-kit-klusters.yaml), klusters-manifold (fiber-kit-klusters-manifold.yaml), rounds (fiber-kit-rounds.yaml), cluster (fiber-kit-cluster.yaml), cluster-morpho (fiber-kit-cluster-morpho.yaml), morpho (fiber-kit-morpho.yaml), or a path to a yaml (default: base; --exp = exp) |
 | `-o` (`--output`) | — | destination path (default: <session>[-<lineage>].fk.<profile>.yaml in a session folder, else ./fiber-kit.yaml) |
 | `--session` | — | the session by its base path (default: this folder's) |
 | `--lineage` | `""` | cleaning codes of the recording the config is for: e, es1, ... |
@@ -3627,6 +3636,37 @@ Positional: `base`, `elec`
 | `--ever` | `1.0` | share of the pyramidal cells that fire at all in the session (not seeded; seeded, the share is found) [FK_MORPHO_PACK_EVER; default 1.0] |
 | `--inter-density` | `10000.0` | interneuron somata per mm3 (assumed) [FK_MORPHO_PACK_INTER_DENSITY; default 10000.0] |
 | `--match` | `""` | not seeded: N@K, the noise is set so that N cells reach K sds [FK_MORPHO_PACK_MATCH; default ] |
+### `fiber-morpho-drift`
+
+The shank's drift along its axis, from the units `fiber-morpho-localize` placed (0.140.0): the plan stage of
+`fiber-morpho drift` (docs/morphology.md has the method).  Reads the sort at `--in`, its fk-cpos file, the
+raw .spk, the .res and the simulated cells (the pyramidal package, kept in `<root>.morpho-src.<g>.pyr.npz`);
+writes `<base>.morpho-drift.<method>.<g>.<out>.tsv`, with the sites' coordinates along the shank in a `#` line
+for `fiber-autosort --drift`.  No .clu.  `FK_MORPHO_MISSING: skip` writes nothing without the package or the
+fk-cpos file.  On g7 0316 (38 placed units): −2.8 … +4.4 um; `fiber-autosort` with it made 226 merges
+instead of 212 on 421 clusters and agreed better with the old curation (ARI 0.855 vs 0.847; the sign flipped,
+0.758).
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from: standard \| stderiv \| stderiv_C5 |
+| `--clu-stage` (`--in`) | `fc_cluster` | post-fiber stage tag at the end of the .clu name |
+| `--out-tag` (`--out`) | — | tag of the table written (default: the clu stage) |
+| `--cpos-tag` | — | tag of the fk-cpos file of fiber-morpho-localize (default: the clu stage) |
+| `--pyr` | `morph_pyr_est` | the pyramidal package: a directory with its morphologies.tsv (relative to the session's directory) [FK_MORPHO_PYR; default morph_pyr_est] |
+| `--pyr-contract` | `ca1-pyramidal` | the contract that package is held to [FK_MORPHO_PYR_CONTRACT; default ca1-pyramidal] |
+| `--contract-mode` | `strict` | strict \| warn \| off: a broken contract stops the stage, warns, or is not checked [FK_MORPHO_CONTRACT_MODE; default strict] |
+| `--apical` | `tip` | tip \| surface \| file: the apical dendrites point towards the probe tip (dorsal CA1 from above), towards the top site (neocortex), or as FIBER_PROBE_FLIP_Y leaves the probe file [FK_MORPHO_APICAL; default tip] |
+| `--missing` | `error` | error \| skip: a morphology package that is not there (or, for fiber-morpho-pack, no positions from fiber-morpho-localize) stops the stage, or the stage writes nothing and succeeds -- for profiles where the morphology steps are extras (cluster) [FK_MORPHO_MISSING; default error] |
+| `--jobs` | `-1` | worker processes for simulating the cells (-1 = all cores) [FK_MORPHO_JOBS; default -1] |
+| `--lineage` | `""` | the cleaning codes of the recording the sort was made on, as the ndm pipeline names it: e = <session>-e (EMG removed), es1 = <session>-es1 (and the round-1 units subtracted); empty = the session as given [FK_MORPHO_LINEAGE; default ] |
+| `--max-rmse` | `0.07` | units whose localize fit is worse are not used [FK_MORPHO_DRIFT_MAX_RMSE; default 0.07] |
+| `--min-unit-spikes` | `400` | a unit needs this many spikes to be used [FK_MORPHO_DRIFT_MIN_UNIT_SPIKES; default 400] |
+| `--min-spikes` | `20` | spikes of a unit a time window needs to use it [FK_MORPHO_DRIFT_MIN_SPIKES; default 20] |
+| `--scales` | `30,60,120,300,900` | window lengths, s; the shortest is the bin [FK_MORPHO_DRIFT_SCALES; default 30,60,120,300,900] |
+| `--range` | `40.0` | largest shift tried, um [FK_MORPHO_DRIFT_RANGE; default 40.0] |
 ### `fiber-morpho`
 
 Morphology modelling experiments, as sub-commands; each writes an `.npz` beside its report.  Sub-commands and their

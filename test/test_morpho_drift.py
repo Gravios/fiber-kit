@@ -112,6 +112,24 @@ def main():
     r = subprocess.run([sys.executable, "-m", "fiber_kit.morpho_study", "drift", "--help"], capture_output=True,
                        text=True, env=dict(os.environ, PYTHONPATH=SRC))
     check("fiber-morpho drift --help", r.returncode == 0 and "--min-unit-spikes" in r.stdout, r.stderr[-300:])
+    with tempfile.TemporaryDirectory() as d:
+        p = mdr.write_table(os.path.join(d, "t.tsv"), x, sd, cnt, 30.0, ["h", mdr.SITES_HEAD + "22.000,42.000,62.000"])
+        check("read_sites: the sites line of a 0.140.0 table", np.allclose(mdr.read_sites(p), [22, 42, 62]))
+        p0 = mdr.write_table(os.path.join(d, "t0.tsv"), x, sd, cnt, 30.0, ["h"])
+        check("NEGATIVE CONTROL: an older table has no sites -> None", mdr.read_sites(p0) is None)
+        # the plan stage: without the package or the fk-cpos file it is skipped (skip) or stops (error)
+        base = os.path.join(d, "s")
+        env = dict(os.environ, PYTHONPATH=SRC, FK_MORPHO_MISSING="skip")
+        r = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_morpho_drift", base, "1", "--in", "x"],
+                           capture_output=True, text=True, env=env)
+        check("fiber-morpho-drift: FK_MORPHO_MISSING skip -> skipped, nothing written",
+              r.returncode == 0 and "skipped" in r.stdout and not any("morpho-drift" in f for f in os.listdir(d)),
+              (r.stdout + r.stderr)[-300:])
+        env["FK_MORPHO_MISSING"] = "error"
+        r = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_morpho_drift", base, "1", "--in", "x"],
+                           capture_output=True, text=True, env=env)
+        check("NEGATIVE CONTROL: error -> stops, naming fiber-morpho-localize",
+              r.returncode != 0 and "fiber-morpho-localize" in (r.stdout + r.stderr), (r.stdout + r.stderr)[-300:])
     print("test_morpho_drift:", "PASS" if not fails else f"{fails} FAILED")
     return 1 if fails else 0
 

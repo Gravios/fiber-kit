@@ -1859,7 +1859,8 @@ def cmd_drift(args):
     spk = np.memmap(rs.path, dtype=np.int16, mode="r").reshape(-1, args.nsamp, nchan)
     if not (len(res) == len(clu) == len(spk)):
         raise SystemExit(f"[drift] .res {len(res)}, .clu {len(clu)}, .spk {len(spk)} rows: not one sort")
-    keep = [r for r in rows if r["rmse"] <= args.max_rmse and int((clu == int(r["cluster"])).sum()) >= args.min_unit_spikes]
+    keep = [r for r in rows if int(r["cluster"]) > 1 and r["rmse"] <= args.max_rmse      # 0 / 1: the noise clusters
+            and int((clu == int(r["cluster"])).sum()) >= args.min_unit_spikes]
     print(f"drift: {len(keep)} of {len(rows)} fitted units with rmse <= {args.max_rmse:g} and >= "
           f"{args.min_unit_spikes} spikes: {', '.join(r['cluster'] for r in keep)}")
     if len(keep) < 4:
@@ -1897,7 +1898,8 @@ def cmd_drift(args):
             "scales (s): noise variance of one half of the units, um^2 (median units per window, windows): "
             + "; ".join(f"{s:g}: {noise[s][0]:.2f} ({noise[s][1]:g}, {noise[s][2]})" for s in scales),
             f"random-walk step variance {q:.3g} um^2 per {min(scales):g} s (marginal likelihood)",
-            "shift: + = the cells sit further from the first site than on average"]
+            "shift: + = the cells sit further from the first site than on average",
+            mdr.SITES_HEAD + ",".join(f"{v:.3f}" for v in xy[:, 1])]
     mdr.write_table(out, x, sd, cnt, min(scales), head)
     print(f"drift: {x.min():+.1f}..{x.max():+.1f} um about the mean; posterior sd median {np.median(sd):.2f} um; "
           f"step variance {q:.3g} um^2 per {min(scales):g} s")

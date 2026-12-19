@@ -4,6 +4,30 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.140.0] — the drift in fiber-autosort, fiber-morpho-drift as a stage, the `cluster-morpho` profile
+
+### Added
+- `fiber-autosort --drift <tag|path>` (`FK_AUTOSORT_DRIFT`, `FK_AUTOSORT_DRIFT_MISSING`): every spike is
+  brought back to the cells' average place by the fiber-morpho drift at its time (`drift_correct`: each
+  site takes the value the spike had d um further along the shank, interpolated between the sites)
+  before it is realigned, so fragments of one cell from different times compare as one.  g7 0316, 421
+  clusters, the drift of the 12:42 sort (−2.8 … +4.4 um): 226 merges instead of 212, ARI against the
+  old curation 0.855 vs 0.847; the drift with its sign flipped 0.758.
+- `fiber-morpho-drift`: the plan stage of `fiber-morpho drift` (knobs `FK_MORPHO_DRIFT_*`; skipped with
+  `FK_MORPHO_MISSING: skip` when the package or the fk-cpos file is missing).
+- The `cluster-morpho` profile (`fiber-kit-cluster-morpho.yaml`): fiber-cluster; fiber-morpho-localize and
+  fiber-morpho-drift on fc_cluster (the first sort's large units carry the drift, and lowmix needing the
+  .fil cannot cost it); fiber-autoclean, fiber-sparse, fiber-lowmix; fiber-autosort with that drift ->
+  fc_cluster_lowmix_autosort; fiber-morpho-localize and fiber-morpho-pack on the final sort.  Without a
+  morphology package it is the `cluster` profile.
+
+### Changed
+- `fiber-morpho drift`: the table's header gives the sites' coordinates along the shank
+  (`morpho_drift.read_sites`); the noise clusters 0 and 1 are no longer used as units.
+- Tests: test_autosort.py 32 checks (+ one cell moving 8 um each way is one group only with the drift;
+  the sign flipped as a negative control; --drift <tag>, a missing table); test_morpho_drift.py (+ the
+  sites line, the stage's skip / error); test_profiles.py (the cluster-morpho order).
+
 ## [0.139.0] — fiber-autosort as a plan step, after fiber-lowmix in the `cluster` profile
 
 ### Added

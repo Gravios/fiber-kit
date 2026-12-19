@@ -22,6 +22,10 @@ the package:
                                  bands from the top down, the whole group at once; then the swallowed sparse units, the
                                  low-amplitude mixtures, and the small fragments grouped by their medians; fiber-lowmix
                                  needs the .fil)
+    cluster-morpho  fiber-kit-cluster-morpho.yaml  the energy-band profile with the morphology in it: the
+                                 cluster profile's steps, the drift measured from the first sort's placed units
+                                 (fiber-morpho-localize + fiber-morpho-drift on fc_cluster) and used by
+                                 fiber-autosort, then the final sort localised and packed
     morpho  fiber-kit-morpho.yaml  the morphology profile: fiber-morpho-localize, then fiber-morpho-pack, on a
                                  finished sort (where the cells sit, from packages of reconstructions held to
                                  their contracts, and how many cells are missing at each noise level; no .clu)
@@ -56,10 +60,11 @@ KLUSTERS_MANIFOLD_TEMPLATE = "fiber-kit-klusters-manifold.yaml"
 ROUNDS_TEMPLATE = "fiber-kit-rounds.yaml"
 CLUSTER_TEMPLATE = "fiber-kit-cluster.yaml"
 MORPHO_TEMPLATE = "fiber-kit-morpho.yaml"
+CLUSTER_MORPHO_TEMPLATE = "fiber-kit-cluster-morpho.yaml"
 PROFILES = {"base": TEMPLATE, "exp": EXP_TEMPLATE, "best": BEST_TEMPLATE,
             "klusters": KLUSTERS_TEMPLATE, "klusters-manifold": KLUSTERS_MANIFOLD_TEMPLATE,
             "rounds": ROUNDS_TEMPLATE, "cluster": CLUSTER_TEMPLATE,
-            "morpho": MORPHO_TEMPLATE}   # short name -> packaged file
+            "cluster-morpho": CLUSTER_MORPHO_TEMPLATE, "morpho": MORPHO_TEMPLATE}   # short name -> packaged file
 TARGET = "fiber-kit.yaml"                                                      # what a session folder reads
 
 
