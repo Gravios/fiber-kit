@@ -10,12 +10,12 @@
   * wrap: lines past FK_LOG_WIDTH (80) break after ' · ', ', ', ... outside brackets, hanging 2 in or under
     a "key   value" line's value; a "key  path" too long for the room is not broken after its key; a short
     line is not touched;
-  * colour: none when FK_COLOR=0 or NO_COLOR is set or the stream is not a terminal, forced with FK_COLOR=1;
+  * color: none when FK_COLOR=0 or NO_COLOR is set or the stream is not a terminal, forced with FK_COLOR=1;
   * filter_stream: carriage-return progress segments pass through untouched, bytes that are not UTF-8 do not
     stop it, a last line without a newline is written;
   * fiber-pipeline with stand-in stages: a step's rule line names the step, the stage and in -> out; the
     stage's own header becomes a detail line; its bracket lines are blocks; stderr stays on stderr; a failing
-    step's exit status is the run's; FK_COLOR=1 colours, the default (not a terminal) does not;
+    step's exit status is the run's; FK_COLOR=1 colors, the default (not a terminal) does not;
     FK_LOG=plain gives the old "== [plan n/N] id (name) ==" headers and the stage's lines untouched.
 """
 import io
@@ -98,7 +98,7 @@ def main():
         os.environ.clear()
         os.environ.update(env0)
     c = fklog.Formatter(fklog.Style(True)).line("[clean] WARNING odd")
-    check("\x1b[1;36mclean\x1b[0m" in c and "\x1b[33m" in c, "coloured: the name, and a warning", repr(c))
+    check("\x1b[1;36mclean\x1b[0m" in c and "\x1b[33m" in c, "colored: the name, and a warning", repr(c))
 
     print("filter_stream:")
     src = io.BytesIO(b"[a] one\nprogress 10%\rprogress 90%\r[a] two\n\xff\xfe bad\n[b] last")
@@ -153,12 +153,12 @@ def runner():
               "the stage's bracket lines are a block: the head, then its lines under it", lines)
         check("▸ fiber-clean\n    WARNING odd" in r.stderr and "WARNING" not in r.stdout, "stderr stays on stderr", r.stderr)
         check("\x1b[" not in r.stdout + r.stderr and any(ln.startswith("✓ tidy took ") for ln in lines),
-              "no colour off a terminal; the step ends with ✓ and its time")
+              "no color off a terminal; the step ends with ✓ and its time")
         r = run(FK_COLOR="1")
         ban = [ln for ln in r.stdout.splitlines() if "step 1/1 · tidy" in ln]
         check("\x1b[1;36mclean\x1b[0m" in r.stdout and "\x1b[32m✓\x1b[0m" in r.stdout and ban
               and ban[0].startswith("\x1b[1;97;44m ") and len(fklog._ANSI.sub("", ban[0])) == 80,
-              "FK_COLOR=1 colours; the step's title is a banner (white on blue) 80 wide", ban)
+              "FK_COLOR=1 colors; the step's title is a banner (white on blue) 80 wide", ban)
         r = run(FK_LOG_WIDTH="100")
         rule = [ln for ln in r.stdout.splitlines() if ln.startswith("── step 1/1 · tidy ")]
         check(rule and len(rule[0]) == 100, "FK_LOG_WIDTH sets the width", rule)
@@ -168,7 +168,7 @@ def runner():
         r = run(FK_LOG="plain", FK_COLOR="1")
         check(r.returncode == 0 and "== [plan 1/1] fiber-clean-1 (tidy) ==" in r.stdout and "[clean] cut 5 spikes" in r.stdout
               and "== fiber-clean  (.t0 -> .t1) ==" in r.stdout and "== timing ==" in r.stdout and "\x1b[" not in r.stdout,
-              "FK_LOG=plain: the old headers and the stage's own lines, no colour", r.stdout[:400])
+              "FK_LOG=plain: the old headers and the stage's own lines, no color", r.stdout[:400])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

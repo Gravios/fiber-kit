@@ -71,7 +71,7 @@ def test_categorise_basins_island_own_rim_other_cell():
 
 def test_watershed_categories_vote_over_given_maps():
     """Two Gaussian cells and a separate blob of quarantined spikes, on three given 2-D maps (no t-SNE):
-    the blob is an island, a quarantined spike inside its own cell is own-rim, and one labelled cell 0
+    the blob is an island, a quarantined spike inside its own cell is own-rim, and one labeled cell 0
     sitting in cell 1's cloud is other-cell with destination 1."""
     if not HAVE_WS:
         print("skip: scikit-image not installed"); return
@@ -142,7 +142,7 @@ def test_neighbourhoods_cap_recuts_a_chained_group():
 
 
 def test_find_partners_with_no_other_unit():
-    """A neighbourhood that merges into ONE cell leaves the partner dictionary empty: no crash, no
+    """A neighborhood that merges into ONE cell leaves the partner dictionary empty: no crash, no
     partners (was: ValueError from np.stack)."""
     Lx, C = 60, 8
     T = np.random.default_rng(0).normal(0, 1, (Lx, C))

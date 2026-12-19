@@ -1,7 +1,7 @@
 """fiber-morpho drift -- the shank's movement along its axis, from the units' fitted cells.
 
 Each unit that `fiber-morpho localize` placed has a model cell at a place.  Moving the probe by d um
-along the shank changes the profile (normalised peak-to-peak per site) the model predicts for every
+along the shank changes the profile (normalized peak-to-peak per site) the model predicts for every
 unit at once, in a way the model knows.  Per time window, the change of each unit's observed profile
 from its whole-session profile is fitted by the model's change for ONE shared d -- anchored, so each
 unit's static misfit cancels.
@@ -29,13 +29,13 @@ class DriftError(ValueError):
 
 
 def profile(w):
-    """Normalised peak-to-peak per site of a mean waveform (nsamp, nchan) -> (nchan,)."""
+    """Normalized peak-to-peak per site of a mean waveform (nsamp, nchan) -> (nchan,)."""
     p = np.ptp(np.asarray(w, float), axis=0)
     return p / max(float(p.max()), 1e-12)
 
 
 def model_changes(sources, rows, site_xy, dgrid, sr, lo, hi, nsamp):
-    """Per row (whole-cluster fit): the model's normalised profile at its place moved by each d of
+    """Per row (whole-cluster fit): the model's normalized profile at its place moved by each d of
     dgrid along the shank, minus the one at d = 0 -> {cluster: (len(dgrid), nchan)}.  Rows whose
     morphology is not among the sources are left out."""
     try:

@@ -18,7 +18,7 @@
 #      in BOTH) unless pinned with --channels; the band on those channels captures
 #      invariance (a stable channel has a tight band that overlaps consistently, a
 #      drifting/physiology channel a wide one).
-#    * window centred on the fragment's RMS-energy centroid, slid +/- slide samples
+#    * window centered on the fragment's RMS-energy centroid, slid +/- slide samples
 #      for the max-overlap lag; per (sample x channel) interval IoU counted at >= iou_thr.
 #  Links are MUTUAL nearest-neighbour between adjacent chunks (bidirectional
 #  agreement is the precision gate a one-directional chase lacks); connected

@@ -184,7 +184,7 @@ def main():
         finally:
             os.environ.pop("FK_CONFIG", None); os.environ.update(old)
     # an annotating step (the exp plan's `cpos-clean: in: fs_clean, out: fs_clean`) keeps its input's tag, so
-    # the next step reads the labelling consensus wrote, and its output file is the cpos table, not a .clu
+    # the next step reads the labeling consensus wrote, and its output file is the cpos table, not a .clu
     exp = fb.load_config(os.path.join(os.path.dirname(fb.__file__), "fiber-kit-exp.yaml"))
     with open(os.path.join(HERE, "..", "plans", "tune", "plan-exp-0.71.24.yaml")) as fh:   # the exp plan before 0.72.0
         exp["pipeline"] = fb._yaml_load(fh)["pipeline"]

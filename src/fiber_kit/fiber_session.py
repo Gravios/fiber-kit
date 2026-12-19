@@ -348,7 +348,7 @@ def _energy_band_split(wcf, mask, band_w=0.45, overlap=0.2, pca_k=6, max_sub=8,
     Design (each choice validated):
       * features = align + PCA computed GLOBALLY on the whole fiber and REUSED per
         band; per-band recomputation is noisier (small-N) and loses ~0.07 ARI.
-        The band restriction alone neutralises the energy PC (constant in a band).
+        The band restriction alone neutralizes the energy PC (constant in a band).
       * clustering = BIC-GMM restricted to each band.
       * linking = OVERLAP-ANCHOR (shared spikes in the band overlap prove identity,
         gap-independent); the graph/A* linkage chains on this gapless cloud.
@@ -450,7 +450,7 @@ _RKK_REALIGN_MAXLAG = max(1, int(cfgmod.knob_value("FK_SESSION_RKK_REALIGN_MAXLA
 def _rkk_labels(F, max_clusters, min_size, seed=42, delete=True):
     """rkk, mapped onto fiber-session's label convention.
 
-    klustakwik() now returns the CLASSIC labelling: 0 is the uniform NOISE cluster (the reject
+    klustakwik() now returns the CLASSIC labeling: 0 is the uniform NOISE cluster (the reject
     option, KK.cpp:295-300) and real clusters run 1..K.  fiber-session's convention is 0-based real
     labels with -1 = none, so noise maps to -1 and the rest shift down.  Without this the reject
     bucket would be emitted as a spurious fragment -- the exact inversion of why the noise cluster
@@ -534,7 +534,7 @@ def _gauss1d(x, sig):
 
 
 def _rms_peak_window(median, sigma=1.0, half=8):
-    """+-half-sample window centred on the smoothed-RMS-energy peak.  The smoothing ONLY locates the
+    """+-half-sample window centered on the smoothed-RMS-energy peak.  The smoothing ONLY locates the
     peak; callers compute the residual on the RAW window."""
     ms = _gauss1d(median, sigma); pk = int(np.argmax(np.sqrt((ms ** 2).mean(1))))
     return max(0, pk - half), min(median.shape[0], pk + half + 1)
@@ -682,13 +682,13 @@ def _offset_edge_filter(edges, fine, waves_std, off_thr, amp_frac=0.3):
 
 def _neigh_recluster(fine, waves, waves_std, basis, mask, dims, min_size, *, k=3, cos_thr=0.7, min_n=20,
                      passes=1, seed=0, shed=None):
-    """Neighbourhood re-cluster: rkk (one seeded CEM, splits on) over the UNION of a random set of
-    neighbouring clusters instead of one cluster at a time.  Per-cluster rkk can only split; a
+    """Neighborhood re-cluster: rkk (one seeded CEM, splits on) over the UNION of a random set of
+    neighboring clusters instead of one cluster at a time.  Per-cluster rkk can only split; a
     boundary drawn by the coarse pass between two fibers of one unit, or through a unit whose
-    spikes were parcelled to two neighbours, is never revisited.  Here each cluster u (random
-    order) draws 1..k untouched neighbours (template cosine >= cos_thr), the union is realigned
-    per cluster and featurised on the clustering basis (hybrid block included), and KlustaKwik
-    runs from the CURRENT labels.  The result replaces the input only when KK's own penalised
+    spikes were parcelled to two neighbors, is never revisited.  Here each cluster u (random
+    order) draws 1..k untouched neighbors (template cosine >= cos_thr), the union is realigned
+    per cluster and featurized on the clustering basis (hybrid block included), and KlustaKwik
+    runs from the CURRENT labels.  The result replaces the input only when KK's own penalized
     score improved (klustakwik_refine returns both), so a worse local optimum cannot be adopted.
     Spikes KK sends to its noise cluster keep their old label (this pass moves spikes between
     clusters and splits or merges them; it never unsorts).  Returns the new `fine` and the count
@@ -874,7 +874,7 @@ class FineSettings:
     collision_flag: bool = False
     collision_gain: float = 0.09
     collision_shift: int = 8
-    # neighbour reassignment
+    # neighbor reassignment
     neigh_passes: int = 0
     neigh_k: int = 3
     neigh_cos: float = 0.7
@@ -1262,7 +1262,7 @@ def cluster_chunk_fine(waves, res_abs, W, nmean, coarse_mg, mask, sr, settings=N
                 fine, geoms = _apply_edges(fine, geoms, edges, waves, res_abs, W, nmean, mask, sr, s.n_grid, ct0, ct1)
             if nsplit == 0 and nmerge == 0:
                 break
-    # ── Block N (opt-in): neighbourhood re-cluster -- rkk over the union of a random set of neighbouring
+    # ── Block N (opt-in): neighborhood re-cluster -- rkk over the union of a random set of neighboring
     #    clusters, from the current labels, accepted on KK's own score.  Revisits boundaries the
     #    per-cluster passes above cannot (they only ever split one cluster or merge two whole ones). ──
     if s.neigh_passes > 0 and len(geoms) > 1:
@@ -1304,9 +1304,9 @@ def cluster_chunk_fine(waves, res_abs, W, nmean, coarse_mg, mask, sr, settings=N
     # ── assign-unsorted: every spike still unsorted (coarse-unassigned, groups too small to keep,
     #    inclusion tails when not kept) is placed, in the whitened, realigned feature space the chunk was
     #    clustered in (amplitude counts): a spike within its nearest fiber's own spread (median +
-    #    incl_k * MAD of that fiber's distances to its centre -- the inclusion rule) joins it; the spikes outside every fiber's spread are
+    #    incl_k * MAD of that fiber's distances to its center -- the inclusion rule) joins it; the spikes outside every fiber's spread are
     #    GMM-split among themselves first (with keep_small), each group >= keep_small_min becoming a fiber
-    #    of its own -- a sparse cell that never made a fiber is not forced into a neighbour -- and only
+    #    of its own -- a sparse cell that never made a fiber is not forced into a neighbor -- and only
     #    the remainder goes to the nearest fiber.  Collision / undefined fibers never receive.  Artifacts are removed BEFORE clustering (fiber-flag-artifacts
     #    -> --exclude-clu), so nothing real is left for the noise cluster.  A chunk with no fiber at
     #    all becomes one fiber.  Off by default. ──
@@ -1650,7 +1650,7 @@ def link_continuity(gid, nglob, depth, sig, *, depth_gate=14.0, sig_thr=0.6,
 
 
 # ── cluster and atom ids ─────────────────────────────────────────────────────
-# 0 and 1 are Klusters' artefact and noise bins, and every later stage keeps them as such:
+# 0 and 1 are Klusters' artifact and noise bins, and every later stage keeps them as such:
 # intrachunk reserve=(0, 1), consensus parks its quarantine in 1, xcorr-merge and backbone-link read
 # units as clu > 1, anchor-link holds atoms 0/1 out of the link and folds flat-label-1 spikes into
 # noise.  So the first fiber AND the first atom are 2.  (Until 0.51 global fiber 0 was written as
@@ -1820,7 +1820,7 @@ def _process_chunk(task):
         # downstream use is `(X - nmean) @ W`, so an identity W makes them all no-ops while keeping the
         # mean-centring the ridge/mean-shift assumes.  The radial coordinate r = |X| is then the raw
         # feature norm (~amplitude in data units) rather than the whitened Mahalanobis radius, and the
-        # angular metric is raw cosine -- i.e. no baseline-covariance normalisation across channels.
+        # angular metric is raw cosine -- i.e. no baseline-covariance normalization across channels.
         # Size W from the actual feature matrix (mask is an INDEX array, so len(mask)*nch, not a sum).
         Xraw = fl.realign(waves)[:, ctx["mask"], :].reshape(len(waves), -1)
         W = np.eye(Xraw.shape[1])
@@ -1960,20 +1960,20 @@ def add_core_arguments(ap):
     ap.add_argument("--no-whiten", dest="no_whiten", action="store_true",
                     help="cluster in the RAW mask-selected (mean-centred) feature space instead of the .fil "
                          "baseline-whitened space: identity whitener, so the radial coordinate is the raw feature "
-                         "norm and the angular metric is raw cosine (no per-channel covariance normalisation)")
+                         "norm and the angular metric is raw cosine (no per-channel covariance normalization)")
     ap.add_argument("--merge-corr", type=float, default=0.0, help="consolidate fibers above this (0=off; 0.95 template / 0.90 sliding)")
     _gc0 = cfgmod.load_global_config() or {}
     ap.add_argument("--neigh-passes", type=int,
                     default=cfgmod.knob_value("FK_SESSION_NEIGH_PASSES", int, int(0), _gc0),
-                    help="FK_SESSION_NEIGH_PASSES. passes of the neighbourhood re-cluster (Block N): rkk over the "
-                         "union of a random set of 1..--neigh-k neighbouring clusters (template cosine >= --neigh-cos), "
-                         "seeded from the current labels, adopted only when KK's penalised score improves.  0 = off.")
+                    help="FK_SESSION_NEIGH_PASSES. passes of the neighborhood re-cluster (Block N): rkk over the "
+                         "union of a random set of 1..--neigh-k neighboring clusters (template cosine >= --neigh-cos), "
+                         "seeded from the current labels, adopted only when KK's penalized score improves.  0 = off.")
     ap.add_argument("--neigh-k", type=int, default=cfgmod.knob_value("FK_SESSION_NEIGH_K", int, int(3), _gc0),
-                    help="FK_SESSION_NEIGH_K. most neighbours drawn per seed cluster")
+                    help="FK_SESSION_NEIGH_K. most neighbors drawn per seed cluster")
     ap.add_argument("--neigh-cos", type=float, default=cfgmod.knob_value("FK_SESSION_NEIGH_COS", float, float(0.7), _gc0),
-                    help="FK_SESSION_NEIGH_COS. template cosine (masked channels, each realigned) that makes two clusters neighbours")
+                    help="FK_SESSION_NEIGH_COS. template cosine (masked channels, each realigned) that makes two clusters neighbors")
     ap.add_argument("--neigh-seed", type=int, default=cfgmod.knob_value("FK_SESSION_NEIGH_SEED", int, int(0), _gc0),
-                    help="FK_SESSION_NEIGH_SEED. seed of the neighbourhood draw")
+                    help="FK_SESSION_NEIGH_SEED. seed of the neighborhood draw")
     ap.add_argument("--resplit-passes", type=int, default=0,
                     help="iterative residual-gated re-split (em_swap on target-channel residual) + correlation merge; "
                          "0=off.  Replaces the Block-A/B consolidation when >0.")
@@ -2197,7 +2197,7 @@ def add_core_arguments(ap):
                          "noise: excluded spikes are cluster 0, like --exclude-clu")
     ap.add_argument("--no-cluster-basis", action="store_true",
                     help="ignore the global .pca basis for the fine-split shape features and use a "
-                         "per-call local SVD (legacy behaviour)")
+                         "per-call local SVD (legacy behavior)")
     ap.add_argument("--clu-stage", dest="clu_stage", default="fiber_session",
                     help="post-group stage tag for the clu: <base>.clu.<method>.<elec>[.<stage>] "
                          "(default 'fiber_session'); pass --clu-stage '' for an untagged .clu")
@@ -2357,7 +2357,7 @@ def load_input_stage(base, elec, method, stage, nspk, units):
 def _carry_units(clu, child, parent, next_atom, in_clu, units):
     """Write each excluded unit back as one cluster of its own: a new atom per
     unit, parented to a fresh fiber id after every existing one.  Units 0 and 1
-    (Klusters' artefact and noise) stay in cluster 0.  Returns (clu, next_atom,
+    (Klusters' artifact and noise) stay in cluster 0.  Returns (clu, next_atom,
     {unit: provisional fiber id}); the hierarchy save renumbers, so final ids
     are read back from the written clu."""
     clu = np.asarray(clu).copy()
@@ -2381,11 +2381,11 @@ def _apply_deconv(a, res, clu, child, parent, next_atom, chunk_deconv, ext_idx, 
     """Fold per-chunk fiber_deconv results into the sort and collect the manifest rows.
 
     Only CORE spikes of each chunk are taken (overlap spikes belong to the
-    neighbour), mirroring how labels are assigned.  Rescued spikes move from
+    neighbor), mirroring how labels are assigned.  Rescued spikes move from
     noise / the collision fiber to the deconvolved fiber's global id and are
     parked as one new child atom per (source atom, fiber) -- reviewable and
     revertible in Klusters.  The manifest lists every core detection the
-    pursuit labelled, every collision partner, and every placement that no
+    pursuit labeled, every collision partner, and every placement that no
     detection anchors (an undetected spike: advisory, never in the .clu).
     Returns (clu, next_atom, rows); the rows carry PRE-SAVE cluster ids and the
     detection times, and _write_deconv_manifest writes them once the sort is
@@ -2625,7 +2625,7 @@ def main():
     t_min, t_max = int(res.min()), int(res.max())
     nchunks = max(1, int(np.ceil((t_max - t_min) / chunk_s)))    # >=1 even for a degenerate single-timestamp session
     # Every chunk too sparse to sort (each under 2 x --min-group), the group as a whole not: no chunk
-    # would be sorted and no neighbour could lend its clusters, so the group is sorted as ONE chunk.
+    # would be sorted and no neighbor could lend its clusters, so the group is sorted as ONE chunk.
     if nchunks > 1 and not a.chunks and int(keep.sum()) >= 2 * a.min_group:
         _per = [int((keep & (res >= t_min + c * chunk_s - ov_s) & (res < t_min + (c + 1) * chunk_s + ov_s)).sum())
                 for c in range(nchunks)]
@@ -2750,7 +2750,7 @@ def main():
         if nchunks > _fch.RESERVED_N:
             raise SystemExit(f"fiber-session: --chunks: the session has {nchunks} chunks but only {_fch.RESERVED_N} reserved "
                              "clusters exist; use a longer --chunk-min")
-    tasks = []; ncore_of = {}; sparse = []     # sparse: chunks too small to sort (their spikes take the neighbours' clusters)
+    tasks = []; ncore_of = {}; sparse = []     # sparse: chunks too small to sort (their spikes take the neighbors' clusters)
     for c in range(nchunks):
         lo_s = t_min + c * chunk_s; hi_s = _chunk_hi(c, t_min, chunk_s, nchunks)
         chunk_tmin[c] = (lo_s - t_min) / a.sr / 60.0
@@ -2761,7 +2761,7 @@ def main():
         ncore = int(((res[ext] >= lo_s) & (res[ext] < hi_s)).sum()); ncore_of[c] = ncore
         if len(ext) < 2 * a.min_group:
             print(f"{IND}chunk {c+1:>3}/{nchunks}   {ncore:>7,} core   \u2192  too few to sort: "
-                  "the neighbouring chunks' clusters are its templates")
+                  "the neighboring chunks' clusters are its templates")
             sparse.append(c); continue
         tasks.append((c, ext, res[ext]))
 
@@ -2937,7 +2937,7 @@ def main():
             det("sparse chunk", f"{k + 1}: {int(ok.sum()):,} of {rows.size:,} spikes to the clusters of chunk(s) "
                                 f"{', '.join(str(c + 1) for c in nb)} ({len(temps)} templates); the rest unsorted")
         if lent_total == 0:
-            det("sparse chunks", "no spike matched a neighbouring cluster")
+            det("sparse chunks", "no spike matched a neighboring cluster")
 
     # ── spikes still in cluster 0 that the artifact mask did not put there -- unplaced by the sort (a chunk
     #    too small to sort, a fiber whose geometry failed, a rejection --assign-unsorted did not cover) and

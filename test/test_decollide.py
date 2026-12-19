@@ -71,7 +71,7 @@ def test_recovered_times_and_recentring():
         {10: T1, 11: T2})
     tmap = {int(c): int(t) for c, t in zip(nc, nt)}
     assert tmap[10] == 5000 + tau1 and tmap[11] == 5000 + tau2      # recovered times
-    # k2's trough is back at the window centre (recentred on its own peak)
+    # k2's trough is back at the window center (recentred on its own peak)
     w11 = nw[np.flatnonzero(nc == 11)[0]].astype(float)
     assert abs(int(np.argmin(w11[:, 1])) - 16) <= 1
 

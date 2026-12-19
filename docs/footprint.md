@@ -9,7 +9,7 @@ be told from a larger cell farther away. On a probe that covers the dendrites (N
 same footprint also constrains **what** the cell is (see [morphology.md](morphology.md#what-a-probe-can-resolve-fiber-morpho-identify)).
 
 `fiber-footprint` computes, for every unit of one group, its average waveform on every channel of
-every spike group, with the part its co-firing neighbours put there taken out.
+every spike group, with the part its co-firing neighbors put there taken out.
 
 ```bash
 fiber-footprint <session> 8 --clu-method stderiv --clu-stage fc_unmix_h

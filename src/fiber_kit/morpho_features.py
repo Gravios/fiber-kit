@@ -252,11 +252,11 @@ def baseline_noise_cov(raw_spk, nbase=8, nsamp=None, max_lag=None):
     x = np.asarray(raw_spk, np.float64)
     n = int(nsamp if nsamp is not None else x.shape[1])
     nch = x.shape[2]
-    # Centre ACROSS SPIKES at each (sample, channel), not across time within a
-    # spike.  Within-spike centring removes a degree of freedom from only `nbase`
+    # Center ACROSS SPIKES at each (sample, channel), not across time within a
+    # spike.  Within-spike centering removes a degree of freedom from only `nbase`
     # correlated samples, and because the noise is strongly autocorrelated their
     # mean carries far more than 1/nbase of the variance -- measured, it biases
-    # the SD low by ~16% and the propagated radius low by ~30%.  Centring across
+    # the SD low by ~16% and the propagated radius low by ~30%.  Centering across
     # spikes costs 1/N of a degree of freedom instead, and removes any residual
     # template baseline, which is what we actually want gone.
     bl = x[:, :nbase, :] - x[:, :nbase, :].mean(0, keepdims=True)

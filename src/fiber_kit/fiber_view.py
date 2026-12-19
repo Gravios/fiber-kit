@@ -1,11 +1,11 @@
-"""fiber-view: visualise fibers.
+"""fiber-view: visualize fibers.
 
 Three modes, all reading a sort (.clu) + spikes (.spkD) for a group and fitting
 each fiber's trajectory d(r) in the whitened feature space:
 
   templates  per-channel interpolated waveform-template montage -- for each
              selected fiber and channel an image with x=time, y=position along
-             the fiber (low->high energy), colour=amplitude; each row is the
+             the fiber (low->high energy), color=amplitude; each row is the
              template r*d(r) reconstructed (un-whitened) at that position.  A
              single-cell fiber's rows are vertically uniform; a multi-cell
              footprint visibly morphs down the fiber.
@@ -130,7 +130,7 @@ def templates_figure(waves, lab, W, nmean, mask, fiber_labels, npos=80,
                          f"r_bimod={st['r_bimod']:.2f}  cone={st['cone_med']:.0f}",
                          transform=axes[r0][0].transAxes, fontsize=8)
     fig.colorbar(im, ax=axes, shrink=0.5, label="waveform amplitude")
-    fig.suptitle("fiber templates  —  x=time, y=position along fiber, colour=amplitude; "
+    fig.suptitle("fiber templates  —  x=time, y=position along fiber, color=amplitude; "
                  "each row = interpolated template r*d(r)", fontsize=9)
     return fig
 
@@ -200,7 +200,7 @@ def stats_figure(waves, lab, res, W, nmean, mask, sr, fiber_labels,
             for key, c in (("cone_med", "C0"), ("traj_bend", "C1"), ("r_cv", "C2")):
                 ys = np.array([s[key] for _, s in track], float)
                 ax.plot(xs, ys / (np.nanmax(np.abs(ys)) + 1e-9), c, marker=".", label=key)
-            ax.set_title("geometry across track (normalised)", fontsize=8)
+            ax.set_title("geometry across track (normalized)", fontsize=8)
             ax.legend(fontsize=6); ax.set_xlabel("snapshot", fontsize=7)
         else:
             keys = ["r_cv", "r_bimod", "cone_med", "traj_bend", "traj_smooth", "resid_mad"]
@@ -216,7 +216,7 @@ def stats_figure(waves, lab, res, W, nmean, mask, sr, fiber_labels,
 # A "bundle" is the set of per-chunk trajectories of one global fiber.  To be
 # comparable across chunks (each has its OWN whitener) the curves are stored as
 # UN-WHITENED template curves r*d(r) in raw feature space, so drift = the actual
-# footprint moving over time.  A selectable table summarises the bundles; picking
+# footprint moving over time.  A selectable table summarizes the bundles; picking
 # a row plots that bundle (curves + lofted transparent drift sheet).
 def make_bundle(gid, curves, counts, times, stats=None):
     """gid: global fiber id; curves: list (per chunk) of (NPOS, nfeat) un-whitened
@@ -296,7 +296,7 @@ def bundle_table(bundles):
 
 def bundle_figure(bundle, sub=8, alpha=0.28, draw_sheet=True, view=(20, 50),
                   ncomp=6, mix=None):
-    """Plot one bundle: per-chunk trajectories coloured by time in the display
+    """Plot one bundle: per-chunk trajectories colored by time in the display
     projection, plus (optionally) the transparent drift manifold lofted between
     consecutive chunks along time.  The projection is a mix of the top `ncomp`
     PCs via `mix` (ncomp x 3; default = PC1/PC2/PC3), so the same bundle can be
@@ -406,7 +406,7 @@ def render_tour(bundles, out, ncomp=6, n_keypoints=4, steps=24, fps=20,
     """Render the most-interesting projection tour of the selected bundles to a
     video (.gif via Pillow, or .mp4 if ffmpeg is available).  Each frame projects
     every bundle's per-chunk curves through the touring projection (camera also
-    slowly spins); bundles are coloured distinctly, chunks shaded by time."""
+    slowly spins); bundles are colored distinctly, chunks shaded by time."""
     _need_mpl()
     from matplotlib.animation import FuncAnimation, PillowWriter
     pca, scores, blab, clab, keys, C = interesting_tour(
@@ -544,7 +544,7 @@ def _load_geom(path):
 
 def main():
     ap = argparse.ArgumentParser(prog="fiber-view",
-                                 description="Visualise fibers: template montages, a 3-D manifold of "
+                                 description="Visualize fibers: template montages, a 3-D manifold of "
                                              "local fiber curves, and ISI/geometry panels.")
     sy.add_session_args(ap, sdiff=True)
     ap.add_argument("--in-clu", default=None, help="sort to view (default canonical .clu)")

@@ -33,7 +33,7 @@ def check(ok, what):
 
 
 def ar_noise(n, T, C, rng, phi=0.6, mix=0.5, sd=100.0):
-    """n windows of T samples x C channels: AR(1) in time, neighbouring channels mixed."""
+    """n windows of T samples x C channels: AR(1) in time, neighboring channels mixed."""
     e = rng.normal(0, sd, (n, T + 50, C))
     x = np.zeros_like(e)
     for t in range(1, T + 50):

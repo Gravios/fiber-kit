@@ -25,7 +25,7 @@ enough to cross the band edges, refractory spike trains -- plus noise events:
   * --reassign cnn (when jax is installed) only moves noise-cluster spikes, and only into clusters;
   * BandSorter's steps alone: merge_locked joins one cell's two locked halves and not another cell
     (NEGATIVE CONTROL: nothing at a cosine no pair reaches), the join hangs under its unit; a lock takes
-    only spikes no higher band labelled (NEGATIVE CONTROL: no lock with fewer than --lock-n to take);
+    only spikes no higher band labeled (NEGATIVE CONTROL: no lock with fewer than --lock-n to take);
   * the FK_CLUSTER_* knobs set the defaults from the environment and from $FK_CONFIG (NEGATIVE CONTROL:
     a value outside the choices stops the stage with the knob's name);
   * --hierarchy 0 removes an earlier run's .clc/.clp at the tag; out-of-range options are refused before
@@ -198,18 +198,18 @@ def main():
     s3 = sorter()
     uo = s3.new_unit(1, False)
     pre = c2[:100]
-    s3.lab[pre] = uo                                   # labelled by a higher band, not locked
+    s3.lab[pre] = uo                                   # labeled by a higher band, not locked
     leaf_id = s3.H.add("leaf", 2)
     s3.cnode[c2] = leaf_id
     rec = dict(locked_new=0, to_locked=0, to_open=0, open_new=0)
     Fz = (F - F.mean(0)) / F.std(0)
     s3.attach([c2], [leaf_id], 2, np.arange(n), Fz, rec)
     new = [u for u in s3.units if s3.units[u]["locked"]]
-    check("a lock takes only the spikes no higher band labelled: those keep their open label, unlocked",
+    check("a lock takes only the spikes no higher band labeled: those keep their open label, unlocked",
           rec["locked_new"] == 1 and len(new) == 1 and (s3.lab[pre] == uo).all() and not s3.locked[pre].any()
           and (s3.lab[c2[100:]] == new[0]).all() and s3.locked[c2[100:]].all())
     s4 = sorter()
-    s4.lab[c2[:-20]] = s4.new_unit(1, False)            # all but 20 labelled above: too few left to lock
+    s4.lab[c2[:-20]] = s4.new_unit(1, False)            # all but 20 labeled above: too few left to lock
     s4.cnode[c2] = s4.H.add("leaf", 2)
     rec = dict(locked_new=0, to_locked=0, to_open=0, open_new=0)
     s4.attach([c2], [int(s4.cnode[c2[0]])], 2, np.arange(n), Fz, rec)

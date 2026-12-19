@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ════════════════════════════════════════════════════════════════════════════
-#  morpho_study.py — the experiments this modelling stack exists to run.
+#  morpho_study.py — the experiments this modeling stack exists to run.
 #
 #  Four sub-commands:
 #
@@ -284,7 +284,7 @@ def cmd_input(args):
     prof = mi.laminar_profile(pw, c)
     names = [n for n, _, _ in mi.LAYERS]
     print(f"afferent topology onto {args.post} mapped onto {c.name}")
-    print("  layers (um, soma centre = 0): " +
+    print("  layers (um, soma center = 0): " +
           ", ".join(f"{n} [{lo:.0f},{hi:.0f})" for n, lo, hi in mi.LAYERS))
     print(f"\n{'pre':<18s}{'region':<15s}{'E/I':>4s}{'nsyn':>8s}{'g nS':>9s}" +
           "".join(f"{n:>8s}" for n in names) + f"{'outside':>9s}")
@@ -296,7 +296,7 @@ def cmd_input(args):
     out_frac = sum(d["counts"]["outside"] for d in prof.values()) / \
         max(sum(d["total"] for d in prof.values()), 1e-9)
     print(f"\n{100*out_frac:.0f}% of synapses fall outside the layer stack — these are "
-          "compartments\nbeyond the modelled 450 um of CA1, i.e. the reconstruction is "
+          "compartments\nbeyond the modeled 450 um of CA1, i.e. the reconstruction is "
           "taller than the\nsource model's laminar coordinate.  Treat that fraction as "
           "unassigned, not absent.")
     if args.out:
@@ -363,7 +363,7 @@ def cmd_state(args):
     print("\nRead this as: how many microns of drift would a sorter have to attribute to a\n"
           "change that was actually synaptic state.  A pathway whose 1-cos matches that of\n"
           "a several-micron displacement is a nuisance direction a drift model can absorb\n"
-          "wrongly; one far below the smallest drift step is not worth modelling.")
+          "wrongly; one far below the smallest drift step is not worth modeling.")
     if args.out:
         np.savez_compressed(args.out, base=w0, xy=xy,
                             label=np.array([f"{a}|{b}" for a, b, _, _, _ in rows]),
@@ -960,7 +960,7 @@ def cmd_localize(args):
     print(_orientation_line(args, xy, _towards))
     print("geometry: sites along the apical axis, from the first: %s um; soma depths %g..%g um; "
           "sites staggered +-%.0f um across the shank "
-          "(centre at x = %+.0f um from the first site), soma offsets x %s um; signature %s"
+          "(center at x = %+.0f um from the first site), soma offsets x %s um; signature %s"
           % (", ".join("%.0f" % v for v in geo["y_rel"]),
              _depths.min(), _depths.max(), geo["stagger"], geo["x_centre"],
              ("%g..%g" % (_xs.min(), _xs.max())) if len(_xs) > 1 else ("%g only" % _xs[0]),
@@ -991,7 +991,7 @@ def cmd_localize(args):
     # .spk is listed as Shared, but in fiber-kit its tokens hold DIFFERENT
     # CONTENT: .spk.standard is the raw window and .spk.stderiv_C5 a spatial
     # derivative of it.  resolve_any is therefore the WRONG tool here -- it would
-    # hand back a transformed waveform when the raw one is absent.  Localisation
+    # hand back a transformed waveform when the raw one is absent.  Localization
     # must FAIL instead, because the derivative removes the amplitude-distance
     # relationship a position fit reads; prefer_standard() encodes exactly that.
     _pref = nio.prefer_standard() if args.spk_variant == "standard" else [args.spk_variant, ""]
@@ -1161,7 +1161,7 @@ def cmd_localize(args):
             print("  " + ln)
         print(f"  wrote {args.audit_cells}")
 
-    # Localisation MUST use the raw waveform.  The channel difference removes
+    # Localization MUST use the raw waveform.  The channel difference removes
     # the common mode, which is precisely the amplitude-distance relationship a
     # position fit reads -- the same reason read_pca refuses to fall back to
     # stderiv.  Sort() resolves .spk by the clustering variant, so the raw file
@@ -1251,7 +1251,7 @@ def cmd_localize(args):
         cols.append("amp_ratio")            # after x, for the same reason
     # NOT `.pos`: in a hippocampus session that extension already means the
     # animal's tracked position, and a file called <session>.pos sitting beside
-    # <session>.whl would be read as behaviour by anyone scanning the directory.
+    # <session>.whl would be read as behavior by anyone scanning the directory.
     # `fk-cpos` is cluster position, in the type slot the convention expects, so
     # session_path builds it and resolve_any can find it.
     out = args.out or nio.session_path(args.base, "fk-cpos", args.group,
@@ -1344,7 +1344,7 @@ def cmd_identify(args):
         except ValueError as e:
             print(f"[identify] {spec}: {e}; left out", flush=True)
             continue
-        # Labelled by the full spec: two archetype variants share a kind name, and a shared label
+        # Labeled by the full spec: two archetype variants share a kind name, and a shared label
         # would make every pair of them "resolved" by definition.
         label = spec if spec.startswith("archetype:") else (getattr(c, "name", "") or spec)
         if any(label == q[0] for q in cells):
@@ -1605,7 +1605,7 @@ def _pack_seeded(args, xy, xc, depth, layer, src, isrc, ilayer, ks):
         with open(o_cells or (o_tab + ".cells"), "w") as fh:
             fh.write("# x, depth: from the first site; lateral: from the probe face; snr: trough in "
                      "measured noise sds; amp in recording units.  population known = a sorted "
-                     "unit at its fitted place (cluster in the morphology column's neighbour)\n")
+                     "unit at its fitted place (cluster in the morphology column's neighbor)\n")
             fh.write("population\tcluster\tmorphology\tx\tdepth\tlateral\tamp\tsnr\n")
             ks_ = mpk.trough_snr(kn["W"], sd)
             for i, c in enumerate(kn["cluster"]):
@@ -1664,7 +1664,7 @@ def cmd_pack(args):
         raise SystemExit(f"fiber-morpho pack: no .swc under {args.morphologies}")
     n_exp = mpk.n_expected(layer["density"], args.radius, layer["thickness"])
     print("pack: %s, %.0f somata/mm3 in a band %g um thick, radius %g um around the shank "
-          "(x centre %+.0f um) -> %.0f cells; session rates log-normal, median %g Hz; %g %% "
+          "(x center %+.0f um) -> %.0f cells; session rates log-normal, median %g Hz; %g %% "
           "of them on at any moment, %g %% ever; filter %g Hz; %d morphologies on preset %s"
           % (args.layer, layer["density"], layer["thickness"], args.radius, xc, n_exp,
              layer["rate_median"], 100 * layer["active"], 100 * layer["ever"], args.lo,
@@ -1922,7 +1922,7 @@ def fml_names(args):
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="fiber-morpho",
-        description="Biophysical modelling of spike-waveform variance across "
+        description="Biophysical modeling of spike-waveform variance across "
                     "hippocampal neuron morphologies.")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -2016,7 +2016,7 @@ def main(argv=None):
     va.add_argument("--main", type=int, default=None,
                     help="the accepted cluster; default is the largest")
     va.add_argument("--fragments", default=None,
-                    help="explicit candidate ids; default is neighbours by id")
+                    help="explicit candidate ids; default is neighbors by id")
     va.add_argument("--neighbours", type=int, default=16,
                     help="id distance from --main to sweep when --fragments is absent")
     va.add_argument("--min-spikes", type=int, default=8, dest="min_spikes")
@@ -2050,14 +2050,14 @@ def main(argv=None):
     idf.add_argument("--dprime", type=float, default=3.0,
                      help="two footprints differing by less than this many noise units are indistinguishable")
     idf.add_argument("--model-err", type=float, default=0.0, dest="model_err",
-                     help="norm of the model's own mismatch on the normalised profile (default 0 = noise only; "
+                     help="norm of the model's own mismatch on the normalized profile (default 0 = noise only; "
                           "~0.03 is what morphology.md measures on 8 channels)")
     idf.add_argument("--detect", type=float, default=50.0, help="largest site must reach this, uV (default 50)")
     idf.add_argument("--n-test", type=int, default=300, dest="n_test", help="entries taken as the truth")
     idf.add_argument("--dx", type=float, default=10.0, help="x step of the position grid, um (default 10)")
     idf.add_argument("--dd", type=float, default=10.0, help="depth step, um (default 10)")
     idf.add_argument("--d-span", type=float, default=100.0, dest="d_span",
-                     help="depth range around the centre, um (default 100)")
+                     help="depth range around the center, um (default 100)")
     idf.add_argument("--zs", default="10,20,30,40,50,60,70,80,90,100", help="distances from the probe plane, um")
     idf.add_argument("--rots", default="0,90,180,270", help="rotations about the depth axis, deg")
     idf.add_argument("--r-max", type=float, default=350.0, dest="r_max", help="sites farther than this see nothing, um")
@@ -2090,7 +2090,7 @@ def main(argv=None):
     lz.add_argument("--strict-kind", action="store_true", dest="strict_kind",
                     help="refuse rather than fall back to --kind for unmapped cells")
     lz.add_argument("--spk-variant", default="standard", dest="spk_variant",
-                    help="waveform variant to localise on; MUST be untransformed")
+                    help="waveform variant to localize on; MUST be untransformed")
     lz.add_argument("--lineage", default=None,
                     help="cleaning codes of the recording, as the ndm pipeline names it: e = <base>-e "
                          "(EMG removed), es1 = <base>-es1; --base is then the root session")
@@ -2134,14 +2134,14 @@ def main(argv=None):
     lz.add_argument("--x-max", type=float, default=0.0, dest="x_max",
                     help="high end; default 0 = the first site's column only, as every table "
                          "before 0.117.0.  On a probe with staggered sites give a range around "
-                         "the shank's centre (printed in the geometry line): the table grows by "
+                         "the shank's center (printed in the geometry line): the table grows by "
                          "the number of offsets")
     lz.add_argument("--x-step", type=float, default=10.0, dest="x_step")
     lz.add_argument("--amp-fit", action="store_true", dest="amp_fit",
                     help="fit the SIZE of each unit as well as its shape: one scale between "
                          "the model's microvolts and the file's units is found over all "
                          "clusters, and a position must then give the unit's amplitude too. "
-                         "Without it (default) only the normalised profile is fitted, and the "
+                         "Without it (default) only the normalized profile is fitted, and the "
                          "distance from the probe is weakly constrained")
     lz.add_argument("--amp-tol", type=float, default=1.5, dest="amp_tol",
                     help="--amp-fit: a size off by this factor weighs as much as ...")
@@ -2195,7 +2195,7 @@ def main(argv=None):
     pk.add_argument("--density", type=float, default=None, help="somata per mm3 (overrides the layer)")
     pk.add_argument("--thickness", type=float, default=None, help="of the band of somata, um")
     pk.add_argument("--min-dist", type=float, default=None, dest="min_dist",
-                    help="closest two soma centres, um")
+                    help="closest two soma centers, um")
     pk.add_argument("--rate-median", type=float, default=None, dest="rate_median", help="Hz")
     pk.add_argument("--rate-sigma", type=float, default=None, dest="rate_sigma",
                     help="width of the log-normal rate distribution (natural log)")
@@ -2217,12 +2217,12 @@ def main(argv=None):
     pk.add_argument("--inter-rate-median", type=float, default=None, dest="inter_rate_median")
     pk.add_argument("--inter-rate-sigma", type=float, default=None, dest="inter_rate_sigma")
     pk.add_argument("--layer-depth", type=float, default=None, dest="layer_depth",
-                    help="centre of the band, um beyond the first site (localize's depth)")
+                    help="center of the band, um beyond the first site (localize's depth)")
     pk.add_argument("--layer-from", default=None, dest="layer_from",
-                    help="a localize sidecar: the centre is the median depth of its clusters")
+                    help="a localize sidecar: the center is the median depth of its clusters")
     pk.add_argument("--radius", type=float, default=200.0, help="of the packed cylinder, um")
     pk.add_argument("--shank-clear", type=float, default=15.0, dest="shank_clear",
-                    help="no soma centre nearer than this to the probe face or back, um")
+                    help="no soma center nearer than this to the probe face or back, um")
     pk.add_argument("--lo", type=float, default=None,
                     help="the recording's high-pass, Hz; default: ndm_hipass highPassHz in "
                          "<base>.yaml, else 800")
@@ -2273,7 +2273,7 @@ def main(argv=None):
                         "and its intersection with the sort, .morpho-<tag>")
     cl.add_argument("--base", required=True); cl.add_argument("--group", type=int, required=True)
     cl.add_argument("--variant", default="stderiv", help="method of the sort")
-    cl.add_argument("--tag", default="fc_cluster", help="stage of the sort that was localised")
+    cl.add_argument("--tag", default="fc_cluster", help="stage of the sort that was localized")
     cl.add_argument("--cpos", default=None, help="the sidecar (default: <base>.fk-cpos.<variant>.<group>.<tag>)")
     cl.add_argument("--out", default="morpho", help="tag of the sort by place; the intersection is <out>-<tag>")
     mcl.add_args(cl)
@@ -2283,7 +2283,7 @@ def main(argv=None):
                         "<base>.morpho-drift.<variant>.<g>.<tag>.tsv")
     dr.add_argument("--base", required=True); dr.add_argument("--group", type=int, required=True)
     dr.add_argument("--variant", default="stderiv", help="method of the sort")
-    dr.add_argument("--tag", default="fc_cluster", help="stage of the sort that was localised")
+    dr.add_argument("--tag", default="fc_cluster", help="stage of the sort that was localized")
     dr.add_argument("--cpos", default=None, help="the localize sidecar (default: <base>.fk-cpos.<variant>.<group>.<tag>)")
     dr.add_argument("--lineage", default=None, help="cleaning codes of the recording (as localize)")
     dr.add_argument("--probe", default=None, help="default: the one(s) <base>.yaml names")
@@ -2293,7 +2293,7 @@ def main(argv=None):
     dr.add_argument("--hi", type=float, default=None, help="its low-pass, Hz (default: none)")
     dr.add_argument("--apical", choices=("tip", "surface"), default=cfgmod.knob_value("FK_MORPHO_APICAL", str, "tip"),
                     help="as in localize, whose stage default is tip (FK_MORPHO_APICAL); the same orientation "
-                         "the units were localised with -- the other one gives a wrong, nearly flat trace")
+                         "the units were localized with -- the other one gives a wrong, nearly flat trace")
     dr.add_argument("--flip-y", default=None, dest="flip_y", help="as in localize")
     dr.add_argument("--morphologies", default=None,
                     help="the cells localize had (simulated and kept in <root>.morpho-src.<g>.pyr.npz); "

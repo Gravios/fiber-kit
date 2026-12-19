@@ -3,12 +3,12 @@
 Synthetic raw .spk, four channels.  Units:
   A   a cell at site 0;  in three fragments (2, 3, 4)
   B   another cell at the SAME site, a different shape (its template cosine with A is high);  5, 6
-  C   A's shape at the NEIGHBOURING site (same time course, the footprint moved one channel);  7
+  C   A's shape at the NEIGHBORING site (same time course, the footprint moved one channel);  7
   A'  A at 0.65 x amplitude -- same footprint, same shape;  8
 
   * the fragments of A fuse, the fragments of B fuse, and nothing else does: B is kept out by the
     on-channel term, C by the off-channel term;
-  * A' is kept apart from A: the residual is gain-FREE, but it is normalised by the spike's own
+  * A' is kept apart from A: the residual is gain-FREE, but it is normalized by the spike's own
     energy, so a population at 0.65 x sits at ~2.4 x A's noise residual -- outside A's tails;
   * the cleaner cluster's tails decide: a fragment that is half A and half B is not merged into A,
     though under ITS OWN (inflated) tails it would accept all of A;

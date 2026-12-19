@@ -392,7 +392,7 @@ def plain_order_spec(order, n_chan):
     """(partner, sets) reproducing neurosuite-3's plain spatial-derivative orders (computeSDiff in
     process_extractspikes_stderiv) through apply_stderiv_transform's partner / sets forms:
       1 SDIFF_FIRST      x[i] - x[i+1]; the last channel x[n-1] - x[n-2]       -> partner map
-      2 SDIFF_LAPLACIAN  x[i] - (x[i-1] + x[i+1]) / 2; the ends minus their one neighbour -> sets
+      2 SDIFF_LAPLACIAN  x[i] - (x[i-1] + x[i+1]) / 2; the ends minus their one neighbor -> sets
       3 SDIFF_ALLPAIRS   n x[i] - Sum_j x[j]                                      -> (None, None)
     Group-local 0-based channel positions.  ValueError for any other order."""
     n = int(n_chan)

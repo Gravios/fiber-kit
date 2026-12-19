@@ -11,7 +11,7 @@ comes from a network that learnt it from examples instead of a greedy pursuit.
 
 Per block of --block-min minutes of the .fil (with --block-step S < --block-min the blocks overlap:
 the detections are split into steps of S minutes, and each step's net is trained on the --block-min
-minutes centred on it -- a detection is judged by the net centred nearest it, so drift leaves no
+minutes centered on it -- a detection is judged by the net centered nearest it, so drift leaves no
 step at the edges of a block; the default, S = --block-min, is the plain tiling):
   units      every kept cluster with --min-n spikes in the block; clusters whose templates are at
              least --equiv-cos alike are one class (named as the largest of them)
@@ -37,7 +37,7 @@ Each detection gets a kind (the manifest's `kind`; `n_net` is how many units the
 the check):
   one          one class named, on the detection (|dt| <= --on-dt), residual clean
   collision    two or more, one of them on the detection, residual clean
-  shadow       residual clean, but no class on the detection (a flank of a neighbour)
+  shadow       residual clean, but no class on the detection (a flank of a neighbor)
   unexplained  nothing named, or the residual not clean
 The .clu: one-unit spikes go to one new cluster (--one-as cluster, default), one new cluster per
 unit (units), or into the unit (assign); collisions into the unit on the detection (--collision-as
@@ -319,7 +319,7 @@ def train(D, *, steps=3000, batch=64, width=64, lr=2e-3, seed=0, log=None):
 
 
 def infer(p, D, read_raw, times, batch=512):
-    """The net's per-sample class probabilities (n, WIN, K) for windows centred on `times`."""
+    """The net's per-sample class probabilities (n, WIN, K) for windows centered on `times`."""
     out = []
     for i in range(0, len(times), batch):
         X = np.stack([read_raw(int(t) - WIN // 2, int(t) + WIN // 2) for t in times[i:i + batch]]) / D["sd"]
@@ -336,7 +336,7 @@ def infer_windows(p, X, n_classes, batch=512):
 
 
 def decode(o, thr, reach):
-    """[(class, time relative to the window centre, probability)] for one window's output (WIN, K)."""
+    """[(class, time relative to the window center, probability)] for one window's output (WIN, K)."""
     named = []
     for k in range(o.shape[1]):
         y = o[:, k]
@@ -356,7 +356,7 @@ def decode(o, thr, reach):
 
 
 def residual(D, Xw, named, nsamp, peak):
-    """Noise-unit mean square of the window Xw (WIN, C; already in noise units) over the centre
+    """Noise-unit mean square of the window Xw (WIN, C; already in noise units) over the center
     detection's .spk window after the named classes' templates are subtracted (gain 0.6-1.6)."""
     R = Xw.copy()
     for k, dt, _ in named:
@@ -401,7 +401,7 @@ def residual_bound(p, D, Xcal, *, thr=0.7, resid_q=0.95, on_dt=3.0):
 
 
 def explain_windows(p, D, X, bound, ncal, *, thr=0.7, on_dt=3.0):
-    """explain_block's answer for windows X (n, WIN, C, noise units) centred on the detections."""
+    """explain_block's answer for windows X (n, WIN, C, noise units) centered on the detections."""
     nsamp, peak = D["nsamp"], D["peak"]
     reach = WIN // 4 + peak // 2
     o = infer_windows(p, X, len(D["classes"]))
@@ -435,7 +435,7 @@ def cnn(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids=(0, 1), n_sample
     the net named before the residual check), resid, resid_max (NONE / -1 / nan where not explained) and
     `blocks`, one dict per block.  train_ids: when given, only these clusters are classes and calibrate the
     residual bound (the curated units); otherwise every kept cluster is.  block_step (minutes, <= block_min):
-    one net per step of block_step minutes, trained on the block_min minutes centred on it; None: the
+    one net per step of block_step minutes, trained on the block_min minutes centered on it; None: the
     plain tiling (block_step = block_min).  exclude: rows that are no class example and do not calibrate,
     though their cluster trains (the spikes --tidy took out of the units)."""
     res = np.asarray(res, np.int64)
@@ -467,7 +467,7 @@ def cnn(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids=(0, 1), n_sample
 
 def block_windows(n_samples, L, S=None):
     """[(core_lo, core_hi, lo, hi)] per block, in samples: the cores tile [0, n_samples) in steps of S;
-    a block's net is trained on [lo, hi), the L samples centred on its core -- shifted inward at the
+    a block's net is trained on [lo, hi), the L samples centered on its core -- shifted inward at the
     recording's ends so it stays L long where the recording is.  S = L (default): no overlap, the
     window is the core."""
     S = L if not S or S >= L else int(S)
@@ -503,7 +503,7 @@ def _cnn_sorted(read_raw, res, clu, nsamp, peak, sr, *, todo, noise_ids, n_sampl
     nb = len(wins)
     if S < L:
         log(f"[cnn] overlapping blocks: {nb} steps of {S / sr / 60:.3g} min, each net trained on the "
-            f"{L / sr / 60:.3g} min centred on its step")
+            f"{L / sr / 60:.3g} min centered on its step")
     out = dict(kind=np.zeros(n, np.int8), block=np.full(n, -1, np.int32), n_net=np.full(n, -1, np.int16),
                resid=np.full(n, np.nan),
                resid_max=np.full(n, np.nan))
@@ -803,14 +803,14 @@ def residual_variance(w):
 
 
 def dot_colour(value, levels=DOT_LEVELS):
-    """The dot's colour for a value; '' for NaN (Klusters' empty circle)."""
+    """The dot's color for a value; '' for NaN (Klusters' empty circle)."""
     if not np.isfinite(value):
         return ""
     return DOT_COLOURS[int(np.searchsorted(np.asarray(levels, float), value, side="right"))]
 
 
 def cluster_dots(spk, clu, ids, n=1000, levels=DOT_LEVELS):
-    """{cluster: (value, colour, spikes)} over up to n spikes per cluster spread evenly over the session
+    """{cluster: (value, color, spikes)} over up to n spikes per cluster spread evenly over the session
     (as Klusters' sample mode spreads them) of the .spk Klusters shows."""
     out = {}
     clu = np.asarray(clu)
@@ -915,7 +915,7 @@ def main(argv=None):
     ap.add_argument("--block-min", type=float, default=30.0, help="minutes per block: one net per block (default 30)")
     ap.add_argument("--block-step", type=float, default=0.0,
                     help="minutes between overlapping blocks: one net per step, trained on the --block-min minutes "
-                         "centred on it, so a detection is judged by the net centred nearest it (0: no overlap, "
+                         "centered on it, so a detection is judged by the net centered nearest it (0: no overlap, "
                          "step = --block-min); --blocks then counts steps")
     ap.add_argument("--blocks", default="", help="run only these 0-based blocks, e.g. 0-2,7 (default all)")
     ap.add_argument("--min-n", type=int, default=30, help="spikes a kept unit needs in a block to be a class")
@@ -971,11 +971,11 @@ def main(argv=None):
     g.add_argument("--explain-ids", default="", help="comma list / ranges of clusters to explain")
     g.add_argument("--explain-rest", action="store_true", help="explain every unit that does not train")
     g.add_argument("--auto-quality", nargs="?", const="green", default="", choices=("", "green", "yellow", "orange"),
-                   help="no marks needed: units whose quality dot is green (or the colour given) train, every other "
+                   help="no marks needed: units whose quality dot is green (or the color given) train, every other "
                         "unit is explained (--train-dot green --explain-rest); a .cli, when there is one, still "
                         "decides (good trains, messy is explained)")
     g.add_argument("--train-dot", default="", choices=("", "green", "yellow", "orange"),
-                   help="units whose Klusters quality dot is this colour or better train (green: residual "
+                   help="units whose Klusters quality dot is this color or better train (green: residual "
                         "variance under 0.12); marks and ids add to it, an explain mark takes a unit out")
     g.add_argument("--dot-levels", default="0.12,0.27,0.52",
                    help="the dot's yellow, orange and red thresholds (Klusters' defaults, for stderiv_C5)")

@@ -6,7 +6,7 @@
 #
 #  WHY.  A window that holds two spikes is ambiguous to a clusterer: it sits
 #  between its two units, pulls their clusters toward each other, and costs the
-#  sort time it cannot turn into anything.  It is cheap to recognise first --
+#  sort time it cannot turn into anything.  It is cheap to recognize first --
 #  nothing but the .spk and the .res is needed -- and fiber-unmix explains it
 #  afterwards, against units that were built without it.
 #
@@ -34,7 +34,7 @@
 #  2026-11-23; analysis/off-spike-energy).  Known two-spike windows: the 7,418
 #  spikes with another detection 9-26 samples away.  "Kept" / "noise": what a
 #  cleaning pass (fiber-clean) later made of the spike; "isolated": no other
-#  detection within 80 samples.  The score alone (the neighbour rule off):
+#  detection within 80 samples.  The score alone (the neighbor rule off):
 #      score >   of all   of the known pairs   of kept+isolated   of kept   of noise
 #          8     10.7 %        81 %                3.5 %           4.9 %    16.5 %
 #         10      7.8 %        73 %                2.3 %           3.2 %    12.3 %
@@ -42,7 +42,7 @@
 #         15      3.9 %        55 %                0.9 %           1.3 %     6.5 %
 #         20      2.2 %        41 %                0.4 %           0.6 %     3.8 %
 #  AUC of the score, known pairs against kept+isolated: 0.969; its excess sits
-#  within 3 samples of the neighbour for 77 % of the flagged pairs.
+#  within 3 samples of the neighbor for 77 % of the flagged pairs.
 #  LIMITS.  Those positives are pairs in which BOTH spikes crossed the detection
 #  threshold; a collision with a smaller, undetected partner is flagged less
 #  often, and by how much was not measured (no ground truth for it here).  A

@@ -1,5 +1,5 @@
 # ════════════════════════════════════════════════════════════════════════════
-#  morpho_audit.py — is a localisation run trustworthy, and if not, why not?
+#  morpho_audit.py — is a localization run trustworthy, and if not, why not?
 #
 #  `fiber-morpho localize` ends in one number per cluster (RMSE) and one line on
 #  the terminal.  When that number is bad there was nothing to look at: not the
@@ -75,7 +75,7 @@ def geometry_report(site_xy, depths, xs=None):
       apical_side  share of the sites that lie on the apical (+y) side of the
                    soma at the middle depth of the grid
       stagger      half the spread of the sites across the shank (um)
-      x_centre     the shank's centre across the shank, measured from the first site (um)
+      x_centre     the shank's center across the shank, measured from the first site (um)
       warnings     list of strings, empty when there is nothing to say
 
     xs: the grid's offsets across the shank, if the caller has them.  With sites
@@ -113,8 +113,8 @@ def geometry_report(site_xy, depths, xs=None):
             warn.append(
                 f"the sites are staggered +-{stagger:.0f} um across the shank and the grid keeps "
                 "every cell in the column of the FIRST site: a cell elsewhere across the shank "
-                "gives a profile that alternates between neighbouring sites, which no entry can "
-                f"reproduce.  Give the grid an offset across the shank (the shank's centre is at "
+                "gives a profile that alternates between neighboring sites, which no entry can "
+                f"reproduce.  Give the grid an offset across the shank (the shank's center is at "
                 f"x = {centre:+.0f} um; e.g. --x-min {centre - 40:.0f} --x-max {centre + 40:.0f})")
     return dict(y_rel=y, direction=direction, span=span, soma_inside=strictly,
                 apical_side=apical, stagger=stagger, x_centre=centre, warnings=warn)
@@ -184,7 +184,7 @@ def check_table(meta, site_xy):
 def swc_diameters(path):
     """Diameters (um) straight from an SWC file: (soma, dendrites, axon).
 
-    Read from the file, not from the compartments, because compartmentalisation
+    Read from the file, not from the compartments, because compartmentalization
     averages along a section and would hide a file that carries one value.
     """
     soma, dend, axon = [], [], []
@@ -413,7 +413,7 @@ def fit_detail(table, prof, tol=1e-9, index=None):
 
 def point_source_rmse(prof, site_xy):
     """RMSE of a point source (monopole + dipole, fiber_localize's own fit) on the same
-    normalised profile: the yardstick a morphology has to beat.  NaN if the fit fails."""
+    normalized profile: the yardstick a morphology has to beat.  NaN if the fit fails."""
     try:
         from . import fiber_localize as floc
     except ImportError:

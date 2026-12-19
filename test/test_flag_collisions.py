@@ -4,11 +4,11 @@ A synthetic group of 6,000 detections of three units (52 x 8 records, noise sd 1
 time, of which
   * 600 hold a second unit's spike 10-20 samples from the peak (0.6-1.1 of its template), with
     no detection of its own  -> the score has to find them;
-  * 200 are pairs of detections 15 samples apart                 -> the neighbour rule;
+  * 200 are pairs of detections 15 samples apart                 -> the neighbor rule;
   * the rest are single spikes, amplitudes varying by 10 %.
 Checked: at the default --score-min the score flags most of the hidden collisions and few single
 spikes (rates printed; floors well under them), although one spike in ten is a collision; the
-excess is where the partner is; every paired detection is flagged by the neighbour rule;
+excess is where the partner is; every paired detection is flagged by the neighbor rule;
 --max-share caps the flagged share; NEGATIVE CONTROL -- a group with no collision at all has under
 2 % of its spikes flagged; the mask keeps an existing artifact entry, writes collisions as 2, is
 redone (not accumulated) on a second run, and --dry-run writes nothing.
@@ -77,7 +77,7 @@ def main():
     check("the excess is where the partner is (within 3 samples for >= 80 % of the flagged collisions)",
           (np.abs(info["lag"][m] - lag[m]) <= 3).mean() >= 0.80)
     flags2, info2 = ff.flag(spk, res, PEAK)
-    check("the neighbour rule flags every detection with another one 15 samples away",
+    check("the neighbor rule flags every detection with another one 15 samples away",
           flags2[kind == 2].all() and info2["by_neighbour"] == int((kind == 2).sum()) and info2["neighbour"] == NS // 2)
     check("it adds nothing else", np.array_equal(flags2 & (kind != 2), flags & (kind != 2)))
     loose, _ = ff.flag(spk, res, PEAK, score_min=6.0, neighbour=0)

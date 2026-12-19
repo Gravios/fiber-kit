@@ -137,8 +137,8 @@ def fit_amp_jitter(X, T, dT, w):
 
 
 def bump_scores(R, v, width=8):
-    """Max over a sliding window of the channel-summed normalised residual energy.
-    R (n, L, C), v (L, C) or (C,) -> score (n,), centre sample of the max (n,)."""
+    """Max over a sliding window of the channel-summed normalized residual energy.
+    R (n, L, C), v (L, C) or (C,) -> score (n,), center sample of the max (n,)."""
     E = (R * R / v).sum(-1)                                    # (n, L)
     cs = np.concatenate([np.zeros((E.shape[0], 1)), np.cumsum(E, 1)], 1)
     S = cs[:, width:] - cs[:, :-width]                         # (n, L-width+1)
@@ -152,7 +152,7 @@ def _mad_var(x, axis=0):
 
 
 def align_to_template(X, T, w, core, maxlag):
-    """Integer lag per spike in [-maxlag, maxlag] maximising the weighted cross-correlation of the
+    """Integer lag per spike in [-maxlag, maxlag] maximizing the weighted cross-correlation of the
     spike's core window with T.  X is extended by >= maxlag on both sides of `core`."""
     lo, hi = core.start, core.stop
     best = np.full(X.shape[0], -np.inf); lag = np.zeros(X.shape[0], int)
@@ -245,7 +245,7 @@ class Envelope:
 
 def null_threshold(noise_windows, T, dT, var_noise, width=8, q=0.99):
     """Empirical (1-q) tail of the bump score on pure-noise windows fitted to the template.
-    Windows longer than the template are cut to their CENTRED core-length part."""
+    Windows longer than the template are cut to their CENTERED core-length part."""
     w = 1.0 / var_noise
     Lc = T.shape[0]
     s0 = (noise_windows.shape[1] - Lc) // 2
@@ -289,7 +289,7 @@ def fit_envelope(X, core, var_noise=None, noise_windows=None, *, maxlag=4, width
     X           (n, Lx, C) snippets extracted with margin around the core window.
     core        slice of the core window inside X (must leave >= maxlag on both sides).
     var_noise   (C,) noise floor; None -> self-calibrated (lowest-decile robust variance per channel)
-    noise_windows  (m, >=L, C) off-spike windows for the empirical null (centred core part used);
+    noise_windows  (m, >=L, C) off-spike windows for the empirical null (centered core part used);
                 None -> median+k*MAD rule.
     ext         slice of the extended window (relative to X) for the extended template (partner
                 search); must leave >= maxlag on both sides.  None -> no extended template.
@@ -855,7 +855,7 @@ def main(argv=None):
     ap.add_argument("--merge-tag", default=None,
                     help="stage tag of the merged .clu (default: <clu-stage>.envmerge)")
     ap.add_argument("--eap", action="store_true",
-                    help="write explained near collisions as .eap membership on the analysed --clu-stage "
+                    help="write explained near collisions as .eap membership on the analyzed --clu-stage "
                          "(Klusters' collision ring)")
     a = ap.parse_args(argv)
     try:

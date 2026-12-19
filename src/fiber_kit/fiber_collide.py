@@ -57,7 +57,7 @@ def _shifted(T, shifts):
 
 def local_templates(times, clu, spk, units, centres, local_n, shift=None, n_pcs=3):
     """{(unit, block): (median waveform (nsamp, nchan), its n_pcs principal components (n_pcs, D))} of
-    each unit's local_n spikes nearest to each block centre: by |drift - drift(centre)| when `shift` (a
+    each unit's local_n spikes nearest to each block center: by |drift - drift(center)| when `shift` (a
     function of time, um) is given (ties broken by time), else by time.  The components are how the
     unit's own spikes vary there (amplitude, width, burst position): a partner must explain what they
     do not."""

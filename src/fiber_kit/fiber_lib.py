@@ -284,12 +284,12 @@ def get_feature_align():
 
 # Per-spike SUB-SAMPLE refine for realign().  align_xcorr already estimates a 3-pt parabolic
 # sub-sample lag on top of its integer xcorr peak; realign() historically discarded it
-# (subsample=False), snapping every spike to the integer sample grid.  That quantisation is a
+# (subsample=False), snapping every spike to the integer sample grid.  That quantization is a
 # per-spike ~+-0.5-sample jitter that inflates within-unit residual variance.  Because
 # mutual_center applies a single COMMON roll to the whole population, the per-spike sub-sample
 # refine survives it -- so enabling it tightens the features at native sample count, no upsampling.
 # Default ON (validated: pooled cosine AUC 0.971 -> 0.985 on real g5, best-or-tied in 4/5 windows).
-# Turn OFF for the legacy integer-grid behaviour with FIBER_SUBSAMPLE=0 (reaches forked/spawned pool
+# Turn OFF for the legacy integer-grid behavior with FIBER_SUBSAMPLE=0 (reaches forked/spawned pool
 # workers), set_realign_subsample(False), or realign(..., subsample=False).
 _REALIGN_SUBSAMPLE = _os.environ.get("FIBER_SUBSAMPLE", "1").strip().lower() in ("1", "true", "yes", "on")
 
@@ -319,7 +319,7 @@ def content_rng(idx, salt=0):
 def subsample(idx, cap, rng=None, keyed=True, salt=0):
     """`cap` spikes of `idx` without replacement, sorted; all of them when idx.size <= cap.  keyed (the
     default): drawn with content_rng(idx) -- the same set for the same cluster in any run; else with
-    `rng` (the stage's shared stream, the pre-0.67.4 behaviour)."""
+    `rng` (the stage's shared stream, the pre-0.67.4 behavior)."""
     idx = np.sort(np.asarray(idx))
     if cap is None or idx.size <= cap:
         return idx
@@ -368,7 +368,7 @@ def realign(waveforms, lo=6, hi=26, maxlag=4, iters=6, ref="median", subsample=N
     fast (the seed needs only one or two refine passes) and robust to large initial jitter.  This
     replaces the former dominant-channel single-pass trough lock.
 
-    Honours set_feature_align('centroid') -> pure centroid, no refine.  set_feature_align('off') ->
+    Honors set_feature_align('centroid') -> pure centroid, no refine.  set_feature_align('off') ->
     NO alignment: the windows are returned exactly as extracted (the sub-sample align is the #1 feature
     lever, so 'off' is a deliberate A/B / diagnostic, not a normal operating point).  Because the centroid
     seed is
@@ -380,7 +380,7 @@ def realign(waveforms, lo=6, hi=26, maxlag=4, iters=6, ref="median", subsample=N
     subsample selects whether the xcorr refine keeps its 3-pt parabolic sub-sample lag (True) or
     snaps to the integer grid (False).  None (the default) follows the FIBER_SUBSAMPLE module lever
     (set_realign_subsample); that lever now defaults to True (sub-sample on) -- set FIBER_SUBSAMPLE=0
-    or realign(subsample=False) for the legacy integer-grid behaviour.  On real g5 across the session,
+    or realign(subsample=False) for the legacy integer-grid behavior.  On real g5 across the session,
     sub-sample alignment lifts the split-half
     same/different cosine AUC ~0.97 -> ~0.985 (pooled) at native sample count -- matching or beating
     2x Fourier upsampling without doubling the feature length."""
@@ -483,7 +483,7 @@ def centroid_shift(waves, peak, weight="energy"):
     resultant length, so sharply-peaked channels dominate and energy-spread channels contribute little.
     The shift is the signed circular distance from that centroid to `peak`.  Closed-form, single pass,
     template-free, sub-sample, and -- unlike a template xcorr -- invariant to how large the initial
-    jitter is (no reference to blur).  Note it centres the ENERGY CENTROID, which for asymmetric
+    jitter is (no reference to blur).  Note it centers the ENERGY CENTROID, which for asymmetric
     waveforms sits a constant offset from the trough; that offset is uniform across a consistent shape
     so it tightens cleanly, but a committing aligner that must hit the trough sample should calibrate it.
 
@@ -515,7 +515,7 @@ def align_xcorr(waves, ref="median", iters=6, maxlag=6, subsample=True, tol=1e-3
     This is the single shared alignment core for fiber-kit: realign() wraps it with
     subsample=False, the session/refine splitters call it directly.  Median reference by default:
     robust to the sub-units we are about to split.  The cross-correlation is the RAW channel-summed
-    correlation (a matched filter) -- argmax over |lag|<=maxlag, no per-lag normalisation -- so there
+    correlation (a matched filter) -- argmax over |lag|<=maxlag, no per-lag normalization -- so there
     is no large-lag bias.  Circular (Fourier) shifts are exact and harmless because the spkD/.fil
     waveforms are high-pass filtered (window edges ~zero).  Runs on GPU when backend.gpu_enabled().
 
@@ -635,7 +635,7 @@ def wcos_shifts(nsamp, peak, half_width, shift):
 
 def wcos_bank(T, peak, half_width, shift):
     """(K, 2*shift+1, (2*hw+1)*nch) unit vectors: each template's (DC of the record removed) Hamming-windowed segment
-    centred at peak + s, s = -shift..shift (index shift + s).  T: (K, nsamp, nch) or (nsamp, nch).
+    centered at peak + s, s = -shift..shift (index shift + s).  T: (K, nsamp, nch) or (nsamp, nch).
     Uses wcos_shifts' clipped half-width and shift."""
     T = np.asarray(T, np.float64)
     if T.ndim == 2:
@@ -732,7 +732,7 @@ def looks_like_time_column(values, monotone=0.9):
 
     `monotone` is a FRACTION of non-decreasing steps, not all of them, because a committed realign
     reorders spikes: `res_corr = res + ioff` with integer shifts of up to 10 samples a pass can
-    make two neighbours cross.  Measured on a 30-min g6 subsession after the plan's realigns --
+    make two neighbors cross.  Measured on a 30-min g6 subsession after the plan's realigns --
     5 backward steps in 113,515 gaps (0.004 %), the worst -14 samples, and 121 exact duplicates.
     Requiring every step to be non-decreasing (0.67.27) therefore read a real time column as a
     feature on exactly the files the flag exists for.  A PCA component sits near 0.5 on this

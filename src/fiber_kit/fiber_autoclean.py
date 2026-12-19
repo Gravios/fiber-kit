@@ -80,7 +80,7 @@ def _even(idx, n):
 
 def median_residual_features(W, k):
     """Klusters' median-waveform residual recluster features: the k leading principal components of
-    the windows about their per-point median (not centred again), each scaled to its own range."""
+    the windows about their per-point median (not centered again), each scaled to its own range."""
     X = np.asarray(W, np.float64).reshape(len(W), -1)
     R = X - np.median(X, axis=0)
     _, _, Vt = np.linalg.svd(R, full_matrices=False)

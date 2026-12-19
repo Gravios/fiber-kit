@@ -1,7 +1,7 @@
 """morpho_pack: a volume of cells around the shank (0.118.0).
 
   * placement: the count the density gives, inside the cylinder and the band, outside the shank,
-    no two centres nearer than min_dist; a density that cannot be packed is refused and density 0
+    no two centers nearer than min_dist; a density that cannot be packed is refused and density 0
     gives no cell (negative controls);
   * background_cov is Campbell's theorem: it equals the covariance of simulated Poisson trains of
     the same waveforms; twice the rate is twice the covariance; a masked cell does not count;
@@ -56,10 +56,10 @@ def main():
     check(np.all(np.hypot(pos[:, 0] - 19.0, pos[:, 2]) <= 100.0 + 1e-9) and np.all(np.abs(pos[:, 1] - 50.0) <= 30.0 + 1e-9), "place: inside the cylinder and the band")
     check(not np.any((np.abs(pos[:, 2]) < 15.0) & (np.abs(pos[:, 0] - 19.0) < 30.0)), "place: no soma inside the shank")
     d = np.sqrt(((pos[:, None] - pos[None]) ** 2).sum(2)); np.fill_diagonal(d, np.inf)
-    check(d.min() >= 10.0, f"place: no two centres nearer than 10 um (nearest {d.min():.1f})")
+    check(d.min() >= 10.0, f"place: no two centers nearer than 10 um (nearest {d.min():.1f})")
     p0 = mp.place(272400.0, 100.0, 60.0, 50.0, min_dist=0.0, rng=np.random.default_rng(1))
     d0 = np.sqrt(((p0[:, None] - p0[None]) ** 2).sum(2)); np.fill_diagonal(d0, np.inf)
-    check(d0.min() < 10.0, "place: without min_dist some centres ARE nearer (negative control)")
+    check(d0.min() < 10.0, "place: without min_dist some centers ARE nearer (negative control)")
     try:
         mp.place(272400.0, 60.0, 60.0, 50.0, min_dist=40.0, rng=rng, max_tries=20); ok = False
     except ValueError:
@@ -124,7 +124,7 @@ def main():
     check(list(cen["detectable"]) == [True, True, True, False], "census: 10 sd cells are detectable, a 2 sd cell is not")
     check(cen["nn"][0] == 1 and cen["nn_d"][0] < 1e-9 and abs(cen["nn_err"][0] - 0.5) < 1e-9 and not cen["separable"][0], "census: two identical cells are look-alikes, error 0.5")
     check(cen["separable"][2] and cen["nn_d"][2] > 10, "census: the cell on other channels is separable")
-    check(np.isnan(cen["nn_d"][3]) and cen["nn"][3] == -1, "census: an undetectable cell has no neighbour")
+    check(np.isnan(cen["nn_d"][3]) and cen["nn"][3] == -1, "census: an undetectable cell has no neighbor")
     check(not mp.census(W, 100.0)["detectable"].any(), "census: nothing is detectable in large noise (negative control)")
 
     # ── the background's own level ──
@@ -150,7 +150,7 @@ def main():
         V, W = mp.footprints(src, np.zeros(3, int), np.zeros(3), pos, STAG, lo=800.0)
         a, ch = mp.amplitude(W)
         check(a[0] > 2 * a[1] > 0, f"footprints: at 20 um the cell is larger than at 60 um ({a[0]:.0f} against {a[1]:.0f} uV)")
-        check(abs(a[2] - a[0]) < 0.05 * a[0], "footprints: behind the shank is the mirror image (the shank is not modelled)")
+        check(abs(a[2] - a[0]) < 0.05 * a[0], "footprints: behind the shank is the mirror image (the shank is not modeled)")
         check(V.shape[0] == 3 and V.shape[2] == 8 and W.shape == (3, 32, 8), "footprints: whole spike and window per cell")
         pk = mp.pack(src, STAG, dict(density=100000.0, thickness=40.0, min_dist=10.0, rate_median=1.0, rate_sigma=0.5),
                      radius=60.0, layer_depth=60.0, rng=np.random.default_rng(3))

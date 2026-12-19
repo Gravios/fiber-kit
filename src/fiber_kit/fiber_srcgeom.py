@@ -38,7 +38,7 @@ As a veto inside fiber-xcorr-merge it changed nothing (cos 0.98: no vetoes; 0.95
 RESOLUTION IS COARSE.  Five free currents span a 5-dim subspace of an 8-channel octrode, so one
 geometry absorbs nearby places: on a synthetic staggered octrode (test_srcgeom) a source moved 10 / 20 /
 40 / 80 um in depth gives z 2.4 / 0.9 / 2.2 / 5.1, and 20 / 40 um laterally 0.1 / 0.3 (not resolved).
-It separates cells tens of micrometres apart along the shank, not neighbours.
+It separates cells tens of micrometres apart along the shank, not neighbors.
 
 Positions are NOT the useful output: the soma of a 6-source chain is less constrained than fiber-cpos's
 monopole (feeding it to fiber-link / fiber-intrachunk's position gates did not help).  The shared

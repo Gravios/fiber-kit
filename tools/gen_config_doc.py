@@ -15,7 +15,7 @@ yaml's own comments are the maintained description of every knob, so the page is
                                               # reads an FK_* knob that fiber-kit-exp.yaml does not list
 
 run_all.py runs --check.  RUNNER lists the FK_* variables that are not tuning knobs (the runner's own
-plumbing); LEGACY lists names still honoured for old configs but superseded.
+plumbing); LEGACY lists names still honored for old configs but superseded.
 """
 import argparse
 import glob
@@ -164,7 +164,7 @@ def render():
         out += [f"| `{k}` | `{esc(base[k])}` |" for k in only_base]
     if LEGACY:
         out.append("\n## Legacy names\n")
-        out.append("Still honoured for old configs; use the replacement.\n")
+        out.append("Still honored for old configs; use the replacement.\n")
         out.append("| legacy | use |")
         out.append("|---|---|")
         out += [f"| `{k}` | `{v}` |" for k, v in sorted(LEGACY.items())]

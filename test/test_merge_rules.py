@@ -5,7 +5,7 @@
   * fiber_session._merge_vetoes: the refractory veto removes a pair whose trains coincide at chance level,
     and keeps one with a refractory gap (power-aware);
   * fiber-xcorr-merge's knn split: a bucket the knn assigns to a reference cluster folds into it only if
-    the pair passes the merge's own tests -- a bucket assigned to a dissimilar neighbour becomes a new
+    the pair passes the merge's own tests -- a bucket assigned to a dissimilar neighbor becomes a new
     cluster instead (counted in knn_fold_vetoes); assigned to a similar one it still folds;
   * fiber-session on a session whose span is an exact multiple of the chunk length: the last spike is in
     a fiber, not cluster 0; spikes of a chunk too small to sort are an unsorted fiber, not cluster 0.

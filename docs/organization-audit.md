@@ -222,7 +222,7 @@ or move it to the list of finding 8. `run_all.py` should put `scripts/` first on
 ## 8. Where things are
 
 - **One directory, three subsystems.** 74 `fiber_*` modules (the sorter), 13 `morpho_*` (5,925
-  lines of biophysical modelling with its own 2,020-line manual), and the Qt tools
+  lines of biophysical modeling with its own 2,020-line manual), and the Qt tools
   (`fiber_view*`, the two editors: 3,274 lines). Importing the sorter does not need the other
   two.
 - **Which modules are the pipeline.** 22 stages can be planned; 41 other entry points are

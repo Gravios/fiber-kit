@@ -391,7 +391,7 @@ def group_messy(cur, ids, size, Wt, p, rng, thr, target):
     return [sorted(g, key=lambda u: (-size[u], u)) for g in out.values()]
 
 
-# ── collisions: residual concentrated at the spike centre ──────────────────────────────────────────
+# ── collisions: residual concentrated at the spike center ──────────────────────────────────────────
 channel_noise = fl.channel_noise          # moved to fiber_lib (0.103.4)
 
 
@@ -411,7 +411,7 @@ def center_scores(W, cands, templates, noise, peak, half_width, shift=2):
     """Per spike: fit a * T shifted by s (zeros shifted in, no wrap-round) for T in its candidate templates and |s| <= shift (least squares over
     the whole window), keep the best fit, and score its residual R in noise units (R^2 / noise per
     channel): `center` = the Hamming-weighted mean over peak +- half_width, `outer` = the mean outside it,
-    score = center - outer.  A spike that is one cell's scores ~0; a second spike landing on its centre
+    score = center - outer.  A spike that is one cell's scores ~0; a second spike landing on its center
     leaves residual there.  W: (n, nsamp, nch); cands: (n, k) indices into `templates` (-1 = none).
     Returns score, center, outer, best template index, gain, shift."""
     W = np.asarray(W, np.float64)
@@ -716,7 +716,7 @@ def recluster(clu, F, res, sr, *, Wt, peak, clusters=None, pairs=None, doubtful=
         rstats.append(dict(rnd=rnd, s=_time.time() - t_round, targets=len(todo),
                            groups=sum(1 for g in groups if len(g) > 1), grouped=sum(len(g) for g in groups if len(g) > 1)))
     # collisions: the spikes still in a messy cluster after every round, ranked by the residual left at
-    # their centre once fitted to the nearest good clusters; those above the clean spikes' q-quantile go
+    # their center once fitted to the nearest good clusters; those above the clean spikes' q-quantile go
     # to one collision cluster (doubtful `collision`), for a de-collision against the good clusters
     coll_id = None
     if float(collision_q) > 0 and final_good:
@@ -768,7 +768,7 @@ def recluster(clu, F, res, sr, *, Wt, peak, clusters=None, pairs=None, doubtful=
                 cur[cand[hit]] = coll_id
                 piece_of[cand[hit]] = coll_id
         log(f"[recluster] collisions: {cand.size:,} spikes in messy clusters after {need} round(s); threshold "
-            f"{thr:.2f} (the {float(collision_q):g} quantile of the centre residual of {cal.size:,} spikes of good "
+            f"{thr:.2f} (the {float(collision_q):g} quantile of the center residual of {cal.size:,} spikes of good "
             f"clusters); {sum(r['collision'] for r in rows_out):,} to collision cluster {coll_id}")
         if collisions_out is not None:
             collisions_out.append(dict(threshold=thr, rows=rows_out, cluster=coll_id))
@@ -979,7 +979,7 @@ def main(argv=None):
                     help="a group of messy clusters stops growing at this many spikes (default 300; 0 = no grouping)")
     ap.add_argument("--collision-q", type=float, default=0.99,
                     help="collisions: the spikes still in a messy cluster after --collision-min-rounds rounds are fitted "
-                         "to their cluster's 5 nearest good clusters and ranked by the residual left at their centre "
+                         "to their cluster's 5 nearest good clusters and ranked by the residual left at their center "
                          "(Hamming +- --xcorr-window-ms around the peak, in noise units); those at or above this quantile "
                          "of the same score on spikes of good clusters go to one collision cluster (doubtful "
                          "`collision`, for fiber-unmix to explain against the good clusters).  Default 0.99 (about 1 "

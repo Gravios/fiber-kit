@@ -97,7 +97,7 @@ _FOREIGN_TO_SESSION = tuple(p for st, ps in STAGE_PREFIXES.items() if st != "fib
 GLOBAL_KEYS = ("FK_REALIGN_VARIANT", "FK_CHUNKS", "FK_SESSION_CHUNK_MIN")   # every stage's hash carries these
 # Stages that ANNOTATE their input instead of writing a new .clu: with `out:` equal to `in:` (the exp plan's
 # `cpos-clean: in: fs_clean, out: fs_clean`) the step keeps its input's tag -- its table is named for the
-# labelling it describes, and the next step reading `fs_clean` still gets that labelling -- and its output
+# labeling it describes, and the next step reading `fs_clean` still gets that labeling -- and its output
 # file is that table, not a .clu (stage -> file kind).
 ANNOTATING_STAGES = {"fiber-cpos": "cpos"}
 

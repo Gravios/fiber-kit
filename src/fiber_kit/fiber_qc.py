@@ -3,7 +3,7 @@
 
 Computes, for every unit in a group's .clu, the metrics a curator actually triages on -- spike count and
 rate, refractory (ISI) violation, waveform SNR and amplitude, and presence across the session -- and
-renders them as an interactive HoloViz (Bokeh) report: a rate-vs-SNR scatter coloured by contamination, an
+renders them as an interactive HoloViz (Bokeh) report: a rate-vs-SNR scatter colored by contamination, an
 ISI-violation bar, a presence heatmap (units x session time, which also reads as a stability/drift view),
 and a sortable metrics table.  Optionally folds in fiber-contam's two-cell flag and a fiber-score
 comparison against a ground-truth .clu.
@@ -55,7 +55,7 @@ def compute_metrics(spkD, clu, res_s, sr, peak, *, refrac_ms=1.5, censor_ms=0.3,
     dur = max(t1 - t0, 1e-9)
     rows, times_per_unit = [], []
     for cid in np.unique(clu):
-        if cid <= 1:                                            # 0 artefact, 1 noise/unsorted
+        if cid <= 1:                                            # 0 artifact, 1 noise/unsorted
             continue
         idx = np.flatnonzero(clu == cid)
         if idx.size < min_spikes:
@@ -104,7 +104,7 @@ def render_report(rows, M, edges, meta, out_html, gt_summary=None):
     scatter = hv.Points((rate, snr, isi, clusters, nsp),
                         kdims=["rate (Hz)", "SNR"], vdims=["ISI viol", "cluster", "n"]).opts(
         opts.Points(color="ISI viol", cmap="viridis_r", size=9, colorbar=True, logx=True,
-                    tools=["hover"], width=440, height=340, title="rate vs SNR (colour = ISI violation)"))
+                    tools=["hover"], width=440, height=340, title="rate vs SNR (color = ISI violation)"))
     order = np.argsort(isi)[::-1]
     bars = hv.Bars([(str(clusters[i]), isi[i]) for i in order], "cluster", "ISI viol").opts(
         opts.Bars(width=440, height=340, xrotation=90, color="ISI viol", cmap="viridis_r",

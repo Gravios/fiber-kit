@@ -15,7 +15,7 @@
 #  One cluster's spikes are put in the order in which each next spike changes the
 #  cumulative mean waveform least, and the order is cut where spikes unlike the
 #  ones already taken start to come in:
-#    1. CENTRE   every spike is moved (sub-sample, cubic) so that the point where
+#    1. CENTER   every spike is moved (sub-sample, cubic) so that the point where
 #                its falling flank crosses half its trough depth, on the cluster's
 #                primary channel, lands where the median waveform's does
 #    2. WINDOW   a tapered window around that crossing (short rise, flat over the
@@ -156,10 +156,10 @@ def analyse(wav, sample_rate_hz, **params):
     search = max(2, _lround(p["search_ms"] * per_ms))
     lo, hi = max(1, trough - search), min(ns - 2, trough + search)
     if lo >= hi:
-        R["reason"] = "the median waveform has no trough to centre on"; return R
+        R["reason"] = "the median waveform has no trough to center on"; return R
     tgt, okm = first_half_crossing(med[None, :, prim], lo, hi, n_base)
     if not okm[0]:
-        R["reason"] = "the median waveform has no trough to centre on"; return R
+        R["reason"] = "the median waveform has no trough to center on"; return R
     target = float(tgt[0])
     max_shift = p["max_shift_ms"] * per_ms
 
@@ -314,7 +314,7 @@ def residual_outliers(wav, chunk=None, **params):
         on = sum_c u_c q_c / (a^2 Eon),   off = sum_c (1 - u_c) q_c / (a^2 Eon).
     A spike is flagged when on or off is past its own robust tail (median + k * 1.4826 MAD over the
     scored spikes; k_on / k_off, 0 = that term off) or its gain a is below min_gain.  chunk: per-spike
-    time-chunk index (None: one); a chunk short of min_spikes borrows its neighbours, one each way at a
+    time-chunk index (None: one); a chunk short of min_spikes borrows its neighbors, one each way at a
     time, for the template and the tails, and only its own spikes are flagged from them.  Clusters under
     min_spikes are left alone.  Returns (flag (n,) bool, counts dict on / off / both / no_gain)."""
     p = dict(RESIDUAL_DEFAULTS)

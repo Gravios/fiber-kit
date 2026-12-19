@@ -10,13 +10,13 @@
 #    * the snippet truncates the partner -- a spike 10 samples off the
 #      detection loses a quarter of its support at the window edge.  Here the
 #      pursuit runs on the CONTINUOUS signal over a segment that covers every
-#      detection and its neighbours, so each component is fitted whole;
+#      detection and its neighbors, so each component is fitted whole;
 #    * whole-sample shifts leave up to half a sample of misfit, which at CA1
 #      SNR is the same size as the difference between look-alike units.  Each
 #      template is interpolated at R sub-sample phases (Wobble / DARTsort);
-#    * a free amplitude lets a template absorb a neighbour's energy along a
+#    * a free amplitude lets a template absorb a neighbor's energy along a
 #      near-collinear direction (the reason decompose_pinned exists).  Each
-#      unit's amplitude carries a Gaussian prior centred on 1 with the unit's
+#      unit's amplitude carries a Gaussian prior centered on 1 with the unit's
 #      own measured spread, and is bounded.
 #
 #  Noise model.  The pursuit is a maximum-likelihood fit under a Gaussian noise
@@ -365,7 +365,7 @@ def amplitude_spread(read_raw, res_abs, labels, bank, nm, *, max_n=300, seed=0,
 
 
 def template_similarity(templates, nm, counts, maxlag=4):
-    """Pairwise similarity of templates: the whitened cosine, maximised over
+    """Pairwise similarity of templates: the whitened cosine, maximized over
     +/-maxlag samples and corrected for template noise.  Returns (keys, S).
 
     Why not families.  fiber-session is over-split by design, so several
@@ -380,7 +380,7 @@ def template_similarity(templates, nm, counts, maxlag=4):
     Corrections.  A template averaged over n spikes carries whitened noise of
     variance 1/n per dimension (rank(W) per sample), inflating |T|^2 by d/n and
     deflating the cosine between two fragments of a small unit; the norms are
-    corrected (the cross term has no noise bias).  Fragments can be centred a
+    corrected (the cross term has no noise bias).  Fragments can be centered a
     few samples apart (nudge / realign splits), hence the lag maximum."""
     keys = sorted(templates)
     n = len(keys)
@@ -423,7 +423,7 @@ def _scores(y, bank):
 
 def _refit(c0, bank, at, st):
     """Joint amplitudes of the placed atoms (orthogonal matching pursuit step):
-    minimise |y - sum a_k A_k|^2 + sum lam_k (a_k - 1)^2 over the placements
+    minimize |y - sum a_k A_k|^2 + sum lam_k (a_k - 1)^2 over the placements
     (at[k], st[k]); the Gram matrix comes from the precomputed G.  Without it
     the first of two overlapping spikes absorbs part of its partner."""
     La = bank.atoms.shape[1]

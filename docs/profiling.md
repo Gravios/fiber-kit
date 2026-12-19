@@ -83,7 +83,7 @@ activity           parent             workers
 |---|---|
 | `--rate HZ` | 100 by default. Long runs are fine at 100; raise it for runs under a minute. |
 | `--native` | to see inside numpy/BLAS/Cython (openTSNE) frames. More overhead; symbol names depend on how the libraries were built. |
-| `--gil` | only samples that hold the GIL. Record the same command with and without it: (sampled seconds with `--gil`) / (without) is the share of busy time that holds the GIL. Low means threads would parallelise it as well as processes do (the question for the free-threaded build, see [python-upgrade-plan.md](python-upgrade-plan.md)). |
+| `--gil` | only samples that hold the GIL. Record the same command with and without it: (sampled seconds with `--gil`) / (without) is the share of busy time that holds the GIL. Low means threads would parallelize it as well as processes do (the question for the free-threaded build, see [python-upgrade-plan.md](python-upgrade-plan.md)). |
 | `--idle` | include threads py-spy judges idle (e.g. the parent blocked on the pool) to see waiting in full. |
 | `--nonblocking` | do not pause the process for each sample: less overhead, slightly torn stacks. |
 

@@ -66,7 +66,7 @@ with open(VECTORS) as fh:
                   f"variant_family({token!r}) == {want[0]!r}")
 
         elif kind == "resolve_any":
-            # Shared-artifact resolution: materialise the synthetic directory the
+            # Shared-artifact resolution: materialize the synthetic directory the
             # row describes, resolve, then remove it.  Same shape as the resolve
             # kind the other mirrors run.
             existing = [x for x in f[1].split(",") if x]
@@ -147,7 +147,7 @@ if skipped:
     # basis width), so it has no mirror of that rule.
     unexpected = sorted(set(skipped) - {"method_of", "parse_anchor", "drops_last"})
     if unexpected:
-        print(f"  NOTE: unrecognised vector kind(s) {unexpected} — the canonical "
+        print(f"  NOTE: unrecognized vector kind(s) {unexpected} — the canonical "
               f"table gained something; check whether fiber-kit should mirror it")
 if fails == 0:
     print("ALL CUSTODY TOKEN CONFORMANCE TESTS PASS")

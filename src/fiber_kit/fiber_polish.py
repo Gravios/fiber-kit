@@ -398,7 +398,7 @@ def cluster_shifts(W, topch=2, maxlag=3, iters=2, cap=2000, rng=None, batch=2000
     own median -- Klusters' "Realign top-ch": the cross-correlation sums over only the `topch`
     channels on which the median has the largest peak |amplitude| (all of them when topch is 0
     or >= C), and the shift found is for every channel.  Each shift is the lag within +-maxlag of
-    the stored position that maximises the raw correlation, refined by a 3-point parabola.  The
+    the stored position that maximizes the raw correlation, refined by a 3-point parabola.  The
     median is taken on at most `cap` spikes and re-taken after each pass; the cluster's median
     shift is removed at the end, so the cluster as a whole stays where it was stored.
     Returns (shifts (m,), the voting channels)."""
@@ -695,7 +695,7 @@ class _Scorer:
     def shares_of(self, X, Ys, batch_rows=400000):
         """[share of Y under X for Y in Ys].  On the GPU the Ys' windows go through in one batch (per
         `batch_rows` rows), each row at its own pair's tails, with one copy back -- not one
-        synchronisation per pair.  The shares are the pair-by-pair ones exactly."""
+        synchronization per pair.  The shares are the pair-by-pair ones exactly."""
         P = self.tpl(X)
         if not self.gpu or len(Ys) < 2:
             return [self._share(X, Y) for Y in Ys]
@@ -908,7 +908,7 @@ def _rounds(lab, raw, feats, F, rounds, island, merge, realign, refeat, skip, rn
 
 
 def score_against(labels, truth, min_n=50):
-    """(clusters, purity, good, complete) against a curated labelling -- see the module docstring."""
+    """(clusters, purity, good, complete) against a curated labeling -- see the module docstring."""
     lab, cur = np.asarray(labels), np.asarray(truth)
     kept = cur > 1
     ids, cnt = np.unique(lab[_real(lab)], return_counts=True)

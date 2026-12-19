@@ -6,7 +6,7 @@ Checked, without a net:
     C++ flags (a harness built from klustersdoc_strip.cpp's own functions, 2026-12-05: 54 spikes, row
     indices summing to 10525) -- every intruder and every noise window; the C++ agreed spike for spike
     on ten 0316 group 7 units too (6555 / 61938 of unit 72);
-    a chunk short of min_spikes borrows its neighbours and is still scored;
+    a chunk short of min_spikes borrows its neighbors and is still scored;
     NEGATIVE CONTROLS: under min_spikes, or with both tails off, nothing is flagged.
   tidy_units: codes 1 (past the core cut) / 2 (a residual outlier only) per row, counts per unit.
   build_children with tidy: an unexplained tidied spike stays under its unit as a 'spurious' / 'outlier'
@@ -61,7 +61,7 @@ def main():
           f[truth].all() and cnt["no_gain"] == 10)
     ch = np.where(np.arange(len(W)) < 20, 0, 1)            # chunk 0: 20 spikes, under min_spikes 40
     f2, _ = fcc.residual_outliers(W, chunk=ch)
-    check("a chunk short of min_spikes borrows its neighbour and is scored (its intruders flagged)",
+    check("a chunk short of min_spikes borrows its neighbor and is scored (its intruders flagged)",
           truth[:20].any() and f2[:20][truth[:20]].all())
     check("NEGATIVE CONTROL: under min_spikes, or both tails off, nothing is flagged",
           not fcc.residual_outliers(W[:39])[0].any() and not fcc.residual_outliers(W, k_on=0, k_off=0)[0].any())

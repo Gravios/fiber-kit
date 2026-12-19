@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """test_stage_table.py — the stage lists agree with the one table (fiber_kit/stages.py).
 
-The runner's arrays and dispatch tables, the plan editor's catalogue, the console entry points and
+The runner's arrays and dispatch tables, the plan editor's catalog, the console entry points and
 `fiber-pipeline --list` each named the stages on their own, and had drifted: `fiber-plan-lint`
 refused three of the four shipped profiles at step 0 (it did not know fiber-flag-artifacts),
 `--list` stopped with "POST_SUMMARY[$i]: unbound variable", and a plan step fiber-stochastic was
@@ -10,7 +10,7 @@ dispatched by the runner but refused by its plan parser.  Checked here:
   * every stage of the table has a module file and a console entry point on that module;
   * the runner's five arrays are the table's five groups, in the table's order;
   * both dispatch tables of the runner, and a stage function, exist for every stage;
-  * the editor's catalogue names exactly the table's stages;
+  * the editor's catalog names exactly the table's stages;
   * `fiber-pipeline --list` prints the table and exits 0;
   * every shipped profile's plan lints without an error, and the runner's parser accepts a plan
     that runs every stage.
@@ -67,7 +67,7 @@ def main():
     m = re.search(r'^SHIELD_STAGES="([^"]*)"', run, re.M)
     check(m is not None and set(m.group(1).split()) <= set(names), "the runner's SHIELD_STAGES are stages of the table")
 
-    check(set(ed.CATALOG) == set(names), f"the editor's catalogue names the table's stages ({sorted(set(ed.CATALOG) ^ set(names))})")
+    check(set(ed.CATALOG) == set(names), f"the editor's catalog names the table's stages ({sorted(set(ed.CATALOG) ^ set(names))})")
     check({n: stages.module(n) for n in names} == ed.STAGE_MODULES, "the editor's module map is the table's")
 
     # --in / --out / --method: one spelling on every stage (stages.IO)

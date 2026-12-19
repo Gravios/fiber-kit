@@ -29,7 +29,7 @@ it found:
                With --hybrid-space standard (default) this is "align in stderiv, sort in standard".
                low / all: the older scheme -- the components of a provisional over-split are
                realigned BEFORE the band is sorted, the last band in the raw windows (low), the
-               bands above it in the stderiv windows too (all); labelled spikes keep their shift.
+               bands above it in the stderiv windows too (all); labeled spikes keep their shift.
   1. CLUSTER   the band's spikes that are not locked are over-split by a full-covariance Gaussian
                mixture on the features (about one component per --k-per spikes); the components
                are joined greedily, best pair first, while their templates' windowed cosine
@@ -59,7 +59,7 @@ it found:
                label a spike got in the higher band stands.  After each band, locked units of one
                cell (split by amplitude, both locked) join at the band's --x-locked cosine unless the
                refractory gate vetoes; the joined unit hangs under the one it joined in the tree.
-  3. ASSIGN    the last band is assignment only (--last-band assign): each spike not yet labelled
+  3. ASSIGN    the last band is assignment only (--last-band assign): each spike not yet labeled
                goes to the label whose spikes in the band above it fits best as a Gaussian in the
                features, if inside the --assign-chi2 quantile and --assign-margin nats better than
                the runner-up; then, per label, a refractory gate of the whole assigned set and a
@@ -74,7 +74,7 @@ it found:
                it is not fiber-cnn.  Needs fiber-kit[cnn].
 
 Writes the flat .clu at --out-tag and, with --hierarchy 1 (default), the .clc/.clp beside it: the
-leaves are Klusters' children, each under the cluster it ended in (spikes never labelled: child 1 under
+leaves are Klusters' children, each under the cluster it ended in (spikes never labeled: child 1 under
 the noise).  The whole history -- leaves, the joins between them with their cosine, how each joined
 cluster reached its unit -- is the table <base>.cluster_tree.<method>.<elec>.<out>.tsv, one row per
 node; a row's `atom` is its child id in the .clc.
@@ -617,7 +617,7 @@ class BandSorter:
                         target, how, wc = lk[j], "xcorr", round(float(s[j]), 4)
                         break
             fresh = g[lab[g] == 0]                   # what a lock would take: the higher band's label stands
-            # the lock test judges those spikes, among the pool less the cluster's spikes labelled above
+            # the lock test judges those spikes, among the pool less the cluster's spikes labeled above
             if target is None and len(fresh) >= p["lock_n"] and self.lock_ok(fresh, np.setdiff1d(pool, g[lab[g] > 0]), Fz):
                 target = self.new_unit(band, True)
                 self.H.set(gid, parent=self.unode[target], how="lock")
@@ -784,7 +784,7 @@ class BandSorter:
 
 
 def sort_bands(W, F, res, sr, peak, log=None, exclude=None, Wq=None, hybrid=None, **kw):
-    """The band-by-band sort (BandSorter.run).  Returns dict(lab (n,) labels -- 1 = never labelled --,
+    """The band-by-band sort (BandSorter.run).  Returns dict(lab (n,) labels -- 1 = never labeled --,
     locked (n,) bool, leaf (n,) history node of the leaf each spike's label came from (-1 none), history,
     units {label: dict(locked, band)}, unode, bands, report [per band], logE, W the windows the sort ended
     with (realigned rows replaced), shift (n,) each spike's realign shift in samples)."""
@@ -800,7 +800,7 @@ def _centred_cosine(W, rows, rng):
     X = np.asarray(W[rows], np.float64)
     X = X - X.mean(1, keepdims=True)
     sub = np.sort(rng.choice(len(rows), 800, replace=False)) if len(rows) > 800 else slice(None)
-    t = np.median(X[sub], 0).ravel()                  # the template of the centred windows
+    t = np.median(X[sub], 0).ravel()                  # the template of the centered windows
     X = X.reshape(len(rows), -1)
     return X @ t / (np.linalg.norm(X, axis=1) * np.linalg.norm(t) + 1e-9)
 

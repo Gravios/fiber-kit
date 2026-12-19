@@ -163,7 +163,7 @@ def klusters_offsets(spk, labels, peak, max_shift=None, iters=2, min_n=20,
         zero (Klusters' int16 template);
       * pre-roll it CIRCULARLY so its summed-|amplitude| peak sample (argmax_s Sigma_ch |tmpl[s,ch]|,
         first maximum) lands on `peak` -- the 0-BASED peak, i.e. Klusters' peakSampleIndex - 1;
-      * score every currently-aligned spike over integer lags in [-max_shift, max_shift] by normalised
+      * score every currently-aligned spike over integer lags in [-max_shift, max_shift] by normalized
         cross-correlation with a FULL-window CIRCULAR shift and a constant full-energy denominator,
 
             score(L) = Sigma_ch Sigma_s tmpl[s,ch] * spike[(s+L) % T, ch] / sqrt(E_tmpl * E_spike)
@@ -179,8 +179,8 @@ def klusters_offsets(spk, labels, peak, max_shift=None, iters=2, min_n=20,
 
     kernel / kernel_width: Klusters' correlation window (--kernel gauss|hann|template, --kernel-width;
     realign_kernel_weights).  Under a window the score is the correlation of the template with the part of
-    the spike the window admits, normalised by THAT part's energy at each lag (xcorr_omp_compute_weighted),
-    so a second spike in the window -- a collision -- neither feeds the score nor its normalisation; a lag
+    the spike the window admits, normalized by THAT part's energy at each lag (xcorr_omp_compute_weighted),
+    so a second spike in the window -- a collision -- neither feeds the score nor its normalization; a lag
     with no energy under the window is skipped.  kernel_width None = max(2, pk // 2) (Klusters' automatic
     half-width), x upsample on the upsampled grid.
 
@@ -710,11 +710,11 @@ def realign(base, elec, nsamp, nch, clu_path=None, max_shift=None, iters=2,
 
 def keep_in_order(res, new):
     """(new times, held): `new` with every moved spike that would pass the spike of the row before or
-    after it -- each neighbour where it ends -- put back at its time in `res`, until none is left;
+    after it -- each neighbor where it ends -- put back at its time in `res`, until none is left;
     `held` marks them.  A realign moves times and never rows, so this keeps the .res in time order:
-    a spike that would pass a neighbour has slipped onto a colliding spike.  A neighbour the spike was
+    a spike that would pass a neighbor has slipped onto a colliding spike.  A neighbor the spike was
     already out of order with in `res` (a .res written before this rule) does not hold it back.
-    Two neighbours that would swap are both put back (Klusters' resorder.h, which goes row by row,
+    Two neighbors that would swap are both put back (Klusters' resorder.h, which goes row by row,
     keeps one of them moved when that is in order)."""
     res = np.asarray(res, np.int64)
     new = np.asarray(new, np.int64).copy()
@@ -740,7 +740,7 @@ def time_coincidences(times, labels, reserve=(0, 1)):
     later row).  `same` holds pairs inside one unit -- a commit that aligns two detections of one spike
     onto the same template peak makes one, and its windows are identical: the spike is counted twice;
     `cross` pairs sit in two units, one of which owns the window wrongly.  Spikes in the `reserve` bins
-    (Klusters' artefact and noise clusters) are left out."""
+    (Klusters' artifact and noise clusters) are left out."""
     t = np.asarray(times, np.int64); lab = np.asarray(labels)
     rows = np.flatnonzero(~np.isin(lab, list(reserve)))
     o = rows[np.lexsort((rows, t[rows]))]                 # by time, then row
@@ -985,7 +985,7 @@ def main(argv=None):
                     help="klusters: template/xcorr passes (Klusters --iterations, default 2) [FK_REALIGN_ITERS]")
     ap.add_argument("--min-n", type=int, default=20)
     ap.add_argument("--min-score", type=float, default=_kd("FK_REALIGN_MIN_SCORE", float, 0.70),
-                    help="klusters: leave a spike unshifted in a pass if its best normalised xcorr is below "
+                    help="klusters: leave a spike unshifted in a pass if its best normalized xcorr is below "
                          "this (Klusters --threshold, default 0.70) [FK_REALIGN_MIN_SCORE]")
     ap.add_argument("--recenter-rms", type=int, default=_kd("FK_REALIGN_RECENTER_RMS", int, 0),
                     help="klusters: 1 = Klusters realign mode 2 (--recenter-rms): after the passes, shift each "
@@ -998,7 +998,7 @@ def main(argv=None):
                     help="klusters: the correlation window (Klusters --kernel, Preferences > Realignment > Correlation "
                          "window): hamming (default) / hann / gauss = a bell of --kernel-width samples each side of the "
                          "peak sample; template = the template's own energy profile; none = the whole window (the "
-                         "pre-0.67.9 kernel).  Under a window the score is normalised by the energy the window admits "
+                         "pre-0.67.9 kernel).  Under a window the score is normalized by the energy the window admits "
                          "at each lag, so a second spike in the window (a collision) cannot steer the lag "
                          "[FK_REALIGN_KERNEL]")
     ap.add_argument("--kernel-width", type=int, default=_kd("FK_REALIGN_KERNEL_WIDTH", int, 16),

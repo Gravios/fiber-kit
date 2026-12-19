@@ -212,7 +212,7 @@ def status(path_or_tree):
 def _spearman(a, b):
     def rank(x):
         o = np.argsort(x, kind="stable"); r = np.empty(len(x)); r[o] = np.arange(len(x))
-        # average the ranks of ties, or a quantised diameter correlates with nothing
+        # average the ranks of ties, or a quantized diameter correlates with nothing
         u, inv, cnt = np.unique(x, return_inverse=True, return_counts=True)
         s = np.zeros(len(u)); np.add.at(s, inv, r)
         return (s / cnt)[inv]
@@ -317,7 +317,7 @@ def estimate(tree, cal, axon=False):
 def _resize_soma(tree, r_new):
     """Move the satellite points of a three-point soma out to the new radius.
 
-    The three-point convention stores the soma as a centre and two points one
+    The three-point convention stores the soma as a center and two points one
     radius away.  Leaving them where a 2.8 um soma put them would describe a
     15 um wide, 5.6 um long cylinder.
     """

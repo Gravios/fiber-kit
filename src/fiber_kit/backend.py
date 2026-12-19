@@ -20,7 +20,7 @@
 #    - Kernels call xp() to get the active array module, move inputs onto the
 #      device with asarray(), compute, and return a numpy array via asnumpy().
 #      So callers are unchanged and GPU is purely internal acceleration; the
-#      numpy code path (xp() is np) is exactly the former behaviour.
+#      numpy code path (xp() is np) is exactly the former behavior.
 #    - GPU results are float; the GPU path is checked against numpy by
 #      test/verify_optimizations.py --gpu, which needs real hardware (no CUDA in
 #      CI/sandbox).

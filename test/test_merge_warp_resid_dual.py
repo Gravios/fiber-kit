@@ -5,7 +5,7 @@
 # (narrow raw waveform) and once as PYRAMIDAL (wide).  At that identical incongruity the dual gate
 # must VETO the interneuron merge (tight --merge-warp-resid-thr-int) and ADMIT the pyramidal one
 # (loose --merge-warp-resid-thr-pyr).  With the dual thresholds unset it must reproduce the prior
-# behaviour (both merge).  This locks the cell-type branching and the raw-template classification.
+# behavior (both merge).  This locks the cell-type branching and the raw-template classification.
 import os
 import sys
 

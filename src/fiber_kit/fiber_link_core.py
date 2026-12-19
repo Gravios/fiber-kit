@@ -9,7 +9,7 @@
 #    * pair_channels / _win -- the backbone-channel selection and window helper the above need
 #
 #  This is a PURE EXTRACTION: the function bodies are byte-for-byte identical to the
-#  fiber_backbone_link originals, so behaviour is unchanged.  fiber_backbone_link now imports
+#  fiber_backbone_link originals, so behavior is unchanged.  fiber_backbone_link now imports
 #  these; a second consumer (fiber-session's overlap-anchor cross-chunk linker) can import the
 #  same core rather than re-implementing it.  A fragment is the dict that build_frag produces
 #  (med, sd, c, gd, dom, snr, cx); building it stays with each caller.
@@ -36,10 +36,10 @@ def pair_channels(A, B, pinned, prim_frac):
 
 def ci_overlap(A, B, chans, *, z, win, slide, iou_thr):
     """Best-lag ENERGY-SCALED median+/-z*sigma band overlap on `chans`; returns mean IoU.
-    Each fragment's band (median and +/-z*sigma) is normalised to unit energy over the compared
+    Each fragment's band (median and +/-z*sigma) is normalized to unit energy over the compared
     window x channels, because spike-to-spike variance scales with waveform energy -- an absolute
     sigma band would give a high-amplitude cluster an unfairly wide band that overlaps its
-    co-located neighbours.  After scaling the band width is RELATIVE variance (sigma/energy) and the
+    co-located neighbors.  After scaling the band width is RELATIVE variance (sigma/energy) and the
     overlap tests shape consistency at matched scale (amplitude/footprint is the warp veto's job)."""
     if len(chans) == 0:
         return np.nan
@@ -135,7 +135,7 @@ def link(frags, byc, *, pinned, prim_frac, z, win, slide, iou_thr, floor, max_ga
     If `drift` is given (dict with basis (K,D), mean (D,), R (nP,K,K), t (nP,K) -- fiber-session's
     overlap-anchor transform), the SOURCE fragment's RAW template is drift-corrected to the target
     chunk's frame before BOTH the band-overlap score AND the warp veto, so the match is drift-
-    invariant.  drift=None (default) reproduces the original behaviour byte-for-byte."""
+    invariant.  drift=None (default) reproduces the original behavior byte-for-byte."""
     uf = list(range(len(frags)))
     cx_ref = (float(np.median([f["cx"] for f in frags])) + 1e-9) if (cx_scale > 0 and frags) else 1.0
     chunk_of = {i: k for k in byc for i in byc[k]}       # fragment index -> chunk (for drift indexing)

@@ -12,7 +12,7 @@
   * --sorter rkk (fiber-session's fine splitter) gives the same outcome; a mixed cluster's small pieces,
     together, are judged like a piece;
   * collisions: a cluster of C + another unit at +-4 samples survives the rounds messy; its spikes are
-    ranked by the residual at their centre and the top ones form the collision cluster (doubtful
+    ranked by the residual at their center and the top ones form the collision cluster (doubtful
     `collision`), mostly collisions; a messy real cell (D) is not taken for collisions;
   * a cluster over --max-size is not reclustered; cluster 0, the noise cluster and --keep-ids pass through;
     --jobs 2 gives the labels of --jobs 1; --pairs names references; the doubtful list on disk.
@@ -196,7 +196,7 @@ def main():
     s_clean = frc.center_scores(W[np.flatnonzero(clu == 5)], np.tile([1, 0, 2], ((clu == 5).sum(), 1)), Tg, nz, 13, 6)[0]
     s_coll = frc.center_scores(W[ce], np.tile([1, 0, 2], (ce.sum(), 1)), Tg, nz, 13, 6)[0]
     check(np.quantile(s_clean, 0.99) < np.median(s_coll),
-          f"the centre residual: collisions' median {np.median(s_coll):.1f} above the clean spikes' 99th percentile "
+          f"the center residual: collisions' median {np.median(s_coll):.1f} above the clean spikes' 99th percentile "
           f"{np.quantile(s_clean, 0.99):.1f}")
     frag = np.isin(clu, [10, 11, 12, 13])
     grp = [r for r in ra if r["action"].startswith("grouped into") and r["piece"] in (10, 11, 12, 13)]

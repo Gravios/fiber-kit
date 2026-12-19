@@ -47,7 +47,7 @@ class Na:
     and use-dependent availability is exactly what sets the spike-amplitude
     decrement within a burst.  Removing a no-op at one operating point removed
     the ability to leave that operating point.  ar is now a parameter: ar = 1
-    reproduces the published behaviour exactly (s stays at 1 and the extra state
+    reproduces the published behavior exactly (s stays at 1 and the extra state
     costs only arithmetic), ar < 1 lets a fraction 1 - ar of the channels
     slow-inactivate when depolarized.
 

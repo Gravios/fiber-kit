@@ -12,7 +12,7 @@
 #
 #   1. dedup at the imposed floor (keep the largest-amplitude spike per
 #      coincidence run);
-#   2. iterate, on the LARGE clusters of the current labelling:
+#   2. iterate, on the LARGE clusters of the current labeling:
 #        variance-driven split (peaked per-channel residual profile)
 #          -> gated cascade  rkk (CEM) -> dipsplit -> isolate, each sub-piece
 #             kept only if it LOWERS the per-channel residual variance AND does
@@ -175,7 +175,7 @@ def _dipsplit_realign(si, waves, ctx, mg, alpha, dim=4, depth=0, maxd=4):
 def _rkk_realign(si, waves, ctx, dims, max_clusters, mg, iters=2, delete=True):
     """Per-cluster realign rkk (refine side of --rkk-realign): seed with rkk on the cluster's
     aligned features, then iterate {realign EACH sub-cluster to its own median -> re-featurize ->
-    re-cluster}, stopping when the count stabilises, so the final CEM runs on consistently
+    re-cluster}, stopping when the count stabilizes, so the final CEM runs on consistently
     per-cluster-aligned features.  Returns per-spike sub-labels over si."""
     W = waves[si]
     F = _feats(W, ctx, dims)
@@ -203,7 +203,7 @@ def _gated_partition(si, sub, pv, pb, waves, res, ctx, mg, vmargin, btol, pmed=N
     """Accept the sub-labels `sub` over cluster `si` only where a piece lowers the
     per-channel residual variance by >= vmargin AND keeps the [floor,window)
     refractory within btol of the parent AND is SHAPE-DISTINCT from the parent
-    (normalised median-waveform corr < scorr) -- the last gate stops a high-rate
+    (normalized median-waveform corr < scorr) -- the last gate stops a high-rate
     unit being shattered into energy-level pieces that share its waveform shape;
     everything else falls into a residual core.  Returns a list of >=2 index
     arrays, or None if nothing qualified."""
@@ -235,7 +235,7 @@ def _gated_split(si, waves, res, ctx, mg, vmargin, btol, scorr=1.0,
     dip_first (default) runs the dip-axis bisection BEFORE rkk.  On GT the welds
     that survive refine are near-linearly separable along a single dip axis
     (median best-axis Cohen's d ~3), which dipsplit targets directly; rkk's
-    full-cov CEM instead optimises penalised likelihood and tends to peel an
+    full-cov CEM instead optimizes penalized likelihood and tends to peel an
     outlier tail rather than bisect the two cells -- and an rkk mis-split that
     clears _gated_partition would stop the cascade before dip is ever reached.
     _gated_partition gates either splitter (variance drop + refractory + shape-
@@ -495,7 +495,7 @@ def merge_back(lab, waves, res, ctx, *, budget=1.0, min_sim=0.90,
     # benign jitter for a pyr is a real different-source signature for an int -> it wants a TIGHTER veto.
     # Type each cluster from its RAW median (classify_celltype: trough-to-peak width; stderiv breaks it, so
     # this needs raw_waves); a pair touching an interneuron uses the int threshold.  Absent the dual thrs
-    # or raw_waves, falls back to the single warp_resid_thr (unchanged behaviour).
+    # or raw_waves, falls back to the single warp_resid_thr (unchanged behavior).
     dual = raw_waves is not None and (warp_resid_thr_int is not None or warp_resid_thr_pyr is not None)
     ctype = {c: fg.classify_celltype(_med(groups[c], raw_waves), sr) for c in u} if dual else {}
     def _resid_thr(a, b):
@@ -590,10 +590,10 @@ def _row(s):
 # ── driver ───────────────────────────────────────────────────────────────────
 def _refit_reassign(lab, waves, W, nmean, mask, mg):
     """Fit a fiber (per-cluster trajectory) from every current cluster, then
-    REASSIGN each labelled spike to the fiber with the smallest whiteness
+    REASSIGN each labeled spike to the fiber with the smallest whiteness
     residual (ft.run_from_seeds).  Noise (-1) is preserved; tiny clusters are
     dropped.  Re-derives membership from the cleaned templates so the next pass
-    seeds off a self-consistent labelling."""
+    seeds off a self-consistent labeling."""
     groups = {int(c): np.flatnonzero(lab == c) for c in np.unique(lab[lab >= 0])
               if (lab == c).sum() >= 50}
     if len(groups) < 2:
@@ -692,7 +692,7 @@ def _residual_refine(lab, X, min_group, margin=0.02, max_depth=4, verbose=False)
 
 def _tmpl_scores(WB, tmpl, mask, ml=4):
     """Per-spike best-lag SHAPE correlation of waveforms WB (n,T,C) to a single template (T,C),
-    restricted to the high-signal `mask` samples and vectorised over spikes.  MEAN-SUBTRACTED
+    restricted to the high-signal `mask` samples and vectorized over spikes.  MEAN-SUBTRACTED
     (Pearson), amplitude-normalised, lag-tolerant (±ml).  The mask is ESSENTIAL: a single stderiv
     spike over the full extraction window is noise-dominated and a spike barely out-scores a
     foreign template there (own ~0.57); on the peak/high-signal window it separates cleanly.  The
@@ -709,7 +709,7 @@ def _tmpl_scores(WB, tmpl, mask, ml=4):
 def _ab_reclaim(lab, waves, res, ctx, *, distinct=0.93, abs_thr=0.50, margin=0.05,
                 min_reclaim=10, pair_lo=0.5, clean_band=0.30, band_tol=0.30, sigcap=2000, jobs=1, verbose=True):
     """Targeted A/B contamination reclaim -- the curator's "merge a contaminated cluster onto a
-    clean, DISTINCT neighbour and re-sort, and the clean cell pulls its own spikes back" made into
+    clean, DISTINCT neighbor and re-sort, and the clean cell pulls its own spikes back" made into
     a pass.  For each host cluster B and each clean donor A (whose template is at least loosely
     similar to B's, corr >= pair_lo, else nothing of A's could be hiding in B), a spike of B is
     moved into A iff, realigned, its shape matches A's template by >= abs_thr AND beats its match
@@ -745,7 +745,7 @@ def _ab_reclaim(lab, waves, res, ctx, *, distinct=0.93, abs_thr=0.50, margin=0.0
     if jobs and jobs > 1 and len(cl) > 2:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=jobs) as _ex:      # _med is numpy/BLAS-heavy (releases the GIL), so threads
-            _tpls = list(_ex.map(_tpl, cl))                     #   parallelise the per-cluster align with no pickling and
+            _tpls = list(_ex.map(_tpl, cl))                     #   parallelize the per-cluster align with no pickling and
     else:                                                       #   waves stays shared -- the precompute is the bottleneck on
         _tpls = [_tpl(c) for c in cl]                           #   whole-session sorts (clusters span chunks, so the axis is
     med = {c: m for c, m, _b in _tpls}                          #   per-CLUSTER, not per-chunk).  Result is jobs-invariant.
@@ -814,7 +814,7 @@ def refine(waves, res_abs, W, nmean, mask, sr, *,
     `iters` caps the splitting phase; conv_tol>0 stops it early once nfib (within
     conv_tol fraction), swBand and enCV have all held for conv_patience iters.
     `split_min_corr` is the shape-distinctness gate: a split piece or peeled
-    energy bucket whose normalised median waveform correlates >= this with its
+    energy bucket whose normalized median waveform correlates >= this with its
     parent is NOT carved off (stops high-rate units being shattered into
     energy-level clones of one waveform).  merge_back_enable adds a final
     contamination-gated merge_back() after each pass.  `reseed` re-runs the whole
@@ -929,7 +929,7 @@ def refine(waves, res_abs, W, nmean, mask, sr, *,
 def _chunk_bounds(res, sr, chunk_min, overlap_min):
     """Tile the session into disjoint CORE windows [lo,hi) (every spike lands in
     exactly one) plus EXTended windows [lo-ov, hi+ov) that overlap their
-    neighbours -- the overlap spikes are the same physical events in both and are
+    neighbors -- the overlap spikes are the same physical events in both and are
     used only to link per-window fibers (overlap-anchor)."""
     chunk_s = chunk_min * 60.0 * sr; ov_s = overlap_min * 60.0 * sr
     t_min, t_max = int(res.min()), int(res.max())
@@ -1189,7 +1189,7 @@ def emit_identity_hierarchy(base, group, ids, *, variant, tag):
     """Process refine's written flat .clu (per-spike `ids`) with the microfiberize IDENTITY
     lift, emitting the matching .clc (atom layer = the clu) and .clp (identity child->parent)
     so the refine output is a full .clu/.clc/.clp triple that intrachunk/link can consume as a
-    hierarchy.  Not tracked during refine; derived from the final labelling here.  renumber=False
+    hierarchy.  Not tracked during refine; derived from the final labeling here.  renumber=False
     keeps the ids exactly as written, so the triple stays consistent with the .clu (the .clu
     itself is left untouched).  Returns (clc_path, clp_path)."""
     try:
@@ -1220,7 +1220,7 @@ def main():
                          "refine operates in stderiv space, so default stderiv")
     ap.add_argument("--no-cluster-basis", action="store_true",
                     help="ignore the global .pca basis for the split-stage shape features and use a "
-                         "per-call local SVD (legacy behaviour)")
+                         "per-call local SVD (legacy behavior)")
     ap.add_argument("--out-stage", dest="out_stage", default="refine",
                     help="fiber STAGE written AFTER the group, e.g. 'refine' -> "
                          "<base>.clu.<out-method>.<group>.refine  ('' for none). "
@@ -1297,7 +1297,7 @@ def main():
                     help="normalized = merge energy levels (neuron count); amplitude = keep them")
     ap.add_argument("--split-min-corr", type=float, default=0.93,
                     help="shape-distinctness gate: do NOT carve off a split piece / energy bucket whose "
-                         "normalised median waveform correlates >= this with its parent (stops over-fragmenting "
+                         "normalized median waveform correlates >= this with its parent (stops over-fragmenting "
                          "high-rate units into energy-level clones); 1.0 disables")
     ap.add_argument("--fold-off-thr", type=float, default=None,
                     help="inter-channel TIMING veto on the knn contaminant-fold: when set, a small group is NOT "

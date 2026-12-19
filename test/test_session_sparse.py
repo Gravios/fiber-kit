@@ -6,7 +6,7 @@ per chunk, every unit mixed (a 2-unit group of 61 spikes came out as one cluster
 
   - a sparse chunk between sorted ones: each spike takes the nearest cluster of the nearest sorted
     chunk on each side, as a template, when it is no farther than 95 % of that cluster's own spikes;
-  - NEGATIVE CONTROL: a spike of a shape no neighbour has stays unsorted;
+  - NEGATIVE CONTROL: a spike of a shape no neighbor has stays unsorted;
   - every chunk sparse, the group not (>= 2 x --min-group in all): the group is sorted as one chunk,
     its units apart;
   - NEGATIVE CONTROL: with the chunks dense, nothing is lent and no chunk is pooled.
@@ -90,7 +90,7 @@ def main():
                 check(f"the sparse chunk's {nm} spikes take one of {nm}'s clusters in the chunks around it",
                       np.isin(got, list(nb)).mean() >= 0.9, (got, nb))
             neigh = set(clu[~mid].tolist())
-            check("NEGATIVE CONTROL: a shape no neighbour has stays unsorted (not lent)",
+            check("NEGATIVE CONTROL: a shape no neighbor has stays unsorted (not lent)",
                   not np.isin(clu[mid & (unit == 2)], list(neigh)).any(), clu[mid & (unit == 2)])
             check("the log says what was lent", "sparse chunk" in out and "too few to sort" in out, out)
 

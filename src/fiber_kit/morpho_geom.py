@@ -311,9 +311,9 @@ def load(path):
 class Compartments:
     """Flat compartment arrays, topologically ordered (parent[i] < i, root 0).
 
-    p0/p1 (N,3) endpoints and mid (N,3) centres in um; L, diam in um; area in
+    p0/p1 (N,3) endpoints and mid (N,3) centers in um; L, diam in um; area in
     um^2; parent (N,) int; sec (N,) section index; type (N,) SWC type;
-    pathdist (N,) path distance in um from the soma centre.
+    pathdist (N,) path distance in um from the soma center.
     """
 
     __slots__ = ("p0", "p1", "mid", "L", "diam", "area", "parent", "sec", "type",
@@ -460,7 +460,7 @@ def compartmentalize(secs, d_lambda=0.1, Ra=150.0, cm=1.0, f=100.0, max_comp=400
 
 def orient(cmp_, axis=None, centre=True):
     """Rotate so the somato-apical axis lies along +y and (optionally) put the
-    soma centre at the origin.  +y is the probe's depth axis in fiber-kit's
+    soma center at the origin.  +y is the probe's depth axis in fiber-kit's
     .probe geometry, so this is what makes a simulated cell comparable to a
     recorded one; without it, a cell's footprint depends on how the
     reconstruction happened to be stored.
@@ -558,7 +558,7 @@ def load_cable_template(path, template=None, spread_deg=25.0):
     one of these with orient()'s default axis search.  Doing so rotates a cell
     whose dendritic mass is symmetric (an OLM's two opposed horizontal dendrites,
     for instance) onto an arbitrary axis and stands it upright.  Use
-    orient(c, axis=(0, 1, 0)) to centre on the soma without rotating.
+    orient(c, axis=(0, 1, 0)) to center on the soma without rotating.
 
     The result is a STYLIZED layout, not a reconstruction: cable dimensions and
     topology are the published ones, but the 3-D positions are laid out here

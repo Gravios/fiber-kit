@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """chain_consensus.py -- Monte Carlo consensus for chaining the HIGH-SNR clusters of a group: peel
-chains out of the pool, repeat over many randomised trials, and track how consistently each cluster
+chains out of the pool, repeat over many randomized trials, and track how consistently each cluster
 lands in the same chain.
 
 One trial (a peel): seed from a RANDOM unassigned cluster (any chunk), chase it BIDIRECTIONALLY across
@@ -97,7 +97,7 @@ def peel(F, pool, snr, *, seed_order, rng, gap_min, cos_thr, amp_ratio, prim_fra
 
 def consensus(memb, present, thr):
     """Co-membership C[i,j] = (# trials i,j BOTH present AND in the same chain) / (# trials both
-    present) -- normalising by co-presence handles the random hold-out.  Returns C and the connected
+    present) -- normalizing by co-presence handles the random hold-out.  Returns C and the connected
     components of (C >= thr) as consensus groups."""
     nt, n = memb.shape
     co_pres = np.zeros((n, n)); co_mem = np.zeros((n, n))

@@ -2,7 +2,7 @@
 
 A selectable TABLE of bundles (one row per global fiber, sortable by drift score)
 on the left; selecting a row renders that bundle on the right in a rotatable 3-D
-view -- the per-chunk trajectories coloured by time plus the transparent drift
+view -- the per-chunk trajectories colored by time plus the transparent drift
 manifold lofted between consecutive chunks.
 
 This is the interactive front-end over the tested data layer in `fiber_view`

@@ -39,7 +39,7 @@ from fiber_kit import fiber_stderiv as fst   # noqa: E402
 from fiber_kit import neuro_io as nio        # noqa: E402
 
 SR, NCH, NTOTAL = 20000, 3, 4
-GEOMETRIES = [(42, 21), (32, 16), (42, 12)]          # (nSamples, peakSampleIndex); 12 = peak far from centre
+GEOMETRIES = [(42, 21), (32, 16), (42, 12)]          # (nSamples, peakSampleIndex); 12 = peak far from center
 
 
 def _session(td, nsamp, pk, rng, cut=None, shift=0, jitter=True):

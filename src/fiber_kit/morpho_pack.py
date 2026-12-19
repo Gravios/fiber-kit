@@ -5,7 +5,7 @@ module asks the opposite question: put cells around the shank at the density the
 anatomy gives, let each fire at a rate, and see what the probe should record --
 
   * how many cells are large enough to be detected, and how many of those have a
-    neighbour whose waveform is too similar to tell apart (`census`);
+    neighbor whose waveform is too similar to tell apart (`census`);
   * the covariance across the sites of everything else, the background
     (`background_cov`), and how far away it comes from (`cov_by_distance`);
   * how that covariance compares with a measured one (`compare_cov`).
@@ -18,7 +18,7 @@ The background covariance uses Campbell's theorem: for independent Poisson train
 the covariance of the summed signal is  sum_i rate_i * integral w_i(t) w_i(t)^T dt.
 Independence is the assumption; synchrony (ripples, theta) adds to it.
 
-What is NOT modelled: the shank as an insulating body (cells behind it are seen as
+What is NOT modeled: the shank as an insulating body (cells behind it are seen as
 if it were not there), tilt of the apical axis, synchrony, axons of passage and
 synaptic currents, and any difference between deep and superficial cells.
 """
@@ -32,7 +32,7 @@ except ImportError:                                   # pragma: no cover - scrip
     import morpho_chan_ca1 as mca
 
 # Layers.  density: somata per mm^3 inside the band; thickness: of the band of somata
-# along the apical axis (um); min_dist: closest two soma centres may come (um);
+# along the apical axis (um); min_dist: closest two soma centers may come (um);
 # rate_median / rate_sigma: log-normal firing rate (Hz, sigma in natural-log units).
 LAYERS = {
     # Rat dorsal CA1 stratum pyramidale.  The density is the figure used in the
@@ -63,14 +63,14 @@ def place(density, radius, thickness, layer_depth, x_centre=0.0, min_dist=10.0,
     """Soma positions (n, 3) = x, depth, lateral.
 
     A cylinder of `radius` around the shank axis (x = x_centre, lateral = 0), a band
-    of `thickness` centred at `layer_depth`.  No two centres nearer than `min_dist`
+    of `thickness` centered at `layer_depth`.  No two centers nearer than `min_dist`
     (random sequential placement), and none inside the shank: |lateral| <
     shank_clear while |x - x_centre| < shank_half_width.
 
     n is density * volume, rounded; the shank's volume is NOT subtracted from it,
     the displaced cells go beside it.  Raises if the density cannot be packed.
 
-    avoid (m, 3): positions already taken (cells whose place is known); new centres
+    avoid (m, 3): positions already taken (cells whose place is known); new centers
     keep min_dist from them too.  n: place this many instead of density * volume.
     """
     rng = np.random.default_rng() if rng is None else rng

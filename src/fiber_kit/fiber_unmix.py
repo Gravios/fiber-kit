@@ -16,7 +16,7 @@
 #    * ON THE .FIL, NOT THE SNIPPET.  Each of those detections is pursued on the
 #      continuous filtered signal with fiber_deconv (noise-whitened, sub-sample
 #      phases, amplitude priors, joint amplitude refit), over a segment that also
-#      covers its neighbours.  A partner 15 samples away is fitted whole, where a
+#      covers its neighbors.  A partner 15 samples away is fitted whole, where a
 #      52-sample .spk window cuts it off.  Nothing is subtracted from any file:
 #      the subtraction is in memory, per segment.
 #    * PER TIME BLOCK.  Templates, noise model, pursuit threshold and the
@@ -30,7 +30,7 @@
 #    collision    a kept unit plus a second, non-equivalent kept unit in the same
 #                 waveform (the second one detected itself, or hidden)
 #    shadow       no unit sits on the detection, but its window is explained by
-#                 neighbouring spikes: a second detection of somebody's flank
+#                 neighboring spikes: a second detection of somebody's flank
 #    partial      a kept unit sits on it and a remainder is left: a candidate for
 #                 a collision with a cell that has no template yet
 #    unexplained  nothing known fits: a cell without a template, or not a spike
@@ -520,7 +520,7 @@ def write_manifest(path, rows):
 def eap_manifest(u):
     """unmix()'s result as fiber_decollide.write_eap_membership rows: the classes
     present in each explained detection at their integer sample offsets (a slot
-    without a unit is -1 and writes nothing).  A shadow holds its neighbour only."""
+    without a unit is -1 and writes nothing).  A shadow holds its neighbor only."""
     rows = []
     for i in np.flatnonzero(np.isin(u["kind"], (ONE, COLLISION, SHADOW, PARTIAL))):
         k1, k2 = int(u["k1"][i]), int(u["k2"][i])
@@ -606,7 +606,7 @@ def _unresolved_collisions(base, elec, spec, clu, new, log):
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description="Explain the spikes outside the kept units (the noise cluster) as kept units and "
-                    "their sums, on the .fil: one unit, a collision of two, a neighbour's flank, a unit "
+                    "their sums, on the .fil: one unit, a collision of two, a neighbor's flank, a unit "
                     "plus a remainder, or nothing known.  Kept spikes are not touched.")
     ap.add_argument("base"); ap.add_argument("elec", type=int)
     nio.add_clu_args(ap, method_default="stderiv", stage_default="fiber_session", stage_dest="clu_stage",
@@ -746,7 +746,7 @@ def main(argv=None):
         log(f"[unmix] doubtful clusters keep {left:,} unexplained spikes (listed for '{tag}')")
     if unres:
         log(f"[unmix] {unres['n']:,} flagged collisions nothing explained -> cluster {unres['id']} "
-            "(unresolved collisions); cluster 0 keeps the artefacts")
+            "(unresolved collisions); cluster 0 keeps the artifacts")
     man = write_manifest(nio.session_path(base, "unmix", a.elec, variant=a.clu_method, tag=tag) + ".tsv",
                          manifest_rows(res, u))
     moved = int((new != clu).sum())

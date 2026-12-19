@@ -4,7 +4,7 @@ a .fet.manifold feature space.
 
 On a synthetic 6-channel group (one unit on channels 0-2, 2400 spikes over 60 min, white noise; 30% of the
 spikes carry a planted field on channels 3-5 (peak on channel 4, 0.8 ms AFTER the spike, decaying over the
-neighbours); a second small unit that is below --min-n):
+neighbors); a second small unit that is below --min-n):
   * the stage exits 0 and writes .clu/.clc/.clp at the out tag, .fet.manifold.<g> (10 columns, the last the
     .res) and the .mft table;
   * the unit's children number <= --max-children and cover exactly the unit's spikes; the other unit keeps

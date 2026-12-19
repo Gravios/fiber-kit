@@ -9,13 +9,13 @@
 #
 #    1. simulate each morphology's spike once (the transmembrane currents do not
 #       depend on where the probe is), compressed to a low-rank form;
-#    2. place it on a grid of positions around the CENTRE of the probe -- x across
+#    2. place it on a grid of positions around the CENTER of the probe -- x across
 #       one shank pitch around the middle shank, depth around the middle of the
 #       recorded span, distance z from the probe plane, rotation about the depth
 #       axis -- and record the peak-to-peak on every site (the PositionTable's
 #       profile, morpho_localize, extended to the whole probe and to x);
 #    3. for a sample of entries taken as the truth, call every entry
-#       indistinguishable whose normalised profile differs by less than
+#       indistinguishable whose normalized profile differs by less than
 #           tol_i = sqrt( (d' * sigma_avg / amp_i)^2 + model_err^2 ),
 #       sigma_avg = noise_uv / sqrt(n_spikes): the noise of the average (d' is
 #       the usual detectability index between two hypotheses), and model_err the
@@ -67,7 +67,7 @@ def lowrank_currents(cmp_, bio, dt=0.02, t_stop=9.0, stim=6.0, energy=0.99999):
 
 def position_grid(geom, dx=10.0, x_span=None, dd=10.0, d_span=100.0, zs=tuple(range(10, 101, 10)),
                   rots=(0, 90, 180, 270)):
-    """Cell positions around the probe's centre: (x, depth, z, rot) rows.
+    """Cell positions around the probe's center: (x, depth, z, rot) rows.
     x covers one shank pitch around the middle shank (or +-100 um on a single shank),
     depth d_span around the middle of the recorded span."""
     sx = geom.shank_x()
@@ -82,7 +82,7 @@ def position_grid(geom, dx=10.0, x_span=None, dd=10.0, d_span=100.0, zs=tuple(ra
 
 def build(geom, cells, grid, r_max=350.0, sigma=None, progress=None):
     """Profiles of every (cell, position).  cells: list of (name, cmp_, US, Vt).
-    Returns dict(amp (N,), prof (N, nsite) normalised, ptp (N, nsite) uV, grid (N, 4), name (N,))."""
+    Returns dict(amp (N,), prof (N, nsite) normalized, ptp (N, nsite) uV, grid (N, 4), name (N,))."""
     sites = geom.xy
     kw = {} if sigma is None else dict(sigma=sigma)
     amps, profs, ptps, G, names = [], [], [], [], []

@@ -58,7 +58,7 @@ def complete_footprint(tmpl, xy, missing, *, field="inv_sq", partner=None):
     on a channel that does not exist is shape(t) * field(position).  The field is fit to
     the OBSERVED channels over the REAL site positions with the same point-source distance
     fiber_localize uses -- d^2 = (x0-xc)^2 + (yc-y0)^2 + z0^2 -- so the lateral stagger of a
-    zigzag probe is modelled, not read as scatter, and off-probe sites are rendered at
+    zigzag probe is modeled, not read as scatter, and off-probe sites are rendered at
     their true (continued-zigzag) positions rather than on a fabricated collinear axis.
     `field` selects the radial exponent (inv_sq=1/r^2 default, inv=1/r monopole, matching
     localization).  If `partner` (a same-neuron template that observed those positions,
@@ -201,7 +201,7 @@ def _anchor_pairs(tmpl, chunk, chunks, *, cos_thr=0.95, gap=2):
 
 def estimate_drift_global(y0, logA, w, chunk, chunks, tmpl, *, lam=3.0,
                           dist=None, n_dist_bins=4, cos_thr=0.95, gap=2, iters=12):
-    """Depth drift D per chunk by maximising the collinearity of template-anchored
+    """Depth drift D per chunk by maximizing the collinearity of template-anchored
     same-neuron trajectories, with a discrete-Laplacian (D'') smoothness term:
 
         min_D  sum_anchors ((y_i - y_j) - alpha(dist)*(D[c_i]-D[c_j]))^2
@@ -211,7 +211,7 @@ def estimate_drift_global(y0, logA, w, chunk, chunks, tmpl, *, lam=3.0,
     attenuation alpha(dist) is estimated jointly (alternating LS, gauged alpha=1 at
     the nearest bin) -- a rigid tissue drift registers fully on near-probe units and
     is attenuated for far ones.  Returns {chunk_id: D_um} (a drop-in for estimate_drift).
-    On a session with too little drift to resolve alpha (drift ~ localisation noise),
+    On a session with too little drift to resolve alpha (drift ~ localization noise),
     alpha collapses toward 1 and this reduces to the rigid global solve.
     """
     chunks = np.asarray(chunks); C = len(chunks)

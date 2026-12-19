@@ -68,7 +68,7 @@ otherwise; `off` leaves `.res`/`.spk`/`.fet` as extracted.  See docs/pipeline.md
 `<base>.clu.<in-method>.<elec>.<stage>` (in-method defaults to `--method`) and keeps the listed
 clusters' spikes out of every chunk, so they shape no cluster.  With `--exclude-as carry` (default)
 each listed unit is written back as one cluster and one atom of its own, after the new fibers; the log
-prints `input -> output` ids.  `--exclude-as noise` makes them cluster 0.  Ids 0 and 1 (artefact,
+prints `input -> output` ids.  `--exclude-as noise` makes them cluster 0.  Ids 0 and 1 (artifact,
 noise) always go to 0; ids absent from the input are reported and ignored.  The input clu must have
 one label per spike of the `.res` fiber-session reads (a stage with its own `.res`, e.g. decollided, is
 refused), and the run refuses to write over it.  In a plan, a fiber-session step's `in:` is passed as
@@ -103,12 +103,12 @@ Positional: `session`, `group`
 | `--seed-density` | `0.0` | density-preferential coarse seeding: draw ridge seeds toward concentrated modes of the waveform space (p proportional to local_density**this) instead of a uniform stride. 0 = uniform (current); 1 = fully density-weighted; small values a gentle tilt. Concentrates the seed budget on isolated, reproducible modes (isolation, not firing rate). |
 | `--coarse-dr` | `0.15` | radial band half-width (fraction of the 1-99%% whitened-radius span) for spike->seed association in the COARSE pass. Lower -> tighter amplitude bands -> more, smaller coarse fibers (amplitude-distinct cells stay separate for the fine splitter); higher -> fewer, fatter coarse groups. Default 0.15. |
 | `--whiten-source` | `auto` | FK_SESSION_WHITEN_SOURCE. Where the noise whitener comes from. nst = the .nst.<variant>.<group> ndm_extractspikes writes beside the .spk: noise measured in the .spk's own transform on spike-free windows, outliers rejected (one whitener for the session). fil = per chunk, off-spike .fil baseline taken into the .spk's waveform space (fiber_stderiv.space_transform; needs the .fil, and the sdiffPairs for a _C variant). spk = per chunk, the snippets' own pre-peak samples (stationary block-Toeplitz covariance): needs neither file and follows any variant, including ones no transform describes (fiber-adlp's per-spike filtered snippets). auto (default) = nst when the .spk's .nst exists, else fil. --deconv needs the .fil either way. — choices: `auto`, `nst`, `fil`, `spk` |
-| `--no-whiten` | flag (off) | cluster in the RAW mask-selected (mean-centred) feature space instead of the .fil baseline-whitened space: identity whitener, so the radial coordinate is the raw feature norm and the angular metric is raw cosine (no per-channel covariance normalisation) |
+| `--no-whiten` | flag (off) | cluster in the RAW mask-selected (mean-centred) feature space instead of the .fil baseline-whitened space: identity whitener, so the radial coordinate is the raw feature norm and the angular metric is raw cosine (no per-channel covariance normalization) |
 | `--merge-corr` | `0.0` | consolidate fibers above this (0=off; 0.95 template / 0.90 sliding) |
-| `--neigh-passes` | `0` | FK_SESSION_NEIGH_PASSES. passes of the neighbourhood re-cluster (Block N): rkk over the union of a random set of 1..--neigh-k neighbouring clusters (template cosine >= --neigh-cos), seeded from the current labels, adopted only when KK's penalised score improves. 0 = off. |
-| `--neigh-k` | `3` | FK_SESSION_NEIGH_K. most neighbours drawn per seed cluster |
-| `--neigh-cos` | `0.7` | FK_SESSION_NEIGH_COS. template cosine (masked channels, each realigned) that makes two clusters neighbours |
-| `--neigh-seed` | `0` | FK_SESSION_NEIGH_SEED. seed of the neighbourhood draw |
+| `--neigh-passes` | `0` | FK_SESSION_NEIGH_PASSES. passes of the neighborhood re-cluster (Block N): rkk over the union of a random set of 1..--neigh-k neighboring clusters (template cosine >= --neigh-cos), seeded from the current labels, adopted only when KK's penalized score improves. 0 = off. |
+| `--neigh-k` | `3` | FK_SESSION_NEIGH_K. most neighbors drawn per seed cluster |
+| `--neigh-cos` | `0.7` | FK_SESSION_NEIGH_COS. template cosine (masked channels, each realigned) that makes two clusters neighbors |
+| `--neigh-seed` | `0` | FK_SESSION_NEIGH_SEED. seed of the neighborhood draw |
 | `--resplit-passes` | `0` | iterative residual-gated re-split (em_swap on target-channel residual) + correlation merge; 0=off. Replaces the Block-A/B consolidation when >0. |
 | `--resplit-residual-thr` | `0.08` | re-split only fibers whose amplitude-scaled max residual (+-8 @ RMS peak) exceeds this (~0.08 for stderiv, ~0.15 for standard waveforms) |
 | `--resplit-topch` | `3` | channels fed to em_swap (top residual-variance) |
@@ -211,7 +211,7 @@ Positional: `session`, `group`
 | `--in-method` | — | variant token of the input-stage clu (default: --method), e.g. the --out-variant alias a curated clu was saved under |
 | `--exclude-units` | — | clusters of the input-stage clu whose spikes are excluded from the sort: comma-separated ids and ranges, e.g. 3,7,12-15. Excluded spikes never enter a chunk; see --exclude-as for what the output holds for them |
 | `--exclude-as` | `carry` | carry (default): each excluded unit is written back as one cluster of its own (one atom), after the new fibers; ids 0 and 1 of the input go to 0. noise: excluded spikes are cluster 0, like --exclude-clu — choices: `carry`, `noise` |
-| `--no-cluster-basis` | flag (off) | ignore the global .pca basis for the fine-split shape features and use a per-call local SVD (legacy behaviour) |
+| `--no-cluster-basis` | flag (off) | ignore the global .pca basis for the fine-split shape features and use a per-call local SVD (legacy behavior) |
 | `--clu-stage` | `fiber_session` | post-group stage tag for the clu: <base>.clu.<method>.<elec>[.<stage>] (default 'fiber_session'); pass --clu-stage '' for an untagged .clu |
 | `--skip-extant` | `0` | FK_SESSION_SKIP_EXTANT. 1 = if the destination .clu this run would write already exists (--out, else <base>.clu.<out-variant or method>.<elec>[.<clu-stage>]), log it and exit before any compute -- a plan re-run resumes past its fiber-session step instead of regenerating hours of sort over the top of an extant (possibly hand-curated) one. Delete the file, or set 0 (the default), to rebuild. |
 | `--emit-hierarchy` / `--no-emit-hierarchy` | flag (on) | emit the .clu/.clc/.clp microfiber triple (atoms = pre-link fine fragments, fibers = linked global ids) via FiberHierarchy, instead of a flat .clu only. --no-emit-hierarchy writes just the flat .clu (legacy). Ignored with --out. |
@@ -267,7 +267,7 @@ Positional: `session`, `group`
 ### `fiber-session-multishank`
 
 Sorts several spike groups (shanks) **together** as one new spike group, then runs fiber-session on
-it.  A unit between two shanks reaches the neighbour at up to about a third of its amplitude
+it.  A unit between two shanks reaches the neighbor at up to about a third of its amplitude
 (0312 probe 0); sorted shank by shank that footprint is not used.
 
     fiber-session-multishank <session> --groups 6,7 --method stderiv_C5_D34 [-- <fiber-session args>]
@@ -320,10 +320,10 @@ Positional: `session`, `group`
 | `--max-shift` | — | klusters: lag search radius (default Klusters': max(1, (peak-1)//2)) [FK_REALIGN_MAX_SHIFT] |
 | `--iters` | `2` | klusters: template/xcorr passes (Klusters --iterations, default 2) [FK_REALIGN_ITERS] |
 | `--min-n` | `20` |  |
-| `--min-score` | `0.7` | klusters: leave a spike unshifted in a pass if its best normalised xcorr is below this (Klusters --threshold, default 0.70) [FK_REALIGN_MIN_SCORE] |
+| `--min-score` | `0.7` | klusters: leave a spike unshifted in a pass if its best normalized xcorr is below this (Klusters --threshold, default 0.70) [FK_REALIGN_MIN_SCORE] |
 | `--recenter-rms` | `0` | klusters: 1 = Klusters realign mode 2 (--recenter-rms): after the passes, shift each unit so its channel-summed energy centroid lands on the peak [FK_REALIGN_RECENTER_RMS] |
 | `--rmin` | `0.4` | klusters --recenter-rms: minimum mean resultant length of the energy profile; below it the recenter is skipped (Klusters --rmin, default 0.4) [FK_REALIGN_RMIN] |
-| `--kernel` | `hamming` | klusters: the correlation window (Klusters --kernel, Preferences > Realignment > Correlation window): hamming (default) / hann / gauss = a bell of --kernel-width samples each side of the peak sample; template = the template's own energy profile; none = the whole window (the pre-0.67.9 kernel). Under a window the score is normalised by the energy the window admits at each lag, so a second spike in the window (a collision) cannot steer the lag [FK_REALIGN_KERNEL] — choices: `none`, `gauss`, `hann`, `hamming`, `template` |
+| `--kernel` | `hamming` | klusters: the correlation window (Klusters --kernel, Preferences > Realignment > Correlation window): hamming (default) / hann / gauss = a bell of --kernel-width samples each side of the peak sample; template = the template's own energy profile; none = the whole window (the pre-0.67.9 kernel). Under a window the score is normalized by the energy the window admits at each lag, so a second spike in the window (a collision) cannot steer the lag [FK_REALIGN_KERNEL] — choices: `none`, `gauss`, `hann`, `hamming`, `template` |
 | `--kernel-width` | `16` | klusters --kernel-width: half-width of the gauss / hann / hamming window in samples of the recording (default 16 = 0.49 ms at 32,552 Hz; 0 = half the peak position, Klusters' automatic) [FK_REALIGN_KERNEL_WIDTH] |
 | `--upsample` | `1` | klusters: cubic-spline upsample factor for sub-sample matching (2 = half-sample lags). With --reextract the .res takes the whole samples and the .rsf beside it the rest, and every space is cut at the sub-sample time (neuro_io.cut_fractional); with --shift-spk the shift is rounded to whole samples |
 | `--reextract` | flag (off) | re-extract each spike's window from .fil at the corrected timestamp -> new .spk |
@@ -360,7 +360,7 @@ Positional: `session`, `group`
 | `--sdiff-pairs` | — | override: the group's sdiffPairs pattern, which a stderiv_C<n> .spk was built with (default from YAML) |
 | `--in-clu` | — | path to the input sort to refine; default = canonical .clu if present, else a fresh fine sort |
 | `--out-method` | `stderiv` | feature space written BEFORE the group (standard\|stderiv\|...); refine operates in stderiv space, so default stderiv |
-| `--no-cluster-basis` | flag (off) | ignore the global .pca basis for the split-stage shape features and use a per-call local SVD (legacy behaviour) |
+| `--no-cluster-basis` | flag (off) | ignore the global .pca basis for the split-stage shape features and use a per-call local SVD (legacy behavior) |
 | `--out-stage` (`--out`) | `refine` | fiber STAGE written AFTER the group, e.g. 'refine' -> <base>.clu.<out-method>.<group>.refine ('' for none). (was --out-variant; renamed so --out-variant is free for the feature variant, as in fiber-realign) |
 | `--emit-hierarchy` / `--no-emit-hierarchy` | flag (on) | after writing the .clu, also emit the .clc/.clp microfiber triple via the fiber-microfiberize identity lift (each fiber = one atom) so the refine output is a hierarchy intrachunk/link can consume; --no-emit-hierarchy writes the flat .clu only |
 | `--refr-floor` | — | imposed detection refractory (samples); default = from yaml |
@@ -383,7 +383,7 @@ Positional: `session`, `group`
 | `--merge-warp-resid-thr-int` | — | cell-type-aware warp-incongruity SUB-gate: threshold for pairs touching an INTERNEURON (narrow trough-to-peak). Interneurons fire fast so their per-channel timing is very stable (offset RMS ~0.23), making a single-channel group-delay residual a real different-source signature -> tighter than pyr (~0.7). Needs raw .spk for cell-typing. Set BOTH _INT and _PYR to enable the dual gate (each falls back to --merge-warp-resid-thr if only one is set). |
 | `--merge-warp-resid-thr-pyr` | — | cell-type-aware warp-incongruity SUB-gate: threshold for PYRAMIDAL pairs (wide trough-to-peak). Pyramidal timing jitters more (offset RMS ~0.72), so a larger single-channel residual is benign (~1.3). A pair touching an interneuron uses the stricter _INT threshold. |
 | `--merge-mode` | `normalized` | normalized = merge energy levels (neuron count); amplitude = keep them — choices: `normalized`, `amplitude` |
-| `--split-min-corr` | `0.93` | shape-distinctness gate: do NOT carve off a split piece / energy bucket whose normalised median waveform correlates >= this with its parent (stops over-fragmenting high-rate units into energy-level clones); 1.0 disables |
+| `--split-min-corr` | `0.93` | shape-distinctness gate: do NOT carve off a split piece / energy bucket whose normalized median waveform correlates >= this with its parent (stops over-fragmenting high-rate units into energy-level clones); 1.0 disables |
 | `--fold-off-thr` | — | inter-channel TIMING veto on the knn contaminant-fold: when set, a small group is NOT folded into an amplitude/shape-similar target if their robust (raw xcorr-lag) inter-channel offset profiles differ by more than this many samples -- protects small but timing-distinct cells (e.g. 294 vs 295) from being shattered into a look-alike. g5 calibration: same-cell ~0.11, distinct co-located cells ~0.26, so ~0.2-0.25 catches them. None (default) = off. |
 | `--reseed` | `0` | re-run the whole loop (split -> merge -> refit fibers -> reassign) using the refined labels as the next seed, up to N extra passes (e.g. 1 = 2 passes); 0 = single pass |
 | `--track-geometry` | flag (off) | record per-fiber geometry (radius/cone/smoothness/bend) at every iteration and write <base>.geom.<group>.npz tracking each final fiber back through the loop |
@@ -508,7 +508,7 @@ Positional: `session`, `group`
 
 | flag | default | description |
 |---|---|---|
-| `--probe` | — | probe file(s) for on-the-fly localisation when no fiber-cpos table exists (else the probe named in <session>.yaml) |
+| `--probe` | — | probe file(s) for on-the-fly localization when no fiber-cpos table exists (else the probe named in <session>.yaml) |
 | `--cpos-method` | `stderiv` |  |
 | `--cpos-stage` | — | positions (.cpos) stage tag; default follows --clu-stage, else 'refine' |
 | `--clu-method` (`--method`) | — |  |
@@ -661,7 +661,7 @@ Positional: `session`, `group`
 | `--dr-candidates` | flag (off) | NEW: generate cross-chunk candidates by template-DR (PCA) nearest-neighbour instead of physical-position mutual-NN (g5: candidate cosine 0.966/69%% clean vs 0.888/23%%). The full co-gate stack still filters; this only improves the candidate set. |
 | `--dr-thr` | — | DR-space NN distance cap (default none; co-gate filters) |
 | `--dr-k` | `10` | template-DR dimensionality (default 10 ~ 96%% var on g5) |
-| `--drift-algo` (`--drift-method`) | `accumulated` | NEW: 'global' solves drift by maximising template-anchor collinearity with a Laplacian-smoothness term (+ distance attenuation if the cpos table has 'dist'); 'accumulated' = legacy consecutive xcorr (compounds on sparse partitions) — choices: `accumulated`, `global` |
+| `--drift-algo` (`--drift-method`) | `accumulated` | NEW: 'global' solves drift by maximizing template-anchor collinearity with a Laplacian-smoothness term (+ distance attenuation if the cpos table has 'dist'); 'accumulated' = legacy consecutive xcorr (compounds on sparse partitions) — choices: `accumulated`, `global` |
 | `--no-provenance` | flag (on) | skip the .merge.tsv per-merge provenance sidecar (default: write it) |
 | `--complete-edge` | flag (off) | NEW: rescue truncated / channel-shifted footprints in the cosine gate by spatial drift registration + own-structure off-probe completion (g5: lifts a truncated pair 0.83->0.91; taken as max with the plain cosine, so it never lowers a good match) |
 | `--channel-pitch` | `20.0` | axial channel pitch (um) for --complete-edge |
@@ -993,7 +993,7 @@ windows, so that a realign changes them -- but runs the mixture on the 24 standa
 (Klusters' "Realign top-ch", +- `--realign-maxlag` samples) before the band is sorted: a provisional
 over-split gives the components, each spike's shift is applied to its raw and its stderiv window, its
 features are projected again, and the band is over-split anew.  `low` (default) does the last, lowest
-band, in the RAW windows; `all` also does the bands above it, in the STDERIV windows.  A spike labelled
+band, in the RAW windows; `all` also does the bands above it, in the STDERIV windows.  A spike labeled
 in a higher band keeps that band's alignment.  The shifts are in memory only: no `.res` or `.spk` is
 rewritten.
 
@@ -1332,7 +1332,7 @@ Positional: `session`, `group`
 | `--nchan` (`--nch`) | — | override: channels in this group |
 | `--nsamp` | — | override: samples per spike (default from YAML) |
 | `--sr` | — | override: sampling rate |
-| `--in-clu` | — | sort to analyse (default canonical .clu) |
+| `--in-clu` | — | sort to analyze (default canonical .clu) |
 | `--clu-method` (`--variant`) | — | method the staged .clu stems from (e.g. stderiv, stderiv_C5) instead of --in-clu |
 | `--clu-stage` (`--stage`) | — | post-fiber stage tag of the staged .clu (e.g. refine); pair with --clu-method |
 | `--clusters` | — | comma list of .clu ids to include (default: all ids >= 2 with >= --min-n spikes) |
@@ -1629,7 +1629,7 @@ Positional: `session`, `elec`
 
 The off-spike-channel field manifold of a unit, in sliding windows, as children and as a feature space
 (a refinement stage; moves no spike between units).  After the unit's own template is subtracted,
-the channels it has little power on still carry the fields of neighbouring cells that fired within the
+the channels it has little power on still carry the fields of neighboring cells that fired within the
 window (before / with / after the spike) and the unit's own far field -- structure the per-channel PCA
 features give no budget.  Per spike one field event is fitted on those channels,
 A·g((t−τ)/w)·exp(−|ch−p|/λ) (g the unit's own dominant-channel shape; a matched filter, noise-whitened
@@ -1666,7 +1666,7 @@ Positional: `base`, `elec`
 | `--window-min` | `20.0` | sliding window length (minutes) [FK_MANIFOLD_WINDOW_MIN; default 20.0] |
 | `--step-min` | `5.0` | window step (minutes); each spike takes the nearest window's fit [FK_MANIFOLD_STEP_MIN; default 5.0] |
 | `--min-n` | `2000` | spikes a unit needs to be examined [FK_MANIFOLD_MIN_N; default 2000] |
-| `--min-window-n` | `300` | spikes a window needs for its own template; fewer: the neighbour's [FK_MANIFOLD_MIN_WINDOW_N; default 300] |
+| `--min-window-n` | `300` | spikes a window needs for its own template; fewer: the neighbor's [FK_MANIFOLD_MIN_WINDOW_N; default 300] |
 | `--spk-variant` | `standard` | the waveform space the fields are fitted in: any <base>.spk.<variant>.<g> (standard = the raw waveforms; stderiv, a whitened space...). The noise covariance comes from the matching .nst, else --signal, else white [FK_MANIFOLD_SPK; default standard] |
 | `--channels-set` | `off` | channels the field is fitted on: off = the off-spike channels (by --off-frac / --off-channels), full = every channel of the group [FK_MANIFOLD_CHANNELS; default off] — choices: `off`, `full` |
 | `--off-frac` | `0.4` | a channel is off-spike when its template trough is below this fraction of the deepest channel's (used when --off-channels is unset) [FK_MANIFOLD_OFF_FRAC; default 0.4] |
@@ -1731,7 +1731,7 @@ the spike), the score alone:
 | 15 | 3.9 % | 55 % | 0.9 % | 6.5 % |
 | 20 | 2.2 % | 41 % | 0.4 % | 3.8 % |
 
-With the neighbour rule 6.2 % of that group is flagged.  Those known pairs are collisions in which
+With the neighbor rule 6.2 % of that group is flagged.  Those known pairs are collisions in which
 BOTH spikes were detected; how often a collision with a smaller, undetected partner is flagged was
 not measured there (on the test fixture, partners at 0.6-1.1 of their template: 99 %).  A partner
 within `--guard` samples of the peak is not seen.
@@ -1775,7 +1775,7 @@ level; `fiber_doubtful`), which the next stages read: `fiber-xcorr-merge` and `f
 not merge them (`--merge-doubtful` to), `fiber-unmix` explains them against the clean units and leaves
 what nothing explains where it is, and `fiber-unmix-children` puts each cut cluster under the unit it
 was cut from, as a child.  `--to-noise cut,dirty,small,junk` (any subset) sends those kinds to the noise
-cluster as before 0.78.0.  Why: on group 8 the old behaviour left 170,063 spikes in clusters 0/1 after
+cluster as before 0.78.0.  Why: on group 8 the old behavior left 170,063 spikes in clusters 0/1 after
 fiber-unmix, and the curator found nearly all of them to be real units' spikes, cut off from the
 clusters they came from.
 
@@ -1808,7 +1808,7 @@ Positional: `base`, `elec`
 | `--in-clu` | — | explicit .clu path, overriding --clu-method/--clu-stage |
 | `--res-variant` | `""` | pin the .res variant ('' = the shared .res) |
 | `--noise-id` | `1` | the noise cluster (default 1) |
-| `--to-noise` | `""` | kinds sent to the noise cluster instead of staying doubtful clusters: any of cut, dirty, small, junk, comma-separated (default none; 'cut,dirty,small,junk' is the behaviour before 0.78.0) |
+| `--to-noise` | `""` | kinds sent to the noise cluster instead of staying doubtful clusters: any of cut, dirty, small, junk, comma-separated (default none; 'cut,dirty,small,junk' is the behavior before 0.78.0) |
 | `--junk` | `""` | clusters marked junk whole (doubtful, or the noise with --to-noise junk): ids, and/or the word `residue` for the residue cluster fiber-polish recorded for the input stage |
 | `--keep-ids` | `""` | clusters passed through untouched |
 | `--core-cut` | `1` | 1 = core cut per cluster (default), 0 = quality only |
@@ -1911,7 +1911,7 @@ fit starts from the outliers themselves:
    channels, in units of the channel noise) that are unlike their cluster -- at least `--rel` (1.5) times
    its median amplitude, or a cosine under `--cos` (0.8) to its template -- and the noise cluster's spikes
    of that amplitude.
-2. **Seeds**: the candidates grouped by shape alone (centred windows scaled to unit norm, average
+2. **Seeds**: the candidates grouped by shape alone (centered windows scaled to unit norm, average
    linkage, cosine distance `--seed-dist` 0.2).  A group of at least `--seed-min` (15) is a seed.  The
    distance has to be tight: at 0.45 different cells run together.
 3. **Grow**: each seed gets a line in amplitude on its `--channels` (3) strongest channels -- the waveform
@@ -2039,16 +2039,16 @@ second are good (at 2.0: 94 % and 45 %).
    of ~16,000 spikes took 158 s and another more than 18 minutes.
 7. **Collisions.**  The spikes still in a messy cluster after every round (`--collision-min-rounds`, default
    `--rounds`) are fitted, with a gain and a shift of up to 2 samples, to their own cluster's median and to
-   its 5 nearest good clusters' (standard `.spk`), and ranked by the residual left at their centre: the
+   its 5 nearest good clusters' (standard `.spk`), and ranked by the residual left at their center: the
    Hamming-weighted mean of residual^2 / channel noise over the peak +- `--xcorr-window-ms`.  Those at or above
    the `--collision-q` (0.99) quantile of the same score on 3,000 spikes of good clusters (each fitted to its
    own and 4 nearest) go to one **collision cluster** -- doubtful `collision`, so fiber-unmix explains it on
    the `.fil` against the good clusters -- and every candidate is ranked in
-   `<base>.collisions.<method>.<g>.<out>.tsv` (rank, row, time, cluster, rounds, score, centre, outer,
+   `<base>.collisions.<method>.<g>.<out>.tsv` (rank, row, time, cluster, rounds, score, center, outer,
    best template, gain, shift, collision).  The own cluster's median is a candidate so that a real cell left
    messy is not taken for collisions whole.  On 0312 g8 (synthetic: a good spike plus another good cluster's
    at 0.3-1x): recall at the threshold 31 % at 0-4 samples (46 % for a partner >= 0.6x), 30 % at 5-8, 12 % at
-   9-16; AUC 0.91 against clean spikes (centre minus outer 0.83: a collision's tail reaches outside the
+   9-16; AUC 0.91 against clean spikes (center minus outer 0.83: a collision's tail reaches outside the
    window).  On the slice (stage X, `--kk-max-iter 50`): 16,848 candidates, threshold 2.36, 3,208 to the
    collision cluster; no source cluster had more than 80 % of its candidates flagged (median 16 %).  A
    second good template, fitted to what the best single one leaves (any template, +-16 samples), explains a
@@ -2153,7 +2153,7 @@ Positional: `base`, `elec`
 | `--fold` / `--no-fold` | flag (on) | fold a new cluster that matches a good existing cluster (a reference or any other) into it, after the round's sort and checks (default on; --no-fold: it stays a cluster of its own, the match reported) |
 | `--group-thr` | `0.95` | before each round, and once after the last, messy clusters (not good) whose windowed xcorr is at least this are folded together, best pair first, into groups of about --group-size spikes; a group is reclustered as one cluster (default 0.95; a messy cluster's best partner on 0312 g8 stage X: median 0.98, 10th percentile 0.96) |
 | `--group-size` | `300` | a group of messy clusters stops growing at this many spikes (default 300; 0 = no grouping) |
-| `--collision-q` | `0.99` | collisions: the spikes still in a messy cluster after --collision-min-rounds rounds are fitted to their cluster's 5 nearest good clusters and ranked by the residual left at their centre (Hamming +- --xcorr-window-ms around the peak, in noise units); those at or above this quantile of the same score on spikes of good clusters go to one collision cluster (doubtful `collision`, for fiber-unmix to explain against the good clusters). Default 0.99 (about 1 %% of clean spikes would pass); 0 = off. All are ranked in <base>.collisions.<method>.<g>.<out>.tsv |
+| `--collision-q` | `0.99` | collisions: the spikes still in a messy cluster after --collision-min-rounds rounds are fitted to their cluster's 5 nearest good clusters and ranked by the residual left at their center (Hamming +- --xcorr-window-ms around the peak, in noise units); those at or above this quantile of the same score on spikes of good clusters go to one collision cluster (doubtful `collision`, for fiber-unmix to explain against the good clusters). Default 0.99 (about 1 %% of clean spikes would pass); 0 = off. All are ranked in <base>.collisions.<method>.<g>.<out>.tsv |
 | `--collision-min-rounds` | `-1` | rounds a spike's cluster must have been reclustered in (default -1 = --rounds: all of them) |
 | `--emit-hierarchy` / `--no-emit-hierarchy` | flag (on) | write the output as .clu + .clc + .clp (default on): a child per (input child, recluster piece) -- the input's .clc when it has one, else its clusters -- so a folded or joined piece is a child of its own under the cluster it went into; the next stage (fiber-xcorr-merge) carries it |
 | `--rounds` | `2` | rounds: a new cluster that matches no cluster is reclustered again against references of its own, up to this many rounds in all (default 2) |
@@ -2338,9 +2338,9 @@ unit -- except the clusters the input stage lists as doubtful (0.78.0, `--doubtf
 explained like the noise, give no template, and keep the rows nothing explains.  The flagged
 collisions fiber-session left in cluster 0 that nothing explains go to a cluster of their own
 (`--collision-mask`, the `.clu.standard.<g>.artifact` mask's value 2), so cluster 0 keeps only
-artefacts.  Kept spikes are a mask: never pursued, never relabelled, they only supply the templates.  Each
+artifacts.  Kept spikes are a mask: never pursued, never relabelled, they only supply the templates.  Each
 noise detection is pursued on the continuous `.fil` with `fiber_deconv` (noise-whitened, sub-sample
-phases, amplitude priors, joint refit) over a segment that also covers its neighbours; templates,
+phases, amplitude priors, joint refit) over a segment that also covers its neighbors; templates,
 noise model, pursuit threshold and the residual bound are taken per `--block-min` of recording.
 Nothing is subtracted from any file.
 
@@ -2350,7 +2350,7 @@ Each pursued detection gets a kind:
 |---|---|---|
 | `one` | one kept unit explains it, with a residual no larger than that unit's own spikes leave | `--one-as`: one new cluster, one per unit, or into the unit |
 | `collision` | a kept unit plus a second, non-equivalent kept unit in the same waveform (detected itself, or hidden) | `--collision-as`: into the unit on the detection when the label is confident (default), or one new cluster |
-| `shadow` | no unit on the detection; its window is explained by neighbouring spikes | one new cluster |
+| `shadow` | no unit on the detection; its window is explained by neighboring spikes | one new cluster |
 | `partial` | a kept unit on it and a remainder: a candidate collision with a cell that has no template | keeps its label |
 | `unexplained` | nothing known fits | keeps its label |
 
@@ -2496,7 +2496,7 @@ shadow, it goes where any explained spike goes.  Unexplained, it stays in its un
 
 **Spikes already turned down** (0.101.0).  Each round fiber-cnn explains the noise again, so it named
 the same group the curator kept deleting -- on 0316 group 8, 30 of the 32 spikes it gave unit 68 in round
-3 were spikes it had given the same small unit in round 2, deleted to the artefact cluster both times.
+3 were spikes it had given the same small unit in round 2, deleted to the artifact cluster both times.
 By default (`--skip-rejected auto`) a run on a curated stage reads the manifest of the run that stage
 curates (`<stage>.tsv`, or `<stage less _h>.tsv`): what that run named as one-unit, collision or shadow
 and the curator has since put in a noise cluster is not explained again and stays where it is.  The list
@@ -2504,7 +2504,7 @@ is written to `<out>.rejected.tsv` and read by the next round, so a rejection la
 in the noise; a spike the curator moves onto a unit leaves it.  A manifest whose rows no longer sit at
 the spike they named (re-detected) is not used, with a note.  `--skip-rejected off` explains them again;
 `--rejected-from` adds a manifest or list by hand.  On round 3 of 0316 group 8 it would have skipped 73
-of 447 named spikes: 30 went to the artefact cluster again, 21 into the review parent, 15 into the
+of 447 named spikes: 30 went to the artifact cluster again, 21 into the review parent, 15 into the
 shadow parent, 4 onto small parents.
 
 **Accepting confident answers** (0.95.0).  `--accept-p 0.9` puts one-unit spikes and collisions the
@@ -2515,10 +2515,10 @@ the one-unit spikes this picks onto the unit (60 % and 86 % of all of them).  Un
 the child back to the collision cluster.
 
 **Overlapping blocks** (0.94.0).  Each block's net is trained on that block's spikes and noise, so a
-spike near a block's edge is judged by a net centred up to half a block away.  `--block-step S`
+spike near a block's edge is judged by a net centered up to half a block away.  `--block-step S`
 (minutes, below `--block-min`) splits the detections into steps of S minutes and trains each step's
-net on the `--block-min` minutes centred on it (shifted inward at the recording's ends): every
-detection is judged by the net centred nearest it.  The cost is one net per step -- `--block-min 30
+net on the `--block-min` minutes centered on it (shifted inward at the recording's ends): every
+detection is judged by the net centered nearest it.  The cost is one net per step -- `--block-min 30
 --block-step 10` trains three times as many nets as the plain tiling.  `--blocks` counts steps, and
 the manifest's `block` is the step.
 
@@ -2527,8 +2527,8 @@ units as the only classes and the messy units' spikes explained like the noise:
 
 | flag | the units that |
 |---|---|
-| `--auto-quality` (or `--auto-quality yellow`) | train: green (or the colour given); every other unit is explained -- no marks needed, a `.cli` when there is one still decides (good trains, messy is explained) |
-| `--train-dot green` (or `yellow`, `orange`) | train: Klusters' quality dot this colour or better, measured as Klusters does (residual variance about the median over the background, on up to `--dot-n` spikes spread over the session, of the method's `.spk`; thresholds `--dot-levels`) |
+| `--auto-quality` (or `--auto-quality yellow`) | train: green (or the color given); every other unit is explained -- no marks needed, a `.cli` when there is one still decides (good trains, messy is explained) |
+| `--train-dot green` (or `yellow`, `orange`) | train: Klusters' quality dot this color or better, measured as Klusters does (residual variance about the median over the background, on up to `--dot-n` spikes spread over the session, of the method's `.spk`; thresholds `--dot-levels`) |
 | `--train-quality good` | train: the Quality field set in Klusters (saved in the stage's `.cli`) |
 | `--explain-quality messy` | are explained: their Quality field |
 | `--train-ids` / `--explain-ids` | train / are explained: cluster ids and ranges (`2,5,10-14`) |
@@ -2542,7 +2542,7 @@ are ignored with a note.  The doubtful clusters are explained as before (`--doub
 curate them too).  The good units also set the residual bound.  In the hierarchy the messy units'
 spikes the net names go under the collision cluster as a child per kind and unit, the rest stay in
 their messy cluster; `<base>.cnn.<method>.<g>.<out>.curation.tsv` gives each unit's role, dot,
-colour and mark.
+color and mark.
 
 Reference (0312 group 8, analysis/cnn-collision; claude/cnn-collision-test-2026-12-04): on spikes
 added to minutes 186-196 the net alone found both spikes of a pair in 80 % against fiber-unmix's
@@ -2561,7 +2561,7 @@ Positional: `base`, `elec`
 | `--noise-ids` | `0,1` | clusters whose spikes are explained (default 0,1) |
 | `--doubtful` | `auto` | auto (default): the input stage's doubtful clusters are explained too and give no class — choices: `auto`, `off` |
 | `--block-min` | `30.0` | minutes per block: one net per block (default 30) |
-| `--block-step` | `0.0` | minutes between overlapping blocks: one net per step, trained on the --block-min minutes centred on it, so a detection is judged by the net centred nearest it (0: no overlap, step = --block-min); --blocks then counts steps |
+| `--block-step` | `0.0` | minutes between overlapping blocks: one net per step, trained on the --block-min minutes centered on it, so a detection is judged by the net centered nearest it (0: no overlap, step = --block-min); --blocks then counts steps |
 | `--blocks` | `""` | run only these 0-based blocks, e.g. 0-2,7 (default all) |
 | `--min-n` | `30` | spikes a kept unit needs in a block to be a class |
 | `--equiv-cos` | `0.97` | units whose templates are at least this alike are one class, named as the largest |
@@ -2588,8 +2588,8 @@ Positional: `base`, `elec`
 | `--train-ids` | `""` | comma list / ranges of clusters that train (with or instead of --train-quality) |
 | `--explain-ids` | `""` | comma list / ranges of clusters to explain |
 | `--explain-rest` | flag (off) | explain every unit that does not train |
-| `--auto-quality` | `""` | no marks needed: units whose quality dot is green (or the colour given) train, every other unit is explained (--train-dot green --explain-rest); a .cli, when there is one, still decides (good trains, messy is explained) — choices: ``, `green`, `yellow`, `orange` |
-| `--train-dot` | `""` | units whose Klusters quality dot is this colour or better train (green: residual variance under 0.12); marks and ids add to it, an explain mark takes a unit out — choices: ``, `green`, `yellow`, `orange` |
+| `--auto-quality` | `""` | no marks needed: units whose quality dot is green (or the color given) train, every other unit is explained (--train-dot green --explain-rest); a .cli, when there is one, still decides (good trains, messy is explained) — choices: ``, `green`, `yellow`, `orange` |
+| `--train-dot` | `""` | units whose Klusters quality dot is this color or better train (green: residual variance under 0.12); marks and ids add to it, an explain mark takes a unit out — choices: ``, `green`, `yellow`, `orange` |
 | `--dot-levels` | `0.12,0.27,0.52` | the dot's yellow, orange and red thresholds (Klusters' defaults, for stderiv_C5) |
 | `--dot-n` | `1000` | spikes per unit the dot is measured on, spread over the session (default 1000) |
 | `--spk` | `""` | the .spk the dot is measured on (default: the method's, the one Klusters shows) |
@@ -2885,7 +2885,7 @@ Positional: `cmd`
 ### `fiber-profile`
 
 Sample a command, or a job that is already running, with py-spy -- the `ProcessPoolExecutor` workers
-included -- and summarise where the time goes.  Sub-commands `record` (`fiber-profile record [options] --
+included -- and summarize where the time goes.  Sub-commands `record` (`fiber-profile record [options] --
 CMD ...`, or `--pid PID --duration SEC`; writes `<name>-<time>.raw` (collapsed stacks, opens in
 speedscope), `.json` (wall, CPU, peak RSS, versions) and `.txt`) and `summary` (the report again from a
 `.raw`: processes and worker balance; time spent importing, waiting, pickling and computing; computing by
@@ -2937,7 +2937,7 @@ Positional: `base`, `elec`
 | `--k` | `3.0` | a channel carries the unit if ptp(F) > k x the noise ptp (default 3) |
 | `--null-reps` | `3` | random-time noise draws per unit (median; default 3) |
 | `--isolate-ms` | `1.3` | per group, use only the unit's spikes with no other detection of that group within +-this (default 1.3 ms, about one window; 0 = off) |
-| `--same-ms` | `0.2` | a detection this close is the same spike, not a neighbour (default 0.2 ms) |
+| `--same-ms` | `0.2` | a detection this close is the same spike, not a neighbor (default 0.2 ms) |
 | `--all-channels` | flag (off) | read every channel, not only the spike groups' |
 | `--seed` | `0` |  |
 | `--out` | `""` | output stem (default <base>.footprint.<method>.<group>[.<stage>]) |
@@ -2992,10 +2992,10 @@ Positional: `base`, `elec`
 | `--refrac-ms` | `1.5` | refractory cannot-link for --merge: two units whose trains coincide within (0.6, REFRAC] ms at chance are two neurons (power-aware; 0 = off; default 1.5) |
 | `--refrac-min-exp` | `3.0` | coincidences that must be expected before the refractory test may veto (default 3) |
 | `--merge-tag` | — | stage tag of the merged .clu (default: <clu-stage>.envmerge) |
-| `--eap` | flag (off) | write explained near collisions as .eap membership on the analysed --clu-stage (Klusters' collision ring) |
+| `--eap` | flag (off) | write explained near collisions as .eap membership on the analyzed --clu-stage (Klusters' collision ring) |
 ### `fiber-consensus`
 
-Resampled-t-SNE consensus over a neighbourhood of similar clusters (the ones a curator would lasso together): many t-SNE runs of random subsets in the stage's `.fet` space, Louvain communities on the co-neighbour probability, communities joined into cells by the envelope merge, and a QUARANTINE cluster for spikes that carry a near collision or sit on the rim of their cell's 2-D cloud with a deviant waveform (cell switching opt-in), with a per-spike reason table (`.qrn`). Needs the `consensus` extra (openTSNE, networkx). See docs/methods.md, "Resampled t-SNE consensus and quarantine".
+Resampled-t-SNE consensus over a neighborhood of similar clusters (the ones a curator would lasso together): many t-SNE runs of random subsets in the stage's `.fet` space, Louvain communities on the co-neighbour probability, communities joined into cells by the envelope merge, and a QUARANTINE cluster for spikes that carry a near collision or sit on the rim of their cell's 2-D cloud with a deviant waveform (cell switching opt-in), with a per-spike reason table (`.qrn`). Needs the `consensus` extra (openTSNE, networkx). See docs/methods.md, "Resampled t-SNE consensus and quarantine".
 
 Positional: `base`, `elec`
 
@@ -3011,7 +3011,7 @@ Positional: `base`, `elec`
 | `--clu-stage` (`--in`) | `""` | post-fiber stage tag at the end of the .clu name |
 | `--in-clu` | — | explicit .clu path, overriding --clu-method/--clu-stage |
 | `--fet-variant` | — | variant of the .fet to embed (default: --clu-method) |
-| `--units` | — | comma-separated units to study together (repeat with ';' for several groups); default: every envelope d' neighbourhood |
+| `--units` | — | comma-separated units to study together (repeat with ';' for several groups); default: every envelope d' neighborhood |
 | `--sr` | — |  |
 | `--tsne-backend` | `auto` | FK_CONSENSUS_TSNE_BACKEND. auto (default) = RAPIDS cuML on the GPU when importable, else openTSNE on the CPU; the runs then go serially on the one device instead of the worker pool — choices: `auto`, `opentsne`, `cuml` |
 | `--quarantine-only` | `0` | 1 = clean, do not merge: kept spikes keep their input labels, quarantined spikes go to noise (1); the .clc/.clp hierarchy is carried; island / rim clusters are written to a <tag>_qreview stage for review. For use right after fiber-session, before intrachunk and the linkers [FK_CONSENSUS_QUARANTINE_ONLY; default 0] |
@@ -3022,10 +3022,10 @@ Positional: `base`, `elec`
 | `--hybrid-pcs` | `0` | components per channel kept from the appended block (0 = all), as FK_SESSION_HYBRID_PCS trims fiber-session's raw block [FK_CONSENSUS_HYBRID_PCS; default 0] |
 | `--fet-drop-time` | `auto` | drop the .fet's last column -- the spike TIME Klusters requires there, and the one KlustaKwik's useFeatures masks off -- before embedding: auto = only under --fet-hybrid (two blocks would carry two time ramps), 1 = always, 0 = never (what every run before 0.67.26 did, a z-scored coordinate worth 1/d of the variance whatever the chunk length). Only a column that is non-decreasing over the whole .fet is dropped, so a .fet with no time column (fiber-decollide's) keeps every component [FK_CONSENSUS_FET_DROP_TIME; default auto] |
 | `--neighbourhood-theta` | `12.0` | envelope d' cut for automatic neighbourhoods (ignored with --units) [FK_CONSENSUS_NEIGHBOURHOOD_THETA; default 12.0] |
-| `--max-spikes` | `0` | re-cut a neighbourhood holding more spikes at a lower d' until it fits (0 = no cap; a cap costs completeness: it splits confusable cells apart) [FK_CONSENSUS_MAX_SPIKES; default 0] |
+| `--max-spikes` | `0` | re-cut a neighborhood holding more spikes at a lower d' until it fits (0 = no cap; a cap costs completeness: it splits confusable cells apart) [FK_CONSENSUS_MAX_SPIKES; default 0] |
 | `--runs` | `40` | resampled t-SNE runs [FK_CONSENSUS_RUNS; default 40] |
-| `--frac` | `0.7` | fraction of the neighbourhood's spikes in each run [FK_CONSENSUS_FRAC; default 0.7] |
-| `--k` | `15` | 2-D neighbours per spike [FK_CONSENSUS_K; default 15] |
+| `--frac` | `0.7` | fraction of the neighborhood's spikes in each run [FK_CONSENSUS_FRAC; default 0.7] |
+| `--k` | `15` | 2-D neighbors per spike [FK_CONSENSUS_K; default 15] |
 | `--perplexity` | `30.0` | t-SNE perplexity (runs and watershed maps) [FK_CONSENSUS_PERPLEXITY; default 30.0] |
 | `--tsne-ee-iter` | `250` | t-SNE early-exaggeration iterations per run (openTSNE 250) [FK_CONSENSUS_TSNE_EE_ITER; default 250] |
 | `--tsne-iter` | `500` | t-SNE main-phase iterations per run (openTSNE 500; 250 measured to give the same consensus at 1.8x the speed) [FK_CONSENSUS_TSNE_ITER; default 500] |
@@ -3033,19 +3033,19 @@ Positional: `base`, `elec`
 | `--refrac-ms` | `1.5` | refractory cannot-link in the cell merge: communities whose trains coincide within (0.6, REFRAC] ms at chance are two neurons (power-aware; 0 = off) [FK_CONSENSUS_REFRAC_MS; default 1.5] |
 | `--refrac-min-exp` | `3.0` | coincidences that must be expected before the refractory test may veto [FK_CONSENSUS_REFRAC_MIN_EXP; default 3.0] |
 | `--switch-thr` | `0.3` | cell-switch rate that quarantines a spike [FK_CONSENSUS_SWITCH_THR; default 0.3] |
-| `--perim-thr` | `0.8` | average 2-D radial rank within the cell (0 centre, 1 rim) for the perimeter rule [FK_CONSENSUS_PERIM_THR; default 0.8] |
+| `--perim-thr` | `0.8` | average 2-D radial rank within the cell (0 center, 1 rim) for the perimeter rule [FK_CONSENSUS_PERIM_THR; default 0.8] |
 | `--dev-z` | `2.0` | robust z of residual energy or bump score (within the cell) for the perimeter rule [FK_CONSENSUS_DEV_Z; default 2.0] |
-| `--rules` | `collision,perimeter` | quarantine criteria, any of: switch, collision, perimeter (switch is off by default: 0.13-0.22 precision where a neighbourhood's cells are close) [FK_CONSENSUS_RULES; default collision,perimeter] |
-| `--ws-runs` | `5` | full t-SNE maps voting the watershed category; 0 = no categories, one quarantine cluster per neighbourhood [FK_CONSENSUS_WS_RUNS; default 5] |
+| `--rules` | `collision,perimeter` | quarantine criteria, any of: switch, collision, perimeter (switch is off by default: 0.13-0.22 precision where a neighborhood's cells are close) [FK_CONSENSUS_RULES; default collision,perimeter] |
+| `--ws-runs` | `5` | full t-SNE maps voting the watershed category; 0 = no categories, one quarantine cluster per neighborhood [FK_CONSENSUS_WS_RUNS; default 5] |
 | `--ws-grid` | `256` | KDE grid side for the watershed basins [FK_CONSENSUS_WS_GRID; default 256] |
 | `--ws-island` | `0.5` | quarantined fraction that makes a basin an island [FK_CONSENSUS_WS_ISLAND; default 0.5] |
 | `--window` | `""` | restrict to spikes in START,END minutes of the signal ('' = the whole signal) [FK_CONSENSUS_WINDOW; default ] |
 | `--chunk-min` | — | process the sort chunk by chunk, this many minutes each (unset = FK_SESSION_CHUNK_MIN or 12, fiber-session's chunking; 0 = the whole window at once) [FK_CONSENSUS_CHUNK_MIN; default None] |
 | `--keep-ids` | `1` | 1 = a cell keeps the id of the input unit holding most of its kept spikes (so a linked sort stays linked); 0 = every cell gets a fresh id [FK_CONSENSUS_KEEP_IDS; default 1] |
-| `--min-spikes` | `300` | skip a neighbourhood with fewer spikes in the chunk (t-SNE at perplexity 30 needs a few hundred) [FK_CONSENSUS_MIN_SPIKES; default 300] |
+| `--min-spikes` | `300` | skip a neighborhood with fewer spikes in the chunk (t-SNE at perplexity 30 needs a few hundred) [FK_CONSENSUS_MIN_SPIKES; default 300] |
 | `--workers` | `0` | parallel processes for the independent t-SNE runs and watershed maps (0 = every core, 1 = serial); results do not depend on it [FK_CONSENSUS_WORKERS; default 0] |
 | `--jobs` | `1` | openTSNE threads inside each run (keep 1 when workers > 1) [FK_CONSENSUS_JOBS; default 1] |
-| `--seed` | `0` | seed for subsampling, initialisation and Louvain [FK_CONSENSUS_SEED; default 0] |
+| `--seed` | `0` | seed for subsampling, initialization and Louvain [FK_CONSENSUS_SEED; default 0] |
 | `--out-tag` (`--out`) | — | stage tag of the output .clu (default: <clu-stage>.consensus) |
 ### `fiber-calibrate`
 
@@ -3270,7 +3270,7 @@ Positional: `session`, `group`
 
 ### `fiber-view`
 
-Visualise fibers: template montages, a 3-D manifold of local fiber curves, and ISI/geometry panels.
+Visualize fibers: template montages, a 3-D manifold of local fiber curves, and ISI/geometry panels.
 
 Positional: `session`, `group`
 
@@ -3342,7 +3342,7 @@ columns — `draw`, `frac`, `peel_round`, `consensus_gid`, `recovery_freq`, `mat
 | `--stochastic-stable-freq` | `0.6` | recurrence fraction to call a consensus fiber stable. |
 | `--stochastic-peel-rounds` | `0` | 0 = single pass; N = freeze stable fibers, peel, re-run on residual. |
 | `--stochastic-link` | `average` | how draw-fibers are grouped into consensus fibers: `average` (default), `complete`, `single`. `single` chains anticorrelated sub-modes through intermediate shapes; agglomerative modes do not. |
-| `--stochastic-jobs` | `1` | parallelise the independent resampling draws across N worker processes; deterministic regardless of N. |
+| `--stochastic-jobs` | `1` | parallelize the independent resampling draws across N worker processes; deterministic regardless of N. |
 | `--stochastic-write-clu` | flag (off) | also write a Klusters `.clu`/`.clc`/`.clp` triplet from the per-spike majority vote (`.clu` = consensus fibers, `.clc` = sub-modes/branches) for inspection in Klusters. |
 | `--stochastic-clu-tag` | `fiber_stochastic` | tag for the written triplet. |
 | `--stochastic-chunks` | all | restrict to these chunk indices for a quick look. |
@@ -3375,12 +3375,12 @@ Positional: `session`, `group`
 | `--seed-density` | `0.0` | density-preferential coarse seeding: draw ridge seeds toward concentrated modes of the waveform space (p proportional to local_density**this) instead of a uniform stride. 0 = uniform (current); 1 = fully density-weighted; small values a gentle tilt. Concentrates the seed budget on isolated, reproducible modes (isolation, not firing rate). |
 | `--coarse-dr` | `0.15` | radial band half-width (fraction of the 1-99%% whitened-radius span) for spike->seed association in the COARSE pass. Lower -> tighter amplitude bands -> more, smaller coarse fibers (amplitude-distinct cells stay separate for the fine splitter); higher -> fewer, fatter coarse groups. Default 0.15. |
 | `--whiten-source` | `auto` | FK_SESSION_WHITEN_SOURCE. Where the noise whitener comes from. nst = the .nst.<variant>.<group> ndm_extractspikes writes beside the .spk: noise measured in the .spk's own transform on spike-free windows, outliers rejected (one whitener for the session). fil = per chunk, off-spike .fil baseline taken into the .spk's waveform space (fiber_stderiv.space_transform; needs the .fil, and the sdiffPairs for a _C variant). spk = per chunk, the snippets' own pre-peak samples (stationary block-Toeplitz covariance): needs neither file and follows any variant, including ones no transform describes (fiber-adlp's per-spike filtered snippets). auto (default) = nst when the .spk's .nst exists, else fil. --deconv needs the .fil either way. — choices: `auto`, `nst`, `fil`, `spk` |
-| `--no-whiten` | flag (off) | cluster in the RAW mask-selected (mean-centred) feature space instead of the .fil baseline-whitened space: identity whitener, so the radial coordinate is the raw feature norm and the angular metric is raw cosine (no per-channel covariance normalisation) |
+| `--no-whiten` | flag (off) | cluster in the RAW mask-selected (mean-centred) feature space instead of the .fil baseline-whitened space: identity whitener, so the radial coordinate is the raw feature norm and the angular metric is raw cosine (no per-channel covariance normalization) |
 | `--merge-corr` | `0.0` | consolidate fibers above this (0=off; 0.95 template / 0.90 sliding) |
-| `--neigh-passes` | `0` | FK_SESSION_NEIGH_PASSES. passes of the neighbourhood re-cluster (Block N): rkk over the union of a random set of 1..--neigh-k neighbouring clusters (template cosine >= --neigh-cos), seeded from the current labels, adopted only when KK's penalised score improves. 0 = off. |
-| `--neigh-k` | `3` | FK_SESSION_NEIGH_K. most neighbours drawn per seed cluster |
-| `--neigh-cos` | `0.7` | FK_SESSION_NEIGH_COS. template cosine (masked channels, each realigned) that makes two clusters neighbours |
-| `--neigh-seed` | `0` | FK_SESSION_NEIGH_SEED. seed of the neighbourhood draw |
+| `--neigh-passes` | `0` | FK_SESSION_NEIGH_PASSES. passes of the neighborhood re-cluster (Block N): rkk over the union of a random set of 1..--neigh-k neighboring clusters (template cosine >= --neigh-cos), seeded from the current labels, adopted only when KK's penalized score improves. 0 = off. |
+| `--neigh-k` | `3` | FK_SESSION_NEIGH_K. most neighbors drawn per seed cluster |
+| `--neigh-cos` | `0.7` | FK_SESSION_NEIGH_COS. template cosine (masked channels, each realigned) that makes two clusters neighbors |
+| `--neigh-seed` | `0` | FK_SESSION_NEIGH_SEED. seed of the neighborhood draw |
 | `--resplit-passes` | `0` | iterative residual-gated re-split (em_swap on target-channel residual) + correlation merge; 0=off. Replaces the Block-A/B consolidation when >0. |
 | `--resplit-residual-thr` | `0.08` | re-split only fibers whose amplitude-scaled max residual (+-8 @ RMS peak) exceeds this (~0.08 for stderiv, ~0.15 for standard waveforms) |
 | `--resplit-topch` | `3` | channels fed to em_swap (top residual-variance) |
@@ -3483,7 +3483,7 @@ Positional: `session`, `group`
 | `--in-method` | — | variant token of the input-stage clu (default: --method), e.g. the --out-variant alias a curated clu was saved under |
 | `--exclude-units` | — | clusters of the input-stage clu whose spikes are excluded from the sort: comma-separated ids and ranges, e.g. 3,7,12-15. Excluded spikes never enter a chunk; see --exclude-as for what the output holds for them |
 | `--exclude-as` | `carry` | carry (default): each excluded unit is written back as one cluster of its own (one atom), after the new fibers; ids 0 and 1 of the input go to 0. noise: excluded spikes are cluster 0, like --exclude-clu — choices: `carry`, `noise` |
-| `--no-cluster-basis` | flag (off) | ignore the global .pca basis for the fine-split shape features and use a per-call local SVD (legacy behaviour) |
+| `--no-cluster-basis` | flag (off) | ignore the global .pca basis for the fine-split shape features and use a per-call local SVD (legacy behavior) |
 | `--clu-stage` | `fiber_session` | post-group stage tag for the clu: <base>.clu.<method>.<elec>[.<stage>] (default 'fiber_session'); pass --clu-stage '' for an untagged .clu |
 | `--skip-extant` | `0` | FK_SESSION_SKIP_EXTANT. 1 = if the destination .clu this run would write already exists (--out, else <base>.clu.<out-variant or method>.<elec>[.<clu-stage>]), log it and exit before any compute -- a plan re-run resumes past its fiber-session step instead of regenerating hours of sort over the top of an extant (possibly hand-curated) one. Delete the file, or set 0 (the default), to rebuild. |
 | `--emit-hierarchy` / `--no-emit-hierarchy` | flag (on) | emit the .clu/.clc/.clp microfiber triple (atoms = pre-link fine fragments, fibers = linked global ids) via FiberHierarchy, instead of a flat .clu only. --no-emit-hierarchy writes just the flat .clu (legacy). Ignored with --out. |
@@ -3545,14 +3545,14 @@ Positional: `session`, `group`
 | `--stochastic-peel-rounds` | `0` | 0 = single ensemble pass (no peeling). N>0 = freeze stable fibers, remove their spikes, and re-run the ensemble on the residual, up to N times |
 | `--stochastic-chunks` | — | restrict to these chunk indices (default: all) — useful for a quick look |
 | `--stochastic-seed` | `0` | RNG seed for the draws |
-| `--stochastic-jobs` | `1` | parallelise the (independent) resampling draws across this many worker processes (the same per-chunk worker fiber_session uses). Draws are deterministic regardless of job count (per-draw seeds spawned from --stochastic-seed). 1 = serial. |
+| `--stochastic-jobs` | `1` | parallelize the (independent) resampling draws across this many worker processes (the same per-chunk worker fiber_session uses). Draws are deterministic regardless of job count (per-draw seeds spawned from --stochastic-seed). 1 = serial. |
 | `--stochastic-write-clu` | flag (off) | also write a Klusters clu/clc/clp triplet from the per-spike majority vote, so the consensus fibers (.clu) and their sub-modes/branches (.clc) can be inspected in Klusters |
 | `--stochastic-clu-tag` | `fiber_stochastic` | tag for the written triplet: <base>.clu.stderiv.<elec>.<tag> etc |
 | `--stochastic-verbose` | flag (off) | per-chunk progress |
 
-## Morphology modelling
+## Morphology modeling
 
-Forward modelling, apart from the sort.  [morphology.md](morphology.md) is the manual.
+Forward modeling, apart from the sort.  [morphology.md](morphology.md) is the manual.
 
 ### `fiber-morpho-localize`
 
@@ -3588,11 +3588,11 @@ Positional: `base`, `elec`
 | `--x-max` | `80.0` | offset across the shank, high end (um) [FK_MORPHO_X_MAX; default 80.0] |
 | `--x-step` | `10.0` | step of that offset (um) [FK_MORPHO_X_STEP; default 10.0] |
 | `--rotations` | `0,90,180,270` | angles about the apical axis tried (degrees) [FK_MORPHO_ROTATIONS; default 0,90,180,270] |
-| `--amp-fit` | `1` | 1 = fit the size of each unit with its shape, on one scale for the group; 0 = the normalised profile alone [FK_MORPHO_AMP_FIT; default 1] |
+| `--amp-fit` | `1` | 1 = fit the size of each unit with its shape, on one scale for the group; 0 = the normalized profile alone [FK_MORPHO_AMP_FIT; default 1] |
 | `--amp-tol` | `1.5` | amp-fit: a size off by this factor weighs as much as ... [FK_MORPHO_AMP_TOL; default 1.5] |
 | `--amp-rmse-tol` | `0.03` | amp-fit: ... a shape error of this RMSE [FK_MORPHO_AMP_RMSE_TOL; default 0.03] |
-| `--min-spikes` | `150` | smallest cluster localised [FK_MORPHO_MIN_SPIKES; default 150] |
-| `--atoms` | `1` | 1 = the .clc children are localised too; 0 = clusters only [FK_MORPHO_ATOMS; default 1] |
+| `--min-spikes` | `150` | smallest cluster localized [FK_MORPHO_MIN_SPIKES; default 150] |
+| `--atoms` | `1` | 1 = the .clc children are localized too; 0 = clusters only [FK_MORPHO_ATOMS; default 1] |
 | `--audit` | `1` | 1 = write the audit table of the fits [FK_MORPHO_AUDIT; default 1] |
 | `--clu` | `1` | 1 = also write the sort by place, <base>.clu.<method>.<g>.morpho, and its intersection with the sort, .morpho-<stage> (each with .clc/.clp) [FK_MORPHO_CLU; default 1] |
 | `--clu-tol` | `15.0` | atoms fitted within this distance are one place (um) [FK_MORPHO_CLU_TOL; default 15.0] |
@@ -3669,7 +3669,7 @@ Positional: `base`, `elec`
 | `--range` | `40.0` | largest shift tried, um [FK_MORPHO_DRIFT_RANGE; default 40.0] |
 ### `fiber-morpho`
 
-Morphology modelling experiments, as sub-commands; each writes an `.npz` beside its report.  Sub-commands and their
+Morphology modeling experiments, as sub-commands; each writes an `.npz` beside its report.  Sub-commands and their
 flags: [morphology.md](morphology.md#sub-commands) and `fiber-morpho <sub-command> -h`; `identify` compares
 probe geometries ([morphology.md](morphology.md#what-a-probe-can-resolve-fiber-morpho-identify)).
 

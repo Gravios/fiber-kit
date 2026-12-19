@@ -78,7 +78,7 @@ def render_default(node, consts, action):
 
 # ── introspection: capture the REAL parser ───────────────────────────────────
 # The AST reader below cannot see a flag whose name is built at runtime, and it
-# has to re-implement argparse behaviour (shared add_*_args helpers,
+# has to re-implement argparse behavior (shared add_*_args helpers,
 # BooleanOptionalAction's --no-X twin, defaults that are module constants) --
 # every one of which was a bug found by diffing its output against the doc.
 #

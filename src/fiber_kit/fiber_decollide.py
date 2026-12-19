@@ -100,7 +100,7 @@ def decollide_spikes(raw_waves, res_times, clu_ids, sel, decomp, raw_templates):
             out_w.append(raw_waves[i]); continue
         T1 = np.asarray(raw_templates[k1], float); T2 = np.asarray(raw_templates[k2], float)
         c = raw_waves[i]
-        clean1 = c - a2 * _roll0(T2, t2)            # cell k1 (reference frame, centred)
+        clean1 = c - a2 * _roll0(T2, t2)            # cell k1 (reference frame, centered)
         clean2 = _roll0(c - a1 * _roll0(T1, t1), -t2)  # cell k2, recentred on its own peak
         det = int(res_times[i])
         out_t.append(det + t1); out_c.append(k1); out_w.append(clean1)
@@ -244,7 +244,7 @@ def write_eap_membership(base, elec, *, parent_tag, n_spikes, manifest,
     there but not valid, which is kept rather than overwritten, as in Klusters).
 
     A manifest row whose k1 or k2 is negative names no unit there and writes no
-    cell for it (fiber-unmix: a spike explained by ONE unit, or by a neighbour
+    cell for it (fiber-unmix: a spike explained by ONE unit, or by a neighbor
     only).  `own` = (rows, units), two equal-length integer arrays: each of those
     spike rows holds its own unit's class at offset 0 (fiber-unmix's mask of the
     spikes that needed no explaining); written before the manifest rows.
@@ -390,7 +390,7 @@ def decollide_from_decomposition(base, elec, *, nsamp, nch, sel, decomp, tag,
 # given variant's .spk space -- that variant's collision window minus that
 # variant's scaled, shifted partner template -- yields the constituent's waveform
 # in that variant.  So the stage carries new units' .spk AND .fet in every
-# method: run the SAME decomposition once per variant, then featurise each with
+# method: run the SAME decomposition once per variant, then featurize each with
 # that variant's PCA basis.  res/clu/manifest are shared (one physical spike set).
 
 def _variant_templates(base, elec, nsamp, nch, clu_ids, variant, parent_tag, min_tmpl):

@@ -6,7 +6,7 @@ cluster M (a "messy" unit, really A), the .cli marks A and B good and M messy, a
 
 Checked, without a net: the quality dot is Klusters' (waveformquality.h) -- 0 for a unit whose spikes
 differ from their median by the background only, larger for two cells in one cluster, NaN under 30
-spikes, the colours at the default thresholds; read_cli reads the .cli (comments, other groups, a v1
+spikes, the colors at the default thresholds; read_cli reads the .cli (comments, other groups, a v1
 row); curation() gives train / explain / untouched from marks, ids, the dot and --explain-rest, a
 mark wins over the dot, and it refuses a unit both training and explained, an unknown id, a quality
 filter with no .cli, and nothing left to train; the command with --train-dot writes each unit's role,
@@ -75,7 +75,7 @@ def main():
             / (np.median(w[:, 4:36], 0) ** 2).sum())
     check("the dot: the header's formula (edge = a tenth of the window, background per channel)",
           np.isclose(fc.residual_variance(w), want))
-    check("the dot's colours at Klusters' defaults",
+    check("the dot's colors at Klusters' defaults",
           [fc.dot_colour(x) for x in (-0.01, 0.119, 0.12, 0.3, 0.52, float("nan"))]
           == ["green", "green", "yellow", "orange", "red", ""])
 
@@ -142,7 +142,7 @@ def main():
     cores = [(c0, c1) for c0, c1, _, _ in ov]
     check("block_windows with a step: the cores tile the recording in steps, each inside its window",
           cores == [(i * 100, (i + 1) * 100) for i in range(10)] and all(lo <= c0 and c1 <= hi for c0, c1, lo, hi in ov))
-    check("block_windows: every window is the full length, centred on its core away from the ends, "
+    check("block_windows: every window is the full length, centered on its core away from the ends, "
           "shifted inward at them",
           all(hi - lo == 300 for _, _, lo, hi in ov) and ov[4][2:] == (300, 600) and ov[0][2:] == (0, 300)
           and ov[-1][2:] == (700, 1000))
@@ -150,9 +150,9 @@ def main():
     centre = np.array([(lo + hi) / 2 for _, _, lo, hi in ov])
     own = np.array([next(i for i, (c0, c1, _, _) in enumerate(ov) if c0 <= x < c1) for x in t])
     mid = (t >= 150) & (t < 850)
-    check("away from the ends a detection's net is the one centred nearest it (within half a step)",
+    check("away from the ends a detection's net is the one centered nearest it (within half a step)",
           (np.abs(centre[own] - t)[mid] <= 50).all())
-    check("NEGATIVE CONTROL: without overlap a detection can sit half a block from its net's centre",
+    check("NEGATIVE CONTROL: without overlap a detection can sit half a block from its net's center",
           max(abs((lo + hi) / 2 - x) for x in t for c0, c1, lo, hi in fc.block_windows(1000, 300) if c0 <= x < c1) >= 140)
 
     # ---- a curated input: stale doubtful entries, and its own child layer ------------------------------

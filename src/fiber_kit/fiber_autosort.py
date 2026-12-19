@@ -24,7 +24,7 @@ As a plan step (0.139.0): after fiber-lowmix in the `cluster` profile, fc_cluste
 fc_cluster_lowmix_autosort; the FK_AUTOSORT_* knobs set its flags' defaults.
 
 Speed (0.138.0): moving the spikes by the sub-sample shifts is one matrix product (the Fourier shift of the
-mirror-padded window applied to unit impulses once), the pair comparisons are vectorised one group against
+mirror-padded window applied to unit impulses once), the pair comparisons are vectorized one group against
 all, and the pair table is an array: 14 s instead of 65 s for 421 clusters on one core, the same groups.
 --jobs spreads the first realignment of every cluster over processes; --gpu realigns on CuPy.
 
@@ -85,7 +85,7 @@ def shift_matrix(ns, shifts, lo, hi):
 def shifted(W, shifts, centre, half, xp=np):
     """W (n, nsamp, nchan) -> (nshift, n, 2*half+1, nchan): each spike moved by every shift (samples,
     sub-sample by the Fourier shift on the mirror-padded window), the baseline (the window's first 3
-    samples) subtracted, cut to centre +- half.  xp: numpy, or CuPy for the GPU (backend.xp())."""
+    samples) subtracted, cut to center +- half.  xp: numpy, or CuPy for the GPU (backend.xp())."""
     W = xp.asarray(np.asarray(W), dtype=xp.float64)
     W = W - W[:, :3].mean(1, keepdims=True)
     K = xp.asarray(shift_matrix(W.shape[1], shifts, centre - half, centre + half + 1))
@@ -325,7 +325,7 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
 
     def sample(r):
         return np.sort(rng.choice(r, max_spikes, replace=False)) if len(r) > max_spikes else r
-    # the window centre: the median trough sample of the units' deepest channel
+    # the window center: the median trough sample of the units' deepest channel
     tr = []
     for c in cand:
         m = np.median(np.asarray(spk[sample(rows_of[c])[:500]], np.float64), 0)

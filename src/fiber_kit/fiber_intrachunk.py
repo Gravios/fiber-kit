@@ -14,7 +14,7 @@
 #  Matching space is STDERIV — the space the sort ran in (raw .spk is only for the
 #  monopole position inverse in fiber-cpos, not for shape).  Three signals, all from
 #  fiber_geometry, after mutual-centering the templates:
-#    1. template cosine        >= cos_thr (0.85)  — shape; energy-invariant once centred.
+#    1. template cosine        >= cos_thr (0.85)  — shape; energy-invariant once centered.
 #    2. inter-channel offsets  RMS <= off_thr (1.0) — the drift-robust differentiator:
 #                              separates same depth-but-different units where cosine
 #                              alone overlaps (same-unit ~0.4 vs different ~1.15).
@@ -23,12 +23,12 @@
 #                              here; the full x0,y0,z0,A fingerprint is fiber_link's job).
 #  Grouping is COMPLETE-LINKAGE (a fragment joins a unit only if it agrees with EVERY
 #  member, not just one) — the anti-chaining guard that stops an energy ladder from
-#  walking into a neighbour.
+#  walking into a neighbor.
 #
 #  Validated on real g5 (sirotaA-jg-000005-20120312, 350 min, 30 chunks): 4781
 #  fragments -> 1706 per-chunk units; curated over-splits 343-347 and 553/557 each
 #  collapse to one (488, the bent energy-extreme, links at cosine 0.94-0.98 once
-#  centred — it was a time-shift, not a shape difference); largest units <=44 frags,
+#  centered — it was a time-shift, not a shape difference); largest units <=44 frags,
 #  depth span <=34um, A span <=3x, max internal offset <=0.84 (coherent, not over-
 #  merged).  Same neuron in different chunks keeps DIFFERENT ids here by design.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -59,7 +59,7 @@ except ImportError:
 # cfiber shape gate: affine-invariant (rotation+scale+translation invariant) Fourier
 # descriptors of the per-cluster template's complex channel-loop.  Used by gate='cfiber'
 # as the SHAPE term in place of mutual-centred template cosine — invariant by construction
-# rather than only after centring, so it merges cross-energy-band fragments (the bent
+# rather than only after centering, so it merges cross-energy-band fragments (the bent
 # energy-extreme case) without loosening anything.  Offset + depth gates still apply.
 _CFIBER_MODES = (2, 3, 4, -1, -2, -3)
 _CFIBER_PRE, _CFIBER_POST = 10, 12
@@ -87,7 +87,7 @@ DEFAULT_OFF_CEIL = 2.0    #   (None -> flat off_thr).  See _off_thr_eff / the g5
 DEFAULT_DEPTH_GATE = 35.0   # um; the energy ladder's depth spread (spatial fiber)
 DEFAULT_MIN_N = 12          # fragments below this are too noisy to sign reliably
 _SIG_CAP_DEFAULT = None     # --sig-cap: subsample spikes for the MEAN template (memory) if set;
-                            #   None = use every spike (original behaviour, unchanged for the giants)
+                            #   None = use every spike (original behavior, unchanged for the giants)
 
 
 def _offset_rms(o1, o2):
@@ -153,7 +153,7 @@ def build_signatures(spkD, clu, t_mid_s, pos, *, chunk_min=12.0, min_n=DEFAULT_M
     feats    : if 'wave', also attach a per-cluster sample of up to feat_n spikes
                projected onto a global PCA(feat_dim) of the stderiv waveforms, for the
                kernel two-sample co-gate (group_intrachunk gate='mmd'/'kcov').  Default
-               None keeps the old behaviour (cosine gate only).
+               None keeps the old behavior (cosine gate only).
 
     Returns a dict of per-cluster arrays keyed by cluster id order in `ids`:
       ids, template (nclu,nsamp,nchan, mutual-centred mean), offset (nclu,nchan),
@@ -412,7 +412,7 @@ def group_intrachunk(sig, *, cos_thr=DEFAULT_COS_THR, off_thr=DEFAULT_OFF_THR,
 
 def _ccg_refrac(ta, tb, sr, win_ms=2.0, base_ms=25.0):
     """Cross-correlogram refractory ratio: count of b-spikes within +-win_ms of each a-spike,
-    normalised by the expectation from the +-base_ms window.  <1 => refractory dip (the union is
+    normalized by the expectation from the +-base_ms window.  <1 => refractory dip (the union is
     consistent with ONE neuron); ~1 flat (independent trains); >1 zero-lag peak.  The TEMPORAL
     admission term: two fragments of one neuron keep a refractory-clean cross-correlogram."""
     if len(ta) == 0 or len(tb) == 0:
@@ -444,7 +444,7 @@ def pre_merge_obvious(sig, *, pre_cos=0.97, off_thr=DEFAULT_OFF_THR, depth_gate=
     partner), so there is no chaining and no clique handling: every collapsed group is a single pair.
     Each candidate is then verified against the variance envelope and the CCG temporal veto, the same
     bar the dynamic edge() applies, so the pre-pass never commits a merge the careful method would
-    reject -- it just front-loads the trivial cases to shrink the node set and stabilise templates
+    reject -- it just front-loads the trivial cases to shrink the node set and stabilize templates
     before merge-time recompute runs.  Commits without recompute (safe because pre_cos is tight).
 
     Returns a dense 0-based label over fragment rows (compose with the agglomeration's label)."""
@@ -528,7 +528,7 @@ def group_intrachunk_dynamic(sig, *, cos_thr=DEFAULT_COS_THR, off_thr=DEFAULT_OF
     the one-shot static-edge complete-linkage in group_intrachunk.  Candidate merges are scored by
     spatial agreement, but every candidate is RE-EVALUATED against the CURRENT (possibly already
     merged) node signatures when popped, and after each merge the merged node's edges to its
-    neighbours are re-scored and re-pushed.  As a node grows its template / variance / spike-train
+    neighbors are re-scored and re-pushed.  As a node grows its template / variance / spike-train
     update, so a once-valid merge can later be rejected -- this is the fix for the static-graph
     over-merge (edges scored once from fragment signatures, never refreshed within a pass).
 
@@ -812,7 +812,7 @@ def group_intrachunk_iter(sig, *, max_iter=5, **kw):
 
 
 def _boundary_sig(waves, sigma=fg.DEFAULT_SMOOTH_SIGMA):
-    """Centred mean template (flattened, unit-norm), inter-channel offsets, and an
+    """Centered mean template (flattened, unit-norm), inter-channel offsets, and an
     energy-weighted channel-centroid depth (geometry-free, channel units) from a small
     boundary-window spike stack.  None if too few spikes to sign."""
     al = fg.mutual_center_spikes(fg.denoise(fl.realign(np.asarray(waves, float)), sigma))
@@ -971,7 +971,7 @@ def _amp_band_partition(newids, child, get_std, top_frac, gap, min_n,
     different cells sit >= 2.3x apart.
 
     Within each unit, anchor atoms (>= min_n spikes) are sorted by log2
-    ceiling and CUT wherever the gap between neighbours exceeds `gap` —
+    ceiling and CUT wherever the gap between neighbors exceeds `gap` —
     banding, not pairwise ratio, because a mixed unit's ceilings form a
     ladder that chains any transitive pairwise test.  Sub-anchor atoms
     attach to the nearest band.  The most populous band keeps the unit id;
@@ -1175,7 +1175,7 @@ def main():
                                              "chunk into units (stderiv cosine + offset + depth).")
     sy.add_session_args(ap, channels=False, ntotal=False, nsamp=False, nchan=False, sr=False)
     ap.add_argument("--probe", nargs="*", default=None,
-                    help="probe file(s) for on-the-fly localisation when no fiber-cpos table exists "
+                    help="probe file(s) for on-the-fly localization when no fiber-cpos table exists "
                          "(else the probe named in <session>.yaml)")
     ap.add_argument("--cpos-method", default="stderiv")
     ap.add_argument("--cpos-stage", default=None,
@@ -1267,7 +1267,7 @@ def main():
         with link (parent owns its merged set of children, unmergeable via FiberHierarchy.split_parent).  intrachunk is per-chunk, so an atom whose
         spikes straddle a chunk boundary is SPLIT into per-chunk children first -- and the child
         key below also carries the FINAL UNIT, so each child sits in exactly one unit even under a
-        per-spike labelling ('ms' linkage, or the consolidation pass) while the source atom remains
+        per-spike labeling ('ms' linkage, or the consolidation pass) while the source atom remains
         recoverable for diagnosis."""
         newids = np.asarray(newids, np.int64)
         if a.amp_band_gap > 0 and hier is not None:
@@ -1333,7 +1333,7 @@ def main():
         # positions are only needed by the signature-based gates (build_signatures); the 'ms'
         # dynamic merge+split path is purely waveform-based and needs none.  Load the fiber-cpos
         # table if it exists; otherwise compute (x0,y0,z0,A) on the fly with the canonical
-        # fiber-cpos localiser so intrachunk can run directly on a sort that never went through the
+        # fiber-cpos localizer so intrachunk can run directly on a sort that never went through the
         # fiber-cpos stage (e.g. the fiber-stochastic triplet), without a precomputed .clusters.npz.
         if os.path.exists(tbl):
             z = np.load(tbl)
@@ -1368,7 +1368,7 @@ def main():
         out_path = nio.session_path(base, "clu", elec, variant=clu_method, tag=out_stage)
         ncl = _emit(out_lab)
         _log(f"merge+split over {len(np.unique(chid)):,} chunks → "
-             f"{len(np.unique(out_lab[out_lab > 1])):,} per-chunk units (per-spike labelling)")
+             f"{len(np.unique(out_lab[out_lab > 1])):,} per-chunk units (per-spike labeling)")
         _log(f"wrote {out_path}   ({ncl:,} clusters incl reserve)")
         return
     if a.linkage == "kk":                                 # MW-cluster then median-residual KlustaKwik, per chunk

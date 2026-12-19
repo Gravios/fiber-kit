@@ -167,7 +167,7 @@ def main():
     stay = float(np.isin(u["kind"][truth["kind"] == fu.PARTIAL], (fu.PARTIAL, fu.UNEXPLAINED)).mean())
     check("unit + unknown cell: >= 85 % stay in the noise", stay >= 0.85)
     r, n = rate(fu.SHADOW, u["k2"] == truth["k2"])
-    print(f"      shadow: {r:.1%} of {n} named `shadow` of the planted neighbour")
+    print(f"      shadow: {r:.1%} of {n} named `shadow` of the planted neighbor")
     check("second detections of a flank: >= 80 % named `shadow` of that unit", r >= 0.80)
 
     # residual add-back: a row with every OTHER placement of the pursuit subtracted in the raw signal

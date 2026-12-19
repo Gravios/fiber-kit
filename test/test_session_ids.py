@@ -1,6 +1,6 @@
 """fiber-session keeps out of Klusters' reserve ids and records where each fiber was written.
 
-0 and 1 are the artefact and noise bins for every later stage (intrachunk reserve=(0, 1), consensus
+0 and 1 are the artifact and noise bins for every later stage (intrachunk reserve=(0, 1), consensus
 parks its quarantine in 1, xcorr-merge and backbone-link read units as clu > 1, anchor-link holds atoms
 0/1 out of the link and folds flat-label-1 spikes into noise).  On a synthetic two-chunk session with
 linking:

@@ -488,7 +488,7 @@ def fit_hybrid_gain(w_method, w_raw, basis, fit="all"):
     `fit` ('all' | 'low' | 'high'): the energy half of the sample the ratio is taken over.  Over
     'all' the ratio is set by the big spikes (the top quartile holds ~4x the per-spike feature
     variance of the bottom one, 0312 g6) and the low three quartiles end up loading more on the
-    derivative block than the nominal share; 'low' equalises the blocks for them instead."""
+    derivative block than the nominal share; 'low' equalizes the blocks for them instead."""
     try:
         from . import fiber_lib as fl
     except ImportError:

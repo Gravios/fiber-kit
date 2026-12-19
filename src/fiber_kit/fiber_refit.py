@@ -7,7 +7,7 @@ stale: they describe the old automatic grouping.  fiber-refit rebuilds them from
 taking the curator's grouping as FINAL (identity grouping -- it never re-merges or re-splits).
 
 For each curated unit it rebuilds a signature PER CHUNK (so drift is still tracked), reusing the exact
-modelling fiber-intrachunk uses (mutual-centred mean template, inter-channel offsets, amplitude, optional
+modeling fiber-intrachunk uses (mutual-centred mean template, inter-channel offsets, amplitude, optional
 cfiber shape descriptor) and the monopole positions from fiber-cpos.  The result is a refreshed
 <...>.units.npz keyed on the curated units, ready for fiber-link / fiber-drift / fiber-qc.
 

@@ -25,7 +25,7 @@ The cluster's score is the maximum over those channels.  A clean cluster sits ne
 
 The line needs no curation: it is the --fit-quantile (0.25) QUANTILE REGRESSION of median D^2 on A^2 over
 every cluster's channels -- the lower envelope, because contamination only ever raises D.  A least-squares
-fit with a symmetric 3-MAD clip (--fit clip, the 0.53.0 behaviour) follows the bulk instead, so it is
+fit with a symmetric 3-MAD clip (--fit clip, the 0.53.0 behavior) follows the bulk instead, so it is
 dragged up when most clusters are dirty or small (g7 0312 merged sort of minutes 168-352 with clusters
 down to 15 spikes: excess 0.074/SD, against 0.041 on the fiber-session sort) and then stops flagging.
 Or fix the line with --line D0SQ,K.

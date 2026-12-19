@@ -15,7 +15,7 @@
 #  Output: <base>.fibers.<method>.<elec>  (npz; one row per (chunk, cluster),
 #  gid = cluster id).  Adds `resid_frame_med`: the median residual energy of a
 #  cluster's spikes to its own mean template WITHIN the masked spike frame (raw,
-#  whitener-free) — the cluster-tightness signal used for link prioritisation.
+#  whitener-free) — the cluster-tightness signal used for link prioritization.
 # ─────────────────────────────────────────────────────────────────────────────
 import argparse, time
 import numpy as np

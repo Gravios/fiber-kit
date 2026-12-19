@@ -11,7 +11,7 @@ Synthetic session, two groups of four channels, 32552 Hz, 60 s of white noise (s
 Checks:
   * unit 2 carries signal on group 2 (two_shank), on channel 4 and not on 5-7, and keeps its spikes
     for group 2 except those near unrelated detections (~9 %): its own detections there are the
-    same spike, not a neighbour;
+    same spike, not a neighbor;
   * without isolation (--isolate-ms 0) the locked cell makes unit 3 look two-shank -- the shifted
     control cannot remove it; with isolation (default) it is gone and unit 3 is one-shank;
   * the control fraction on the peak channel is small (the unit's own spike is not in the control);

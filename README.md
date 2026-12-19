@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.152.0-orange)
+![version](https://img.shields.io/badge/version-0.153.0-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -341,7 +341,7 @@ Bridges may refuse, so genuine discontinuities are preserved.
 ![hybrid linker](docs/linking/hybrid_linker.png)
 
 *Synthetic coherent-drift validation (`docs/linking/hybrid_linker_prototype.py`).
-Dots are per-chunk fibers coloured by true unit; grey lines are final global
+Dots are per-chunk fibers colored by true unit; gray lines are final global
 tracks; green = a continuity bridge between the same unit, red dashed = a wrong
 cross-identity bridge. The sparse unit (~0.045 Hz) fails overlap and fragments
 into 8 pieces; continuity stitches it back to one. Unit X vanishes at chunk 3 and
@@ -370,7 +370,7 @@ and `fiber-view-tour`, fed by the `<base>.bundles.<group>.npz` written by
 ![templates](docs/fiber-view/templates.png)
 
 *Real data (g5 clusters 343, 33). For each fiber (row block) and channel, x = time
-(samples), y = position along the fiber (low→high energy), colour = amplitude;
+(samples), y = position along the fiber (low→high energy), color = amplitude;
 each row is the interpolated template `r·d(r)`. A single-cell fiber (343) is
 vertically uniform — the footprint only scales with energy — while a multi-cell
 footprint (33, bend ~100°) visibly morphs down the fiber.*
@@ -401,7 +401,7 @@ bend — pair it with the template montage.*
 ![bundle](docs/fiber-view/bundle_drift_sheet.png)
 
 *Synthetic, known drift. A bundle is one global fiber's per-chunk trajectories in
-a shared frame, coloured by time; the transparent sheet is lofted between
+a shared frame, colored by time; the transparent sheet is lofted between
 consecutive chunks. Left: a stable unit collapses to a thin ribbon. Right: a
 drifting unit sweeps a broad sheet from chunk 0 (purple) to chunk N (yellow).
 Squares = low-energy start, dots = high-energy tip. In `fiber-view-gui` this is
@@ -414,7 +414,7 @@ sliders that mix the top-K PCs into the three display axes.*
 
 *Synthetic. Guided projection pursuit: a smooth path through the shared PC space
 of the selected bundles, visiting the projections that best expose between-bundle
-separation + drift (`tr(PᵀCP)`), camera slowly spinning. Each colour is a bundle;
+separation + drift (`tr(PᵀCP)`), camera slowly spinning. Each color is a bundle;
 chunks shade by time. Writes `.gif`, or `.mp4` if ffmpeg is present.*
 
 > The bundle, drift-sheet, and tour figures above are **synthetic** with injected
@@ -433,7 +433,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | command | what it does |
 |---|---|
 | `fiber-session` | Cluster a session group into fibers. |
-| `fiber-session-multishank` | Sort several spike groups (shanks) together as one new spike group: adds the super group to the session YAML (backed up once), merges the groups' spike times and waveforms, and runs `fiber-session` on it, so a unit between two shanks keeps the part of its footprint on the neighbour. `--groups 6,7 [-- <fiber-session args>]`. |
+| `fiber-session-multishank` | Sort several spike groups (shanks) together as one new spike group: adds the super group to the session YAML (backed up once), merges the groups' spike times and waveforms, and runs `fiber-session` on it, so a unit between two shanks keeps the part of its footprint on the neighbor. `--groups 6,7 [-- <fiber-session args>]`. |
 | `fiber-stochastic` | Ensemble fibering by resampling: a diagnostic of how stable a sort is (not a pipeline stage). |
 | `fiber-raw-vs-stderiv` | Raw .fil vs stderiv discrimination of the original fibers. |
 | `fiber-chan-svd` | Per-channel SVD/PCA of cluster mean templates: which channels are invariant vs vary across the clusters (a merge/curation aid). |
@@ -446,7 +446,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-cpos` | Write a per-spike cluster-position sidecar (.cpos) by localizing each cluster's median RAW template (monopole+dipole). |
 | `fiber-decollide` | Write collisions resolved by matching pursuit back to a derived stage. |
 | `fiber-envelope` | Collision-robust per-unit variance envelope sigma(t,c) (noise floor from off-spike windows + amplitude + jitter + robust excess) and near-collision ... |
-| `fiber-consensus` | Resampled-t-SNE consensus over a neighbourhood of similar clusters (the ones a curator would lasso together): many t-SNE runs of random subsets in ... |
+| `fiber-consensus` | Resampled-t-SNE consensus over a neighborhood of similar clusters (the ones a curator would lasso together): many t-SNE runs of random subsets in ... |
 | `fiber-lowmix` | Split low-amplitude units that are mixtures of sources; return the parts that copy existing units. |
 | `fiber-clean` | Separate the clean part of a sort: Klusters' core cut per cluster and the quality value of what is left; cut-off spikes (a cluster per source), dirty clusters and clusters left too small stay clusters, listed as doubtful for the merge, fiber-unmix and the hierarchy step (flat `.clu` + report + doubtful list). |
 | `fiber-autoclean` | The curator's clean-up of messy children: spikes with a zero channel go to cluster 0; every child (or cluster) with a red quality value gets Klusters' core cut and residual-outlier strip, the pieces becoming new children of the same cluster. |
@@ -456,7 +456,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-collide` | The collisions inside kept clusters: every spike of every unit fitted as its unit (local median template and the unit's own modes of variation) plus another unit at a lag of up to ±10 samples; accepted against a null (the residual played backwards). Writes a stage with the `.eap` naming the partner at its lag, the `.spkc` with it subtracted, and a table with found vs independent-firing counts per pair. Uses the drift table when there is one. |
 | `fiber-morpho-drift` | The shank's drift along its axis from the units `fiber-morpho-localize` placed, as a plan stage (`.morpho-drift.<method>.<g>.<in>.tsv`, with the sites for `fiber-autosort --drift`). |
 | `fiber-autosort` | Group the small fragments of a sort whose median waveforms agree where the spike is: each realigned to its own median (sub-sample shifts) and pruned, merged greedily while the relative difference stays under `--thr`; a channel outside the comparison that differs vetoes a merge. Stage `<in>_autosort` (+ `.clc/.clp`), or a Klusters plugin (`fiber-autosort.yaml`) on the selected clusters, which come back as children of their groups. |
-| `fiber-unmix` | Explain the noise cluster's and the doubtful clusters' spikes on the `.fil` as kept units and their sums: one unit, a collision of two, a neighbour's flank, a unit plus a remainder, or nothing known. Kept spikes are a mask; writes a flat `.clu`, a manifest and the `.eap` membership (synthetic recordings only so far). |
+| `fiber-unmix` | Explain the noise cluster's and the doubtful clusters' spikes on the `.fil` as kept units and their sums: one unit, a collision of two, a neighbor's flank, a unit plus a remainder, or nothing known. Kept spikes are a mask; writes a flat `.clu`, a manifest and the `.eap` membership (synthetic recordings only so far). |
 | `fiber-cnn` | The same question as `fiber-unmix` (which kept units, at which lags, make up each noise or doubtful detection), answered by a small 1-D CNN trained per block on sums of the block's own clean spikes (real noise windows, 0–3 spikes at random lags, sub-sample shifts, amplitude jitter). An answer counts only when subtracting the units it names leaves a residual within the `--resid-q` quantile of a kept spike's own, which keeps a unit the net never saw from being named as the nearest one it knows. One, collision, shadow or unexplained per detection; flat `.clu` + `.cnn.<method>.<g>.<out>.tsv`, and (`--children 1`, default) `<out>_h`: every explained spike under one collision cluster, a child per kind and unit. On a curated stage, `--train-dot green` / `--train-quality good` train on the good units only and `--explain-quality messy` / `--explain-rest` explain the messy ones; `--auto-quality` needs no marks (green trains, the rest is explained). Needs `fiber-kit[cnn]` (JAX on the CPU) or `fiber-kit[cnn-gpu]` (CUDA 13; `cnn-gpu-cuda12` for CUDA 12). Not in `all`. |
 | `fiber-rounds` | Cleaning rounds (neurosuite-3's two-round cleaning), run on round 2's signal base. `--do assign`: each spike round 2 found is given to one of round 1's curated units (same id) when fiber-cnn's net (or, without JAX, the nearest template) names it and the residual is as small as a held-out round-1 spike's own; a refractory guard and a per-unit cap keep residues of the subtraction and over-absorbing units out. The rest keep their round-2 cluster. `<r2>.clu.<method>.<g>.r1` + a manifest. `--do merge`: both curated rounds as one sort on round 1's base, stage `rounds` (`.res .clu .spk .fet .rnd`). The `rounds` profile runs it alone (`FK_ROUNDS_*`). Not in `all`. |
 | `fiber-unmix-children` | A `fiber-unmix` stage as a hierarchical session (`.clu` + `.clc` + `.clp`): every one-unit spike under the unit it was named for, as a child of its own beside the unit's spikes. `fiber-unmix --children 1` runs it. |
@@ -488,7 +488,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-rdr` | Per-cluster contamination score from the RMS of the residual's temporal derivative (a QC table). |
 | `fiber-bench` | Run, score and compare pipeline-parameter variants under a config hash. |
 | `fiber-tune` | Search a plan's knobs against a ground truth on a subset of chunks (coordinate search on fiber-bench), then confirm the best with the full plan. |
-| `fiber-profile` | Sample a command (or a running job) with py-spy, pool workers included, and summarise where the time goes: imports, waiting, pickling, computing by package and function. |
+| `fiber-profile` | Sample a command (or a running job) with py-spy, pool workers included, and summarize where the time goes: imports, waiting, pickling, computing by package and function. |
 | `fiber-footprint` | Each unit's average waveform on every channel of the probe, less co-firing (isolation from other detections, shifted-time control); which shanks carry the unit. See docs/footprint.md. |
 | `fiber-gt-review` | Where a sort and a curated ground truth disagree, with waveform and refractory evidence for which one is wrong; a TSV and a review .clu to step through in Klusters. |
 | `fiber-defrag` | De-fragment an over-clustered sort: reunite a neuron's drift/amplitude fragments by mutual-nearest-neighbour template merging, gated by cosine AND ... |
@@ -500,7 +500,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-qc` | Per-group QC report (rate, ISI violation, SNR, amplitude, presence) rendered as an interactive HoloViz/Bokeh HTML, with a metrics CSV. |
 | `fiber-plan-lint` | Statically check plans: stage names, tag wiring, cycles, unknown or mistyped param flags. |
 | `fk` | Plan steps by name (`fk list`, `fk run <elec> <step>...`, `fk run --profile best`), a session's named configs (`fk run <elec> <profile>` reads `<session>[-<lineage>].fk.<profile>.yaml`, since 0.128.0), the config profiles (`fk list profiles`, `fk set config --profile best`), sub-sessions of chosen clusters for a plan to run on (`fk subsession`, `fk run --session --final-clu`), the Klusters plugin descriptor (`fk install klusters-plugin`), the GPU builds that match the machine's NVIDIA driver (`fk install gpu`) the stages of a session (`fk ls`, `fk copy OLD NEW`, `fk diff A B -g G`, `fk clean TAG`, since 0.142.0), a group's plan progress (`fk status G`), the knobs (`fk knob NAME`) and the installation (`fk doctor`, since 0.143.0), every stage as `fk <stage> ...` with `fk help [topic]` (since 0.144.0), `fk version` and `--json` on every listing, following the shared [cli-lexicon](https://github.com/Gravios/cli-lexicon) (since 0.145.0), and tab completion for fk and every fiber-* command, generated from their parsers, with groups, sessions, methods, stage tags, plan steps, profiles and knobs from the session folder (`fk install completion` since 0.147.0, before it `fk completion install`; since 0.141.0; PowerShell on Windows since 0.146.0). |
-| `fiber-view` | Visualise fibers: template montages, a 3-D manifold of local fiber curves, and ISI/geometry panels. |
+| `fiber-view` | Visualize fibers: template montages, a 3-D manifold of local fiber curves, and ISI/geometry panels. |
 | `fiber-view-gui` | A standalone, rotatable bundle viewer. |
 | `fiber-view-tour` | Interesting-projection tour video of the fibers. |
 | `fiber-plan-edit` | Qt editor for pipeline plans. |
@@ -508,7 +508,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-kit-init` | Write a shipped config profile (`--profile base\|exp\|best`) as `<session>[-<lineage>].fk.<profile>.yaml` in a session folder, else as fiber-kit.yaml; the same as `fk set config`. |
 | `fiber-clu-header` | Check or repair the header of .clu/.clc/.clp files (the number of distinct ids); repairs the chunk-run files of 0.56.0-0.57.2 that Klusters refuses. |
 | `fiber-pcatree` | The tree of local PCA spaces of a clustering (`.pct`): `record` adds a plan step's nodes (fiber-pipeline runs it after every step), `show` lists a tree's nodes. Klusters moves through the same tree. See docs/pipeline.md. |
-| `fiber-morpho` | Morphology modelling experiments (sub-commands; each writes an .npz beside its report), including `identify`: what a probe geometry (Buzsaki64, Neuropixels 2.0 four-shank) can resolve about a cell. |
+| `fiber-morpho` | Morphology modeling experiments (sub-commands; each writes an .npz beside its report), including `identify`: what a probe geometry (Buzsaki64, Neuropixels 2.0 four-shank) can resolve about a cell. |
 | `fiber-morpho-fetch` | Acquire, validate and record the provenance of neuron reconstructions. |
 | `fiber-morpho-localize` | Pipeline stage of `fiber-morpho localize`: a position per cluster and atom of a sort, fitted from a package of reconstructions held to its contract. Writes `<base>.fk-cpos.<method>.<g>.<tag>`, and (`FK_MORPHO_CLU`, 0.129.0) the sort by place `<base>.clu.<method>.<g>.morpho` and its intersection with the sort `.morpho-<tag>`, each with `.clc/.clp`. In the `morpho` profile. |
 | `fiber-morpho-pack` | Pipeline stage of `fiber-morpho pack`: the layer packed with cells around the sorted units; how many cells are missing at each noise level. Writes `<base>.morpho-pack.<method>.<g>.<tag>.tsv`; no `.clu`. In the `morpho` profile. |

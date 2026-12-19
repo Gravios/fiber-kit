@@ -1,7 +1,7 @@
 # ════════════════════════════════════════════════════════════════════════════
 #  fiber_reject.py — outlier spike reassignment as a pipeline step.
 #
-#  An over-split fragment carries a few spikes that belong to a neighbouring unit (or to
+#  An over-split fragment carries a few spikes that belong to a neighboring unit (or to
 #  noise).  Those contaminants drag every per-cluster statistic — the localized position
 #  most visibly (see _pca_profile's median fix), but also templates and signatures.  This
 #  step flags, per cluster, the spikes whose feature vector is a robust outlier of the
@@ -10,7 +10,7 @@
 #
 #  Features = the .pca scores (nCh*nComp), i.e. exactly the standard .fet the sort used (read
 #  the basis with fiber_pca.read_pca and project the .spk; equals the on-disk .fet scores).
-#  Distance is a robust diagonal Mahalanobis: per-cluster median centre and 1.4826*MAD scale,
+#  Distance is a robust diagonal Mahalanobis: per-cluster median center and 1.4826*MAD scale,
 #  so the gate is a chi^2 quantile on the standardized squared distance.
 #
 #  PROTOTYPE: single pass, diagonal (per-dim) scale, amplitude/standard feature space by
@@ -33,7 +33,7 @@ def spike_features(spk, basis):
 
 
 def _models(labels, fet, ids, min_n, shrink, support_fraction=0.75, robust=True):
-    """Per-cluster centre + inverse covariance.  By default a ROBUST (Minimum Covariance
+    """Per-cluster center + inverse covariance.  By default a ROBUST (Minimum Covariance
     Determinant) estimate: a plain covariance is inflated by the very contaminants we want to
     flag (masking — validated: ~9% recovery with np.cov vs ~95% with MCD), because the outliers
     enter the scatter.  MCD fits the covariance of the clean core, so contaminants fall outside
@@ -60,7 +60,7 @@ def _models(labels, fet, ids, min_n, shrink, support_fraction=0.75, robust=True)
                 mu, C = m.location_, m.covariance_
             except Exception:
                 mu = C = None
-        if mu is None:                                       # fallback: median centre + empirical cov
+        if mu is None:                                       # fallback: median center + empirical cov
             mu = np.median(X, 0); C = np.cov(X - mu, rowvar=False)
             if C.ndim == 0:
                 C = np.array([[float(C)]])

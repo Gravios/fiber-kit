@@ -25,7 +25,7 @@ the package:
     cluster-morpho  fiber-kit-cluster-morpho.yaml  the energy-band profile with the morphology in it: the
                                  cluster profile's steps, the drift measured from the first sort's placed units
                                  (fiber-morpho-localize + fiber-morpho-drift on fc_cluster) and used by
-                                 fiber-autosort, then the final sort localised and packed
+                                 fiber-autosort, then the final sort localized and packed
     morpho  fiber-kit-morpho.yaml  the morphology profile: fiber-morpho-localize, then fiber-morpho-pack, on a
                                  finished sort (where the cells sit, from packages of reconstructions held to
                                  their contracts, and how many cells are missing at each noise level; no .clu)

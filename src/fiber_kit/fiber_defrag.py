@@ -116,7 +116,7 @@ def defrag(templates, counts, peak, nchan, *, cos_thr=COS_THR, smax=SMAX,
     active = set(T)
     for rnd in range(max_rounds):
         al = sorted(active)
-        # vectorised best-partner: cosine matrix over baseline-subtracted, L2-normalised templates
+        # vectorized best-partner: cosine matrix over baseline-subtracted, L2-normalised templates
         M = np.stack([(T[i] - T[i][:6].mean(0)).ravel() for i in al])
         M /= (np.linalg.norm(M, axis=1, keepdims=True) + 1e-12)
         Cmat = M @ M.T
@@ -134,7 +134,7 @@ def defrag(templates, counts, peak, nchan, *, cos_thr=COS_THR, smax=SMAX,
             b, cs = best[a]
             if b is None or b in used or cs < cos_thr:
                 continue
-            if best[b][0] != a:                                  # mutual nearest neighbour only
+            if best[b][0] != a:                                  # mutual nearest neighbor only
                 continue
             if warp_stretch(T[a], T[b], peak) > smax:            # width mismatch -> distinct cell
                 continue

@@ -256,7 +256,7 @@ def target(cuda):
 
 
 def installed():
-    """{normalised distribution name: version} of this interpreter's environment."""
+    """{normalized distribution name: version} of this interpreter's environment."""
     out = {}
     for d in md.distributions():
         name = (d.metadata.get("Name") or "").lower().replace("_", "-")

@@ -51,7 +51,7 @@
 # realign step and FK_SESSION_REALIGN forced off (search_realign: false); confirm-base.yaml interleaves
 # realign-1/-2/-3 and turns the end-of-run commit back on.  The realign is LABEL-CONDITIONED -- every
 # spike is rolled onto the template of whatever cluster currently holds it -- so it is not a fixed
-# pre-processing step but a function of the labelling the knob under test produced:
+# pre-processing step but a function of the labeling the knob under test produced:
 #   * 89.2 % of spikes get a nonzero committed integer shift (mean -0.85, sd 1.86, max |21| on a
 #     42-sample window); FK_REALIGN_MIN_SCORE 0.10 (the curator's setting, not Klusters' 0.70) leaves
 #     the gate effectively open, and FK_REALIGN_MAX_SHIFT "" allows +-10 per pass, accumulating;
@@ -83,7 +83,7 @@
 # plain 0.345, core truth 0.391 vs 0.359); `start:` is now that winner, and the hybrid stage keeps only the
 # on/off control (last).  The full-plan confirm found the margin undone by psame's dbic on realigned windows
 # (fixed in 0.67.12, FK_PSAME_ALIGN_PAIRS); confirm again after it.  NEW, searched FIRST: Block N, the
-# neighbourhood re-cluster (FK_SESSION_NEIGH_*; 0312 g6 chunks 0-1: 0.582 -> 0.600 (1 pass) -> 0.609 (2),
+# neighborhood re-cluster (FK_SESSION_NEIGH_*; 0312 g6 chunks 0-1: 0.582 -> 0.600 (1 pass) -> 0.609 (2),
 # int_acc 0.509 -> 0.568, ARI 0.564 -> 0.654, no unit worse), and the rkk die-out retry
 # (FK_SESSION_RKK_PTS_PER_START; a group of <= ~120 spikes gets no cluster at all from the start at
 # --rkk-max, and a 12-min chunk holds 144 spikes of a 0.2 Hz unit).  Both re-sort the chunks per value.
@@ -143,7 +143,7 @@ stages:
       # search_realign: false every value here is a no-op.  That is the FEAT_HYBRID / NEIGH_PASSES trap
       # a third time; it is why the two arrived together.
       FK_REALIGN_MIN_SCORE:        [0.10, 0.70, 0.40]          # leave a spike where it is if its best
-                                                              #   normalised xcorr to its cluster's template
+                                                              #   normalized xcorr to its cluster's template
                                                               #   is below this.  0.10 = the curator's
                                                               #   Klusters setting (the start), 0.70 =
                                                               #   Klusters' factory default.  First-pass
@@ -171,8 +171,8 @@ stages:
       # shape as the hybrid stage, for the same reason.  In the 2026-11-14 run PASSES was first, 1 and 2 both
       # lost to the start, and coordinate ascent then searched K and COS with PASSES at 0: five trials, five
       # no-ops (identical metrics), so K / COS are still unmeasured.
-      FK_SESSION_NEIGH_K:          [2, 3, 4]                  # neighbours drawn per seed cluster (1..K)
-      FK_SESSION_NEIGH_COS:        [0.6, 0.7, 0.8]            # who counts as a neighbour
+      FK_SESSION_NEIGH_K:          [2, 3, 4]                  # neighbors drawn per seed cluster (1..K)
+      FK_SESSION_NEIGH_COS:        [0.6, 0.7, 0.8]            # who counts as a neighbor
       FK_SESSION_RKK_PTS_PER_START: [0, 21]                   # retry a died-out start with K capped at N // 21;
                                                               #   a no-op on 0316 chunks 2-3 (CHUNK_MIN 18 -> no
                                                               #   group small enough for the start to die out)

@@ -13,7 +13,7 @@
 #  This module does NOT change the production path.  It reuses the real per-chunk
 #  worker (_init_chunk_worker / _process_chunk from fiber_session — the SAME .fil
 #  whitener + cluster_chunk_fine + fiber_geom), so what it measures is the real
-#  clusterer's behaviour under resampling, not a stand-in.
+#  clusterer's behavior under resampling, not a stand-in.
 #
 #  WHY a diagnostic first (see the sandbox analysis that motivated this):
 #    - Dominance is chunk-dependent: peeling helps only where a few fibers carry
@@ -105,7 +105,7 @@ def _consensus(all_geoms, match_thr, link="average"):
     C_other = np.where(same_draw, -np.inf, C)       # mask self and same-draw pairs
 
     if link == "single":
-        # transitive union-find over pairs above threshold (original behaviour; chains sub-modes)
+        # transitive union-find over pairs above threshold (original behavior; chains sub-modes)
         parent = list(range(m))
 
         def find(x):
@@ -134,7 +134,7 @@ def _consensus(all_geoms, match_thr, link="average"):
         # argmax over the row maxima, O(m); after a merge only row `a`, the rows
         # whose argmax pointed at `a` or `b`, and any row improved by the new column
         # `a` need refreshing.  Measured m^2.8 -> m^2.0, and identical partitions to
-        # the old loop over 96 randomised cases (both linkages, four thresholds).
+        # the old loop over 96 randomized cases (both linkages, four thresholds).
         groups = [[i] for i in range(m)]
         # group-vs-group linkage matrix, seeded from the instance matrix
         G = C_other.copy()
@@ -491,7 +491,7 @@ def _write_cluster_triplet(a, n_spikes, vote_fiber, vote_submode, *, variant="st
     voted = set(sub_of)                       # spikes that got any vote at all
 
     # Purge consensus fibers that own almost nothing.  A fiber holding one or two
-    # spikes after the majority vote is a single-draw artefact, not a unit, and at
+    # spikes after the majority vote is a single-draw artifact, not a unit, and at
     # a strict match threshold the ensemble produces thousands of them -- enough to
     # make the .clu unusable in Klusters.  Their spikes go to NOISE (cluster 0),
     # which is distinct from the not-yet-processed spikes that go to cluster 1, so
@@ -766,7 +766,7 @@ def add_arguments(ap):
                    help="restrict to these chunk indices (default: all) — useful for a quick look")
     g.add_argument("--stochastic-seed", type=int, default=0, help="RNG seed for the draws")
     g.add_argument("--stochastic-jobs", type=int, default=1,
-                   help="parallelise the (independent) resampling draws across this many worker processes "
+                   help="parallelize the (independent) resampling draws across this many worker processes "
                         "(the same per-chunk worker fiber_session uses).  Draws are deterministic regardless "
                         "of job count (per-draw seeds spawned from --stochastic-seed).  1 = serial.")
 

@@ -75,7 +75,7 @@ and a halo of 40 um; phase 0 decides it.
 | fiber-cluster | runs as is on the sorting set | sample knobs (`SHIFT` 6, `REALIGN_MAXLAG` 3) are at 32552 Hz; at 30 kHz they are 8 % shorter in time, kept in samples at first; the energy bands per tile, not per shank |
 | autoclean | as is | none |
 | sparse | as is | `channel_noise` per channel from the tile's own rows |
-| lowmix | as is | the noise snippets are drawn from the tile's rows in the windows no event of the **shank** touches (not only the tile's events), or a neighbour's spike leaks into the noise model; covariance on 8 sorting channels x window is the octrode's size |
+| lowmix | as is | the noise snippets are drawn from the tile's rows in the windows no event of the **shank** touches (not only the tile's events), or a neighbor's spike leaks into the noise model; covariance on 8 sorting channels x window is the octrode's size |
 | morpho localize | per tile, on the detection set | the geometry from the session `.probe` (already supported by `morpho_probes.geometry`); a NP 1.0 builtin is missing; the x offset in the plane is now resolved by 2 (NP 2.0) or 4 (NP 1.0) columns, so `--x-offset` gains, not loses |
 | morpho drift | per window along the shank | today one rigid value per shank; see section 4 |
 | autosort | per shank, across tiles | see section 5 |
@@ -93,11 +93,11 @@ forth, and every later stage sees two half-cells.
 
 **D1, after the per-tile sort.** `fiber-morpho drift` fits each unit's per-spike position with the
 forward model and combines time scales (its `SCALES`). On a probe it runs per window along the
-shank, each window about one tile tall, with units from the tile and its neighbours. Two changes to
+shank, each window about one tile tall, with units from the tile and its neighbors. Two changes to
 `morpho_drift`:
 
-- the table gains a depth axis: one column per window centre, the existing `SITES_HEAD` line plus a
-  `WINDOWS_HEAD` line with the centres; a one-window table is today's table, so the octrode files
+- the table gains a depth axis: one column per window center, the existing `SITES_HEAD` line plus a
+  `WINDOWS_HEAD` line with the centers; a one-window table is today's table, so the octrode files
   stay valid;
 - the fit starts from D0 at each window, and a window with fewer than `FK_MORPHO_DRIFT_MIN_UNIT_SPIKES`
   in its units takes D0 (the shank is rigid; a sparse stretch moves with the rest).
@@ -109,7 +109,7 @@ belongs after the first full run, as a check on D1 and then as a third input to 
 
 **Use in autosort.** `fiber-autosort --drift` reads the field at each spike's time and, now, its
 depth: `d(t, z)` by linear interpolation in both. `drift_correct` interpolates along y only; on a
-probe with two columns at the same y that picks the wrong neighbour. It becomes column-aware:
+probe with two columns at the same y that picks the wrong neighbor. It becomes column-aware:
 
 - NP 2.0: interpolate within each column (15 um pitch, as fine as the octrode's 20 um);
 - NP 1.0: within a column the pitch is 40 um (the checkerboard). Two candidates, to be compared on
@@ -138,7 +138,7 @@ rho near 0 the variance halves at half-row shifts; with rho = 0.8 it changes by 
 
 1. **Whole rows** (always): the integer part of the shift is a relabelling of channels per time
    block. Nothing is blended; noise, waveforms and stderiv are exact. The rest, at most half a row
-   (7.5 um on NP 2.0), is corrected where it is modelled: `fiber-autosort --drift` and the forward
+   (7.5 um on NP 2.0), is corrected where it is modeled: `fiber-autosort --drift` and the forward
    model.
 2. **Full interpolation** (kriging along each column), kept if rho is high enough that the variance
    change at a half row stays within the run-to-run spread of the noise estimate.
@@ -155,7 +155,7 @@ rho near 0 the variance halves at half-row shifts; with rho = 0.8 it changes by 
 - the file is a new signal base with a lineage code, made once from D0 on the first base (plan 10.4).
 
 **Measurement first** (on the raw recording, before any sort): spike-free windows per shank, rho
-between neighbouring rows of a column, along the shank and over time. Control: rho between rows of
+between neighboring rows of a column, along the shank and over time. Control: rho between rows of
 different shanks (250 um apart) must be near the value for rows far apart on one shank.
 
 **Check on the result:** per-channel noise over time in both arms against the raw file. The
@@ -168,7 +168,7 @@ What autosort does now: medians on the top 3 channels, a greedy merge while the 
 is under `thr` and the trough ratio is at least 0.75, a veto from any other channel. All clusters
 share the same channels. On a shank they do not. The extension:
 
-1. **Candidates by position.** A pair is compared only if the units localise within `R` of each
+1. **Candidates by position.** A pair is compared only if the units localize within `R` of each
    other (default F / 2, after drift). The positions come from `localize` (section 3). With
    hundreds of units per shank this keeps the pair table linear in units, not quadratic.
 2. **Compared on the shared channels.** The two tiles' detection sets overlap (by design, the halo);
@@ -207,7 +207,7 @@ detection:
 2. **Partial overlap, F/2 to F apart.** The two profiles add on the rows between them, which pulls
    each centroid towards the other and inflates both amplitudes. The pair is fitted at once: each
    event's depth profile as a footprint (the monopole width from F, later the forward model) with
-   its own amplitude and centre, by least squares on the rows of both. Each event gets the corrected
+   its own amplitude and center, by least squares on the rows of both. Each event gets the corrected
    centroid and amplitude, which set its tile, and the id of its partner.
 3. **The waveform is extracted raw.** Nothing is subtracted at detection; the partner's id and the
    predicted leak go with the event (an `.evt`-side table), so `fiber-collide` and the templates
@@ -279,7 +279,7 @@ tests, as in the repos now.
 | 3 | fk | `fiber_probe.py`: the tiling rule (plan 3.1) in um, written as `channelGroups` with `tile:` keys; ns's tile generator calls it | every site in two tiles, zones abut, no tile over a gap; half-stride offset gives the same zones shifted |
 | 4 | ns | detection once per shank: peaks in space and time (5a), centroid, spread, event id, a two-event profile fit for pairs F/2-F apart with the partner's id; per-tile `.res` / `.spk` by zone, border band to both | a spike detected in two tiles has one event id; two synthetic spikes 60 um apart at 0.2 ms give two events with their own centroids (one event with a group-wide dead time); the zone counts sum to the events plus the border band |
 | 5 | fk | `fiber-drift-field` (D0): loose groups, rigid then windows; writes the drift table with a depth axis | shuffled bins: no displacement beyond noise; an imposed 20 um step in a synthetic raster is recovered |
-| 5a | fk | the noise split: rho between neighbouring rows in spike-free windows, per shank, along depth and over time | rows on different shanks give the far-row value |
+| 5a | fk | the noise split: rho between neighboring rows in spike-free windows, per shank, along depth and over time | rows on different shanks give the far-row value |
 | 5b | ns | `ndm_driftremap`: the drift-corrected base (4a), whole rows by relabelling (hysteresis, switch between events), optional kriging arm; noise per channel and block; row offsets per block; lineage code | an imposed whole-row drift in a synthetic recording is removed exactly (byte-identical to the undrifted file); zero drift gives the input back; the whole-row arm keeps the noise flat |
 | 6 | fk | `morpho_drift` per window from D0; `drift_correct` column-aware; `--drift` reads `d(t, z)` | the one-window table equals today's; on NP 2.0 synthetic, the column-aware correction restores the template, the y-only one does not |
 | 7 | fk | autosort across tiles (section 5) | tiles 1 mm apart: no merge; a synthetic cell split by a border is rejoined; place fields of merged pairs agree (on data with positions) |

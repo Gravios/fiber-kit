@@ -43,7 +43,7 @@ bit for bit.  `fil_chunk_whitener` has no default space (`transform=` is require
 
 Energy-scaled median+/-z*sigma band-overlap between two cluster templates: the per-sample
 interval IoU of their [median +/- z*sigma] bands, each windowed on its RMS-energy centroid
-(+/- win samples), the second slid +/- slide samples for the best overlap, each band normalised
+(+/- win samples), the second slid +/- slide samples for the best overlap, each band normalized
 to unit energy over the compared window x channels (spike-to-spike variance scales with waveform
 energy).  Returns the mean IoU (higher = more consistent shape at matched scale), or nan.  This is
 fiber-backbone-link's ci_overlap as a reusable primitive.  med_*, sd_*: (nsamp, nchan) template and
@@ -68,7 +68,7 @@ aligned stack the median template is (pass aligned=True to skip that when the ca
 aligned, e.g. beside _boundary_std_template).
 
 This is sigma(t), NOT the SEM sigma(t)/sqrt(n): deliberately n-INDEPENDENT so it is a
-cross-fragment identity signature and not a sample-size artefact (low-count fragments would
+cross-fragment identity signature and not a sample-size artifact (low-count fragments would
 otherwise read a wide band purely from small n).  Where the band is WIDE is where the
 cluster's spikes disagree: amplitude variability (bursting -> wide at the peak/trough),
 temporal jitter (-> wide at the edges), or -- on peripheral channels -- background noise.
@@ -207,7 +207,7 @@ inflate it.  Stage: [`fiber-envelope`](stages.md).  Model, per unit, channel c a
 
 Iterates: integer-align each spike to the median (the extraction margin means no wrap-around) ->
 fit a, b -> residual -> BUMP score = max over a `width`-sample sliding window of the
-channel-summed residual energy normalised by noise + excess -> drop spikes above the threshold
+channel-summed residual energy normalized by noise + excess -> drop spikes above the threshold
 -> re-estimate.  The threshold is the `q` quantile of the same statistic on the off-spike noise
 windows (or a median + `k_mad`*MAD rule on the cluster's own scores when no windows are given).
 A near collision is time-LOCALISED; a merged second cell's difference is spread over the whole
@@ -326,7 +326,7 @@ stages on the same spikes (ARI / purity / completeness, GM = reference cell > 1)
 * A 10 % admixture of the most similar cell inside ONE cluster is not detected by either variance
   statistic (the robust excess ignores a minority by construction; the plain std moves < 2 %), and
   the bump test flags only 5-26 % of the foreign spikes (most in stderiv_C5) -- the difference is
-  spread over the template, not localised.  Detecting it needs a direction (bimodality along the
+  spread over the template, not localized.  Detecting it needs a direction (bimodality along the
   template-difference / residual principal axis), not a variance.
 
 ## Cell layer, cell-aware merging and cell type (`fiber_envelope`, 0.34)
@@ -355,7 +355,7 @@ The clearly adapting cells fit tau 0.25-0.47 s (fiber_adapt's prior: 270-620 ms)
 ### `merge_units(...)` / `fiber-envelope --merge THETA`
 
 Average linkage on envelope d' (`separation`), cut at THETA, with **merge inflation** as a
-cannot-link: for each unit's 8 nearest neighbours (d' < 15) the union is fitted with the cell layer,
+cannot-link: for each unit's 8 nearest neighbors (d' < 15) the union is fitted with the cell layer,
 and a pair whose union's amplitude-scaled spread exceeds the larger part's by more than 0.1 can never
 end up in one cluster.  Writes `<base>.clu.<method>.<elec>.<stage>.envmerge` and the per-pair evidence
 table `<base>.envmerge.<elec>[.<tag>]` (d', inflation, adaptation coupling, shape gain, veto reason).
@@ -399,26 +399,26 @@ width is too noisy (`--type-veto`, off by default).
 ## Resampled t-SNE consensus and quarantine (`fiber_consensus`, 0.35)
 
 The curator's t-SNE lasso works on one embedding, and one embedding is one random draw.
-`fiber-consensus` embeds a neighbourhood of similar clusters R times (default 40; random 70 %
-subsets, fresh random initialisation, per-column z-scored `.fet`), and from the runs builds:
+`fiber-consensus` embeds a neighborhood of similar clusters R times (default 40; random 70 %
+subsets, fresh random initialization, per-column z-scored `.fet`), and from the runs builds:
 
-* `coneighbour_communities` -- Louvain on P_ij = (runs with j among i's 15 nearest 2-D neighbours) /
+* `coneighbour_communities` -- Louvain on P_ij = (runs with j among i's 15 nearest 2-D neighbors) /
   (runs containing both), edges with P >= 0.1;
 * cells -- communities joined by `fiber_envelope.merge_units` (d' < 7, inflation cannot-link),
   because t-SNE cuts one cell's noise ball into several stable-looking islands;
-* `switch_rate` -- per spike, the fraction of its runs in which the majority of its 2-D neighbours
+* `switch_rate` -- per spike, the fraction of its runs in which the majority of its 2-D neighbors
   belongs to another CELL;
 * the quarantine (0.36) -- with the envelope refitted on the cells: the near-collision flag, or the
   PERIMETER rule (`perimeter_rank` >= 0.8, the spike's average 2-D radial rank inside its cell, AND its
   residual energy or bump score >= 2 robust z above the cell's).  Cell switching (rate >= 0.3) is
-  opt-in.  Quarantined spikes go to one cluster per neighbourhood; `<base>.qrn.<elec>.<tag>` lists
+  opt-in.  Quarantined spikes go to one cluster per neighborhood; `<base>.qrn.<elec>.<tag>` lists
   each with its cell, switch rate, perimeter rank, residual / bump z, collision flag and the
   explaining partner / shift, for review.
 
 Four g6 neighbourhoods (36-47 min; average linkage on envelope d' < 15 or < 10; GT = exp_final;
 "misassigned" = a spike whose GT cell is not its cell's majority, or GT noise):
 
-| neighbourhood | spikes | fiber_session purity / completeness | cells purity / completeness | quarantined | precision (base rate) | purity after |
+| neighborhood | spikes | fiber_session purity / completeness | cells purity / completeness | quarantined | precision (base rate) | purity after |
 |---|---|---|---|---|---|---|
 | 7 (10 fragments) | 2153 | 0.904 / 0.791 | 0.931 / 0.732 | 8.6 % | 0.34 (0.08) | 0.953 |
 | 8 (12 fragments, one cell) | 1458 | 0.906 / 0.513 | 0.910 / 0.979 | 4.7 % | 0.66 (0.11) | 0.932 |
@@ -426,23 +426,23 @@ Four g6 neighbourhoods (36-47 min; average linkage on envelope d' < 15 or < 10; 
 | 9 (8 fragments) | 1520 | 0.870 / 0.719 | 0.900 / 0.593 | 10.2 % | 0.39 (0.11) | 0.929 |
 
 Of the two criteria the collision flag is the more reliable (precision 0.51-0.79 at 3.6-4.9 % of
-spikes); cell switching runs 0.20-0.86, best where the neighbourhood holds clearly different cells.
+spikes); cell switching runs 0.20-0.86, best where the neighborhood holds clearly different cells.
 Completeness of the cells beats the fragments where a cell was over-split (8, 18) and loses where
 the envelope merge stops short (7, 9) -- the cells are a starting point for the curator, not a
 verdict.
 
 **Distance variance is not a suspicion marker.**  The first idea -- spikes whose 2-D distances to
-their full-dimensional neighbours vary most across runs -- measures density: inside one cell's
-noise ball every neighbour is as good as any other, so core spikes are the unstable ones, and
+their full-dimensional neighbors vary most across runs -- measures density: inside one cell's
+noise ball every neighbor is as good as any other, so core spikes are the unstable ones, and
 outliers, collisions included, form small islands that are stable from run to run.  Against
 misassigned spikes it ran at AUC 0.25-0.55 (0.39-0.52 even ranked within each cell); against
 collision flags 0.35-0.60.
 
 ### Where deviant spikes sit in the 2-D map (0.36)
 
-Averaged over 10 runs, a spike's radial rank inside its cell's 2-D cloud (0 centre, 1 rim) follows its
+Averaged over 10 runs, a spike's radial rank inside its cell's 2-D cloud (0 center, 1 rim) follows its
 deviation from the cell (8 cells, 312-1562 spikes; Spearman rho): full-dimensional distance from the
-cell centre 0.51-0.76, residual energy after a T + b T' 0.04-0.53, bump score -0.07-0.47, amplitude
+cell center 0.51-0.76, residual energy after a T + b T' 0.04-0.53, bump score -0.07-0.47, amplitude
 deviation 0.15-0.31; timing jitter -0.32-0.14 (slightly larger in the core of pure cells -- the D34
 lag features absorb a shift).  The outer 20 % against the inner 50 %:
 
@@ -467,13 +467,13 @@ Quarantine rules on the four neighbourhoods (precision against the misassigned b
 | switch (opt-in) | 0.4-8.6 % | 0.13-0.86 | 0.03-0.14 | +0.003-0.010 |
 
 (base rates 0.077, 0.113, 0.107, 0.418 for neighbourhoods 7, 8, 9, 18).  The perimeter rule adds 24-47
-spikes per neighbourhood that the collision flag misses, at 0.23-0.88 precision.
+spikes per neighborhood that the collision flag misses, at 0.23-0.88 precision.
 
-### Categorising the quarantine by t-SNE watershed (0.37)
+### Categorizing the quarantine by t-SNE watershed (0.37)
 
 A quarantined spike is a candidate, not a verdict: a collision group, a cell's own extreme and a
-spike that belongs to a neighbour all land there.  `watershed_categories` sorts them.  On each of
-`--ws-runs` fresh t-SNE maps of the whole neighbourhood (5 by default), a Gaussian KDE on a 256 x 256
+spike that belongs to a neighbor all land there.  `watershed_categories` sorts them.  On each of
+`--ws-runs` fresh t-SNE maps of the whole neighborhood (5 by default), a Gaussian KDE on a 256 x 256
 grid (sigma = grid/100) is cut into watershed basins from its density maxima.  A basin's OWNER is the
 cell holding most of its kept (non-quarantined) spikes.  Every quarantined spike is
 
@@ -486,7 +486,7 @@ cell holding most of its kept (non-quarantined) spikes.  Every quarantined spike
 and the category is the vote over the maps.  On the four g6 neighbourhoods (GT = exp_final), share
 of the quarantine / fraction whose GT is in fact the spike's own cell:
 
-| neighbourhood | own-rim | island | other-cell | median vote agreement |
+| neighborhood | own-rim | island | other-cell | median vote agreement |
 |---|---|---|---|---|
 | 7 | 78 % / 73 % own | 20 % / 10 % own | 2 % | 1.0 |
 | 8 | 61 % / 60 % | 37 % / 34 % | 2 % | 0.8 |
@@ -494,22 +494,22 @@ of the quarantine / fraction whose GT is in fact the spike's own cell:
 | 18 | 60 % / 21 % (41 % GT noise) | 38 % / 2 % (20 % GT noise) | 2 % | 1.0 |
 
 Islands are 66-98 % foreign or noise; own-rim spikes of a clean cell are mostly the cell's own
-(neighbourhood 18's base cell is itself 0.64 pure, so its rim is not).  `fiber-consensus` therefore
-writes TWO quarantine clusters per neighbourhood -- island, and rim (own-rim + other-cell) -- and the
+(neighborhood 18's base cell is itself 0.64 pure, so its rim is not).  `fiber-consensus` therefore
+writes TWO quarantine clusters per neighborhood -- island, and rim (own-rim + other-cell) -- and the
 `.qrn` table carries `category`, `ws_agree` and `ws_dest`.  Review the island cluster as collisions /
 noise and the rim cluster as cell extremes; `--ws-runs 0` writes one quarantine cluster as before.
-Other-cell is rare (2-8 %) and only neighbourhood 9's are mostly right about the destination, so
+Other-cell is rare (2-8 %) and only neighborhood 9's are mostly right about the destination, so
 they are not reassigned automatically.
 
 A SECOND ROUND -- hold the quarantine out, rebuild the cells, quarantine again -- quarantines 1-2 %
-more of the neighbourhood at 0.25-0.65 precision (base 0.06-0.38) and moves kept-spike purity by
+more of the neighborhood at 0.25-0.65 precision (base 0.06-0.38) and moves kept-spike purity by
 -0.002..+0.004 (completeness +0.12..-0.22, mixed).  Diminishing returns; not implemented.
 
 ### Running it (0.37)
 
 The stage works chunk by chunk (`--chunk-min`, default fiber-session's `FK_SESSION_CHUNK_MIN` or 12):
 neighbourhoods are found and embedded within one chunk, the scale it was measured at (1-3 k spikes per
-neighbourhood).  At d' 12 a chunk's confusable fragments form one large group (g6 36-48 min:
+neighborhood).  At d' 12 a chunk's confusable fragments form one large group (g6 36-48 min:
 65 units, 11.7 k of 19 k spikes, 9 GT cells).  It is kept whole by default (see below);
 `--max-spikes N` re-cuts a group over N spikes at theta*0.8, *0.64, ... only to bound run time.  With `--keep-ids 1` (default) each cell, largest first, keeps the id of the input
 unit holding most of its kept spikes, unless a larger cell took it; split-off cells get fresh ids.  So
@@ -520,12 +520,12 @@ Knobs are `FK_CONSENSUS_*` (CLI > env > `$FK_CONFIG` > default; section [C] of
 fiber-kit-exp.yaml); in a plan it is the stage `fiber-consensus` (`fiber-pipeline <elec> fiber-consensus`
 reads `.exp_final` and `<sess>.fil` by default).
 
-### Neighbourhood size, and what did not help (0.37.3)
+### Neighborhood size, and what did not help (0.37.3)
 
 Fresh fiber-session sort of the 36-47 min chunk (the exp config; 109 units with >= 30 spikes,
 19,395 spikes, 14 % misassigned against exp_final), scored against exp_final.
 
-**Keep the big neighbourhood whole.**  A neighbourhood can only fix contamination whose true cell is
+**Keep the big neighborhood whole.**  A neighborhood can only fix contamination whose true cell is
 inside it.  With the 0.37.1 cap of 4000 spikes that holds for 38 % of misassigned spikes; uncapped,
 63 %.  Grouping units by their own GT cell (an oracle) reaches only 32 %: the contamination runs
 between different cells whose fragments look alike, which is why d' chains them.  On the 11.7 k-spike
@@ -577,7 +577,7 @@ which no waveform method shares.
   random removal 2.5.  (Round 2's new quarantine shows no excess, 1.07x -- but only 17 pairs were
   left to find.)
 * **The envelope merge joins different neurons; a refractory cannot-link stops most of it.**  On the
-  11.7 k-spike neighbourhood (merge at d' < 7):
+  11.7 k-spike neighborhood (merge at d' < 7):
 
 | | cells | violating pairs 0.6-1.0 / 1.0-1.5 ms | Hill contamination | largest cell |
 |---|---|---|---|---|
@@ -610,7 +610,7 @@ Per unit, up to `--iters` passes:
    as Klusters' int16 template);
 2. the template is rolled **circularly** so its summed-|amplitude| peak lands on the peak sample, which
    is `peakSampleIndex - 1` (Klusters' parameter is 1-based) for every `.spk` variant;
-3. each spike is scored by normalised cross-correlation over integer lags in +-`--max-shift`: full
+3. each spike is scored by normalized cross-correlation over integer lags in +-`--max-shift`: full
    window, circular lag, constant full-energy denominator, float32, first maximum;
 4. a spike whose best score is below `--min-score` is not moved in that pass; the others are rolled and
    the lag added to their cumulative shift (so the total can exceed the search radius); stop when
@@ -693,7 +693,7 @@ removed or reordered: every stage's `.clu` is row-aligned with the shared `.res`
 71 same-unit pairs in 63 units, 14 cross-unit pairs, 22 inversions (2 inside a unit).
 
 Since 0.72.2 a commit makes no inversion: since rows are never reordered, the `.res` stays in time
-order only if no spike is moved past the spike of the row before or after it (each neighbour where
+order only if no spike is moved past the spike of the row before or after it (each neighbor where
 it ends).  One that would be has slipped -- the alignment locked onto another unit's spike colliding
 with it -- and keeps offset 0 (`keep_in_order`; Klusters' realign and nudge do the same since
 neurosuite-3 ns-0151).  The log's `slipped` line counts them.  An inversion already in the `.res` does
@@ -762,7 +762,7 @@ templates; on real data its pair decomposition is separability-bound (~15–19 %
 and the 2025–26 template matchers that do best on overlapping spikes (Wobble in SpikeInterface's
 modular benchmark; DARTsort) remove the same three:
 
-* **Continuous signal.**  Segments covering every detection and its neighbours are pursued, so a partner
+* **Continuous signal.**  Segments covering every detection and its neighbors are pursued, so a partner
   off the detection is fitted whole rather than truncated at the window edge.
 * **Sub-sample phases.**  Each template at R = 4 Fourier-interpolated phases.
 * **Amplitude prior + joint refit.**  `G = 2ac − a²n − λ(a − 1)²` with `λ = 1/sd_a²` (the unit's own
@@ -799,10 +799,10 @@ averaged over up to 400 median-aligned spikes per fiber.
 
 ### Outputs
 
-* `.fibers`: `deconv_agree` (fraction of the fiber's placed spikes labelled with an equivalent template),
+* `.fibers`: `deconv_agree` (fraction of the fiber's placed spikes labeled with an equivalent template),
   `deconv_partner_frac`, `deconv_n_equiv`.
 * `<base>.deconv.<method>.<elec>.<stage>.tsv`: `spike res chunk clu deconv_clu dt amp gain margin
-  rescued partner_clu partner_dt res_detect`, one row per labelled core detection and per unanchored
+  rescued partner_clu partner_dt res_detect`, one row per labeled core detection and per unanchored
   placement (`spike` = −1).  The cluster ids are numbered as in the written `.clu`; `clu` is the
   spike's label before the pursuit rescued it and before the commit parked duplicates, so a parked
   duplicate keeps its fiber here.  `res` is the time in the `.res` as it is after the end-of-run commit
@@ -824,7 +824,7 @@ samples of a larger one), against `fiber_collision.decompose_batch` on the same 
 
 | | noise sd 14 | noise sd 25 |
 |---|---|---|
-| collision-affected detections labelled correctly | **0.87** vs 0.62 | **0.76** vs 0.53 |
+| collision-affected detections labeled correctly | **0.87** vs 0.62 | **0.76** vs 0.53 |
 | censored partner: right unit | **0.55** vs 0.43 | **0.36** vs 0.34 |
 | timing error of clean spikes (samples) | **0.28** vs 0.76 (detection) | **0.35** vs 0.76 |
 | spurious partner on detections without one | 1.8 % | 0.7 % |
@@ -856,7 +856,7 @@ raise it (0.90 → 0.76, 0.70 → 0.57).
 * Cost: on the 15 k-detection, 115-fiber synthetic session fiber-session took 196 s against 129 s;
   gain evaluation dominates.  The atom cross-correlations are cached per placed atom (a full table is
   ~170 MB at that size).
-* Templates are fixed within a chunk; drift inside a 12-min chunk is not modelled.
+* Templates are fixed within a chunk; drift inside a 12-min chunk is not modeled.
 
 ## Burst signature in the cross-correlogram (`fiber_ccg.burst_evidence`)
 
@@ -916,7 +916,7 @@ of the template onto a 5-dimensional channel subspace, and only the geometry is 
 
 `fiber-psame-merge` merges clusters by a calibrated probability that two clusters are one cell.
 
-- **Cell model.**  In a global 24-PC space of the `.spk` (projected without centring, so a cell stays
+- **Cell model.**  In a global 24-PC space of the `.spk` (projected without centering, so a cell stays
   proportional to its template): y_i ~ N(a_i T + (a_i - <a>) S, diag var), where the spike's amplitude a_i is
   predicted from the cluster's own spikes before t_i -- an EWMA adaptation state at the best of five time
   constants (30 ms - 1.2 s) and a burst term exp(-dt_prev / 8 ms) -- and S is the shape change per unit of
@@ -930,9 +930,9 @@ of the template onto a 5-dimensional channel subspace, and only the geometry is 
   in turn): P >= 0.97 -> 100 % same cell, 0.90-0.97 -> 97 %, 0.8-0.9 -> 74 %; below 0.2 it is pessimistic
   (26 % same).
 - **Merging.**  Sequential with refit: the most probable candidate pair merges, the merged cluster's model is
-  refitted and re-scored against its neighbours, while P >= theta.  A member-level cannot-link (no original
+  refitted and re-scored against its neighbors, while P >= theta.  A member-level cannot-link (no original
   pair across the two groups scored below `cannot-link`) stops a growing, ever broader cluster from absorbing
-  its neighbours -- without it one group swallowed five cells on g6.
+  its neighbors -- without it one group swallowed five cells on g6.
 - **End to end**, g6 fix_linked (the exp plan's linked sort) against GT, ARI / purity / completeness:
 
   | | ARI | purity | completeness |
@@ -952,7 +952,7 @@ of the template onto a 5-dimensional channel subspace, and only the geometry is 
 - **Limit.**  A cell cut by a hard amplitude threshold: each piece is narrower than the cell along the noisy
   amplitude axis, the union always fits worse, dbic < 0 (test_psame documents the synthetic case).
 - **Not usable for cleaning.**  The same model per spike (own cluster against the 3 nearest) finds foreign
-  spikes at within-unit AUC 0.66; adding self-timing and neighbour cross-correlogram terms made it worse
+  spikes at within-unit AUC 0.66; adding self-timing and neighbor cross-correlogram terms made it worse
   (0.57-0.61), because their statistics come from the contaminated clusters they should clean.
 - **Session-calibrated.**  The weights are for g6 0316, stderiv_C5 `.spk`; re-fit them on a curated session
   of another probe, filter or variant.

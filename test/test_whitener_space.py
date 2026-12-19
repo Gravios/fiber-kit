@@ -4,7 +4,7 @@ A noise model in another space than the spikes is not white for them: all-pairs 
 per-sample common mode, so whitening an order-5 (stderiv_C5) .spk with it inflates the common-mode
 directions C5 keeps.  On the reference session that put 80% of the whitened noise and ~93% of each
 spike's whitened energy in 15 directions.  These checks run on synthetic .fil noise with a common-mode
-source, spatial leakage and temporal colour:
+source, spatial leakage and temporal color:
 
   * C5 noise is white under the C5 whitener and NOT under the historical all-pairs one (the negative
     control: the defect reproduces with the old model);
@@ -28,8 +28,8 @@ C, WIN = 8, 32
 
 
 def _noise(T, seed):
-    """.fil-like integer noise: a common-mode source, leakage between neighbouring channels and
-    temporally coloured per-channel noise -- the structure the spatial references differ on."""
+    """.fil-like integer noise: a common-mode source, leakage between neighboring channels and
+    temporally colored per-channel noise -- the structure the spatial references differ on."""
     rng = np.random.default_rng(seed)
     k = np.array([1.0, 0.7, 0.35, 0.1])
     own = np.stack([np.convolve(rng.standard_normal(T + 3), k, "valid") for _ in range(C)], 1) * 60

@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""fiber-consensus: resampled-t-SNE consensus over a neighbourhood of similar clusters, and a
+"""fiber-consensus: resampled-t-SNE consensus over a neighborhood of similar clusters, and a
 QUARANTINE of the spikes whose assignment does not hold up.
 
 The curator's t-SNE lasso works on one embedding.  An embedding is one random draw: which spikes
-land next to which depends on the subsample, the initialisation and the perplexity, so a boundary
+land next to which depends on the subsample, the initialization and the perplexity, so a boundary
 drawn on one map is partly a boundary of that map.  This stage repeats the embedding many times.
 
-  1. NEIGHBOURHOOD   the units to study together -- given (--units, the clusters a curator would
+  1. NEIGHBORHOOD   the units to study together -- given (--units, the clusters a curator would
                      lasso together) or found as average-linkage groups on envelope d'.
   2. RUNS            R t-SNE embeddings (openTSNE), each of a random fraction of the spikes, each
-                     from a fresh random initialisation, in the stage's own feature space (.fet) --
+                     from a fresh random initialization, in the stage's own feature space (.fet) --
                      or, with --fet-hybrid, in TWO .fet spaces stacked (e.g. the stderiv variant the
                      sort clusters in plus the standard PCA space), each block z-scored per column
                      and weighted to carry the same variance.  A multi-unit cluster whose children
                      separate in one space and not the other is the case this is for.
   3. CONSENSUS       co-neighbour probability P_ij = (runs where j is among i's k nearest 2-D
-                     neighbours) / (runs containing both); Louvain communities on that graph.
+                     neighbors) / (runs containing both); Louvain communities on that graph.
   4. CELLS           communities are joined into cells by the envelope merge (fiber_envelope:
                      d' with merge inflation as a cannot-link) -- a single cell's spike cloud is a
                      noise ball that t-SNE cuts into several stable-looking islands.
@@ -27,9 +27,9 @@ drawn on one map is partly a boundary of that map.  This stage repeats the embed
                          of a cell's cloud is where its collisions and foreign spikes sit, but also
                          its legitimate amplitude extremes, hence the waveform condition;
                        * (optional) switch: in >= 30 % of its runs the majority of its 2-D
-                         neighbours belongs to another cell.
+                         neighbors belongs to another cell.
   6. CATEGORIES      the quarantine is sorted by t-SNE watershed basins: a few fresh embeddings of
-                     the whole neighbourhood, a KDE on a grid, watershed basins from the density
+                     the whole neighborhood, a KDE on a grid, watershed basins from the density
                      maxima, a vote over the runs.  A quarantined spike is
                        * island      in a basin made mostly (>= 50 %) of quarantined spikes -- a
                                      collision / noise group of its own;
@@ -37,19 +37,19 @@ drawn on one map is partly a boundary of that map.  This stage repeats the embed
                                      spikes) -- an extreme of that cell;
                        * other-cell  in a basin owned by another cell -- a reassignment candidate
                                      (the destination is recorded, not applied).
-                     Quarantined spikes go to TWO clusters per neighbourhood (island; own-rim +
+                     Quarantined spikes go to TWO clusters per neighborhood (island; own-rim +
                      other-cell), with a per-spike table of reasons and categories for review.
                      --ws-runs 0 skips the categories and writes one quarantine cluster.
 
 Measured on four g6 neighbourhoods (36-47 min, GT = exp_final), against base rates of 8-42 %
 misassigned: collision | perimeter quarantines 6.7-7.8 % of spikes at 0.40-0.85 precision and lifts
-cell purity by 0.02-0.05; the perimeter rule adds 24-47 spikes per neighbourhood the collision flag
+cell purity by 0.02-0.05; the perimeter rule adds 24-47 spikes per neighborhood the collision flag
 misses.  Cell switching runs at 0.13-0.22 precision where cells are close, so it is opt-in.  Of the
 quarantine, 20-38 % falls in islands and 66-98 % of island spikes are foreign or noise; own-rim
 spikes in a clean cell are mostly the cell's own (52-73 %).  A second round (quarantine held out,
 cells rebuilt, quarantined again) moved kept-spike purity by -0.002..+0.004 -- not worth it.  NOT
 used: the across-run VARIANCE of 2-D distances -- a density measure (inside one cell's noise ball
-every neighbour is as good as any other, so core spikes are the unstable ones), AUC 0.25-0.57.
+every neighbor is as good as any other, so core spikes are the unstable ones), AUC 0.25-0.57.
 """
 import argparse
 import sys
@@ -129,12 +129,12 @@ def _tsne_fit_cuml(X, perplexity, seed, exaggeration=None, ee_iter=250, n_iter=5
 
 def _tsne_fit(X, perplexity, seed, n_jobs=1, exaggeration=None, ee_iter=250, n_iter=500):
     """One openTSNE embedding.  ee_iter / n_iter: the early-exaggeration and main-phase iteration counts
-    (openTSNE's defaults are 250 / 500).  Measured on a 9,655-spike g6 neighbourhood (32-dim .fet, 40
+    (openTSNE's defaults are 250 / 500).  Measured on a 9,655-spike g6 neighborhood (32-dim .fet, 40
     runs at 70 %): 90 % of a run is gradient iterations (affinities 2 s of 25 s), and 125 / 250 gives
     the same consensus -- communities at ARI 0.73 to the full schedule's, which is where two full
     schedules land against each other too (BH vs FFT gradients: 0.74; the first 20 of 40 runs: 0.71) --
     at 1.8x the speed.  (openTSNE's gradient code is compiled Cython, NOT numba: three successive fits in
-    one process took 19.5 / 17.2 / 18.2 s, so there is no first-call compile to amortise and a worker's
+    one process took 19.5 / 17.2 / 18.2 s, so there is no first-call compile to amortize and a worker's
     startup cost is just ~1-1.5 s of imports.)"""
     if _tsne_backend() == "cuml":
         return _tsne_fit_cuml(X, perplexity, seed, exaggeration, ee_iter, n_iter)
@@ -243,7 +243,7 @@ def coneighbour_communities(runs, n, p_min=0.1, resolution=1.0, seed=0):
 
 def switch_rate(runs, labels):
     """Per spike: fraction of the runs containing it in which the majority label of its 2-D
-    neighbours differs from its own."""
+    neighbors differs from its own."""
     labels = np.asarray(labels)
     off = labels.min()
     sw = np.zeros(len(labels)); cnt = np.zeros(len(labels))
@@ -256,7 +256,7 @@ def switch_rate(runs, labels):
 
 def perimeter_rank(runs, labels, min_n=50):
     """Per spike: its radial rank inside its own label's 2-D cloud (distance from the cloud's median,
-    0 = centre, 1 = outermost), averaged over the runs that contained it.  Labels with fewer than
+    0 = center, 1 = outermost), averaged over the runs that contained it.  Labels with fewer than
     `min_n` spikes in a run are skipped (NaN if never ranked).  Unlike the run-to-run VARIANCE of
     2-D distances (a density measure), the average position is reproducible, and on g6 the outer
     ring of a cell is where its collisions and foreign spikes sit."""
@@ -426,7 +426,7 @@ def fet_block(values, *, nchan=0, pcs=0, drop_time=True):
     only the first `pcs` components of each of `nchan` channels (0 = every column), the way
     FK_SESSION_HYBRID_PCS trims the raw block of fiber-session's hybrid features.
 
-    `drop_time` is honoured only where `looks_like_time_column` agrees -- a .fet without one
+    `drop_time` is honored only where `looks_like_time_column` agrees -- a .fet without one
     (fiber-decollide's) keeps every column, so the flag can be left on for a whole session.
     """
     V = np.asarray(values, float)
@@ -444,7 +444,7 @@ def stack_blocks(blocks, scales=None):
     """`(features, col_weight)` for consensus_neighbourhood: the blocks side by side, plus the
     per-column weight that gives block i a share `scales[i]**2` of block 0's variance.
 
-    consensus_neighbourhood z-scores every column of the neighbourhood, so each column carries unit
+    consensus_neighbourhood z-scores every column of the neighborhood, so each column carries unit
     variance and a block of n columns carries n -- a 24-column space would quietly outweigh an
     8-column one 3:1, which is a statement about ndm_pca's component count and not about the
     spikes.  Weighting block i by `scales[i] * sqrt(n0 / ni)` makes its total `scales[i]**2 * n0`
@@ -473,9 +473,9 @@ def consensus_neighbourhood(trace, res, clu, units, features, *, col_weight=None
                             dev_z=2.0, rules=("collision", "perimeter"), ws_runs=5, ws_grid=256,
                             ws_island=0.5, refrac_ms=1.5, refrac_min_exp=3.0, seed=0, n_jobs=1, workers=1,
                             ee_iter=250, n_iter=500, log=print):
-    """Consensus + cells + quarantine for ONE neighbourhood (`units`).
+    """Consensus + cells + quarantine for ONE neighborhood (`units`).
 
-    features: (nSpikes, d) for ALL spikes (the .fet rows); only the neighbourhood's rows are used,
+    features: (nSpikes, d) for ALL spikes (the .fet rows); only the neighborhood's rows are used,
     z-scored per column.  col_weight: optional per-column weight applied AFTER that z-score -- the
     only place a stacked hybrid space can be weighted, since the z-score would otherwise flatten
     every block to the same per-column scale (see stack_blocks).  None = unweighted.  After the cells are formed the envelope is refitted ON THE CELLS, so the
@@ -487,7 +487,7 @@ def consensus_neighbourhood(trace, res, clu, units, features, *, col_weight=None
       perimeter  average 2-D radial rank >= perim_thr AND the spike's residual energy or bump score
                  is >= dev_z robust z above its cell's (the outer ring alone also holds a cell's
                  legitimate amplitude extremes)
-    With ws_runs > 0 the quarantine is then categorised by watershed_categories (island / own-rim /
+    With ws_runs > 0 the quarantine is then categorized by watershed_categories (island / own-rim /
     other-cell) on ws_runs fresh full-neighbourhood maps.
     Returns dict(idx, community, cell, switch, perimeter, resid_z, bump_z, flagged, explained, partner,
     shift, quarantine (bool), reason (list of str), criteria, category, ws_dest, ws_agree)."""
@@ -500,9 +500,9 @@ def consensus_neighbourhood(trace, res, clu, units, features, *, col_weight=None
         if cw.shape != (X.shape[1],):
             raise ValueError(f"col_weight has {cw.shape} for {X.shape[1]} columns")
         X = X * cw
-    # ONE pool for this neighbourhood's two parallel bursts (the runs and, later, the watershed maps):
+    # ONE pool for this neighborhood's two parallel bursts (the runs and, later, the watershed maps):
     # a spawned worker costs ~1-1.5 s of interpreter start and imports, and creating a pool per burst paid
-    # that twice per neighbourhood.  Sized by the bigger burst, capped inside _pool by each burst's task
+    # that twice per neighborhood.  Sized by the bigger burst, capped inside _pool by each burst's task
     # count -- so the watershed's `ws_runs` maps no longer start a second pool at all.
     _pool_ = _pool(workers, max(int(runs), int(ws_runs) if "island" in rules or "perimeter" in rules else 0))
     try:
@@ -686,11 +686,11 @@ _KNOBS = {
     "FK_CONSENSUS_NEIGHBOURHOOD_THETA": ("neighbourhood_theta", float, 12.0,
                                          "envelope d' cut for automatic neighbourhoods (ignored with --units)"),
     "FK_CONSENSUS_MAX_SPIKES": ("max_spikes", int, 0,
-                                "re-cut a neighbourhood holding more spikes at a lower d' until it fits (0 = no cap; "
+                                "re-cut a neighborhood holding more spikes at a lower d' until it fits (0 = no cap; "
                                 "a cap costs completeness: it splits confusable cells apart)"),
     "FK_CONSENSUS_RUNS": ("runs", int, 40, "resampled t-SNE runs"),
-    "FK_CONSENSUS_FRAC": ("frac", float, 0.7, "fraction of the neighbourhood's spikes in each run"),
-    "FK_CONSENSUS_K": ("k", int, 15, "2-D neighbours per spike"),
+    "FK_CONSENSUS_FRAC": ("frac", float, 0.7, "fraction of the neighborhood's spikes in each run"),
+    "FK_CONSENSUS_K": ("k", int, 15, "2-D neighbors per spike"),
     "FK_CONSENSUS_PERPLEXITY": ("perplexity", float, 30.0, "t-SNE perplexity (runs and watershed maps)"),
     "FK_CONSENSUS_TSNE_EE_ITER": ("tsne_ee_iter", int, 250, "t-SNE early-exaggeration iterations per run (openTSNE 250)"),
     "FK_CONSENSUS_TSNE_ITER": ("tsne_iter", int, 500, "t-SNE main-phase iterations per run (openTSNE 500; 250 measured "
@@ -703,15 +703,15 @@ _KNOBS = {
                                     "coincidences that must be expected before the refractory test may veto"),
     "FK_CONSENSUS_SWITCH_THR": ("switch_thr", float, 0.3, "cell-switch rate that quarantines a spike"),
     "FK_CONSENSUS_PERIM_THR": ("perim_thr", float, 0.8,
-                               "average 2-D radial rank within the cell (0 centre, 1 rim) for the perimeter rule"),
+                               "average 2-D radial rank within the cell (0 center, 1 rim) for the perimeter rule"),
     "FK_CONSENSUS_DEV_Z": ("dev_z", float, 2.0,
                            "robust z of residual energy or bump score (within the cell) for the perimeter rule"),
     "FK_CONSENSUS_RULES": ("rules", str, "collision,perimeter",
                            "quarantine criteria, any of: switch, collision, perimeter (switch is off by default: "
-                           "0.13-0.22 precision where a neighbourhood's cells are close)"),
+                           "0.13-0.22 precision where a neighborhood's cells are close)"),
     "FK_CONSENSUS_WS_RUNS": ("ws_runs", int, 5,
                              "full t-SNE maps voting the watershed category; 0 = no categories, one quarantine "
-                             "cluster per neighbourhood"),
+                             "cluster per neighborhood"),
     "FK_CONSENSUS_WS_GRID": ("ws_grid", int, 256, "KDE grid side for the watershed basins"),
     "FK_CONSENSUS_WS_ISLAND": ("ws_island", float, 0.5, "quarantined fraction that makes a basin an island"),
     "FK_CONSENSUS_WINDOW": ("window", str, "",
@@ -723,13 +723,13 @@ _KNOBS = {
                               "1 = a cell keeps the id of the input unit holding most of its kept spikes (so a "
                               "linked sort stays linked); 0 = every cell gets a fresh id"),
     "FK_CONSENSUS_MIN_SPIKES": ("min_spikes", int, 300,
-                                "skip a neighbourhood with fewer spikes in the chunk (t-SNE at perplexity 30 needs "
+                                "skip a neighborhood with fewer spikes in the chunk (t-SNE at perplexity 30 needs "
                                 "a few hundred)"),
     "FK_CONSENSUS_WORKERS": ("workers", int, 0,
                              "parallel processes for the independent t-SNE runs and watershed maps (0 = every "
                              "core, 1 = serial); results do not depend on it"),
     "FK_CONSENSUS_JOBS": ("jobs", int, 1, "openTSNE threads inside each run (keep 1 when workers > 1)"),
-    "FK_CONSENSUS_SEED": ("seed", int, 0, "seed for subsampling, initialisation and Louvain"),
+    "FK_CONSENSUS_SEED": ("seed", int, 0, "seed for subsampling, initialization and Louvain"),
 }
 
 
@@ -819,7 +819,7 @@ def main(argv=None):
     ap.add_argument("--fet-variant", default=None, help="variant of the .fet to embed (default: --clu-method)")
     ap.add_argument("--units", default=None,
                     help="comma-separated units to study together (repeat with ';' for several groups); "
-                         "default: every envelope d' neighbourhood")
+                         "default: every envelope d' neighborhood")
     ap.add_argument("--sr", type=float, default=None)
     ap.add_argument("--tsne-backend", choices=("auto", "opentsne", "cuml"),
                     default=str(cfgmod.knob_value("FK_CONSENSUS_TSNE_BACKEND", str, "auto", gcfg)),
@@ -933,7 +933,7 @@ def main(argv=None):
             if not a.quarantine_only:                 # merge mode: the cells become the output units
                 out[r["idx"]] = [cmap[int(c)] for c in r["cell"]]
             q = r["quarantine"]; isl = q & (r["category"] == "island")
-            # quarantine clusters per neighbourhood: island (collision / noise groups) and rim (own-rim +
+            # quarantine clusters per neighborhood: island (collision / noise groups) and rim (own-rim +
             # other-cell: extremes of a cell, or reassignment candidates) -- or one cluster without categories.
             # quarantine-only: they go to noise in the output and to these clusters in the review stage.
             for part, name in ((isl, "island"), (q & ~isl, "rim" if a.ws_runs > 0 else "quarantine")):

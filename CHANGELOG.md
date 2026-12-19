@@ -4,6 +4,17 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.153.0] — one spelling: American English in the prose
+
+### Changed
+- The prose mixed British and American spelling (localised 27 / localized 251, normalised 96 /
+  normalized 38, colour 31 / color 72, behaviour 70 / behavior 3). Docs (outside code), comments,
+  docstrings, help texts and messages now use the American forms (-ize, -yze, color, behavior, center,
+  gray, labeled, modeling, artifact, neighbor, ...), as the command names already did
+  (`fiber-morpho localize`, `fiber-flag-artifacts`). Identifiers, options, file names, knob names and
+  this changelog's history are unchanged. Links to the renamed headings follow them; docs/stages.md,
+  docs/config.md and the generated profiles are regenerated.
+
 ## [0.152.0] — ruff finds nothing: the whole repository passes fiber-kit's own rules
 
 ### Changed

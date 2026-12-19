@@ -15,7 +15,7 @@ with the Qt/C++ **neurosuite-3** toolchain (klusters, neuroscope, ndmanager) for
   (the walkthrough is neurosuite-3's `doc/workflows/two-round-cleaning.md`).
 - **[config.md](config.md)** — every `FK_*` configuration knob, grouped by stage, with defaults and
   meanings (from `fiber-kit-exp.yaml`).
-- **[morphology.md](morphology.md)** — biophysical **forward modelling** (`fiber-morpho`):
+- **[morphology.md](morphology.md)** — biophysical **forward modeling** (`fiber-morpho`):
   reconstruction → compartmental simulation → extracellular footprint, the variance decomposition
   (position vs. morphology), back-propagation, and the CA1 afferent topology.  Answers questions the
   sort itself cannot: how much waveform variance is the cell and how much is everything else.  Also what a probe geometry can resolve about a cell (`fiber-morpho identify`: Buzsaki64 against

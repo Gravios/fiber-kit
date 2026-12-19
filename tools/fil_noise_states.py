@@ -24,7 +24,7 @@ Then four questions:
      also measured on its even and odd 25-ms sub-blocks; their disagreement is the measurement noise of
      the window's level, so the real share = 1 - measurement variance / total variance.  Autocorrelation
      of the level at 1 s .. 10 min (a stationary background gives ~0 beyond one window).
-  2. STATES.  A Gaussian mixture on the standardised (level, tails, cm, tilt) of the windows, K = 1 ..
+  2. STATES.  A Gaussian mixture on the standardized (level, tails, cm, tilt) of the windows, K = 1 ..
      --max-states chosen by BIC.  Per state: occupancy, the features, the MUA rate and theta index, dwell
      times (runs of consecutive windows), and the real share WITHIN the state.  A small state whose runs
      are single windows is marked 'transient': windows that straddle a change of state, or hold a short
@@ -86,7 +86,7 @@ _DITHER = np.random.default_rng(12345)
 
 def robust_sd(x):
     """1.4826 x MAD per column of x (n, C).  The .fil and the stderiv spaces are integer (int16), so a MAD of
-    them takes only integer or half-integer values: a quantised level that a mixture model fits as
+    them takes only integer or half-integer values: a quantized level that a mixture model fits as
     near-zero-variance spikes (spurious states).  A uniform +-0.5 dither (variance 1/12 of a unit) makes the
     estimate continuous."""
     x = np.asarray(x, np.float64) + (_DITHER.random(np.shape(x)) - 0.5)
@@ -208,9 +208,9 @@ def main(argv=None):
     ap.add_argument("--res", default=None, help="spike times of the group (default: its .res, any variant)")
     ap.add_argument("--channels", default=None, help="override the group's channels, e.g. 48-55")
     ap.add_argument("--ntotal", type=int, default=None, help="override the file's channel count")
-    ap.add_argument("--minutes", default=None, help="span to analyse, e.g. 160-220 (default: the whole file)")
+    ap.add_argument("--minutes", default=None, help="span to analyze, e.g. 160-220 (default: the whole file)")
     ap.add_argument("--win-s", type=float, default=1.0, help="window length in seconds (default 1)")
-    ap.add_argument("--every", type=int, default=1, help="analyse one window in N (default 1 = all)")
+    ap.add_argument("--every", type=int, default=1, help="analyze one window in N (default 1 = all)")
     ap.add_argument("--guard-ms", type=float, default=1.0,
                     help="spike-free = at least this far outside a detected spike's window (default 1 ms)")
     ap.add_argument("--max-states", type=int, default=4, help="largest number of states tried (default 4)")
@@ -528,7 +528,7 @@ def main(argv=None):
                           color=("k" if name.startswith("state") else "0.7"))
         ax[2, 1].axhline(1, color="0.6", lw=0.8); ax[2, 1].set_yscale("log")
         ax[2, 1].set_xlabel("eigenvalue rank"); ax[2, 1].set_ylabel("noise variance under the span whitener")
-        ax[2, 1].set_title("whitener mismatch (black: states, grey: chunks)"); ax[2, 1].legend(fontsize=7)
+        ax[2, 1].set_title("whitener mismatch (black: states, gray: chunks)"); ax[2, 1].legend(fontsize=7)
         fig.tight_layout(); fig.savefig(a.out + ".png", dpi=110)
         if phase_mod is not None or peri is not None:
             fig2, bx = plt.subplots(1, 2, figsize=(11, 3.6))

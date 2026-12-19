@@ -132,7 +132,7 @@ def main():
     kw = dict(block_min=1.0, steps=60, width=16, batch=32)
     ua = fc.cnn(read_raw, rs, cs, NSAMP, PEAK, SR, todo=ts, n_samples=fil.shape[0], **kw)
     sw = rng.choice(len(rs) - 1, 20, replace=False)
-    perm = np.arange(len(rs)); perm[sw], perm[sw + 1] = perm[sw + 1], perm[sw]          # swap 20 neighbours
+    perm = np.arange(len(rs)); perm[sw], perm[sw + 1] = perm[sw + 1], perm[sw]          # swap 20 neighbors
     ub = fc.cnn(read_raw, rs[perm], cs[perm], NSAMP, PEAK, SR, todo=ts[perm], n_samples=fil.shape[0], **kw)
     check("a .res with rows out of time order: the same answer, given back in the caller's row order",
           (np.diff(rs[perm]) < 0).any() and all(np.array_equal(ub[k], ua[k][perm], equal_nan=True)

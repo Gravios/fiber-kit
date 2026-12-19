@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""fiber-profile -- sample a fiber-kit command (or a running job) and summarise where the time goes.
+"""fiber-profile -- sample a fiber-kit command (or a running job) and summarize where the time goes.
 
     fiber-profile record [--out DIR] [--name NAME] [--rate HZ] [--native] [--gil] [--idle] -- CMD ...
     fiber-profile record --pid PID --duration SEC [--out DIR] [--name NAME] ...
@@ -409,8 +409,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="fiber-profile",
         description="Sample a fiber-kit command (or a running job) with py-spy, workers included, and "
-                    "summarise where the time goes.")
-    ap.add_argument("cmd", choices=("record", "summary"), help="record a run, or summarise a .raw")
+                    "summarize where the time goes.")
+    ap.add_argument("cmd", choices=("record", "summary"), help="record a run, or summarize a .raw")
     ap.add_argument("raw", nargs="*", metavar="RAW",
                     help="summary: one or more .raw files (record: the command goes after --)")
     ap.add_argument("--out", default="fk-profile", help="record: output directory (default ./fk-profile)")

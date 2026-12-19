@@ -428,7 +428,7 @@ def examples(spk1, res1, clu1, rows, units, all_times, nsamp, *, min_n=30, n_cle
     j = np.searchsorted(all_times, res1[rows])
     lo = np.abs(res1[rows] - all_times[np.clip(j - 1, 0, len(all_times) - 1)])
     hi = np.abs(all_times[np.clip(j + 1, 0, len(all_times) - 1)] - res1[rows])
-    # the spike itself is in all_times: its neighbours are j-1 and j+1 (j = its own position)
+    # the spike itself is in all_times: its neighbors are j-1 and j+1 (j = its own position)
     iso = (np.where(j > 0, lo, 10 ** 9) > 40) & (np.where(j + 1 < len(all_times), hi, 10 ** 9) > 40)
     out, small, size = {}, [], {}
     for c in units:
@@ -471,7 +471,7 @@ def noise_windows(read2, lo, hi, all_times, nsamp, n, rng):
 
 
 def calibration_windows(hold, noise, peak, rng):
-    """Held-out spikes placed, trough at the centre, in held-out noise windows: what a round-1 unit's spike
+    """Held-out spikes placed, trough at the center, in held-out noise windows: what a round-1 unit's spike
     looks like in round 2's signal (raw units).  [(class index, window)]"""
     X, k = [], []
     for ci, W in enumerate(hold):

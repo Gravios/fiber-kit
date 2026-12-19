@@ -145,7 +145,7 @@ def knob_switch(name, fallback=False, gcfg=None, env=None):
 
 def check_choice_defaults(ap):
     """argparse never checks a `default=` against `choices=`, and these defaults come from FK_* knobs.
-    Normalise an off/on spelling and refuse any other value outside the choices, before parsing."""
+    Normalize an off/on spelling and refuse any other value outside the choices, before parsing."""
     for act in ap._actions:
         if not act.choices or act.default in (None, argparse.SUPPRESS):
             continue

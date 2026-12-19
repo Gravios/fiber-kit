@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """fiber-session-multishank -- sort several spike groups (shanks) TOGETHER as one new spike group.
 
-A unit between two shanks leaves a third of its amplitude or so on the neighbour (0312, probe 0:
+A unit between two shanks leaves a third of its amplitude or so on the neighbor (0312, probe 0:
 claude/inter-shank-derivative-2026-12-03.md); sorted shank by shank that footprint is thrown away.
 This builds a SUPER GROUP from the chosen groups and runs fiber-session on it:
 

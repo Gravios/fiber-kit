@@ -52,7 +52,7 @@ REGION_TYPES = {
 
 # CA1 layer thicknesses (um), from the source model's LayerHeights default
 # "4;100;50;200;100" -- four layers, basal to molecular.  Boundaries are given
-# relative to the SOMA CENTRE, since that is the origin morpho_geom.orient()
+# relative to the SOMA CENTER, since that is the origin morpho_geom.orient()
 # establishes and the only landmark a simulated and a recorded cell share.
 LAYERS = [("so", -125.0, -25.0),      # stratum oriens
           ("sp", -25.0, 25.0),        # stratum pyramidale
@@ -177,7 +177,7 @@ def allocate(pathway, cmp_):
 
 
 def layer_of(y, layers=LAYERS):
-    """Layer name per y coordinate (um, soma centre = 0); None outside."""
+    """Layer name per y coordinate (um, soma center = 0); None outside."""
     y = np.asarray(y, float)
     out = np.full(y.shape, "", dtype=object)
     for name, lo, hi in layers:

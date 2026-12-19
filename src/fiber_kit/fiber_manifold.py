@@ -3,7 +3,7 @@
 children (.clc/.clp) and as per-spike feature columns (.fet.manifold.<g>) Klusters can plot.
 
 What it looks at.  After a unit's own template is subtracted, the channels where the unit has little
-power (the "off-spike" channels) still carry structure: the fields of neighbouring cells that fired within
+power (the "off-spike" channels) still carry structure: the fields of neighboring cells that fired within
 the waveform window (before, coincident with, or after the unit's spike), and the unit's own variable
 far field.  The standard per-channel PCA features give those channels almost no budget and smear a
 time-jittered event over every component, so the structure is invisible in the feature view although
@@ -23,7 +23,7 @@ same filter bank give ~3% false positives at 4.0; the stage prints the noise rat
 
 Drift.  Windows of FK_MANIFOLD_WINDOW_MIN minutes every FK_MANIFOLD_STEP_MIN minutes slide over the
 unit; each window has its own template (the unit drifts in amplitude and position), and each spike takes
-its fit from the window whose centre is nearest.  The noise covariance comes from the group's .nst (the
+its fit from the window whose center is nearest.  The noise covariance comes from the group's .nst (the
 spike-free statistics ndm_extractspikes -N writes; in a Klusters sub-session it is linked in) or, with
 --signal, from spike-free snippets of the .fil inside each window.
 
@@ -68,7 +68,7 @@ _KNOBS = {
     "FK_MANIFOLD_WINDOW_MIN": ("window_min", float, 20.0, "sliding window length (minutes)"),
     "FK_MANIFOLD_STEP_MIN": ("step_min", float, 5.0, "window step (minutes); each spike takes the nearest window's fit"),
     "FK_MANIFOLD_MIN_N": ("min_n", int, 2000, "spikes a unit needs to be examined"),
-    "FK_MANIFOLD_MIN_WINDOW_N": ("min_window_n", int, 300, "spikes a window needs for its own template; fewer: the neighbour's"),
+    "FK_MANIFOLD_MIN_WINDOW_N": ("min_window_n", int, 300, "spikes a window needs for its own template; fewer: the neighbor's"),
     "FK_MANIFOLD_SPK": ("spk_variant", str, "standard", "the waveform space the fields are fitted in: any <base>.spk.<variant>.<g> "
                                                         "(standard = the raw waveforms; stderiv, a whitened space...).  The noise "
                                                         "covariance comes from the matching .nst, else --signal, else white"),
@@ -290,7 +290,7 @@ def fit_template(X, strong):
 
 # ── the stage ────────────────────────────────────────────────────────────────
 def nearest_window(t, centres):
-    """Index of the centre nearest to each t (centres sorted)."""
+    """Index of the center nearest to each t (centers sorted)."""
     j = np.clip(np.searchsorted(centres, t), 1, len(centres) - 1)
     left = j - 1
     return np.where(np.abs(t - centres[left]) <= np.abs(t - centres[j]), left, j) if len(centres) > 1 else np.zeros(len(t), int)
@@ -347,7 +347,7 @@ def examine_unit(iu, res, spk, sr, ns, nc, a, noise_cov_fn, log, rng, off_fixed=
         if m.size == 0:
             continue
         lo, hi = c - W / 2, c + W / 2
-        sel = np.flatnonzero((t >= lo) & (t <= hi))             # the window's spikes (overlap with neighbours)
+        sel = np.flatnonzero((t >= lo) & (t <= hi))             # the window's spikes (overlap with neighbors)
         if sel.size < a.min_window_n:                            # too few: widen to the nearest spikes
             sel = np.argsort(np.abs(t - c))[: a.min_window_n]
         X = np.asarray(spk[iu[sel]]).astype(np.float32)

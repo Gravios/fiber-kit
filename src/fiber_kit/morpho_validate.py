@@ -207,7 +207,7 @@ def recovery_curve(sort, ks, sr, bins=None, isolated_ms=200.0):
 
     Pooling the main cluster with its candidate fragments is the whole point: if
     the fragments are the cell's short-ISI spikes, splitting them out is exactly
-    what hides the dependence this measures.  Amplitude is normalised to the
+    what hides the dependence this measures.  Amplitude is normalized to the
     median of spikes preceded by more than `isolated_ms`, and shape is measured
     against the template of those same isolated spikes, so both columns are
     relative to the cell's own rested state.
@@ -224,7 +224,7 @@ def recovery_curve(sort, ks, sr, bins=None, isolated_ms=200.0):
     isi[1:] = np.diff(t) * 1e3
     iso = isi > isolated_ms
     if iso.sum() < 20:
-        raise ValueError("too few isolated spikes to normalise against")
+        raise ValueError("too few isolated spikes to normalize against")
     base = float(np.median(amp[iso]))
     T0 = w[iso].astype(np.float64).mean(0)
     rows = []
@@ -337,7 +337,7 @@ def fast_slow(features, times_s, max_gap_s=1.0, nblock=12):
 
     The estimator uses only TEMPORAL ADJACENCY, and that is the point.  A pair of
     spikes from the same cell separated by under a second shares the electrode
-    position, the dendritic state and the behavioural context, so whatever
+    position, the dendritic state and the behavioral context, so whatever
     differs between them is spike-independent:
 
         V_fast = E[ |F_i - F_j|^2 ] / 2   over adjacent pairs
@@ -355,7 +355,7 @@ def fast_slow(features, times_s, max_gap_s=1.0, nblock=12):
     claim that it is spike-independent is supported.
 
     Returns dict with v_total, v_fast, v_drift (between nblock time blocks),
-    v_slow (total - fast), and the corresponding radii normalised by the
+    v_slow (total - fast), and the corresponding radii normalized by the
     template norm.
     """
     X = np.asarray(features, float)
@@ -475,7 +475,7 @@ def state_axes(features, times_s, ncomp=8, win_s=60.0, lag=(0.010, 0.050), rng=N
     Two independent signatures per axis, and an axis is only interesting if it
     shows both: a CCG asymmetry beyond its own shuffled control, and a positive
     shared-state variance.  Either alone is weak -- asymmetry can come from
-    residual drift the local centring missed, and a short-gap variance deficit
+    residual drift the local centering missed, and a short-gap variance deficit
     can come from refractory-correlated amplitude effects.
     """
     rng = rng or np.random.default_rng(0)

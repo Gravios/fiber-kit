@@ -18,9 +18,9 @@ Rules
   * An atom (or cluster) whose fit is worse than --max-rmse has no position to speak of: the
     unfitted atoms of one cluster of the sort stay together as a cluster of their own, numbered
     after the places (so nothing is mixed into the noise cluster 1, and nothing unfitted is merged
-    across clusters).  In the intersection they are that cluster's unlocalised cell.
+    across clusters).  In the intersection they are that cluster's unlocalized cell.
   * Places are grouped greedily, largest atom first: an atom joins the nearest group whose
-    spike-weighted centre is within --tol um and whose size (amp_ratio) is within the factor
+    spike-weighted center is within --tol um and whose size (amp_ratio) is within the factor
     --amp-tol, else it starts a group.  One pass then moves each atom to its nearest group.
   * Clusters 0 and 1 of the sort stay 0 and 1.  Places are numbered from 2 along the shank.
 
@@ -102,7 +102,7 @@ def group_places(units, tol=15.0, amp_tol=1.5):
             lam[g] = (lam[g] * wt[g] + la[i] * w[i]) / tot
             wt[g] = tot
         gid[i] = g
-    for i in order:                                   # one pass: each unit to its nearest centre
+    for i in order:                                   # one pass: each unit to its nearest center
         g = nearest(i)
         if g >= 0 and g != gid[i]:
             gid[i] = g
@@ -227,7 +227,7 @@ def summary(res, stage, tol, amp_tol, max_rmse):
     out = [f"places: {len(pl)} from {len({c['cluster'] for c in ce})} clusters of {stage} "
            f"(atoms within {tol:g} um and a factor {amp_tol:g} in size are one place)"]
     if uf:
-        out.append(f"  not localised (fit above {max_rmse:g}, or too small to have a fit): {res['n_unfit']} spikes of {len(uf)} clusters "
+        out.append(f"  not localized (fit above {max_rmse:g}, or too small to have a fit): {res['n_unfit']} spikes of {len(uf)} clusters "
                    f"({', '.join(str(p['clusters'][0][0]) for p in uf)}) -> clusters "
                    f"{uf[0]['id']}..{uf[-1]['id']}, one per cluster of the sort")
     shared = [p for p in pl if len(p["clusters"]) > 1]

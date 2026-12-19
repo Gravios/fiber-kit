@@ -19,7 +19,7 @@
 #    6. fiber-morpho-localize   on fc_cluster_lowmix_autosort: the positions of the final units (the merged
 #                               groups included) and its sort by place.
 #    7. fiber-morpho-pack       on fc_cluster_lowmix_autosort: the cells the final sort is missing.
-#  Localising twice costs little: the position table and the simulated cells are cached per session
+#  Localizing twice costs little: the position table and the simulated cells are cached per session
 #  (<root>.morpho-table.<g>.npz, <root>.morpho-src.<g>.pyr.npz), so only the first run simulates.
 #
 #  WITHOUT A MORPHOLOGY PACKAGE (FK_MORPHO_PYR beside the session file) the morphology steps write nothing
@@ -146,12 +146,12 @@ FK_MORPHO_X_MIN:         -40      # Offset across the shank from the first site,
 FK_MORPHO_X_MAX:         80       # Offset across the shank, high end (um).
 FK_MORPHO_X_STEP:        10       # Step of that offset (um).
 FK_MORPHO_ROTATIONS:     "0,90,180,270" # Angles about the apical axis tried (degrees).
-FK_MORPHO_AMP_FIT:       1        # 1 = fit the size of each unit with its shape, on one scale for the group; 0 = the normalised profile
+FK_MORPHO_AMP_FIT:       1        # 1 = fit the size of each unit with its shape, on one scale for the group; 0 = the normalized profile
                                   #   alone.
 FK_MORPHO_AMP_TOL:       1.5      # Amp-fit: a size off by this factor weighs as much as ....
 FK_MORPHO_AMP_RMSE_TOL:  0.03     # Amp-fit: ... a shape error of this RMSE.
-FK_MORPHO_MIN_SPIKES:    150      # Smallest cluster localised.
-FK_MORPHO_ATOMS:         1        # 1 = the .clc children are localised too; 0 = clusters only.
+FK_MORPHO_MIN_SPIKES:    150      # Smallest cluster localized.
+FK_MORPHO_ATOMS:         1        # 1 = the .clc children are localized too; 0 = clusters only.
 FK_MORPHO_AUDIT:         1        # 1 = write the audit table of the fits.
 FK_MORPHO_CLU:           1        # 1 = also write the sort by place, <base>.clu.<method>.<g>.morpho, and its intersection with the
                                   #   sort, .morpho-<stage> (each with .clc/.clp).

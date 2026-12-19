@@ -21,7 +21,7 @@
 #  cluster, so its CEM had to place every spike in some Gaussian and clusters
 #  kept a foreign tail no amount of iterating could shed.
 #
-#  SCORE IS MINIMISED, as in the C++ (LogP is -log p, not log p).
+#  SCORE IS MINIMIZED, as in the C++ (LogP is -log p, not log p).
 # ════════════════════════════════════════════════════════════════════════════
 import numpy as np
 
@@ -285,14 +285,14 @@ def klustakwik(X, max_clusters=200, min_size=None, seed=RANDOM_SEED,
     splits                       TrySplits on/off (SplitEvery).  Off is far cheaper and is the
                                  honest setting when the caller wants only the CEM.
     noise                        keep the uniform noise cluster (NoisePoint=1); False restores
-                                 this file's pre-parity behaviour of forcing every point.
+                                 this file's pre-parity behavior of forcing every point.
     min_size, delete             accepted for call compatibility only.  The classic rule is a
                                  fixed nClassMembers <= nDims deletion inside MStep (KK.cpp:189),
-                                 so there is no separate size threshold to honour.
+                                 so there is no separate size threshold to honor.
     """
     X = np.ascontiguousarray(X, dtype=float)
     N = X.shape[0]
-    # Normalise every dimension to [0,1] (kSv.dataMin/dataMax, KK.h:1105).  This is NOT cosmetic:
+    # Normalize every dimension to [0,1] (kSv.dataMin/dataMax, KK.h:1105).  This is NOT cosmetic:
     # the noise cluster's density is taken to be 1 (LogP = -log w0, KK.cpp:297), which is only the
     # uniform density if the data occupies the unit hypercube.  Without it the constant -log w0
     # beats every broad-covariance Gaussian at random init and the first E-step sends the whole
@@ -372,9 +372,9 @@ if __name__ == "__main__":
 
 
 def klustakwik_refine(X, init_labels, penalty_mix=PENALTY_MIX, splits=True, noise=True, seed=RANDOM_SEED):
-    """One seeded CEM from `init_labels` (0-based, -1 = noise) and the penalised scores BEFORE and
-    AFTER it, on the same normalised data, so a caller can accept the refinement only when the
-    criterion KlustaKwik itself minimises improved.  Returns (labels, score_init, score_final):
+    """One seeded CEM from `init_labels` (0-based, -1 = noise) and the penalized scores BEFORE and
+    AFTER it, on the same normalized data, so a caller can accept the refinement only when the
+    criterion KlustaKwik itself minimizes improved.  Returns (labels, score_init, score_final):
     labels in the classic convention (0 = noise, 1..K real), as klustakwik() returns them.
     `score_init` is the init partition's score after one M-step (its own fitted Gaussians) and
     E-step; clusters the M-step deletes (n <= nDims) are already gone in it."""

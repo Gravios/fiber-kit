@@ -27,7 +27,7 @@
 #  ACCEPTANCE of B by A is the share of B's spikes that land inside A's tails;
 #  the pair's score is the MINIMUM of the two directions.  Amplitude is not
 #  distance (a is fitted per spike), so a bursting cell's small spikes are accepted;
-#  a different cell at the same site moves onr, one at a neighbouring site moves offr.
+#  a different cell at the same site moves onr, one at a neighboring site moves offr.
 #
 #  Three rules carried over from where the score was measured (fiber-polish,
 #  claude/recipe-loop-and-reverse-merge-2026-11-18.md):
@@ -57,7 +57,7 @@
 #
 #  Templates and scores are built on the RAW .spk (--spk-method standard) as it is
 #  STORED: run it after a fiber-realign, as the plans do.  A pair is compared at the lag
-#  within +/- SHIFT (2) that maximises the template cosine -- fragments of one cell in
+#  within +/- SHIFT (2) that maximizes the template cosine -- fragments of one cell in
 #  different chunks sit a sample or two apart.  --merge-align peak|klusters re-aligns each
 #  cluster's sample first, as fiber-xcorr-merge does.
 #
@@ -93,7 +93,7 @@ _KNOBS = {
     "FK_RSM_ACC_THR": ("acc_thr", float, 0.675),
     # template cosine a pair needs to be scored at all (a pre-filter, not the decision)
     "FK_RSM_COS": ("cos", float, 0.5),
-    # +/- samples: a pair is compared at the lag (within this) that maximises the template cosine.
+    # +/- samples: a pair is compared at the lag (within this) that maximizes the template cosine.
     # 0 = the stored alignment.  2 since the 2026-11-19 tuning: fragments of one cell in different chunks
     # sit a sample or two apart, and at lag 0 that offset is on-channel residual.
     "FK_RSM_SHIFT": ("shift", int, 2),
@@ -152,7 +152,7 @@ def entry(W, *, k_on=3.0, k_off=3.0, win=0, mingain=0.25):
 
 
 def best_lag(A, B, shift):
-    """(cosine, lag): the template cosine of A and B at the lag s in [-shift, shift] that maximises it,
+    """(cosine, lag): the template cosine of A and B at the lag s in [-shift, shift] that maximizes it,
     B rolled by s along time.  shift 0 -> the plain cosine at lag 0."""
     if shift <= 0:
         return float((A["tn"] * B["tn"]).sum()), 0

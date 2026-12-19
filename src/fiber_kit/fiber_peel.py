@@ -217,7 +217,7 @@ def peel_agglomerate(footprints, times, counts, duration, sr, *,
 
 
 def peel_clu(src, res, spk, sr, *, min_n=15, **gate):
-    """Apply the agglomeration to a clu labelling. `src` 0/1 are reserved
+    """Apply the agglomeration to a clu labeling. `src` 0/1 are reserved
     (0=noise/out-of-window, 1=unsorted); only ids > 1 are fragments.  Returns a
     new label array with the same reserve convention."""
     src = np.asarray(src)

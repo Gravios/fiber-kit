@@ -110,18 +110,18 @@ def discriminative_affinity(feature_vectors, sigma=None, knn=None, self_tuning=T
     direction), each block pre-scaled to comparable variance.
 
     self_tuning=True (default) uses the Zelnik-Manor & Perona LOCAL scale:
-    sigma_i = distance to the `knn`-th neighbour (knn=7 if unset), and
+    sigma_i = distance to the `knn`-th neighbor (knn=7 if unset), and
     A_ij = exp(-d2_ij / (sigma_i sigma_j)).  A single global sigma (the median
     pairwise distance) over-connects a densely-tiled over-split cloud and
     collapses the eigengap; the local scale adapts to varying density so the
     spectral cut tracks the real bottlenecks.  Pass self_tuning=False and a
     `sigma` for a fixed global scale.  If `knn` is set the affinity is sparsified
-    to the knn nearest neighbours (symmetrised)."""
+    to the knn nearest neighbors (symmetrized)."""
     F = np.asarray(feature_vectors, float); n = len(F)
     d2 = ((F[:, None, :] - F[None, :, :]) ** 2).sum(-1)
     if self_tuning:
         kk = knn if knn is not None else min(7, n - 1)
-        sd = np.sort(np.sqrt(d2), axis=1)[:, kk]                 # dist to kk-th neighbour
+        sd = np.sort(np.sqrt(d2), axis=1)[:, kk]                 # dist to kk-th neighbor
         denom = sd[:, None] * sd[None, :] + 1e-12
         A = np.exp(-d2 / denom)
     else:
@@ -160,7 +160,7 @@ def spectral_partition(A, k=None, kmax=60, random_state=0):
 
 # ── 4. A* least-incoherence coherent-path linkage ───────────────────────────
 def _knn_graph(coords, knn):
-    """Symmetric kNN graph: adjacency dict node -> list of (neighbour, euclid dist)."""
+    """Symmetric kNN graph: adjacency dict node -> list of (neighbor, euclid dist)."""
     coords = np.asarray(coords, float); n = len(coords)
     adj = {i: {} for i in range(n)}
     for i in range(n):
@@ -241,7 +241,7 @@ def link_groups(links, K):
 # ── splittability (contamination / re-split flag) ───────────────────────────
 def splittability_bic(X, n_pcs=15, max_comp=2):
     """Per-spike BIC gain of a `max_comp`-vs-1 component full-covariance Gaussian
-    fit in the top-`n_pcs` PCs of X.  >0 favours splitting (contaminated).
+    fit in the top-`n_pcs` PCs of X.  >0 favors splitting (contaminated).
 
     KlustaKwik-faithful (KlustaKwik is a penalized Gaussian mixture); validated
     AUC ~0.86-0.89 on g5 with n_pcs~=15.  Use the full fet dimensionality the

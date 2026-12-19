@@ -163,7 +163,7 @@ def figure(res, gch, *, n_comp=3, sr=None, title=""):
     for c in range(nch):
         axt.plot(t, grand[:, c] - c * off, color=cmap(norm[c]), lw=1.4)
         axt.text(t[0], -c * off, f" ch{gch[c]}", va="center", ha="right", fontsize=7)
-    axt.set_title("grand-mean template per channel (colour = variability)", fontsize=9)
+    axt.set_title("grand-mean template per channel (color = variability)", fontsize=9)
     axt.set_yticks([]); axt.set_xlabel("ms" if sr else "sample")
 
     # --- Section 3: per-channel deviation modes (shared y) ------------------
@@ -194,7 +194,7 @@ def main():
         description="Per-channel SVD/PCA of cluster mean templates: which channels are invariant "
                     "vs vary across the clusters (a merge/curation aid).  Reads <session>.yaml.")
     sy.add_session_args(ap)
-    ap.add_argument("--in-clu", default=None, help="sort to analyse (default canonical .clu)")
+    ap.add_argument("--in-clu", default=None, help="sort to analyze (default canonical .clu)")
     ap.add_argument("--clu-method", "--variant", dest="variant", default=None,
                     help="method the staged .clu stems from (e.g. stderiv, stderiv_C5) instead of --in-clu")
     ap.add_argument("--clu-stage", "--stage", dest="stage", default=None,

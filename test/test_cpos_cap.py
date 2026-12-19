@@ -1,9 +1,9 @@
 """fiber-cpos: bounded memory on large clusters, one grouping instead of per-cluster scans.
 
-  * spike_table (vectorised) equals the per-cluster loop it replaced, including unlocalized clusters,
+  * spike_table (vectorized) equals the per-cluster loop it replaced, including unlocalized clusters,
     negative ids and gaps;
   * localize_clusters never asks extract() for more than max_spikes spikes of a cluster, still reports
-    the cluster's full count as n, and with max_spikes=0 loads every spike (the old behaviour);
+    the cluster's full count as n, and with max_spikes=0 loads every spike (the old behavior);
   * the capped template of a 6,000-spike synthetic cluster is within noise of the full one.
 """
 import os, sys
@@ -52,7 +52,7 @@ def main():
     check(per_cap[2]["n"] == n_big and per_cap[3]["n"] == n_small, "n reports each cluster's full spike count")
     asked.clear()
     per_all = cp.localize_clusters(extract, clu2, xy, max_spikes=0, amp_basis="none")
-    check(asked[2] == n_big, "max_spikes=0 loads every spike (the previous behaviour)")
+    check(asked[2] == n_big, "max_spikes=0 loads every spike (the previous behavior)")
     d = np.abs(per_cap[2]["template"] - per_all[2]["template"]).max()
     check(d < 15, f"capped template within noise of the full one (max |diff| {d:.1f}, noise sd 30)")
     dz = abs(per_cap[2]["y0"] - per_all[2]["y0"])

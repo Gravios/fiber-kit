@@ -70,11 +70,11 @@ KNOBS = {
     "FK_MORPHO_X_STEP": ("x_step", float, 10.0, "step of that offset (um)"),
     "FK_MORPHO_ROTATIONS": ("rotations", str, "0,90,180,270", "angles about the apical axis tried (degrees)"),
     "FK_MORPHO_AMP_FIT": ("amp_fit", int, 1, "1 = fit the size of each unit with its shape, on one scale for the "
-                          "group; 0 = the normalised profile alone"),
+                          "group; 0 = the normalized profile alone"),
     "FK_MORPHO_AMP_TOL": ("amp_tol", float, 1.5, "amp-fit: a size off by this factor weighs as much as ..."),
     "FK_MORPHO_AMP_RMSE_TOL": ("amp_rmse_tol", float, 0.03, "amp-fit: ... a shape error of this RMSE"),
-    "FK_MORPHO_MIN_SPIKES": ("min_spikes", int, 150, "smallest cluster localised"),
-    "FK_MORPHO_ATOMS": ("atoms", int, 1, "1 = the .clc children are localised too; 0 = clusters only"),
+    "FK_MORPHO_MIN_SPIKES": ("min_spikes", int, 150, "smallest cluster localized"),
+    "FK_MORPHO_ATOMS": ("atoms", int, 1, "1 = the .clc children are localized too; 0 = clusters only"),
     "FK_MORPHO_AUDIT": ("audit", int, 1, "1 = write the audit table of the fits"),
     "FK_MORPHO_CLU": ("clu", int, 1, "1 = also write the sort by place, <base>.clu.<method>.<g>.morpho, and its "
                       "intersection with the sort, .morpho-<stage> (each with .clc/.clp)"),

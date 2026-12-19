@@ -61,7 +61,7 @@ A variant no `.fil` transform derives (fiber-adlp's `standard_ADLP`, say) is rol
 either mode rather than left stale.  `--realign-algo` (`FK_REALIGN_ALGO`) and the other
 `FK_REALIGN_*` knobs tune the alignment as they do for fiber-realign.  So the shipped plans no longer
 run a fiber-realign straight after fiber-session, and a stage-list run (`fiber-pipeline <elec>`
-without a plan) skips its stage-2 fiber-realign; `--realign off` restores the old behaviour.
+without a plan) skips its stage-2 fiber-realign; `--realign off` restores the old behavior.
 
 The commit cuts at the group's `peakSampleIndex` from the YAML.  Without one, fiber-session measures
 it rather than guessing: where the windows on disk hold the spike time, located in the `.fil` (their
@@ -70,7 +70,7 @@ units.  It parks the second of two spikes it stacks on one sample in cluster 0 (
 see [methods](methods.md#the-commits-window-051)) in the sort and in its `--out-variant` copy, and
 the deconvolution manifest is written afterwards, in the written cluster ids and the committed times.
 
-Cluster and atom ids: fiber-session's fibers and atoms start at 2.  0 and 1 are Klusters' artefact and
+Cluster and atom ids: fiber-session's fibers and atoms start at 2.  0 and 1 are Klusters' artifact and
 noise bins, and every later stage keeps them as such (intrachunk, consensus, the linkers,
 xcorr-merge); until 0.51 the first fiber was written as cluster 1 and the first atom as 1, and both were
 lost to noise downstream.  The hierarchy save compacts ids, so a fiber's cluster is the `.fibers`'
@@ -143,8 +143,8 @@ What is in the polish residue, and how much of it the clusters found could take 
 spike-by-spike template matching against groups of equivalent clusters, with held-out kept spikes as
 the positive control and the same spikes with their own group left out as the negative one).  On a
 synthetic residue of the 0312 g8 slice it confidently assigned 73 % of kept spikes moved into it and
-56 % of cluster 0's artefacts and flagged collisions, and 26-47 % of spikes whose own group was left
-out: per-spike readmission cannot tell a spike of a cell without a cluster from a neighbour's.
+56 % of cluster 0's artifacts and flagged collisions, and 26-47 % of spikes whose own group was left
+out: per-spike readmission cannot tell a spike of a cell without a cluster from a neighbor's.
 
 No `fiber-realign` step: fiber-polish realigns each cluster in memory.  It needs the `.fil` (flag, unmix).
 The knobs are each profile's own (the default profile takes fiber-kit-best.yaml's for these stages); the
@@ -170,7 +170,7 @@ The embedded plan of `fiber-kit-exp.yaml` from 0.60.0 to 0.71.24, in order:
 | 12 | realign-final | fiber-realign | exp_psame (in place) | final re-extraction for curation |
 | 13 | rdr | fiber-rdr | exp_psame -> `.rdr.<method>.<group>.exp_psame.tsv` | per-cluster contamination QC; flags only, no `.clu` |
 | (opt) | fiber-lowmix | exp_final -> exp_lowmix (+ .lmx) | split low-amplitude mixture units; copies returned on a refractory allow, novel groups to noise (docs/methods.md "Low-amplitude mixtures") |
-| (opt) | fiber-clean | any stage -> `<in>_clean` (flat `.clu` + `.clean.<method>.<g>.<out>.tsv`) | core cut per cluster (RAW `.spk.standard`) then the quality value of what is left: cut-off spikes (a cluster per source), dirty and too-small clusters stay clusters and are listed as doubtful (`--to-noise` for the old behaviour); the step before fiber-unmix (docs/stages.md) |
+| (opt) | fiber-clean | any stage -> `<in>_clean` (flat `.clu` + `.clean.<method>.<g>.<out>.tsv`) | core cut per cluster (RAW `.spk.standard`) then the quality value of what is left: cut-off spikes (a cluster per source), dirty and too-small clusters stay clusters and are listed as doubtful (`--to-noise` for the old behavior); the step before fiber-unmix (docs/stages.md) |
 | (opt) | fiber-autoclean | a sorted stage (+ `.clc/.clp`) -> `<in>_autoclean` (`.clu/.clc/.clp` + `.autoclean.<method>.<g>.<out>.tsv`) | the curator's clean-up of messy children: spikes with a zero channel to cluster 0; each child with a red quality value gets one core cut and one residual-outlier strip, the pieces as new children of the same cluster (`--pieces clusters`: new clusters, listed as doubtful); the second step of the cluster profile (docs/stages.md) |
 | (opt) | fiber-sparse | a sorted stage (+ `.clc/.clp`) -> `<in>_sparse` (`.clu/.clc/.clp` + `.sparse.<method>.<g>.<out>.tsv`) | sparse high-amplitude units a sort swallowed: the large spikes unlike their cluster are grouped by shape alone, each group grows along a line in amplitude on its strongest channels, and each unit that passes the gates is a new cluster; besides sparse cells it splits off groups of odd spikes (docs/stages.md); in no profile |
 | (opt) | fiber-autosort | a sorted stage (+ `.clc/.clp`) -> `<in>_autosort` (`.clu/.clc/.clp` + `.autosort.<method>.<g>.<out>.tsv`) | small fragments grouped by their median waveforms: each realigned to its own median and pruned, merged greedily while they agree on the deepest channels (relative difference < `FK_AUTOSORT_THR`), a channel outside that differs vetoes; each group under its smallest id, the .clc kept (docs/stages.md); the last step of the `cluster` profile, after fiber-lowmix (0.139.0) |
@@ -195,8 +195,8 @@ Inside fiber-consensus, per chunk (`--chunk-min`, default the session's 12 min):
 
 1. envelope per input unit (collision-robust, spike-free noise floor) -> envelope d' -> neighbourhoods
    by average linkage at d' < 12 (no size cap by default; neighbourhoods under 300 spikes skipped);
-2. per neighbourhood: 40 t-SNE runs of a random 70 % of its z-scored `.fet` rows (parallel workers)
-   -> 15 nearest 2-D neighbours per run -> co-neighbour graph (P >= 0.1) -> Louvain communities;
+2. per neighborhood: 40 t-SNE runs of a random 70 % of its z-scored `.fet` rows (parallel workers)
+   -> 15 nearest 2-D neighbors per run -> co-neighbour graph (P >= 0.1) -> Louvain communities;
 3. envelope per community -> merge into cells at envelope d' < 7 with two cannot-links: merge
    inflation > 0.1, and refractory (trains coincide within (0.6, 1.5] ms at chance, >= 3 expected);
 4. envelope refitted on the cells, with partners: collision flag, bump score, residual energy;
@@ -204,7 +204,7 @@ Inside fiber-consensus, per chunk (`--chunk-min`, default the session's 12 min):
 5. quarantine = collision OR (perimeter rank >= 0.8 AND residual or bump z >= 2) (switch opt-in);
 6. watershed categories of the quarantine on 5 full maps: island / own-rim / other-cell;
 7. output: quarantine-only -> input labels, quarantine to noise, review stage; merge mode -> each cell
-   keeps the input id holding most of its kept spikes, island and rim clusters per neighbourhood.
+   keeps the input id holding most of its kept spikes, island and rim clusters per neighborhood.
 
 **Merge mode** (`quarantine-only: 0`, the stage default) stays available for a late review pass on
 `.exp_final` (`fiber-pipeline <elec> fiber-consensus`): its cells become the units and both quarantine
@@ -243,8 +243,8 @@ A ready multi-pass plan chains them: `backbone-link → xcorr-merge → backbone
 ## Matching methods (what "band matching" means)
 
 The **default shape criterion** across the merge/link stages is the energy-scaled median±σ **band
-overlap**: each cluster is summarised by a per-sample `[median ± zσ]` band on the compared channels;
-two clusters match when the per-sample interval-IoU of their bands is high.  The band is normalised to
+overlap**: each cluster is summarized by a per-sample `[median ± zσ]` band on the compared channels;
+two clusters match when the per-sample interval-IoU of their bands is high.  The band is normalized to
 unit energy over the compared window because spike-to-spike variance scales with waveform energy, so a
 big waveform does not get an unfairly wide band.  See [methods.md](methods.md).
 
@@ -481,7 +481,7 @@ tags reads the result back.  `--session <base>` is the CLI spelling of `FK_DIR`/
 ## Refining a unit: the field manifold of its off-spike channels
 
 A unit's own template explains its strong channels; the channels it has little power on still carry
-the fields of neighbouring cells that fired within the window (before, with or after the spike) and
+the fields of neighboring cells that fired within the window (before, with or after the spike) and
 its own far field -- small, phasic, oscillatory events the per-channel PCA features give no budget to,
 yet frequent enough to make clear structure in a dense cluster.  `fiber-manifold` fits that structure
 per spike, A·g((t−τ)/w)·exp(−|ch−p|/λ) on the off-spike channels (a noise-whitened matched filter;
@@ -512,7 +512,7 @@ from the matching `.nst.<variant>` (else `--signal`, else white).  Every `.spk` 
 goes into the Klusters sub-session, so the plugin can take any of them.
 `FK_MANIFOLD_CHANNELS` chooses the channels the field is fitted on: `off` (default) -- the unit's
 off-spike channels, so the unit's own template stays out of the fit and what is found is the
-neighbours' fields; `full` -- every channel of the group, the unit's own included, so the residual on its
+neighbors' fields; `full` -- every channel of the group, the unit's own included, so the residual on its
 strong channels (shape and amplitude misfit, a collision on its own channels) is fitted with the same
 model and the position spans the whole group.  Sub-modes of the unit's own waveform show in `full` as
 coincident fields near the dominant channel (g6 0312 unit 5: 22% at SNR ≥ 4 against 19% on the off
@@ -659,10 +659,10 @@ line with the text under it (a head of the block already open is not repeated); 
 follow, indented, stay in the block; anything else is left as it is, carriage-return progress
 lines included.  The stages are not changed: run alone, they print what they always did.
 
-Colour (names, ✓ / ✗, warnings, errors, the rules) only on a terminal: a log file or a pipe
-(`fk run 8 | tee run.log`) is plain text.  `NO_COLOR` or `FK_COLOR=0` turns colour off,
+Color (names, ✓ / ✗, warnings, errors, the rules) only on a terminal: a log file or a pipe
+(`fk run 8 | tee run.log`) is plain text.  `NO_COLOR` or `FK_COLOR=0` turns color off,
 `FK_COLOR=1` forces it.  `FK_LOG=plain` gives the log as before 0.83.0: `== [plan n/N] id (name) ==`
-headers, each stage's own `== stage (...) ==` line, the stages' lines untouched, no colour.
+headers, each stage's own `== stage (...) ==` line, the stages' lines untouched, no color.
 
 ### Environment variables that are not knobs
 
@@ -674,8 +674,8 @@ from the environment only.
 | `FK_CONFIG` | runner, stages | the `fiber-kit.yaml` in force (default: the one in the working directory) |
 | `FK_DIR`, `FK_SESS` | runner | session directory and session name (default: `$PWD` and its basename); `--session <base>` sets both |
 | `FK_ELEC` | runner | the group, when no leading `<elec>` argument is given (older invocations) |
-| `FK_LOG` | runner | `plain` = the run log as before 0.83.0 (no block formatting, rules or colour; see "The run log") |
-| `FK_COLOR` | runner | `1` = colour the run log even when it is not a terminal, `0` = never (`NO_COLOR` also turns it off) |
+| `FK_LOG` | runner | `plain` = the run log as before 0.83.0 (no block formatting, rules or color; see "The run log") |
+| `FK_COLOR` | runner | `1` = color the run log even when it is not a terminal, `0` = never (`NO_COLOR` also turns it off) |
 | `FK_LOG_WIDTH` | runner | the run log's preferred width: banners, and where long lines are broken (default 80) |
 | `FK_LOG_INDENT` | runner | spaces a block's lines are indented by (default 4) |
 | `FK_PCT` | runner | `0` = do not record the tree of local PCA spaces after each step (default `1`; see above) |

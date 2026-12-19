@@ -260,7 +260,7 @@ try:
     check("a session .res that is not the truth's spike set is refused", False, "no error")
 except SystemExit as e:
     check("a session .res that is not the truth's spike set is refused", "Nothing was scored" in str(e), str(e))
-# a trial recorded against another truth is not re-used, and not summarised
+# a trial recorded against another truth is not re-used, and not summarized
 tn = object.__new__(ft.Tuner); tn.truth = T; tn._inputs = "aaaa"
 check("trials scored against another truth are not current",
       tn._current(dict(truth=T.id)) and not tn._current(dict(truth="x")) and not tn._current({}))
@@ -303,7 +303,7 @@ try:
 except SystemExit as e:
     check("NEGATIVE CONTROL: a stage the session does not have is refused", "no sess.clu.<method>.8.nope" in str(e), str(e))
 plan_ = [{"stage": "fiber-session", "out": "fc_session"}, {"stage": "fiber-unmix", "in": "fc_xcm", "out": "fc_unmix"}]
-check("a truth stage derived from the plan's output is recognised",
+check("a truth stage derived from the plan's output is recognized",
       ft.truth_of_plan_output("fc_unmix_t2_h", plan_) == "fc_unmix" and ft.truth_of_plan_output("cur", plan_) == "")
 # the CLI: --truth-stage replaces the spec's clu / res; --truth-method alone is refused
 spec_p = os.path.join(sd, "spec.yaml")

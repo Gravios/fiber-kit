@@ -99,7 +99,7 @@ def search(query=None, filters=None, size=100, max_pages=20, pause=0.5):
 
 
 def swc_urls(rec):
-    """Candidate download URLs for a record, standardised version first.
+    """Candidate download URLs for a record, standardized version first.
 
     Two candidates because the archive path segment is the archive name
     lower-cased with spaces removed, which is inferred from one observed URL
@@ -537,7 +537,7 @@ if __name__ == "__main__":
 
 # ── biophysics inference ────────────────────────────────────────────────────
 # Checked IN ORDER, most specific class first.  Not sorted by key length: a
-# cell labelled "Parvalbumin (PV)-positive, Chandelier" must map to axoaxonic,
+# cell labeled "Parvalbumin (PV)-positive, Chandelier" must map to axoaxonic,
 # and `parvalbumin (pv)-positive` is the longer string, so length ordering
 # silently routed chandelier cells to pvbasket.  Marker terms are therefore
 # placed AFTER the anatomical class terms they co-occur with.

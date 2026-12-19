@@ -1,4 +1,4 @@
-"""Block N: neighbourhood re-cluster (rkk over a random set of neighbouring clusters, seeded)."""
+"""Block N: neighborhood re-cluster (rkk over a random set of neighboring clusters, seeded)."""
 import numpy as np
 from fiber_kit import fiber_session as fs
 from fiber_kit.klustakwik import klustakwik_refine

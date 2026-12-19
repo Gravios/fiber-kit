@@ -86,7 +86,7 @@ def lfp_trace(path, nchan, chans, sr, target_sr=1250.0, start_s=0.0, chunk_s=60.
 
 def band_power(x, fs, lo, hi, win_s):
     """power in [lo, hi] Hz (lo = 0 -> low-pass), zero-phase 3rd-order Butterworth, squared and
-    averaged over a centred win_s window."""
+    averaged over a centered win_s window."""
     from scipy.signal import butter, sosfiltfilt
     x = x.astype(np.float64) - np.mean(x)
     sos = (butter(3, hi, "low", fs=fs, output="sos") if lo <= 0
@@ -99,7 +99,7 @@ def band_power(x, fs, lo, hi, win_s):
 def theta_cycles(x, fs, band=(5.0, 12.0), win_s=1.0):
     """Troughs of the theta phase -> cycles.  Per cycle: start/end (lfp samples), duration, theta
     amplitude, and the THETA INDEX  log( P[5-12] / (P[0-4] + P[13-15]) ), band powers averaged over a
-    centred win_s window and then over the cycle (the curator's theta/delta measure: the 13-15 Hz
+    centered win_s window and then over the cycle (the curator's theta/delta measure: the 13-15 Hz
     term keeps broadband / beta-dominated epochs from passing as theta).  Also returns the phase."""
     from scipy.signal import butter, sosfiltfilt, hilbert
     th = sosfiltfilt(butter(3, band, "bp", fs=fs, output="sos"), x.astype(np.float64))
@@ -303,9 +303,9 @@ def twonn(X, rng, n=4000):
 
 
 def revisit(X, t, k, excl_s, rng, n=4000):
-    """median distance to the k nearest neighbours OUTSIDE +-excl_s of the point's own time, divided
+    """median distance to the k nearest neighbors OUTSIDE +-excl_s of the point's own time, divided
     by the median distance between random pairs (low = distant-in-time cycles revisit the same states),
-    and the median time separation of those neighbours."""
+    and the median time separation of those neighbors."""
     from sklearn.neighbors import NearestNeighbors
     q = rng.choice(len(X), min(n, len(X)), replace=False)
     nn = NearestNeighbors(n_neighbors=min(len(X) - 1, k + 400)).fit(X)
@@ -382,7 +382,7 @@ def features(Z, kind, remove_level):
 
 
 def detrend_time(F, t, win_s):
-    """subtract each feature's centred running mean over +-win_s/2 (in session time): removes the slow
+    """subtract each feature's centered running mean over +-win_s/2 (in session time): removes the slow
     drift (electrode, state) that otherwise orders the map by time."""
     if not win_s or win_s <= 0:
         return F
@@ -482,7 +482,7 @@ def knn_sets(X, k):
 
 
 def knn_overlap(A, B, k):
-    """mean fraction of each cycle's k nearest neighbours shared between two spaces (chance ~ k/n)."""
+    """mean fraction of each cycle's k nearest neighbors shared between two spaces (chance ~ k/n)."""
     return float(np.mean([len(np.intersect1d(a, b, assume_unique=True)) for a, b in zip(A, B)]) / k)
 
 
@@ -491,7 +491,7 @@ def analyze_per_bin(a, Z, idx, run, tt, hmm_info, rng):
     (log mean-square per channel, level across channels removed), plus that bin's unit counts with
     --features units/both; the unit fields on bin k's map use only the spikes fired in bin k.
     Per bin: dimension, homology, continuity vs the feature-shift null, and phase-specific fields.
-    Across bins: how many of a cycle's nearest neighbours in bin k's space are also its neighbours
+    Across bins: how many of a cycle's nearest neighbors in bin k's space are also its neighbors
     in bin l's space (same 'place' at both phases -> high; a phase-dependent code -> low but above
     the null).  --smooth 1 is advisable: averaging cycles blurs a code that differs cycle to cycle."""
     nb = Z["bg"].shape[1]; Uc = Z["units"]; names = Z["unit_names"]
@@ -539,7 +539,7 @@ def analyze_per_bin(a, Z, idx, run, tt, hmm_info, rng):
         _log(f"[analyze] bin {k} ({b['phase_deg'][0]}..{b['phase_deg'][1]} deg): dims {nk}, TwoNN "
              f"{b['twonn']['real']} vs {b['twonn']['null']}, continuity {b['continuity']['real']} vs "
              f"{b['continuity']['null']}" + (f", fields z>3 {b['latent_fields']['n_z_gt3']}" if Uc.shape[2] else ""))
-    # cross-bin neighbourhood agreement (on the PCA spaces), real vs the null of the second bin
+    # cross-bin neighborhood agreement (on the PCA spaces), real vs the null of the second bin
     K = a.k; nn = [knn_sets(X, K) for X in Xs]; nnn = [knn_sets(X, K) for X in Xns]
     O = np.full((nb, nb), np.nan); On = np.full((nb, nb), np.nan)
     for i in range(nb):
@@ -584,7 +584,7 @@ def cmd_analyze(a):
     nb = Z["bg"].shape[1]
     ok = np.isfinite(Z["bg"]).all((1, 2)) & (Z["nsamp"].min(1) >= a.min_samples)
     # Flat signal (all-zero .fil: dropouts, blanked or padded stretches) gives zero background energy;
-    # cycles near it carry the edge artefact.  Both form their own island on the map and their own
+    # cycles near it carry the edge artifact.  Both form their own island on the map and their own
     # long H1 loops (g6: 69.9-71 and 78-80.5 min), so they are excluded with a guard, plus any
     # --exclude-min windows.
     flat = (Z["bg"] <= 0).any((1, 2))
@@ -608,7 +608,7 @@ def cmd_analyze(a):
         # their own dwell times, rather than a cut on single cycles
         # Fit only on usable cycles: dropout stretches give an index near log(1e-30) (-69) and, left
         # in, become a state of their own (g6 full session: "non-theta" mean -30, sd 33, 99.6 % theta).
-        # The remaining values are winsorised to their 0.5-99.5 % range for the same reason.
+        # The remaining values are winsorized to their 0.5-99.5 % range for the same reason.
         fin = np.isfinite(lr) & ok
         lo_, hi_ = np.percentile(lr[fin], [0.5, 99.5])
         st = np.zeros(len(lr), int); post = np.zeros(len(lr))
@@ -699,7 +699,7 @@ def cmd_analyze(a):
         top = sorted(fields, key=lambda f: -f["z"])[:6]
         fig = plt.figure(figsize=(16, 7.5))
         ax = fig.add_subplot(2, 5, 1); s0 = ax.scatter(Y[:, 0], Y[:, 1], c=tt / 60, s=1, cmap="viridis")
-        plt.colorbar(s0, ax=ax, label="min"); ax.set_title(f"latent map ({how}); colour: time", fontsize=9)
+        plt.colorbar(s0, ax=ax, label="min"); ax.set_title(f"latent map ({how}); color: time", fontsize=9)
         ax = fig.add_subplot(2, 5, 2)
         G = a.grid; bx = np.minimum((Yr[:, 0] * G).astype(int), G - 1); by = np.minimum((Yr[:, 1] * G).astype(int), G - 1)
         ax.imshow(np.bincount(bx * G + by, minlength=G * G).reshape(G, G).T, origin="lower", cmap="Greys")
@@ -766,17 +766,17 @@ def main(argv=None):
     n.add_argument("--smooth", type=int, default=3, help="moving average over this many consecutive cycles")
     n.add_argument("--pca-var", type=float, default=0.9); n.add_argument("--pca-max", type=int, default=30)
     n.add_argument("--k", type=int, default=10); n.add_argument("--excl-s", type=float, default=30.0,
-                   help="neighbours within +-this many seconds do not count as revisits")
+                   help="neighbors within +-this many seconds do not count as revisits")
     n.add_argument("--landmarks", type=int, default=300); n.add_argument("--embed-n", type=int, default=5000)
     n.add_argument("--flat-guard-s", type=float, default=150.0,
-                   help="drop cycles within this many s of a cycle with zero background (flat .fil); g6: the artefact islands reach ~2 min past a dropout")
+                   help="drop cycles within this many s of a cycle with zero background (flat .fil); g6: the artifact islands reach ~2 min past a dropout")
     n.add_argument("--exclude-min", default="", help="time windows to drop, e.g. '69.5-71.5,78-81' (minutes)")
     n.add_argument("--map-mode", choices=["concat", "per-bin"], default="concat",
                    help="concat = one map of whole cycles (phase bins concatenated); per-bin = one map per theta "
-                        "phase bin, phase-specific unit fields, cross-bin neighbourhood agreement")
+                        "phase bin, phase-specific unit fields, cross-bin neighborhood agreement")
     n.add_argument("--detrend-s", type=float, default=60.0,
                    help="subtract each feature's running mean over this window (s); 0 = keep slow drift")
-    n.add_argument("--map-k", type=int, default=30, help="neighbours for the 2-D latent map (UMAP / Isomap)")
+    n.add_argument("--map-k", type=int, default=30, help="neighbors for the 2-D latent map (UMAP / Isomap)")
     n.add_argument("--grid", type=int, default=12, help="bins per axis of the latent map for unit fields")
     n.add_argument("--min-field-spikes", type=int, default=300)
     n.add_argument("--n-shuffle", type=int, default=100, help="circular shifts per unit for the field null")

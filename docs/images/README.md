@@ -31,4 +31,4 @@ Rendered from them by `render.py` (Chromium via Playwright, Inter font; `pngquan
   `icons/app-fiber-kit.ico` (16, 24, 32, 48, 64, 256 px), each size rendered from the SVG.
 
 After changing an SVG, run `python3 docs/images/render.py` and look at the 16 px icon: below 32 px
-only the motif's colours survive.
+only the motif's colors survive.

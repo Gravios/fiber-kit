@@ -41,7 +41,7 @@ def manifest(path, rows):
 
 res = np.arange(100, dtype=np.int64) * 1000
 clu = np.full(100, 5, np.int64)
-clu[[10, 11, 12, 13, 14, 40]] = 0       # in the artefact cluster now
+clu[[10, 11, 12, 13, 14, 40]] = 0       # in the artifact cluster now
 clu[[15]] = 1                           # in the noise cluster now
 clu[[16]] = 7                           # the curator moved it onto unit 7
 

@@ -3,7 +3,7 @@
 #
 #  Every unit tracked across chunks is a drift fiducial: its apparent depth on the
 #  probe changes only because the probe/tissue moved.  Pooling the per-chunk depths
-#  of all units on a probe and solving a decentralised registration recovers the
+#  of all units on a probe and solving a decentralized registration recovers the
 #  probe's drift over time — using ONLY the .fibers files (per-(chunk,fiber) depth
 #  + spike count), no raw data.
 #

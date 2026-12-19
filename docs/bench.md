@@ -35,7 +35,7 @@ like any other stage.  The hash (8 hex digits of a SHA-1) covers:
 
 A step that **annotates** its input rather than writing a new `.clu` -- `fiber-cpos` with `out:` equal to its
 `in:`, as the exp plan's `cpos-clean` -- keeps its input's tag: its `.cpos` table is named for the
-labelling it describes, the next step reading that name still gets the labelling, and the step counts as
+labeling it describes, the next step reading that name still gets the labeling, and the step counts as
 done when the `.cpos` table exists.
 
 So the same parameters always give the same tag, a changed merge knob reuses the cached session output,
@@ -156,7 +156,7 @@ fiber-gt-review sirotaA-jg-000005-20120316 6 --clu-method stderiv_C6_D34 --clu-s
     merged two cells".
 - **Power:** two pyramidal cells rarely fire within 1.5 ms of each other often enough for the refractory
   test (fewer than 3 pairs expected), so their calls rest on the waveform and say "(waveform only)" --
-  look-alike neighbours reach cosine 0.95, so take those as leads.
+  look-alike neighbors reach cosine 0.95, so take those as leads.
 - **Files:** `<base>.gtreview.<group>.<stage>.tsv`, and `<base>.clu.<method>.<group>.<stage>_gtreview`,
   which holds every spike set named in the table as its own cluster (ids = the table's `set_a`/`set_b`),
   to open in Klusters beside the sort and the curation.

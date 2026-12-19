@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """fiber-footprint -- each unit's average waveform on EVERY channel of the probe, with the part its
-co-firing neighbours put there taken out.
+co-firing neighbors put there taken out.
 
     fiber-footprint SESSION GROUP [--clu-method M] [--clu-stage S | --in-clu PATH] [options]
 
@@ -160,7 +160,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="fiber-footprint",
         description="Each unit's average waveform on every channel of the probe, less the part its "
-                    "co-firing neighbours put there (an average at shifted times); per channel, "
+                    "co-firing neighbors put there (an average at shifted times); per channel, "
                     "whether the unit is there.")
     ap.add_argument("base", help="session (its .yaml)"); ap.add_argument("elec", type=int, help="spike group")
     nio.add_clu_args(ap, method_default="stderiv", stage_default="", stage_dest="clu_stage",
@@ -180,7 +180,7 @@ def main(argv=None):
                     help="per group, use only the unit's spikes with no other detection of that group within "
                          "+-this (default 1.3 ms, about one window; 0 = off)")
     ap.add_argument("--same-ms", type=float, default=0.2,
-                    help="a detection this close is the same spike, not a neighbour (default 0.2 ms)")
+                    help="a detection this close is the same spike, not a neighbor (default 0.2 ms)")
     ap.add_argument("--all-channels", action="store_true", help="read every channel, not only the spike groups'")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="", help="output stem (default <base>.footprint.<method>.<group>[.<stage>])")

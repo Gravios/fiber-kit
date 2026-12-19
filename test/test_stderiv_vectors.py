@@ -10,7 +10,7 @@ prepended (raw_ext) and the order as a map: orders 1 and 2 through plain_order_s
 
 Rows fiber_stderiv does not cover are said so, not silently passed:
   order 0          no transform (fiber-kit reads such a .spk as raw)
-  1 or 2 on 1 ch   plain_order_spec refuses a group without a neighbour
+  1 or 2 on 1 ch   plain_order_spec refuses a group without a neighbor
   6 that does not fit the group: fiber_stderiv refuses it, as the extractor does
                    (core's all-pairs fallback is never reached by an engine)
 Exits non-zero on failure.

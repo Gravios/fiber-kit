@@ -94,7 +94,7 @@ This is the thing to watch for step 7.
   the locale. Harmless for the ASCII `.clu`/`.res`/`.fet`/YAML files, and it removes a locale
   dependency. `PYTHONUTF8=0` reverts it.
 - **Garbage collector:** 3.15 goes back to the 3.13 generational GC (3.14.0–3.14.4's incremental GC
-  was reverted), so memory behaviour on 3.15 is closer to 3.12 than 3.14's was.
+  was reverted), so memory behavior on 3.15 is closer to 3.12 than 3.14's was.
 - **Removals:** the full "Removed" and "Deprecated" sections of What's New in 3.15 have to be read
   before step 3. They were not reviewed in full for this plan; `__cached__` is no longer set (use
   `__spec__.cached`).
@@ -121,10 +121,10 @@ Two things block it:
    time and memory, not throughput. Measure first: Tachyon `--mode gil` on a real run shows how much
    time the GIL is actually held, and `fiber-bench` must show the gain before anything is rewritten.
 
-## 2. The one behaviour change to handle first
+## 2. The one behavior change to handle first
 
 **On Linux, since Python 3.14, the default start method for `multiprocessing` and
-`ProcessPoolExecutor` is `forkserver`, not `fork`.** fiber-kit would change behaviour on 3.14 or
+`ProcessPoolExecutor` is `forkserver`, not `fork`.** fiber-kit would change behavior on 3.14 or
 3.15 without a line of its code changing. Three pools set no start method:
 
 | pool | file:line (0.71.21) | initializer |
@@ -151,7 +151,7 @@ The upside: `forkserver` removes the "BLAS/openTSNE threads inherited at fork" h
 `fiber_consensus` to `spawn`.
 
 **Decision to take at step 1 of § 3:** pass `mp_context` to all three pools explicitly, so the start
-method does not depend on the Python version. Either keep `fork` (no change in behaviour; the BLAS
+method does not depend on the Python version. Either keep `fork` (no change in behavior; the BLAS
 pin already runs in each initializer), or move to `forkserver` everywhere on purpose and test it on
 3.12 first. Recommendation: explicit `fork` now, with a `FK_MP_START` knob (default `fork`) so
 `forkserver` can be benchmarked without a code change.

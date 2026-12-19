@@ -76,7 +76,7 @@ _KNOBS = {
     # how a cluster's spikes are aligned before its template is taken, at the start and after every
     # merge: peak = each spike to its own peak; klusters = Klusters' realign (xcorr to the cluster template)
     "FK_XCM_MERGE_ALIGN": ("merge_align", str, "peak"),
-    # --merge-align klusters only: a spike is moved to its best lag only if its normalised xcorr with the
+    # --merge-align klusters only: a spike is moved to its best lag only if its normalized xcorr with the
     # template reaches this.  Klusters' own default is 0.70; with the template pre-rolled to
     # peakSampleIndex - 1 while the raw trough sits 2-3 samples later, every spike below the threshold
     # stays 2-3 samples behind the rest of its cluster (g6 0316: 35-94% of the spikes of dirty units),
@@ -103,7 +103,7 @@ _KNOBS = {
     # WAVEFORM KNN SPLIT on each of the two candidate clusters (fiber_consolidate.knn_pass -- Klusters'
     # split-by-knn-vs-references with own-cluster exclusion) against the other one and its nearest
     # clusters by roll cosine (rvu_knn_refs references in all):
-    # spike buckets that vote (>= rvu_knn_vote of rvu_knn_k neighbours) for a reference fold into it when
+    # spike buckets that vote (>= rvu_knn_vote of rvu_knn_k neighbors) for a reference fold into it when
     # their median matches it in shape AND amplitude, else become a new cluster.  The two parts are rebuilt
     # from what stays, and the merge is retried once; if it still fails, the pair is vetoed.
     "FK_XCM_RVU_KNN": ("rvu_knn", int, 0),
@@ -130,7 +130,7 @@ def _knob_default(name, typ, fb, gcfg):
 
 def _klusters_align(w, ref_sample, min_score=0.10):
     """Klusters' per-cluster realign of a spike sample (fiber_realign.klusters_offsets: iterative
-    normalised xcorr to the cluster's own truncated-mean template, pre-rolled to peakSampleIndex - 1,
+    normalized xcorr to the cluster's own truncated-mean template, pre-rolled to peakSampleIndex - 1,
     threshold `min_score` (Klusters' default is 0.70; see FK_XCM_MERGE_ALIGN_MIN_SCORE), 2 passes), applied as the circular roll Klusters' working copy uses.  In memory only:
     a template is built from it, nothing is written."""
     try:
@@ -279,7 +279,7 @@ def agglomerate(spk, ids, idx0, times0, duration, *, cos_thr, shift, refrac, ref
         """May the knn bucket `sp` fold into cluster r?  Only through the merge's own tests: the roll cosine
         (complexity-scaled), the refractory gate, the inter-channel timing and the band overlap.  The knn
         references are picked by cosine RANK, with no threshold, so without this a bucket -- or a whole
-        source cluster -- could join a neighbour no merge would have joined it to."""
+        source cluster -- could join a neighbor no merge would have joined it to."""
         if sp.size < 4:
             return False
         Tb, SDb, _, _ = _tmpl(spk, sp, cap=cap, ref_sample=ref_sample, rng=rng, align=align, rvu_win=rvu_win,
@@ -339,7 +339,7 @@ def agglomerate(spk, ids, idx0, times0, duration, *, cos_thr, shift, refrac, ref
         return int(moved.sum())
 
     def _knn_split(i, j):
-        """Split each part of the candidate i+j against the other part and its neighbours."""
+        """Split each part of the candidate i+j against the other part and its neighbors."""
         n = _knn_split_one(i, j)
         if alive[j] and alive[i]:
             n += _knn_split_one(j, i)

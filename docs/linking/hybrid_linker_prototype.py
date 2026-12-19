@@ -180,7 +180,7 @@ axes[1].legend(handles=[Line2D([0],[0],color="#1a9850",lw=2.6,label="continuity 
                         Line2D([0],[0],color="0.6",lw=1.0,label="global track")],
                fontsize=8, loc="lower right")
 fig.suptitle("Hybrid cross-chunk linker — overlap backbone + drift-predicted, signature-gated continuity\n"
-             "colour = true unit; sparse unit #100 (~0.045 Hz) fails overlap and is recovered by continuity; "
+             "color = true unit; sparse unit #100 (~0.045 Hz) fails overlap and is recovered by continuity; "
              "X vanishes @ chunk 3, Y appears @ chunk 4 on the SAME drift-predicted depth path",
              fontsize=9)
 fig.tight_layout(rect=[0, 0, 1, 0.93])

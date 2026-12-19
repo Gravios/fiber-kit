@@ -24,7 +24,7 @@
 #      <base>.<type><variant>.<group>   legacy glued form (READ-only) e.g. .spkD.5
 #
 #  The glued form (a single letter glued onto the type token, as the stderiv
-#  pipeline historically wrote .fetD/.spkD/.pcaD) is recognised on READ only,
+#  pipeline historically wrote .fetD/.spkD/.pcaD) is recognized on READ only,
 #  for backward compatibility; new writers emit the dotted form.  resolve_input()
 #  walks `prefer_variants` in order and returns the first file that exists; ""
 #  denotes the canonical (no-variant) form.  fiber-kit operates in stderiv space
@@ -372,7 +372,7 @@ def read_res(base, elec, prefer=None):
     token it wears -- rather than walking a fixed preference list that cannot
     name a suffixed token and would report a present file as missing.
 
-    Passing `prefer` explicitly keeps the old fixed-list behaviour, for a caller
+    Passing `prefer` explicitly keeps the old fixed-list behavior, for a caller
     that really does want one token's copy or nothing.
 
     NOTE this is deliberately NOT done for open_spk.  Despite .spk being listed
@@ -986,7 +986,7 @@ def open_spkD(base, elec, nsamp, nch, mode="r", prefer=None):
     the diagnostics and curation tools that carry no variant flag of their
     own.  The prefer_derived() family walk still follows, so an exact token
     with no waveform file (a _D lag alias, say) degrades to the historical
-    behaviour, and a family name left at its default keeps the explicit
+    behavior, and a family name left at its default keeps the explicit
     ambiguity error and its guidance."""
     if prefer is None or prefer == "":
         prefer = os.environ.get("FK_SPK_VARIANT") or None
@@ -1874,7 +1874,7 @@ def read_tcl(base, elec):
 
 # ── group-wide spike-count edit (dedup propagation) ──────────────────────────
 # Stage tokens (the dotted segments AFTER the electrode) that mark a file as NOT a
-# live per-spike artefact and so must never be edited by a dedup propagation:
+# live per-spike artifact and so must never be edited by a dedup propagation:
 #   * a backup snapshot ('..._bkp')
 #   * a byte-split fragment ('.part.aa', ...)
 #   * a sidecar with its own row semantics ('.units.npz', ...)
@@ -1979,7 +1979,7 @@ def apply_spike_keep(base, elec, keep, n_orig, nsamp, nchan,
 
     Two refusals, before anything is written:
       - a Klusters working copy (<file>.pending) of the group exists: Klusters has the session
-        open, or left the copies after a crash.  Subsetting under it would desynchronise both;
+        open, or left the copies after a crash.  Subsetting under it would desynchronize both;
       - with stale='error', a binary group file of a type this sweep does not know (neither in
         PER_SPIKE_TYPES nor in NOT_PER_SPIKE_TYPES).  By default such files are listed in a
         warning and left: if one of them is per-spike it is now stale.

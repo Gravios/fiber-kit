@@ -19,12 +19,12 @@
 #  is always the reference; the built-in tables are for probes without one.
 #
 #  Sources:
-#    Buzsaki64 / Buzsaki64L — NeuroNexus catalogue (August 2025, pp. 101, 104), as
+#    Buzsaki64 / Buzsaki64L — NeuroNexus catalog (August 2025, pp. 101, 104), as
 #      in neurosuite-3 nphys-data probes/neuronexus/Buzsaki64.probe: 8 shanks
 #      200 um apart, 8 staggered sites per shank 20 um apart vertically, 160 um^2.
 #    Neuropixels 2.0 four-shank (NP2014 / NP2013) — Steinmetz et al. 2021, Science
 #      372:eabf4588, Methods: 1,280 sites per shank in two columns 32 um apart
-#      (centre to centre), 15 um vertical pitch, 12 x 12 um TiN sites, shanks 250 um
+#      (center to center), 15 um vertical pitch, 12 x 12 um TiN sites, shanks 250 um
 #      apart; 384 channels read out at a time, either 384 contiguous sites on one
 #      shank or 96 contiguous sites at the same depth on each of the four shanks.
 # ════════════════════════════════════════════════════════════════════════════

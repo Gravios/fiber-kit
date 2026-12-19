@@ -82,7 +82,7 @@ truth from the session's own files: the .clu is <base>.clu.<method>.<elec>.<tag>
 --truth-method) names its token, else the one .clu of that stage there is -- and the .res is the stage's own
 <base>.res.<token>.<elec>.<tag> when it has one (a stage that adds rows: decollide, Add Residual Spikes), else
 the group's shared .res.  A stage whose name begins with one of the plan's own output tags (fc_unmix_t2_h
-after a plan writing fc_unmix) is reported: a curation that started from the plan's output favours the
+after a plan writing fc_unmix) is reported: a curation that started from the plan's output favors the
 settings that change that output least.
 
 TRUTH CHECKS.  The truth .clu and .res must hold the same number of spikes, and at least 20% of the
@@ -587,7 +587,7 @@ class Tuner:
             src = truth_of_plan_output(tr["stage"], plan)
             if src:
                 self.log(f"{_LP} · WARNING the truth stage {tr['stage']!r} begins with {src!r}, an output of this plan: "
-                         "a curation that started from the plan's own sort favours the settings that change it least")
+                         "a curation that started from the plan's own sort favors the settings that change it least")
         self.truth = None if dry_run else Truth(spec["truth"], self.sr,
                                                 spk_of=(self.base, self.elec, sp["nsamp"], sp["nchan"]), log=self.log)
         self.trials = self._read_trials()

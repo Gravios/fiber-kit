@@ -8,7 +8,7 @@ the noise.  On sirotaA-jg-000005-20120312 group 8 that rest was 170,063 spikes, 
 found nearly all of them to be spikes of real units -- in a pool, cut off from the clusters they
 came from.
 
-So nothing goes to the noise any more (cluster 1 is for what the artefact tests reject).  A
+So nothing goes to the noise any more (cluster 1 is for what the artifact tests reject).  A
 distrusted set stays a cluster of its own and is listed here:
 
     kind    what it is                                         source

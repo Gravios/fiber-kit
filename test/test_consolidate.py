@@ -2,15 +2,15 @@
 # test_consolidate.py — the per-spike consolidation pass (fiber_consolidate).
 #
 # Three claims, each on synthetic waveforms with known ground truth:
-#   1. METRIC PARITY — the vectorised strip score equals a literal per-spike
+#   1. METRIC PARITY — the vectorized strip score equals a literal per-spike
 #      transcription of the Klusters loop (klustersdoc_strip.cpp): kernel
 #      w=|T|, D = sqrt(Σw(x−T)²/Σw)/denom, g = Σw·x·T/Σw·T², per-channel
 #      worst distance over the ≥5%-energy channels.
-#   2. STRIP BEHAVIOUR — planted contaminant spikes move to the template
+#   2. STRIP BEHAVIOR — planted contaminant spikes move to the template
 #      cluster; the margin stops a template from strip-mining an
 #      energy-level look-alike's core (and moving WOULD happen without it);
 #      reserve labels never move; chunks never exchange spikes.
-#   3. KNN BEHAVIOUR — fiber_refine._knn_apply through the knn_pass wrapper
+#   3. KNN BEHAVIOR — fiber_refine._knn_apply through the knn_pass wrapper
 #      folds a planted mislabelled bucket back into its true cluster.
 import os
 import sys
@@ -86,12 +86,12 @@ X = rng.normal(0, 30.0, (64, NSAMP, NCH)) + TPL_A[None] * rng.uniform(0.3, 1.6, 
 t = fc._tpl_terms(TPL_A)
 Dv, gv = fc._score_block(X.reshape(64, -1), t)
 Dn, gn, wn = naive_scores(X, TPL_A)
-check(np.allclose(Dv, Dn, atol=1e-9), "vectorised D equals the per-spike Klusters loop")
-check(np.allclose(gv, gn, atol=1e-9), "vectorised g equals the per-spike Klusters loop")
+check(np.allclose(Dv, Dn, atol=1e-9), "vectorized D equals the per-spike Klusters loop")
+check(np.allclose(gv, gn, atol=1e-9), "vectorized g equals the per-spike Klusters loop")
 check(np.allclose(fc._chan_worst(X.reshape(64, -1), t), wn, atol=1e-9),
       "per-channel worst distance equals the per-spike loop")
 
-# ── 2. strip behaviour ───────────────────────────────────────────────────────
+# ── 2. strip behavior ───────────────────────────────────────────────────────
 # Chunk 0: cluster 2 = A (200 spikes, of which 20 planted B-shaped), cluster
 # 3 = B (150).  Cluster 4 = 0.55·A, an energy-level look-alike of A.  Chunk 1:
 # cluster 5 = a second pure-B population that must NOT trade with chunk 0.
@@ -386,7 +386,7 @@ ex_new, _ = fc.strip_pass(lambda ix: EW_[np.asarray(ix)], EL_, np.arange(306),
                           exclude=(0,), rng=rng)
 check((ex_new[300:] == 0).all(), "excluded spikes never move, even template-perfect ones")
 
-# ── 4. knn behaviour through the wrapper ─────────────────────────────────────
+# ── 4. knn behavior through the wrapper ─────────────────────────────────────
 k_lab = LAB.copy()
 k_planted = np.arange(40 + 200, 40 + 200 + 15)                              # 15 true-B spikes...
 k_lab[k_planted] = 2                                                        # ...mislabelled into 2

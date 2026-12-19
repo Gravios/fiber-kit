@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # ════════════════════════════════════════════════════════════════════════════
 #  fiber_consolidate.py — per-spike cluster consolidation for a finished
-#  labelling: the Klusters waveform TEMPLATE STRIP (the same metric, ported)
+#  labeling: the Klusters waveform TEMPLATE STRIP (the same metric, ported)
 #  followed by the fiber-refine KNN-PEEL (reused, not reimplemented).
 #
 #  The intrachunk and defrag stages operate on whole FRAGMENTS: an atom that
-#  carries 5% of a neighbour's spikes carries them into whichever unit it
+#  carries 5% of a neighbor's spikes carries them into whichever unit it
 #  joins, and no fragment-level gate can take them back out.  Klusters grew
 #  two per-spike tools for exactly this — the KNN split and the template
 #  strip — which the curator runs by hand after linking.  This module is the
@@ -13,7 +13,7 @@
 #
 #  STRIP — each eligible cluster's median template (≤ tpl_cap evenly-strided
 #    spikes) claims spikes
-#    of OTHER clusters whose kernel-weighted normalised residual D is at or
+#    of OTHER clusters whose kernel-weighted normalized residual D is at or
 #    below max_dist and whose matched gain g sits in [gmin, gmax], plus the
 #    optional per-channel uniformity gate — the Klusters metric verbatim
 #    (klustersdoc_strip.cpp; kernel w=|T|, D = sqrt(Σw·(x−T)²/Σw)/denom with
@@ -215,7 +215,7 @@ def kwargs_from_args(a):
     return a.cons_mode, strip_kw, knn_kw
 
 
-# ── the Klusters strip metric, vectorised ────────────────────────────────────
+# ── the Klusters strip metric, vectorized ────────────────────────────────────
 def _template(get_waves, idx, tpl_cap, rng, tpl_align=False):
     """Median template over ≤ tpl_cap evenly-strided spikes.
 
@@ -265,7 +265,7 @@ def _score_block(X, t):
 
 
 def _chan_worst(X, t):
-    """Per-channel worst normalised distance over the gated channels (the
+    """Per-channel worst normalized distance over the gated channels (the
     uniformity gate), for a (n, nsamp*nch) block."""
     nsamp, nch = t["shape"]
     Xc = X.reshape(len(X), nsamp, nch)
@@ -562,7 +562,7 @@ def knn_pass(get_waves, labels, idx, *, k=20, thr=0.3, minref=50, minnew=30,
 # ── the per-chunk driver both stages call ────────────────────────────────────
 # ── the gain-free residual strip, on/off-channel split ───────────────────────
 def _resid_taper(T, win):
-    """Squared Hamming taper centred on the template's own peak sample.
+    """Squared Hamming taper centered on the template's own peak sample.
 
     win > 0 is its width in samples, win == 0 means half the record, win < 0
     disables the taper.  SQUARED because the taper is an AMPLITUDE weight and
@@ -605,12 +605,12 @@ def resid_terms(W, T, win=0, mingain=0.25):
 
     Both dimensionless and gain-free; 1 = residual as large as the template.
     u_c WEIGHTS rather than splits, so a flank channel at half the energy feeds
-    both terms in proportion.  offr is normalised by the ON-channel energy on
+    both terms in proportion.  offr is normalized by the ON-channel energy on
     purpose -- it asks how much signal sits where this cell has none, relative
     to this cell's own size -- so it does not blow up on a quiet channel.
 
     Spikes whose gain falls below `mingain` carry no template-shaped signal and
-    cannot be normalised by a^2; `ok` marks the rest.  That guard is
+    cannot be normalized by a^2; `ok` marks the rest.  That guard is
     load-bearing: on the validated unit a runs down through zero and the scores
     of near-zero-gain spikes reach 2e+06, which would set the MAD by themselves.
 

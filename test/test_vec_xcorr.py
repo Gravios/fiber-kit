@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The shift loops vectorised in 0.87.7 give what the loops gave: each new function against a copy of
+"""The shift loops vectorized in 0.87.7 give what the loops gave: each new function against a copy of
 the loop it replaced, on random templates (and on tied ones, where the first best must be kept).
 
   fiber_lib.roll_stack                     np.roll per lag

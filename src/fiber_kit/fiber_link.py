@@ -158,7 +158,7 @@ def cogated_links(x0, y0, z0, logA, tmpl, chunk, chunks, D, mask, *, cos_thr=0.9
     inter-channel offset.  Templates are mutual_center'd first -- each is circularly shifted so its
     dominant-channel trough sits at a common sample -- which removes a whole-cluster time-offset
     between two chunks before the cosine gate (verified on real g5: a 2-3 sample offset that drops the
-    RAW template cosine to ~0.5-0.75 reads ~1.0 after mutual_center; centring alone, i.e. DC removal,
+    RAW template cosine to ~0.5-0.75 reads ~1.0 after mutual_center; centering alone, i.e. DC removal,
     does NOT do this -- mutual_center's trough re-alignment does).  The alignment is integer-sample, so
     a sub-sample residual (<=0.5 samp) can remain, but there the cosine still sits >0.98, far above any
     usable gate.  The offset RMS co-gate is the drift-robust differentiator that vetoes a co-located
@@ -763,7 +763,7 @@ def main():
     ap.add_argument("--dr-thr", type=float, default=None, help="DR-space NN distance cap (default none; co-gate filters)")
     ap.add_argument("--dr-k", type=int, default=10, help="template-DR dimensionality (default 10 ~ 96%% var on g5)")
     ap.add_argument("--drift-algo", "--drift-method", dest="drift_method", choices=["accumulated", "global"], default="accumulated",
-                    help="NEW: 'global' solves drift by maximising template-anchor collinearity with a "
+                    help="NEW: 'global' solves drift by maximizing template-anchor collinearity with a "
                          "Laplacian-smoothness term (+ distance attenuation if the cpos table has 'dist'); "
                          "'accumulated' = legacy consecutive xcorr (compounds on sparse partitions)")
     ap.add_argument("--no-provenance", dest="provenance", action="store_false", default=True,

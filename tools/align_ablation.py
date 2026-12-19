@@ -62,7 +62,7 @@ def sig_profiles(frags, spk, mask, n_win=14, min_spikes=10, W=None, nmean=None):
     Xs = []
     for ii in frags:
         w = np.asarray(spk[ii], float)
-        al = fl.realign(w)                                  # alignment honours set_feature_align
+        al = fl.realign(w)                                  # alignment honors set_feature_align
         X = al[:, mask, :].reshape(len(w), -1)
         X = X - (nmean if nmean is not None else X.mean(0))
         if W is not None:

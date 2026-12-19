@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test_morpho.py — the biophysical modelling stack (morpho_geom / _chan / _cable /
+# test_morpho.py — the biophysical modeling stack (morpho_geom / _chan / _cable /
 # _eap / _input).  These are the checks that can actually fail: each one has a
 # known-correct answer from something OTHER than the code under test --
 # an independent dense linear solve, a conservation law, an analytic integral,
@@ -423,7 +423,7 @@ if check(short and long_, "recovery curve produced both short- and long-ISI bins
     check(abs(np.mean([r[3] for r in short]) - 0.60) < 0.05,
           f"the imposed 0.60 short-ISI ratio is recovered "
           f"({np.mean([r[3] for r in short]):.3f})")
-    check(abs(long_[0][3] - 1.0) < 0.02, "the isolated bin normalises to 1.0")
+    check(abs(long_[0][3] - 1.0) < 0.02, "the isolated bin normalizes to 1.0")
 
 # negative control: a unit with NO ISI dependence must come back flat, or the
 # measurement is manufacturing the effect it is meant to detect.
@@ -513,7 +513,7 @@ with _tf2.TemporaryDirectory() as td:
     sh = np.roll(w, 3, axis=1)
     Fs = mf.project(sh, b)
     a0 = np.corrcoef(Fs[:, 1], F[:, 0])[0, 1]
-    check(a0 > 0.99, f"a 3-sample waveform shift moves PC1@lag onto its neighbour "
+    check(a0 > 0.99, f"a 3-sample waveform shift moves PC1@lag onto its neighbor "
                      f"(corr {a0:.3f}) — the triple really is a lag basis")
 
     # Shifting the extraction window IS, in the interior, the same operation as
@@ -685,7 +685,7 @@ check(shn < 0.02,
 print("[14] noise model and propagation")
 rngn = np.random.default_rng(41)
 NS, NC, NB = 42, 4, 8
-# synthetic spikes: a template plus KNOWN coloured, channel-correlated noise, so
+# synthetic spikes: a template plus KNOWN colored, channel-correlated noise, so
 # the recovered noise radius has a right answer that is not the code's own output
 tmpl = np.zeros((NS, NC)); tmpl[23, 1] = -900.0; tmpl[28, 1] = 260.0
 tmpl[23, 0] = -350.0; tmpl[23, 2] = -400.0
@@ -712,7 +712,7 @@ check(drawn.shape == (3000, NS, NC), "sample_noise returns the requested shape")
 r_syn = float(np.mean(drawn[:, :-1, :] * drawn[:, 1:, :]) / np.mean(drawn * drawn))
 r_tru = float(np.mean(noise[:, :-1, :] * noise[:, 1:, :]) / np.mean(noise * noise))
 check(abs(r_syn - r_tru) < 0.25 and r_syn > 0.2,
-      f"the synthetic noise is COLOURED like the real thing "
+      f"the synthetic noise is COLORED like the real thing "
       f"(lag-1 autocorr {r_syn:.2f} vs {r_tru:.2f}) — white noise would give ~0")
 xc_syn = float(np.corrcoef(drawn.reshape(-1, NC).T)[0, 1])
 xc_tru = float(np.corrcoef(noise.reshape(-1, NC).T)[0, 1])
@@ -855,7 +855,7 @@ a_raw, _ = mvd.ccg_asymmetry(Xq @ axis, tq, win=0.05, lag_lo=0.010)
 a_lc, _ = mvd.ccg_asymmetry(mvd.local_center(Xq, tq, 60.0) @ axis, tq,
                             win=0.05, lag_lo=0.010)
 check(abs(a_lc) > 0.5 * abs(a_raw) and abs(a_lc) > 0.02,
-      f"local centring preserves a genuine state signal ({a_raw:+.3f} -> {a_lc:+.3f})")
+      f"local centering preserves a genuine state signal ({a_raw:+.3f} -> {a_lc:+.3f})")
 
 # ── 18. LFP phase ───────────────────────────────────────────────────────────
 print("[18] bipolar LFP and phase dependence")
@@ -1142,7 +1142,7 @@ vv2 = np.array([-90.0, -60.0, -30.0, 0.0, 30.0])
 A = rsg.generator(vv2)
 check(float(np.abs(A.sum(1)).max()) < 1e-9,
       f"generator columns sum to zero ({np.abs(A.sum(1)).max():.1e}) — probability "
-      "is conserved by construction, not by renormalising")
+      "is conserved by construction, not by renormalizing")
 P0 = rsg.steady(vv2)
 check(np.allclose(P0.sum(1), 1.0) and np.all(P0 >= -1e-9),
       "steady state is a valid distribution")
@@ -1165,7 +1165,7 @@ def _step_protocol(chan, dt=0.005):
 dep, rep = _step_protocol(rsg)
 ratio = rep.max() / max(dep[-1], 1e-12)
 check(ratio > 3.0,
-      f"THE defining behaviour: open probability RISES again on repolarisation, to "
+      f"THE defining behavior: open probability RISES again on repolarization, to "
       f"{ratio:.1f}x its end-of-step value — the resurgent current")
 
 # negative control: remove the open-channel block and the resurgence must vanish
@@ -1184,7 +1184,7 @@ Pc = rsg.steady(np.array([-70.0]))
 for _ in range(200):
     Pc = rsg.step(Pc, np.array([20.0]), 0.05)
 check(np.all(np.isfinite(Pc)) and abs(Pc.sum() - 1.0) < 1e-9 and np.all(Pc >= -1e-12),
-      "the implicit step stays bounded and normalised at dt = 0.05 ms")
+      "the implicit step stays bounded and normalized at dt = 0.05 ms")
 
 # wiring: Markov channels are opt-in per simulation and carry conductance
 cmp_rsg = ma.build("pyramidal", d_lambda=0.35)
@@ -1214,11 +1214,11 @@ except ImportError:
 rec = {"neuron_name": "int27_3_1", "archive": "Hamad"}
 urls = mfe.swc_urls(rec)
 check(any("dableFiles/hamad/CNG%20version/int27_3_1.CNG.swc" in u for u in urls),
-      "the standardised URL matches the one observed live for that archive")
+      "the standardized URL matches the one observed live for that archive")
 check(any("Source-Version" in u for u in urls) and len(urls) >= 2,
       f"a fallback to the source version is offered ({len(urls)} candidates)")
 check(urls[0].endswith(".CNG.swc"),
-      "the standardised version is tried FIRST — it is the one the loader is "
+      "the standardized version is tried FIRST — it is the one the loader is "
       "tested against")
 sp = mfe.swc_urls({"neuron_name": "a b", "archive": "Two Words"})
 check(all(" " not in u for u in sp), "names and archives with spaces are URL-quoted")
@@ -1303,7 +1303,7 @@ if os.path.exists(_pj):
 else:
     print("  (skipped: pyproject.toml not found)")
 
-# ── 26. model-based localisation ────────────────────────────────────────────
+# ── 26. model-based localization ────────────────────────────────────────────
 print("[26] position fitting, co-localisation, within-chunk split")
 try:
     from fiber_kit import morpho_localize as mlz
@@ -1377,7 +1377,7 @@ except ImportError:
 
 _p = _ms.main.__globals__
 check(callable(_p.get("cmd_localize")), "cmd_localize is defined")
-# the raw-waveform default is the load-bearing one: localising on a
+# the raw-waveform default is the load-bearing one: localizing on a
 # channel-differenced waveform reads a signal the transform has removed
 import io as _io, contextlib as _ctx  # noqa: E402 - after the sys.path / backend set-up above
 _buf = _io.StringIO()
@@ -1457,7 +1457,7 @@ check(mfe.infer_kind("Cannabinoid receptor (CB1R)-negative,basket,interneuron") 
 check(mfe.infer_kind("principal cell,pyramidal") == "pyramidal",
       "pyramidal reconstructions get pyramidal biophysics, not the interneuron default")
 check(mfe.infer_kind("") is None and mfe.infer_kind("something unheard of") is None,
-      "an unrecognised label returns None rather than guessing")
+      "an unrecognized label returns None rather than guessing")
 check(mfe.infer_kind("something unheard of", default="pvbasket") == "pvbasket",
       "...unless the caller supplies an explicit default")
 
@@ -1620,7 +1620,7 @@ check(_nm == "s.fk-cpos.stderiv.C5.D34.5.anchor_linked",
       f"the default name follows <base>.<type>.<variant>.<group>.<tag> ({_nm})")
 check(".pos." not in _nm and not _nm.endswith(".pos"),
       "and avoids `.pos`, which in a hippocampus session already means the "
-      "animal's tracked position — a file beside <session>.whl would be read as behaviour")
+      "animal's tracked position — a file beside <session>.whl would be read as behavior")
 check(_nm.split(".")[1] == "fk-cpos",
       "the whole token sits in the TYPE slot, so resolve_any can find it without "
       "being taught a two-field type")

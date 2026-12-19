@@ -7,11 +7,11 @@ stage, a cut cluster's source sent through the merge (a cut of 3's partner follo
 UNMIX.  test_unmix's synthetic group (three kept units A, B, C on a real .fil; cell D has no cluster).
 Its noise rows are split up: the `one` rows (spikes of A/B/C the sort left out) become doubtful
 cluster 50 (dirty), the rows of D alone become cut cluster 51 (cut from A).  Some D rows stay in
-cluster 0, half of them marked as flagged collisions (mask value 2), half as artefacts (1).
+cluster 0, half of them marked as flagged collisions (mask value 2), half as artifacts (1).
   * 50 and 51 give no template: the kept units are A, B, C only;
   * cluster 50's rows are explained: >= 90 % leave it for their unit;
   * cluster 51's rows (nothing explains D) stay in 51: >= 90 %;
-  * the flagged collisions left in cluster 0 go to one new cluster; the artefacts stay in 0;
+  * the flagged collisions left in cluster 0 go to one new cluster; the artifacts stay in 0;
   * the list is written for the output stage, with what is left in each.
 HIERARCHY.  fiber-unmix-children puts cut cluster 51 under A as a child of its own (>= 20000, A's
 self child untouched), keeps dirty 50 a parent, and lists the cut as a child entry.
@@ -153,7 +153,7 @@ def unmix_part(td):
     check(kept51 >= 0.90, f"cut 51's unexplained spikes (cell D) stay in 51: {kept51:.0%}")
     new_c = np.unique(g[coll0])
     check(new_c.size == 1 and new_c[0] > 51 and (g[art0] == 0).all(),
-          f"flagged collisions left in cluster 0 -> cluster {new_c.tolist()}; the artefacts stay in 0")
+          f"flagged collisions left in cluster 0 -> cluster {new_c.tolist()}; the artifacts stay in 0")
     lst = fdb.read(base, 1, "stderiv", "xcm_unmix")
     check(lst is not None and 51 in lst and lst[51]["n"] == int((g == 51).sum()),
           "the list is written for the unmix stage with what is left in each")

@@ -5,7 +5,7 @@
 #
 #  A curation is not perfect, and every score against it inherits its mistakes.  This compares one sort
 #  (a .clu stage) with the curated .clu, finds every place the two disagree by a meaningful number of
-#  spikes, and tests the two spike sets involved with evidence that does not depend on either labelling:
+#  spikes, and tests the two spike sets involved with evidence that does not depend on either labeling:
 #
 #    cos    roll-cosine (+-4 samples) of the two sets' mean RAW waveforms (.spk.standard)
 #    xref   cross-refractory ratio: pairs of spikes, one from each set, (0.6, 1.5] ms apart, over the
@@ -29,7 +29,7 @@
 #             it is several cells, or heavily contaminated -- whatever the sort does with it.
 #    Anything in between is "unclear" -- look at it.  A call made on the waveform alone (the pair fires too
 #    rarely for the refractory test: expected < 3 pairs, the usual case for two pyramidal cells) carries
-#    "(waveform only)": look-alike neighbours reach cosine 0.95, so treat those as leads, not answers.
+#    "(waveform only)": look-alike neighbors reach cosine 0.95, so treat those as leads, not answers.
 #
 #  OUTPUT
 #    <base>.gtreview.<group>.<tag>.tsv   one row per disagreement, largest first; `set_a` / `set_b` are
@@ -102,7 +102,7 @@ def isi_violations(t, sr, ms=1.5):
 def evidence(cos, xref):
     """'one' / 'two' (refractory decides, the waveform does not contradict), 'one?' / 'two?' (waveform only:
     the refractory test has no power -- most pyramidal pairs, which fire too rarely), or 'unclear'.
-    The waveform alone is weak: look-alike neighbours reach cosine 0.95 (g6 0316)."""
+    The waveform alone is weak: look-alike neighbors reach cosine 0.95 (g6 0316)."""
     has_c, has_x = cos == cos, xref == xref
     if has_x and xref <= ONE_CELL_XREF and (not has_c or cos >= ONE_CELL_COS):
         return "one"
@@ -137,7 +137,7 @@ def review(clu, gt_all, units, res, sr, spk=None, min_n=50, frac=0.1, cap=500, r
     clu = np.asarray(clu, np.int64); g = np.asarray(gt_all, np.int64); res = np.asarray(res, np.int64)
     units = {int(u) for u in units}
     ok = (clu >= 2) & ~fch.is_reserved(clu) & (g >= 0)
-    lab = np.where(np.isin(g, list(units)), g, -2)        # -2 = the curator's noise / artefact (0/1, not a unit)
+    lab = np.where(np.isin(g, list(units)), g, -2)        # -2 = the curator's noise / artifact (0/1, not a unit)
     key = np.stack([clu[ok], lab[ok]], 1)
     pairs, inv = np.unique(key, axis=0, return_inverse=True)
     idx_ok = np.flatnonzero(ok)

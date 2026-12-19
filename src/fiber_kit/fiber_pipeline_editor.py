@@ -3,7 +3,7 @@
 #  Edits the scripts/fiber-pipeline `--plan` YAML (an ordered list of steps; stages may repeat and
 #  be reordered).  Layout:
 #     LEFT    palette of pipeline stages (double-click to add a node)
-#     CENTRE  node canvas: each step is a node, connectors wire one step's OUT tag to the next's IN
+#     CENTER  node canvas: each step is a node, connectors wire one step's OUT tag to the next's IN
 #     RIGHT   inspector: edit the selected node's structural tags (in/out/units/cpos/spk) and its
 #             tunable params (only the ones you tick are written to the plan; the rest stay default)
 #  Save writes the plan YAML (in dependency / topological order).
@@ -226,7 +226,7 @@ CATALOG = {
         _p("sorter", "choice", "kk", "the pool's sorter: kk (Klusters') or rkk (fiber-session's)", choices=["kk", "rkk"]),
         _p("kk", "str", "auto", "KlustaKwik: auto, python, or a path"),
         _p("kk-chunk-min", "str", "classic", "KiloKlustaKwik mode: classic, one, sorter, or minutes"),
-        _p("collision-q", "float", 0.99, "collision cluster: the clean spikes' quantile of the centre residual (0: off)"),
+        _p("collision-q", "float", 0.99, "collision cluster: the clean spikes' quantile of the center residual (0: off)"),
         _p("kk-max-iter", "int", 0, "KiloKlustaKwik -MaxIter (0: the binary's 500; 50 is 8x faster on 0312 g8)")]),
     "fiber-unmix": dict(input=True, tags=["in", "out"], params=[  # the noise cluster explained on the .fil; not in `all`
         _p("noise-ids", "str", "0,1", "clusters whose spikes are explained; every other cluster is a kept unit"),
@@ -309,7 +309,7 @@ CATALOG = {
         _p("step", "float", 5.0, "grid step, um"),
         _p("x-min", "float", -40.0, "offset across the shank, low end (um)"),
         _p("x-max", "float", 80.0, "offset across the shank, high end (um)"),
-        _p("min-spikes", "int", 150, "smallest cluster localised")]),
+        _p("min-spikes", "int", 150, "smallest cluster localized")]),
     "fiber-morpho-pack": dict(input=True, tags=["in", "out"], params=[  # the layer packed around the sorted units; no .clu; not in `all`
         _p("pyr", "str", "morph_pyr_est", "the pyramidal package"),
         _p("inter", "str", "", "the interneuron package (empty = none)"),
@@ -648,7 +648,7 @@ def lint_main():
 
 
 def dump_plan(steps, ordered=True, header=True):
-    """Serialise to plan YAML text (in topological order by default)."""
+    """Serialize to plan YAML text (in topological order by default)."""
     if yaml is None:
         raise RuntimeError("PyYAML required to write plans (pip install pyyaml)")
     seq = topo_order(steps) if ordered else list(steps)
@@ -868,9 +868,9 @@ def _build_qt():
             # did not return the node for a click there -- Scene.mousePressEvent
             # never got to hit_out_port, the event fell through to the view, and
             # RubberBandDrag drew a selection rectangle instead of starting a link.
-            # Aiming at the visible centre of a port failed roughly half the time.
-            # Painting outside boundingRect also leaves repaint artefacts, which Qt
-            # documents as undefined behaviour.
+            # Aiming at the visible center of a port failed roughly half the time.
+            # Painting outside boundingRect also leaves repaint artifacts, which Qt
+            # documents as undefined behavior.
             # PORT_R for the port itself, +4 to match the click tolerance
             # hit_out_port/hit_in_port apply, +1 for the antialiased edge.  Sizing
             # it to the tolerance is the point: a margin that only covered the port
@@ -1313,7 +1313,7 @@ def _build_qt():
             try:
                 plan = dump_plan(self.steps)
             except Exception as e:                       # PyYAML missing, bad step
-                plan = "could not serialise the plan: %s" % e
+                plan = "could not serialize the plan: %s" % e
             text, ok = render_dry_run(self.steps, elec=elec)
             stamp = _time.strftime("%H:%M:%S")
             self.preview.out.setPlainText(
@@ -1455,7 +1455,7 @@ def _build_qt():
             try:
                 text = dump_plan(self.steps)
             except ValueError as e:
-                QtWidgets.QMessageBox.critical(self, "Save", "Cannot serialise plan:\n%s" % e); return None
+                QtWidgets.QMessageBox.critical(self, "Save", "Cannot serialize plan:\n%s" % e); return None
             with open(self.path, "w") as fh:
                 fh.write(text)
             self.statusBar().showMessage("saved %s" % self.path)

@@ -24,7 +24,7 @@
 #                  amplitude-alignment test).  (g5: 2531 is a burster; 2551,37,
 #                  27,2558,2550 are real two-cell mixes.)
 #    split       : a flagged cluster is split on the multi-channel windowed-SVD
-#                  component — single-channel localisation loses power because
+#                  component — single-channel localization loses power because
 #                  the cells differ across several channels at once, and the
 #                  offending energy is NOT confined to the faint channels.
 #
@@ -73,7 +73,7 @@ def _window(nsamp, peak):
 
 
 def _top_components(Fc, n_pc, rng):
-    """Right singular vectors and projections of centred Fc (n, d)."""
+    """Right singular vectors and projections of centered Fc (n, d)."""
     Fb = Fc[rng.permutation(Fc.shape[0])[:2000]] if Fc.shape[0] > 2000 else Fc   # subsample rows for the basis only
     try:
         _, _, Vt = np.linalg.svd(Fb, full_matrices=False)

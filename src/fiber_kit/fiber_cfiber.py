@@ -6,9 +6,9 @@ Each spike is embedded as a complex LOOP over its window:
     z(t) = sum_c W[t,c] * exp(i*theta_c)        (channels on a ring; theta_c uniform or from geometry)
 
 From the loop we read two coordinates:
-  * SHAPE  -- affine-invariant Fourier descriptors of the centred loop (translation+rotation+scale
-              invariant).  Hypothesised drift-stable IDENTITY coordinate.
-  * AFFINE -- rotation = arg(F1), scale = |F1|, centre = mean_t z.  Hypothesised DRIFT coordinate
+  * SHAPE  -- affine-invariant Fourier descriptors of the centered loop (translation+rotation+scale
+              invariant).  Hypothesized drift-stable IDENTITY coordinate.
+  * AFFINE -- rotation = arg(F1), scale = |F1|, center = mean_t z.  Hypothesized DRIFT coordinate
               (depth drift rotates/scales/translates the loop); scale is the amplitude r.
 
 Decisive run (CLI): point it at a curated full-session .clu.  For each unit it bins spikes by time
@@ -49,7 +49,7 @@ def complex_loop(waves, theta, win=None):
 
 def shape_descriptor(z, modes=(2, 3, 4, -1, -2, -3)):
     """Affine-invariant (translation+rotation+scale) Fourier descriptors of the loop.
-    Returns (shape (n, 2*len(modes)), scale=|F1| (n,), rotation=arg(F1) (n,), centre (n,) complex)."""
+    Returns (shape (n, 2*len(modes)), scale=|F1| (n,), rotation=arg(F1) (n,), center (n,) complex)."""
     centre = z.mean(1)
     F = np.fft.fft(z - centre[:, None], axis=1)
     f1 = F[:, 1]
@@ -63,7 +63,7 @@ def shape_descriptor(z, modes=(2, 3, 4, -1, -2, -3)):
 
 
 def complex_fiber(waves, theta, win=None, modes=(2, 3, 4, -1, -2, -3)):
-    """Convenience: waves -> (z loop, shape, scale, rotation, centre)."""
+    """Convenience: waves -> (z loop, shape, scale, rotation, center)."""
     z = complex_loop(waves, theta, win)
     shape, scale, rot, centre = shape_descriptor(z, modes)
     return z, shape, scale, rot, centre

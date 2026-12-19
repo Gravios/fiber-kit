@@ -47,7 +47,7 @@ except ImportError:                       # running as a loose script
 
 def lift_identity(clu):
     """Each fiber -> one microfiber.  child = clu; parent = identity over fibers >= 1.
-    Reserve ids 0 (noise) and 1 (artefact) carry through unchanged."""
+    Reserve ids 0 (noise) and 1 (artifact) carry through unchanged."""
     clu = np.asarray(clu, dtype=np.int64)
     parent = {int(f): int(f) for f in np.unique(clu) if int(f) >= 1}
     return clu.copy(), parent

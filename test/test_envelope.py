@@ -366,7 +366,7 @@ def test_cli_end_to_end():
         with open(b + ".nco.6.env") as fh:
             rows = fh.read().splitlines()
         assert len(rows) - 1 == res.size
-        e = nio.read_eap(b, 6, tag="")             # annotates the analysed clu stage
+        e = nio.read_eap(b, 6, tag="")             # annotates the analyzed clu stage
         assert e["ok"] and (e["cells"] != nio.EAP_ABSENT).any()
 
 

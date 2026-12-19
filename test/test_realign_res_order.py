@@ -4,8 +4,8 @@ A realign moves spike times and never rows: a spike moved past the spike of the 
 it would leave the .res out of order, and means the alignment slipped onto a colliding spike.  Such a
 spike stays where it is (fiber_realign.keep_in_order; Klusters' realign and nudge do the same).
 
-  * keep_in_order: moves between the neighbours are kept; one past the next or the previous row is put
-    back; landing on a neighbour's time is in order; putting one back can put its neighbour back;
+  * keep_in_order: moves between the neighbors are kept; one past the next or the previous row is put
+    back; landing on a neighbor's time is in order; putting one back can put its neighbor back;
     an inversion that was in the .res before does not hold a spike back;
   * a session of two units on one grid of times (some of their spikes coincide), every .res time
     jittered by -3..+3 samples, unit 3 in cluster 0 (so it is not aligned and its rows stay
@@ -72,15 +72,15 @@ def _session(td):
 def main():
     r = np.array([100, 110, 120, 130, 140])
     new, held = frl.keep_in_order(r, [100, 113, 127, 130, 140])
-    check("keep_in_order: moves between the neighbours are kept", not held.any() and list(new) == [100, 113, 127, 130, 140])
+    check("keep_in_order: moves between the neighbors are kept", not held.any() and list(new) == [100, 113, 127, 130, 140])
     new, held = frl.keep_in_order(r, [100, 125, 120, 130, 140])
     check("keep_in_order: a spike moved past the next row's is put back", list(held) == [0, 1, 0, 0, 0] and new[1] == 110)
     new, held = frl.keep_in_order(r, [100, 110, 105, 130, 140])
     check("keep_in_order: a spike moved before the previous row's is put back", held[2] and new[2] == 120)
     new, held = frl.keep_in_order(r, [100, 120, 120, 130, 140])
-    check("keep_in_order: the same time as a neighbour is in order", not held.any())
+    check("keep_in_order: the same time as a neighbor is in order", not held.any())
     new, held = frl.keep_in_order(r, [100, 110, 133, 145, 140])
-    check("keep_in_order: putting one back can put its neighbour back", list(held) == [0, 0, 1, 1, 0] and list(new) == list(r))
+    check("keep_in_order: putting one back can put its neighbor back", list(held) == [0, 0, 1, 1, 0] and list(new) == list(r))
     new, held = frl.keep_in_order(np.array([100, 125, 120, 130]), [100, 127, 120, 130])
     check("keep_in_order: an inversion that was there before does not hold a spike back", not held.any() and new[1] == 127)
 

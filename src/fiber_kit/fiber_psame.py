@@ -23,10 +23,10 @@
 #  that case; leave those merges to the stages built for it.
 #
 #  Merging is SEQUENTIAL WITH REFIT: the most probable candidate pair merges, the
-#  merged cluster's model is refitted and re-scored against its neighbours, repeat
+#  merged cluster's model is refitted and re-scored against its neighbors, repeat
 #  while P >= theta.  A member-level CANNOT-LINK stops snowballing: two groups may only
 #  merge if no pair of their ORIGINAL clusters was scored below --cannot-link at the
-#  start (without it one growing, ever broader cluster absorbs its neighbours: on g6 a
+#  start (without it one growing, ever broader cluster absorbs its neighbors: on g6 a
 #  single group swallowed five cells).
 #
 #  Calibration (the shipped coefficients): g6 sirotaA-jg-000005-20120316, the
@@ -118,7 +118,7 @@ _KNOBS = {
 def ewma_state(t, tau, tq=None, horizon=10.0):
     """EWMA adaptation state sum_{t_j < q} exp(-(q - t_j)/tau) of the sorted train t at query times tq
     (default: t itself, i.e. from each spike's PREDECESSORS).  Terms older than horizon*tau are dropped
-    (< 5e-5 each); vectorised over queries, one pass per predecessor rank."""
+    (< 5e-5 each); vectorized over queries, one pass per predecessor rank."""
     t = np.asarray(t, float); tq = t if tq is None else np.asarray(tq, float)
     j = np.searchsorted(t, tq, side="left") - 1                     # last spike strictly before
     lo = np.searchsorted(t, tq - horizon * tau, side="left")
@@ -206,8 +206,8 @@ def pca_basis(spk, n=N_PC, nfit=60000, rng=None):
 
 
 def project(spk, idx, mu, V, roll=0):
-    # NOT centred on the global mean: the cell model a T + (a - <a>) S has no offset term, so a cell
-    # x = a c must stay proportional to its template (centring adds -mu to every spike, which the
+    # NOT centered on the global mean: the cell model a T + (a - <a>) S has no offset term, so a cell
+    # x = a c must stay proportional to its template (centering adds -mu to every spike, which the
     # model would then scale with the amplitude).  roll: samples to roll every window by first (the
     # pair alignment of dbic; see psame_merge align_pairs).
     W = np.asarray(spk[np.sort(idx)], np.float32)
@@ -286,7 +286,7 @@ def residual_reference(sr0_lo, m_lo, m_hi, sc, k=1.0):
 
     Template noise falls as 1/m, so with sigma^2 the per-spike waveform variance and D the window
     size the dimmer mean carries D*sigma^2/m_lo and the brighter sc^2*D*sigma^2/m_hi -- both
-    relative to the dimmer's energy, which is what scale_residual normalises by.  A split-half of
+    relative to the dimmer's energy, which is what scale_residual normalizes by.  A split-half of
     the dimmer measures 4*D*sigma^2/(m_lo*||T||^2), i.e. sr0_lo, so
 
         reference = k * sr0_lo/4 * (1 + sc^2 * m_lo/m_hi)
@@ -337,7 +337,7 @@ def psame_merge(spk, times, clu, *, theta=0.5, cannot_link=0.3, knn=8, cos_floor
     raw templates.
     group_of: {cluster: group} -- only clusters of the same group may merge (--per-chunk).
     chunk_of: chunk index per spike -- score pairs chunk-locally (--chunk-aware; see the header).
-    align_pairs: dbic is scored with B's windows rolled by the shift that maximises the pair's roll-cos,
+    align_pairs: dbic is scored with B's windows rolled by the shift that maximizes the pair's roll-cos,
     so the evidence is about SHAPE, as rc already is.  Without it, two fragments of one unit that sit at an
     offset to each other -- which is what an in-place per-cluster realign (each cluster to its own median)
     leaves behind -- read as two cells to the union model: on g6 0316 (2026-11-13) the same xcm output

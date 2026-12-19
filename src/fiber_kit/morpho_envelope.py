@@ -3,7 +3,7 @@
 #  morpho_envelope.py — how much may one neuron's waveform change, and along
 #  which direction, before a merge stops being physiologically possible?
 #
-#  This is the module the rest of the modelling stack exists to feed.  A merge
+#  This is the module the rest of the modeling stack exists to feed.  A merge
 #  gate calibrated on the recording is circular: the threshold is fitted to the
 #  same sort whose errors it is supposed to catch, so it inherits that sort's
 #  over-splitting and its false merges alike.  A gate calibrated on a forward
@@ -92,7 +92,7 @@ def simulate_train(cell, times, dt=0.01, stim_amp=10.0, stim_dur=0.8, tail=6.0,
     smaller than the recorded one.  Because a merge gate built on an
     UNDER-estimated envelope rejects legitimate merges, that error runs in the
     dangerous direction for the over-splitting problem this is meant to help
-    with -- so the substitute is provided, labelled, and swept rather than
+    with -- so the substitute is provided, labeled, and swept rather than
     quietly omitted.  Any envelope built with plateau > 0 must carry the value
     used, which build_envelope's meta does.
     """

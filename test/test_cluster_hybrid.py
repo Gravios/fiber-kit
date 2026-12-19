@@ -129,7 +129,7 @@ def main():
     lab = np.zeros(n, np.int64); lab[comps[0]] = 7
     s = sorter(lab); rec = {}
     s.realign_band(comps, 2, False, rec)
-    check("NEGATIVE CONTROL: spikes labelled in a higher band keep their windows and a zero shift",
+    check("NEGATIVE CONTROL: spikes labeled in a higher band keep their windows and a zero shift",
           not s.tshift[comps[0]].any() and np.array_equal(s.W[comps[0]], W[comps[0]]) and rec["realigned"] == n - per)
     Wn = np.clip(np.rint(clean), -32768, 32767).astype(np.int16)
     s = fc.BandSorter(Wn, hyb.all_features(Wn, Ws), T, SR, 26, Wq=np.clip(np.rint(deriv(Wn)), -32768, 32767).astype(np.int16),
@@ -146,7 +146,7 @@ def main():
     lab0 = np.zeros(n, np.int64); lab0[comps[0]] = 7; s.lab[:] = lab0          # a cluster that already has a label
     moved = s.postop(comps, rec)
     resid = np.concatenate([(s.tshift[c] - jit[c]) - np.median(s.tshift[c] - jit[c]) for c in comps])
-    check("postop realigns every given cluster WHOLE, labelled spikes included, in the stderiv windows",
+    check("postop realigns every given cluster WHOLE, labeled spikes included, in the stderiv windows",
           moved == n and s.tshift[comps[0]].any() and rec["realign_space"] == "stderiv" and resid.std() < jit.std() / 3)
     check("the default has no size limit (FK_CLUSTER_REALIGN_MAX_N 0)", psorter().p["realign_max_n"] == 0)
     s = psorter(realign_max_n=per - 1); rec = {}

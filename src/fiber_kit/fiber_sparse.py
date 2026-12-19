@@ -12,7 +12,7 @@
 #                   channel noise) is at least --amp-min and that are UNLIKE their cluster: at least
 #                   --rel times its median amplitude, or a cosine under --cos to its template; and
 #                   the noise cluster's spikes of that amplitude.
-#    2. SEEDS       the candidates grouped by SHAPE alone -- each window centred and scaled to unit
+#    2. SEEDS       the candidates grouped by SHAPE alone -- each window centered and scaled to unit
 #                   norm, average linkage, cosine distance --seed-dist (0.2: tight; at 0.45 different
 #                   cells run together).  A group of at least --seed-min spikes is a seed.
 #    3. GROW        each seed gets a LINE IN AMPLITUDE on its --channels strongest channels: the
@@ -104,7 +104,7 @@ def candidates(rawmm, clu, amp, *, amp_min=18.0, rel=1.5, cos=0.8, noise_id=1, r
 
 
 def seed_groups(rawmm, rows, *, dist=0.2, min_n=15):
-    """The candidates grouped by shape alone (unit-norm centred windows, average linkage, cosine distance
+    """The candidates grouped by shape alone (unit-norm centered windows, average linkage, cosine distance
     `dist`).  Returns the groups of at least min_n spikes, largest first, as arrays of rows."""
     from sklearn.cluster import AgglomerativeClustering
     if len(rows) < max(2, min_n):

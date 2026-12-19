@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # test_sdiff_expr.py -- runs the shared expression-pattern vectors (sdiff_expr_vectors.tsv, an
 # identical copy of the canonical table in neurosuite-3 libneurosuite-core/test/) against
-# fiber_stderiv, and checks the order-6 transform against the older forms it generalises.  The
+# fiber_stderiv, and checks the order-6 transform against the older forms it generalizes.  The
 # C++ runner (sdiff_expr_test.cpp) checks the same table against channel_expr.hpp, so the two
 # grammars cannot drift.
 import os

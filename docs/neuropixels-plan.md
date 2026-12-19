@@ -27,7 +27,7 @@ size. Each tile is an ordinary `spikeDetection.channelGroups` entry, so every ex
 Klusters read it unchanged. Events are detected and located on a set of channels wider than the
 one the tile is sorted on, and a spike is sorted in **one** tile, the one it is located in, so
 that it is never sorted on a partial waveform. Units cut by a tile border are put back together by the linker that already works across
-chunks, seeded by a thin band of spikes two neighbours share. A new last stage gives each unit one
+chunks, seeded by a thin band of spikes two neighbors share. A new last stage gives each unit one
 home tile and moves its strays there.
 
 What is new in fiber-kit is small and sits at the two ends:
@@ -117,11 +117,11 @@ sampling rate and the row geometry. On NP 2.0, or for larger cells, it does not 
 
 * In the transient pass each event is located on its detection set: first by the
   amplitude-weighted centroid of its profile over the channels above the noise, which is cheap and
-  uses the tile and its two neighbours (the reason the pass holds three tiles). `fiber_localize`
+  uses the tile and its two neighbors (the reason the pass holds three tiles). `fiber_localize`
   constrains depth well only when both flanks of the footprint are sampled and flags a peak on a
   terminal channel as degenerate; the halo is what gives every spike in the sorting set both
-  flanks. A spike that peaks on an edge channel of the sorting set but is centred outside shows it
-  by its span into the halo and goes to the neighbour.
+  flanks. A spike that peaks on an edge channel of the sorting set but is centered outside shows it
+  by its span into the halo and goes to the neighbor.
 * The spike is sorted in the tile whose zone contains that depth (in tissue coordinates once the
   drift field of 5.4 exists). It is never sorted on a waveform that lacks its peak.
 * **Border band.** A spike within `FK_TILE_BORDER_UM` (default half a row pitch) of a zone
@@ -133,7 +133,7 @@ sampling rate and the row geometry. On NP 2.0, or for larger cells, it does not 
   So the assignment is two passes: (i) per spike, as above, and sort; (ii) per **unit**: localize
   each cluster's template on its detection set (1-3 um for interior units) and re-extract the whole
   unit in the tile where it is central, together with the fragment the linker (5.2) found for it
-  next door. The sparse `.fil` windows are centred on the spike (6a), so pass (ii) is a re-cut.
+  next door. The sparse `.fil` windows are centered on the spike (6a), so pass (ii) is a re-cut.
 * A non-contiguous site selection breaks a shank into **runs**; tiles never span a gap larger than
   one row pitch. Runs and shanks are independent: nothing is linked across them.
 
@@ -183,7 +183,7 @@ octrode profile:
 | lag of the `_D34` feature space (+-3 samples at 32,552 Hz) | 30 kHz; re-derive, as planned for any new session |
 | `MergeThresh` = chi2(nSpatialDims, 0.9999) | follows the dimension count by construction; check it |
 | chunk / overlap minutes | depend on drift rate in um/min, unknown until measured |
-| consensus neighbourhood d' (12), min spikes | many more units per chunk are confusable in a column |
+| consensus neighborhood d' (12), min spikes | many more units per chunk are confusable in a column |
 | expected parents per group (<= ~100) | per tile, a few to a few tens depending on the zone height; a border unit possibly as two fragments until pass (ii) of 3.2 |
 | stderiv pattern | `sdiffPairs` per group, generated from the tile's geometry (nearest rows), since the all-pairs form over a larger sorting set mixes distant sites |
 
@@ -197,7 +197,7 @@ To check early, only where the rule gives more than 8 sorting channels: Klusters
 
 ### 5.1 Spatial anchors -- `fiber-tile-anchors`
 
-Two neighbouring tiles hold the same physical spikes in their border band (section 3). The
+Two neighboring tiles hold the same physical spikes in their border band (section 3). The
 transient pass detects each event once and gives it an id, stored with the window origins of the
 sparse `.fil` (6a), so the identity is exact and survives each tile's own realign. For a pair
 (tile g, tile h), per chunk, two fragments are anchored when each holds the majority of the
@@ -215,13 +215,13 @@ sparse; the scored links of 5.2 carry more of the load across tiles than they do
 is to key them by **(tile, chunk)**:
 
 * seeds: temporal anchors (as now) and spatial anchors (5.1), both applied before any scored link;
-* candidates: same tile, chunk gap <= `max_gap` (as now); neighbouring tile, same chunk or
+* candidates: same tile, chunk gap <= `max_gap` (as now); neighboring tile, same chunk or
   adjacent chunk (a unit drifting across the tile border);
 * score: `flc.ci_overlap` x template cosine, as now within a tile. Across tiles the sorting sets
   may share no channel (3.1), so a cross-tile pair is scored on templates built from the
   spike-centred windows of the sparse `.fil` (6a), re-cut for both fragments on one common set of
   rows around the pair; `pair_channels` takes the two channel lists and returns index pairs. Both
-  fragments then have their whole footprint in the comparison, not an edge view against a centre
+  fragments then have their whole footprint in the comparison, not an edge view against a center
   view. A pair with fewer than `FK_TILE_MIN_SHARED` (4) common primary channels is not a candidate;
 * null for calibration: two fragments of the same (tile, chunk), as now. Positives: both kinds of
   anchor, reported separately, since spatial anchors should score higher than temporal ones;
@@ -238,9 +238,9 @@ chunks, fragments.
 ### 5.3 Reconcile -- `fiber-tile-reconcile`
 
 For each cell: the home tile is the one whose core contains the energy-weighted depth of its
-template, taken over the whole session. Its spikes sorted in a neighbouring tile (the strays of a
+template, taken over the whole session. Its spikes sorted in a neighboring tile (the strays of a
 cell near a border) are **moved** to the home tile: their waveforms are re-cut on the home tile's
-channels from the sparse `.fil`, whose windows are centred on the spike and wide enough for
+channels from the sparse `.fil`, whose windows are centered on the spike and wide enough for
 either tile (6a). Border-band duplicates are dropped from the tile that is not home. The decision
 is made per stage for `.res`/`.clu`/`.clc`/`.clp`/`.spk`/`.fet` together, as dedup does.
 
@@ -283,7 +283,7 @@ between bands is the check.
 1. *Assignment in tissue coordinates.* A spike's tile is chosen from `centroid - d(t, depth)`,
    so a cell keeps its tile while the probe moves. The tile's channel set then follows the
    tissue: per chunk it is shifted by a whole number of rows (the sparse `.fil` windows are
-   centred on the spike, so the `.spk` view is a re-cut). Whole rows only, no interpolation of
+   centered on the spike, so the `.spk` view is a re-cut). Whole rows only, no interpolation of
    waveforms between sites: the residual sub-row displacement stays in the data as a waveform
    change, which the chunk linker is built for. On NP 1.0 the checkerboard repeats every 2 rows,
    so the step is 40 um there and 15 um on NP 2.0.
@@ -303,7 +303,7 @@ The order of the two estimates above is turned round.
    so the estimate does not depend on the units the tiling is to produce.
 2. *Loose groups.* Per time bin, the events form a depth x amplitude map; its blobs are loose
    groups (one cell or a few). The amplitude axis separates cells at one depth. A group's own
-   centre is not tracked over time: it moves when one of its cells changes its rate, without any
+   center is not tracked over time: it moves when one of its cells changes its rate, without any
    motion. The maps are registered against each other instead, which is DREDge's spike variant.
 3. *Rigid first.* The shank is one rigid body, so all depths pooled give one displacement curve
    `d(t)`. It is the default, and it covers depths with few spikes: a sparse pattern on the same
@@ -354,7 +354,7 @@ A full `.fil` of a 384-channel probe is as large as the `.dat` (~83 GB per hour 
 is only ever read near spikes, plus a sample of spike-free noise. Proposal: never keep it.
 
 **Transient pass.** The extractor walks the shank with a window of three overlapping regions (a
-tile and its two neighbours -- what is needed to decide which tile holds an event's peak). It
+tile and its two neighbors -- what is needed to decide which tile holds an event's peak). It
 filters the window from the `.dat`, detects, and writes for the middle tile, then moves on. The
 filtered samples exist only in memory or a scratch file. The pass is reproducible from the `.dat`
 and the recorded filter parameters, so anything that later needs continuous data (re-detection on
@@ -366,7 +366,7 @@ tiles concerned.
 
 | kept | replaces | used by |
 |---|---|---|
-| sparse `.fil`: one padded window per spike, **centred on the spike's own row** (centroid row +- half the detection rows of 3.1 plus one zone, clipped at the run's ends; +- 6 rows in the NP 1.0, F = 60 um case), `nSamples + 2 x margin` samples | `.fil` near spikes, and `.spk.standard` (a view of it at `.res - origin`, on the tile's channels) | realign `--reextract`, the session commit, cpos/localize, Klusters realign and re-featurize, moving a spike to a neighbouring tile (5.3) |
+| sparse `.fil`: one padded window per spike, **centered on the spike's own row** (centroid row +- half the detection rows of 3.1 plus one zone, clipped at the run's ends; +- 6 rows in the NP 1.0, F = 60 um case), `nSamples + 2 x margin` samples | `.fil` near spikes, and `.spk.standard` (a view of it at `.res - origin`, on the tile's channels) | realign `--reextract`, the session commit, cpos/localize, Klusters realign and re-featurize, moving a spike to a neighboring tile (5.3) |
 | window origins, `.res` order, fixed at detection: sample, first row, event id | | the `.res` moves on realign; the windows do not. The event id is the identity of 5.1 |
 | spike-free snippets per tile and chunk (`FK_LOWMIX_NOISE_N`-sized sample) and the per-chunk channel covariance | the rest of the `.fil` | whiteners, the envelope noise floor, lowmix, manifold, `tools/fil_noise_*` |
 | the artifact mask | | fiber-flag-artifacts (unwhitened derivative), run inside the pass |
@@ -376,11 +376,11 @@ channel is spiking almost all the time: at 1.4 kHz of detected events (10 millio
 3 ms windows, the union of windows covers ~99 % of the recording, so a file sparse in time only
 saves nothing. Sparsity has to be in space as well, and a window per spike on the rows around it
 is that, with O(1) access by spike row and no index of merged intervals. The price is redundancy
-where neighbouring spikes fall within a window of each other.
+where neighboring spikes fall within a window of each other.
 
-The window is centred on the spike rather than cut on its tile's channels so that the spike has
+The window is centered on the spike rather than cut on its tile's channels so that the spike has
 its whole footprint whichever tile ends up holding it: +-6 rows cover the spike's own tile, and
-the neighbouring tile for a spike near the border.
+the neighboring tile for a spike near the border.
 
 **Margin.** Realign shifts are bounded (Klusters: `max(1, peak // 2)` per pass, accumulating over
 commits); super-sampling and the temporal derivative need a few samples more. A margin of 12
@@ -444,10 +444,10 @@ stops the plan there.
 | # | work | passes when | negative control |
 |---|---|---|---|
 | 0 | **Tiling on the reference octrode, no new data.** Split g6 (29 ground-truth cells) into two tiles with a detection set wider than the sorting set (3a, scaled to 8 sites: detect on channels 0-5 and 2-7, sort on 0-3 and 4-7), then with overlapping sorting sets for comparison; assign each spike by its centroid; run the exp plan per tile; build 5.1 and 5.3. | the reconciled sort matches the whole-group sort on the GT cells (purity, completeness within run-to-run spread); reported: how many GT cells are cut by the border, the share of their spikes on the wrong side, and whether that share depends on amplitude | anchors with tile h's event ids permuted: no anchor survives |
-| 0b | **Two-round cleaning across the two tiles of phase 0, no new data.** Subtract round 1's units per tile as `ndm_stripdat` does today, then per event on the rows around the spike (10.1); detect round 2; run `fiber-rounds` per tile, then with the neighbour's units as candidates (10.3). | reported: the share of round-2 detections that are flanks left by the per-tile subtraction (expected to vanish per event); the share of round-2 spikes of round-1 units that land in the other tile, and how many the neighbour's candidates recover | round 1's units of tile g offered to tile h's spikes with the border band removed: none given |
+| 0b | **Two-round cleaning across the two tiles of phase 0, no new data.** Subtract round 1's units per tile as `ndm_stripdat` does today, then per event on the rows around the spike (10.1); detect round 2; run `fiber-rounds` per tile, then with the neighbor's units as candidates (10.3). | reported: the share of round-2 detections that are flanks left by the per-tile subtraction (expected to vanish per event); the share of round-2 spikes of round-1 units that land in the other tile, and how many the neighbor's candidates recover | round 1's units of tile g offered to tile h's spikes with the border band removed: none given |
 | 1 | `fiber_probe.py`, `tile:` in `session_yaml`, `fiber-probe tiles`; tests on synthetic NP 1.0 / 2.0 site tables incl. a gapped selection and 4 shanks | every site in two tiles (ends: one), cores abut, no tile spans a gap | |
 | 2 | Upstream items 1-4 on one real recording; one tile through the existing pipeline; the tile profile (section 4) | the tile opens in Klusters; knobs each have a measurement | same tile with channel order shuffled within rows: positions change, unit count does not |
-| 3 | (tile, chunk) linker (5.2) on three neighbouring tiles | calibration AUC of anchors vs null reported for both kinds; false links against hand-curated tiles | linking with tile h replaced by a tile 1 mm away: no links |
+| 3 | (tile, chunk) linker (5.2) on three neighboring tiles | calibration AUC of anchors vs null reported for both kinds; false links against hand-curated tiles | linking with tile h replaced by a tile 1 mm away: no links |
 | 4 | Driver, full shank, reconcile, shank-level `.res`/`.clu` | each physical spike once; unit yield and refractory statistics per depth | a second run with tiles offset by half a stride gives the same cells (the tiling is not the answer) |
 | 5 | Drift field (5.4): estimate, tissue-coordinate assignment, linker prior | the field agrees with the anchor-fitted and unit-based drift; cells followed across a tile border on a recording with known imposed motion | bins shuffled within a state: no displacement beyond noise |
 
@@ -456,7 +456,7 @@ together, a probe will not work either.
 
 Data for phases 2-5: the lab has Neuropixels 2.0 recordings (2026-12-10); a 1.0 recording is
 looked for, to see how it comes out of one fiber-kit round and for the timing measurement of
-section 7. Candidates from outside, not yet checked for format or licence: the imposed-motion
+section 7. Candidates from outside, not yet checked for format or license: the imposed-motion
 recordings of Steinmetz et al. 2021 (the known motion the drift field is checked against); the
 paired juxtacellular + Neuropixels recordings of Marques-Smith et al. for single-cell ground
 truth.
@@ -466,7 +466,7 @@ truth.
 1. Is the final product the shank-level `.clu` (curation in tiles feeds it), or do the tiles stay
    authoritative and the shank-level files are exports? The plan assumes the first.
 2. Curation after reconcile: a split or merge made in one tile changes cells that have fragments
-   in the neighbour. Re-run 5.1-5.3 from the curated tiles, or propagate the edit?
+   in the neighbor. Re-run 5.1-5.3 from the curated tiles, or propagate the edit?
 3. A cell drifting more than half a tile: with the drift field (5.4) it has one home in tissue
    coordinates. Open only if the field proves too coarse.
 4. Detection threshold and stderiv pattern per tile vs per shank (a common reference along the
@@ -488,7 +488,7 @@ on one tile as they are. Four things do not carry over, and each needs a decisio
 
 `ndm_stripdat` subtracts a unit on its group's channels. A tile's group is its sorting set, which
 is narrower than a footprint by design (3.1): the flanks on the halo rows would stay in the
-recording, and the neighbouring tiles would detect them in round 2 as residues. A border-band
+recording, and the neighboring tiles would detect them in round 2 as residues. A border-band
 spike, written to two tiles (3.2), would be subtracted twice on the channels the tiles share.
 
 Proposal: the strip runs once per event id, on the rows of the event's sparse window (6a), with
@@ -507,7 +507,7 @@ stale: each round costs one transient pass. Two things then need a rule:
 - where the filter parameters live, so a later pass reproduces the base: the lineage record of
   the base is the place.
 
-### 10.3 Round 2's spikes meet the units of the neighbouring tiles
+### 10.3 Round 2's spikes meet the units of the neighboring tiles
 
 `fiber-rounds` offers a round-2 spike only the units of its own group, on that group's channels.
 A leftover spike is weak and located less well than a full one, so near a zone boundary it will
@@ -515,7 +515,7 @@ often be assigned to the other tile, where its unit is not a candidate. With til
 tissue (5.4, use 1) the channel set of a group also shifts between chunks.
 
 Proposal: the candidates of a spike are the units whose home (5.3) is in its tile or a
-neighbouring one, compared on the spike's own sparse window, as the cross-tile linker compares
+neighboring one, compared on the spike's own sparse window, as the cross-tile linker compares
 fragments (5.2). The merge then writes the shank-level sort of 5.3, and the round of each spike
 beside it.
 

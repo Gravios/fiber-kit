@@ -1,7 +1,7 @@
 """stages.py — the one table of the stages `fiber-pipeline` can run.
 
 A stage used to be listed in the runner (five arrays, their summaries, two dispatch tables and
-the plan parser's known set), in the plan editor's catalogue and in its module map, and the lists
+the plan parser's known set), in the plan editor's catalog and in its module map, and the lists
 had drifted: the editor and `fiber-plan-lint` did not know four stages the shipped profiles run,
 `fiber-pipeline --list` stopped on a summary array shorter than its stage array, and a plan step
 `fiber-stochastic` was dispatched by the runner but refused by its parser.
@@ -9,7 +9,7 @@ had drifted: the editor and `fiber-plan-lint` did not know four stages the shipp
 Everything that needs the list reads it here:
   * `fiber-pipeline --list` prints `listing()`; its plan parser takes `names()` as the known set;
   * the plan editor / linter derive their module map from `module()` (their per-stage tag and
-    parameter catalogue is checked against `names()` by test_stage_table);
+    parameter catalog is checked against `names()` by test_stage_table);
   * the runner's own arrays and dispatch tables stay in bash and are compared with this table by
     test_stage_table, so a stage added in one place and not the other fails the suite.
 

@@ -86,7 +86,7 @@ def recursive_split(X, min_n=150, max_depth=6, margin=0.02, seed=0, _depth=0):
 
 
 def total_residual_energy(X, labels, seed=0):
-    """Held-out total residual energy of a labelling (the unsupervised objective)."""
+    """Held-out total residual energy of a labeling (the unsupervised objective)."""
     return _cv_residual_energy(X, np.asarray(labels), seed=seed)
 
 

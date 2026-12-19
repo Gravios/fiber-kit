@@ -100,7 +100,7 @@ def main():
     check("collision: times within 0.15 sample",
           abs(pl["t"][0] - 50000.30) < 0.15 and abs(pl["t"][1] - 50009.65) < 0.15)
     check("collision: amplitudes within 5 %", abs(pl["amp"][0] - 1.0) < 0.05 and abs(pl["amp"][1] - 0.9) < 0.05)
-    check("collision: detection labelled 0, partner 1 at +9.65 smp",
+    check("collision: detection labeled 0, partner 1 at +9.65 smp",
           r.primary[0] == 0 and r.partner[0] == 1 and abs(r.partner_dt[0] - 9.65) < 0.15)
 
     # ── NEGATIVE CONTROL: pure noise, templates absent ──
@@ -117,7 +117,7 @@ def main():
     m = np.r_[np.linspace(50, 30, 200), np.linspace(29, 0, 100)]
     agree = np.r_[np.ones(200, bool), np.zeros(100, bool)]
     check("calibrate_margin: lowest margin of the all-agree set", fd.calibrate_margin(m, agree, 0.999, 10.0) == 30.0)
-    check("calibrate_margin honours the floor", fd.calibrate_margin(m, agree, 0.5, 40.0) >= 40.0)
+    check("calibrate_margin honors the floor", fd.calibrate_margin(m, agree, 0.5, 40.0) >= 40.0)
 
     print(f"test_deconv: {ok} checks passed")
 

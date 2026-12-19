@@ -203,7 +203,7 @@ def main():
         check("sklearn" not in r.stderr and "fiber_kit" not in r.stderr, "completion_values.py imports no fiber_kit, no sklearn")
         check(comp.lc.bash32_problems(bash) == [], "macOS: the bash script has nothing bash 3.2 lacks")
 
-        # install (the engine's own behaviour is cli-lexicon's test_completion)
+        # install (the engine's own behavior is cli-lexicon's test_completion)
         home = os.path.join(tmp, "home")
         os.makedirs(home)
         env = {"SHELL": "/bin/bash", "XDG_DATA_HOME": os.path.join(home, "data")}

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # test_chan_svd.py — per-channel template SVD (fiber_chan_svd).  Build synthetic cluster
-# templates with KNOWN per-channel behaviour and check the decomposition recovers it:
+# templates with KNOWN per-channel behavior and check the decomposition recovers it:
 #   ch 0,1  invariant (identical across clusters)          -> smallest relvar
 #   ch 2,3  amplitude-only variation (scaled template)     -> high relvar, PC1 ~ template shape (>85%)
 #   ch 4,5  shape variation (independent extra mode)        -> high relvar, PC1 fraction lower (spread)

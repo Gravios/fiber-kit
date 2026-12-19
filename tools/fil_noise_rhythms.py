@@ -14,9 +14,9 @@ Hilbert) for delta (1-4 Hz), theta (--theta-band) and each --gamma-bands band.  
              anything to that.
   PHASE      noise power per phase bin of the rhythm: theta in the theta windows, each gamma band in the samples
              whose band envelope is in its top 1 - --gamma-q (bursts), and again in its EXCLUSIVE bursts (every
-             other band below its own threshold).  A strong band leaks into its neighbour's bursts, and its phase
+             other band below its own threshold).  A strong band leaks into its neighbor's bursts, and its phase
              with it, so a modulation in the bursts that vanishes in the exclusive bursts belongs to the
-             neighbour.  Each window's power is divided by its own mean, per channel, so slow level changes drop
+             neighbor.  Each window's power is divided by its own mean, per channel, so slow level changes drop
              out.  Modulation m from h(phase) ~ 1 + m cos(phase - phase0), the preferred phase phase0, max/min,
              per channel and for the channel mean; the null rotates each window's phase histogram by a random
              offset (--shuffles), which keeps everything but the phase alignment across windows.  The detection
@@ -235,10 +235,10 @@ def main(argv=None):
     ap.add_argument("--theta-band", default="5-12", help="theta band, Hz (default 5-12)")
     ap.add_argument("--delta-band", default="1-4", help="delta band for the theta index, Hz (default 1-4)")
     ap.add_argument("--gamma-bands", default=DEFAULT_GAMMA, help=f"name:lo-hi,... Hz (default {DEFAULT_GAMMA})")
-    ap.add_argument("--minutes", default=None, help="span to analyse, e.g. 160-220 (default: the whole file)")
+    ap.add_argument("--minutes", default=None, help="span to analyze, e.g. 160-220 (default: the whole file)")
     ap.add_argument("--exclude-minutes", default=None, help="spans to leave out, e.g. 35.45-49.25 (a hardware fault)")
     ap.add_argument("--win-s", type=float, default=1.0, help="window length in seconds (default 1)")
-    ap.add_argument("--every", type=int, default=1, help="analyse one window in N (default 1 = all)")
+    ap.add_argument("--every", type=int, default=1, help="analyze one window in N (default 1 = all)")
     ap.add_argument("--guard-ms", type=float, default=1.0,
                     help="spike-free = at least this far outside a detected spike's window (default 1 ms)")
     ap.add_argument("--drop-frac", type=float, default=0.6,
@@ -389,7 +389,7 @@ def main(argv=None):
     O_x = np.zeros((G, nw, nbg), np.int32); K_x = np.zeros((G, nw, nbg), np.int32)
     S_e = np.zeros((G, nw, ne, C), np.float32); N_e = np.zeros((G, nw, ne), np.int32)
     O_e = np.zeros((G, nw, ne), np.int32); K_e = np.zeros((G, nw, ne), np.int32)
-    # sufficient statistics of the joint regression of the noise power on every band's standardised envelope
+    # sufficient statistics of the joint regression of the noise power on every band's standardized envelope
     XtX = np.zeros((nw, G + 1, G + 1)); XtY = np.zeros((nw, G + 1, C))
     E_c = np.zeros((G, nw, nbt), np.float32); N_c = np.zeros((nw, nbt), np.int32)
     ar = np.arange(C)
@@ -533,9 +533,9 @@ def main(argv=None):
         return dict(h=h, m=m, phase=ph, maxmin=mm, m_ch=mc, phase_ch=pc, null=ns, null_ch=nc, p=p,
                     rate=rate, m_rate=mr, phase_rate=phr, null_rate=nr, p_rate=pr, n_windows=int(sel.sum()))
 
-    print("\n2. PHASE  (noise power per phase bin, each window normalised by its own mean; m from 1 + m cos(phase - phase0))")
+    print("\n2. PHASE  (noise power per phase bin, each window normalized by its own mean; m from 1 + m cos(phase - phase0))")
     print("   gamma: in the band's bursts (its envelope in its top quantile), then in its EXCLUSIVE bursts (every other "
-          "band below its own threshold): a strong neighbouring band leaks into a band's bursts, and its phase with it")
+          "band below its own threshold): a strong neighboring band leaks into a band's bursts, and its phase with it")
     PH = {"theta": phase_report("theta", S_th, N_th, K_th, O_th, thw, ct)}
     for k, n in enumerate(bnames):
         PH[n] = phase_report(f"{n} gamma", S_g[k], N_g[k], K_g[k], O_g[k], valid, cg)
@@ -571,7 +571,7 @@ def main(argv=None):
                       rate_top_bottom=rate[-1] / rate[0] if rate[0] > 0 else np.nan)
         print(f"   {n:5s} gamma: noise top/bottom x{top_bot:.3f} (95% {lo95:.3f}-{hi95:.3f}); per channel "
               + " ".join(f"{v:.3f}" for v in h[-1] / h[0]) + f";  detections x{AMP[n]['rate_top_bottom']:.2f}")
-    # the joint regression: each band's slope with the other bands held fixed (neighbouring bands' envelopes
+    # the joint regression: each band's slope with the other bands held fixed (neighboring bands' envelopes
     # are correlated -- leakage, co-occurring bursts -- so the one-band curves above can share one effect)
     A_, B_ = XtX[valid].sum(0), XtY[valid].sum(0)
     beta = np.linalg.solve(A_, B_)                                   # (G+1, C): % per SD = 100 x beta

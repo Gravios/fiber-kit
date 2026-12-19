@@ -1,4 +1,4 @@
-"""Working-.spk resolution honours the caller's method token (open_spkD prefer=...).
+"""Working-.spk resolution honors the caller's method token (open_spkD prefer=...).
 
 The regression this pins down: a session directory holding TWO stderiv-family .spk files
 -- the extractor's .spk.stderiv_C5.<g> next to a hand-materialised feature-space-alias
@@ -86,7 +86,7 @@ def main():
             base = os.path.join(td, "sess")
             _write_spk(f"{base}.spk.stderiv_C5.1", 5)
 
-            # 7. single-variant dir: bare open keeps working (historical behaviour)
+            # 7. single-variant dir: bare open keeps working (historical behavior)
             mm, path = _open(base)
             check("bare open in a single-variant dir resolves it",
                   path.endswith(".spk.stderiv_C5.1"))

@@ -56,7 +56,7 @@ def mutual_center(template, ref_sample=16):
     trough sits at ref_sample.  fl.realign aligns spikes only to their OWN cluster
     mean, so a constant whole-cluster time-offset between two clusters survives and
     wrecks any cross-cluster cosine / curve comparison (a 4-sample shift can read
-    cosine -0.46 where the centred templates read +0.95).  Centring every cluster's
+    cosine -0.46 where the centered templates read +0.95).  Centering every cluster's
     template to a common trough sample removes that nuisance shift; the inter-channel
     offsets are shift-invariant and unaffected, so this only fixes the comparisons
     that need it.  This is the cross-cluster counterpart to realign's within-cluster
@@ -116,7 +116,7 @@ def _clen(emb):
 
 def curve_distance(curve_i, curve_j, mu, P):
     """Scale-free distance between two fiber curves in canonical PCA(k): mean
-    per-quantile tip distance normalised by the mean curve length.  Lower = more
+    per-quantile tip distance normalized by the mean curve length.  Lower = more
     likely the same unit; ~0.96 same-unit vs ~5.6 different-unit on real g5."""
     ei, ej = _embed(curve_i, mu, P), _embed(curve_j, mu, P)
     return float(np.mean(np.linalg.norm(ei - ej, axis=1)) / (0.5 * (_clen(ei) + _clen(ej))))
@@ -196,7 +196,7 @@ def waveform_complexity(template, shift=1):
 def band_overlap(med_a, sd_a, med_b, sd_b, chans=None, *, z=1.0, win=8, slide=4, iou_thr=0.5):
     """Energy-scaled median+/-z*sigma band-overlap between two cluster templates: the per-sample
     interval IoU of their [median +/- z*sigma] bands, each windowed on its RMS-energy centroid
-    (+/- win samples), the second slid +/- slide samples for the best overlap, each band normalised
+    (+/- win samples), the second slid +/- slide samples for the best overlap, each band normalized
     to unit energy over the compared window x channels (spike-to-spike variance scales with waveform
     energy).  Returns the mean IoU (higher = more consistent shape at matched scale), or nan.  This is
     fiber-backbone-link's ci_overlap as a reusable primitive.  med_*, sd_*: (nsamp, nchan) template and
@@ -247,7 +247,7 @@ def dispersion_profile(waves, sigma=DEFAULT_SMOOTH_SIGMA, aligned=False):
     aligned, e.g. beside _boundary_std_template).
 
     This is sigma(t), NOT the SEM sigma(t)/sqrt(n): deliberately n-INDEPENDENT so it is a
-    cross-fragment identity signature and not a sample-size artefact (low-count fragments would
+    cross-fragment identity signature and not a sample-size artifact (low-count fragments would
     otherwise read a wide band purely from small n).  Where the band is WIDE is where the
     cluster's spikes disagree: amplitude variability (bursting -> wide at the peak/trough),
     temporal jitter (-> wide at the edges), or -- on peripheral channels -- background noise.
@@ -272,7 +272,7 @@ def ci_xcorr_score(sa, sb, template=None, amp_frac=0.3, maxlag=4):
     """Cross-correlate two dispersion profiles sigma(t) (dispersion_profile) as an identity
     signal ORTHOGONAL to the median-template cosine: the median compares first moments, this
     compares WHERE on each channel the spikes disagree -- the confidence-band SHAPE.  Per
-    channel, take the peak normalised cross-correlation of the two sigma(t) columns within
+    channel, take the peak normalized cross-correlation of the two sigma(t) columns within
     +/-maxlag samples (a small lag absorbs residual mis-centring), then average across channels,
     amplitude-weighted by `template`'s per-channel peak-to-peak (channels >= amp_frac x the
     dominant peak) when a template is given, else over channels with non-trivial dispersion in

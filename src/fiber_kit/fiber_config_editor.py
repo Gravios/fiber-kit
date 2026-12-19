@@ -7,7 +7,7 @@
 #               `auto | nst | fil | spk`          -> a choice list
 #               anything else                     -> a text field (numbers right-aligned; amber when the
 #                                                    value leaves the documented `lo-hi` range)
-#             A knob that is OFF is greyed, and so is every knob it gates (an off FK_<NAME> greys every FK_<NAME>_*).
+#             A knob that is OFF is greyed, and so is every knob it gates (an off FK_<NAME> grays every FK_<NAME>_*).
 #             A value that differs from the opened file is marked; one that differs from the documented
 #             default shows that default, with a button to go back to it.
 #             Plan steps are rows with a tick: unticking comments the step out, ticking brings it back.

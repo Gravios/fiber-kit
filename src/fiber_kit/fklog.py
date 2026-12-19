@@ -24,7 +24,7 @@ past the block's own.  Lines that are
 none of these pass through unchanged, a carriage-return progress line too.  The stages themselves are not
 changed: run alone, they print what they always printed.
 
-Colour (the name, ✓ / ✗, warnings and errors) only when the output is a terminal; NO_COLOR (any value)
+Color (the name, ✓ / ✗, warnings and errors) only when the output is a terminal; NO_COLOR (any value)
 or FK_COLOR=0 turns it off, FK_COLOR=1 forces it.  FK_LOG=plain makes fiber-pipeline skip the filter.
 """
 import os
@@ -43,7 +43,7 @@ _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
 def use_colour(stream=None):
-    """Colour on `stream` (default stdout): FK_COLOR=1 forces it, NO_COLOR or FK_COLOR=0 turns it off,
+    """Color on `stream` (default stdout): FK_COLOR=1 forces it, NO_COLOR or FK_COLOR=0 turns it off,
     otherwise only on a terminal."""
     fc = os.environ.get("FK_COLOR", "")
     if fc == "1":

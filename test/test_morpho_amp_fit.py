@@ -1,4 +1,4 @@
-"""Localisation with the amplitude (0.122.0).
+"""Localization with the amplitude (0.122.0).
 
   * a table records each entry's amplitude; it survives save/load; a table from before has none
     and fit_amp_many refuses it;

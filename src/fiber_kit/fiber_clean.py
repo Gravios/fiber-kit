@@ -14,10 +14,10 @@
 #  Since 0.78.0 none of these goes to the noise cluster by default: each stays a
 #  cluster (dirty, small and junk keep their id) and is listed in the stage's
 #  doubtful list (fiber_doubtful), which the merge, fiber-unmix and the hierarchy
-#  step read.  On group 8 the old behaviour left 170,063 spikes in the noise after
+#  step read.  On group 8 the old behavior left 170,063 spikes in the noise after
 #  fiber-unmix, and the curator found nearly all of them to be real units' spikes.
 #  --to-noise cut,dirty,small,junk restores it, per kind.
-#  Cluster 0 (artefacts), the noise cluster itself and the chunks' reserved
+#  Cluster 0 (artifacts), the noise cluster itself and the chunks' reserved
 #  clusters are left as they are.  Writes a flat .clu (the .clc/.clp hierarchy is
 #  not rebuilt), <base>.clean.<method>.<g>.<stage>.tsv with one row per input
 #  cluster and <base>.doubtful.<method>.<g>.<stage>.tsv.
@@ -300,7 +300,7 @@ def main(argv=None):
     ap.add_argument("--noise-id", type=int, default=1, help="the noise cluster (default 1)")
     ap.add_argument("--to-noise", default="",
                     help="kinds sent to the noise cluster instead of staying doubtful clusters: any of cut, dirty, "
-                         "small, junk, comma-separated (default none; 'cut,dirty,small,junk' is the behaviour before "
+                         "small, junk, comma-separated (default none; 'cut,dirty,small,junk' is the behavior before "
                          "0.78.0)")
     ap.add_argument("--junk", default="", help="clusters marked junk whole (doubtful, or the noise with --to-noise junk): "
                                                 "ids, and/or the word `residue` for the residue cluster fiber-polish "

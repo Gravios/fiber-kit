@@ -5,7 +5,7 @@
 #  A forward model turns a cluster's per-channel amplitude profile into a
 #  POSITION.  That is a merge and link criterion built on none of the evidence
 #  the existing ones use: not waveform cosine, not refractory statistics, not
-#  feature-space distance.  Two clusters that localise to the same point are
+#  feature-space distance.  Two clusters that localize to the same point are
 #  the same cell; two that do not, are not.
 #
 #  Measured on g5 group 5, with a fitted CA1 basket cell:
@@ -37,9 +37,9 @@ import numpy as np
 
 
 def profile(waves):
-    """Normalised per-channel peak-to-peak of a mean waveform.
+    """Normalized per-channel peak-to-peak of a mean waveform.
 
-    Normalised because the fit must not depend on absolute amplitude: the same
+    Normalized because the fit must not depend on absolute amplitude: the same
     cell at the same place recorded through a different gain, or with a
     different spike count, must land in the same position.  Shape carries the
     geometry; scale does not.
@@ -87,7 +87,7 @@ class PositionTable:
         self.names = list(names)                      # (N,) morphology per row
         self.meta = meta or {}
         # (N,) the model's peak-to-peak on the largest site, uV, before the profile was
-        # normalised (0.122.0).  None in a table from before: such a table fits shapes only.
+        # normalized (0.122.0).  None in a table from before: such a table fits shapes only.
         self.amp = None if amp is None else np.asarray(amp, float)
         self._logamp = None
 
@@ -107,10 +107,10 @@ class PositionTable:
     def fit_many(self, profs, jobs=0):
         """Fit MANY profiles, one thread per query.  Identical results to fit().
 
-        The obvious vectorisation -- expand ||P-q||^2 and do one GEMM over all
+        The obvious vectorization -- expand ||P-q||^2 and do one GEMM over all
         queries -- was tried and is SLOWER.  With only 8 channels the matrix
         product saves no arithmetic (24 elementwise ops per row against 16 for
-        the dot plus the same scan afterwards), and it materialises an N x Q
+        the dot plus the same scan afterwards), and it materializes an N x Q
         intermediate: at 1.4M entries and 256 queries that is 2.9 GB written and
         read, so the scan goes from memory-bound to badly memory-bound.
         Measured on one core: 4.4 s against 0.6 s for the naive loop.
@@ -296,7 +296,7 @@ def build_table(morphologies, site_xy, kinds=None, rotations=(0, 90, 180, 270),
     column of the first site, which is what every table before 0.117.0 was.  On
     a probe whose sites are staggered left and right -- up to +-20.7 um on a
     Buzsaki64L -- a cell elsewhere across the shank gives a profile that
-    alternates between neighbouring sites, and no entry at x = 0 can reproduce
+    alternates between neighboring sites, and no entry at x = 0 can reproduce
     it.  One traced CA1 pyramidal cell on sirotaA-jg-000005-20120316 group 7:
     median RMSE 0.154 at x = 0 alone, 0.064 with xs = -40..40 um.
 
@@ -311,7 +311,7 @@ def build_table(morphologies, site_xy, kinds=None, rotations=(0, 90, 180, 270),
     xs = (0.0,) if xs is None else tuple(float(v) for v in np.atleast_1d(xs))
     # One task per morphology.  Loading dominates the per-cell cost (3.2 s of
     # 3.7 s excluding the sweep), and every stage -- load, simulate, sweep -- is
-    # independent between cells, so this parallelises without any shared state.
+    # independent between cells, so this parallelizes without any shared state.
     tasks = [(q, (kinds or {}).get(q, "pvbasket"), xy, tuple(rotations),
               np.asarray(depths, float), np.asarray(laterals, float),
               d_lambda, max_comp, dt, t_stop, stim_amp, sigma, xs)

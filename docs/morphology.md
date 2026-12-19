@@ -1,6 +1,6 @@
-# Biophysical waveform modelling (`fiber-morpho`)
+# Biophysical waveform modeling (`fiber-morpho`)
 
-Forward modelling of extracellular spike waveforms from reconstructed hippocampal
+Forward modeling of extracellular spike waveforms from reconstructed hippocampal
 morphologies: reconstruction → compartmental cable simulation with active
 channels → line-source extracellular field → a `.spk`-convention footprint on a
 probe. Plus the afferent topology of CA1, and what it does to the recorded
@@ -16,7 +16,7 @@ waveform variance a sorter sees is the cell, and how much is everything else.**
 - [Modules](#modules)
 - [Getting morphologies](#getting-morphologies)
 - [Sub-commands](#sub-commands)
-- [Auditing a localisation](#auditing-a-localisation-fiber-morpho-localize---audit)
+- [Auditing a localization](#auditing-a-localization-fiber-morpho-localize---audit)
 - [A packed volume](#a-packed-volume-fiber-morpho-pack)
 - [Drift along the shank](#drift-along-the-shank-fiber-morpho-drift-0135)
 - [Results on the reference geometry](#results-on-the-reference-geometry)
@@ -90,7 +90,7 @@ GitHub-mirrored ModelDB accessions instead.
 number derived from it:**
 
 - All three detailed reconstructions ship an **identical 97 µm axon stub** (byte-
-  identical `pt3dadd` coordinates). The axon in these files is a modelling
+  identical `pt3dadd` coordinates). The axon in these files is a modeling
   convention, not the cell. Since the AIS is a dense sink ~30 µm from the soma,
   **axonal contribution to waveform variance is not sampled** by this set, and
   its direction after `orient()` is arbitrary — in these files it ascends with
@@ -130,7 +130,7 @@ stand-in probe biases every distance-dependent quantity downstream.
 Every sub-command takes `--out results.npz` and writes the waveforms and factor
 labels, so a claim can be re-checked without re-running the simulation.
 
-## Auditing a localisation (`fiber-morpho localize --audit`)
+## Auditing a localization (`fiber-morpho localize --audit`)
 
 `localize` ends in one RMSE per cluster. When that number is bad there used to be
 nothing to look at. `morpho_audit` answers the questions a bad run raises, in the
@@ -207,7 +207,7 @@ trigger is a 1 ms, 8 nA somatic pulse, and `morpho_cable` books its current as a
 membrane sink at the soma (`im − istim`; that is what keeps the summed membrane
 current at zero). A spike that rises while the pulse is on is superimposed on
 that sink. On a traced pyramidal cell whose spike can be separated from a brief
-kick, the normalised 8-site profile differs by RMSE 0.080 (up to 0.126) between
+kick, the normalized 8-site profile differs by RMSE 0.080 (up to 0.126) between
 the pulse protocol and the spike alone — the size of the fit errors above. The
 table build keeps the protocol; `post_pulse_share` in the cells file is how to
 see which rows it affects.
@@ -222,7 +222,7 @@ table from before the record is used with a warning.
 answer sits on the depth or lateral edge of the grid, the best *other*
 morphology and how much worse it is (`margin`; under 0.005 the morphology is not
 identified), the RMSE of `fiber_localize`'s point source (monopole + dipole) on
-the same normalised profile, and both profiles for plotting. The run ends with
+the same normalized profile, and both profiles for plotting. The run ends with
 the counts.
 
 ### Are the presets physiological?
@@ -235,7 +235,7 @@ Read against the published operating points the module already cites:
 | gNa | 0.032 S/cm² uniform, axon × 2 | 0.025, axon × 5 | no axon initial segment at all on a dendrite-only reconstruction |
 | gKdr | 0.003 S/cm² | 0.01 | 3.3 × below the default |
 | gKA | 0.008 S/cm² at the soma, rising with distance | 0.03 | 3.75 × below; back-propagation 76–84 % at 230–300 µm, the weakly attenuating end of Golding et al. (2001) |
-| Ih, Ca, K(Ca), K(M) | absent | absent | a single spike from rest needs none of them; rest and after-potentials are not modelled |
+| Ih, Ca, K(Ca), K(M) | absent | absent | a single spike from rest needs none of them; rest and after-potentials are not modeled |
 | temperature, E_Na, E_K | 34 °C, +55, −90 mV | 35 °C, same | |
 | conductivity | 0.3 S/m, homogeneous, isotropic | | no shank in the medium |
 | trigger | 8 nA, 1 ms, soma | | see 3. |
@@ -253,9 +253,9 @@ Test: `test/test_morpho_audit.py`.
 Up to 0.116.0 the table moved the cell in two directions only: along the shank
 (`depth`) and away from the probe face (`lateral`). Across the shank, within the
 probe plane, every cell sat in the column of the group's first site. On a probe whose
-sites alternate left and right of the shank's centre (Buzsaki64L: ±8.6 … ±20.7 µm)
+sites alternate left and right of the shank's center (Buzsaki64L: ±8.6 … ±20.7 µm)
 a cell anywhere else across the shank is nearer to every second site, and its
-profile alternates between neighbours. Recorded profiles do that; no entry of the
+profile alternates between neighbors. Recorded profiles do that; no entry of the
 old table could.
 
 ```
@@ -263,7 +263,7 @@ fiber-morpho localize ... --x-min -20 --x-max 60 --x-step 10
 ```
 
 - `x` is measured **from the first site**, like `depth`. The geometry line of every
-  run prints where the shank's centre is in that coordinate (`centre at x = +19 um`
+  run prints where the shank's center is in that coordinate (`centre at x = +19 um`
   for group 7 of a Buzsaki64L); put the range around it.
 - **The default is unchanged**: `--x-min 0 --x-max 0`, the table of before, entry
   for entry (tested against one transfer matrix per entry). With staggered sites
@@ -446,9 +446,9 @@ and could be read as the opposite orientation.)
 
 ### Fitting the size as well as the shape (`--amp-fit`, 0.122.0)
 
-`localize` fits the *normalised* profile: which sites are large relative to the
+`localize` fits the *normalized* profile: which sites are large relative to the
 largest. That fixes where along and across the shank a cell is. How far from the
-probe face it is, the normalised profile says only weakly — and the amplitude, which
+probe face it is, the normalized profile says only weakly — and the amplitude, which
 says it strongly, was divided out.
 
 The check that showed it: for each unit, real amplitude / the model's amplitude at
@@ -510,7 +510,7 @@ fiber-morpho clu --base <session>-e --group 7 --variant stderiv --tag fc_cluster
 
 - The unit is the atom; an atom too small for a row of its own takes its cluster's row.
 - Atoms are one place when their fits lie within `--tol` (15 um) of the place's spike-weighted
-  centre and their sizes (`amp_ratio`) within the factor `--place-amp-tol` (1.5): the size keeps
+  center and their sizes (`amp_ratio`) within the factor `--place-amp-tol` (1.5): the size keeps
   a small cell and a large one at the same spot apart.  Largest atoms first, then one pass that
   moves each atom to its nearest place.  Places are numbered from 2 along the shank.
 - A fit worse than `--place-max-rmse` (0.06) places nothing: those atoms of one cluster stay
@@ -532,7 +532,7 @@ checked on the waveforms and cross-correlograms, not merges to accept.
 
 ## Drift along the shank (`fiber-morpho drift`, 0.135)
 
-Once `localize` has placed the units, their cells say how every unit's profile (the normalised
+Once `localize` has placed the units, their cells say how every unit's profile (the normalized
 peak-to-peak per site) changes when the probe moves by d um along the shank.  `drift` fits one shared
 d per time window to the change of each unit's profile from its whole-session profile (anchored: a
 unit's static misfit cancels), at several timescales (`--scales`, default 30, 60, 120, 300, 900 s),
@@ -550,7 +550,7 @@ fiber-morpho drift --base <session>-e --group 7 --variant stderiv --tag fc_clust
 - Cells: the simulated cells `fiber-morpho pack` keeps in `<root>.morpho-src.<g>.pyr.npz`
   (`.inter.npz`), or `--morphologies` / `--inter` to simulate them (and keep them there).
 - `--apical` defaults to `tip`, as the localize stage (`FK_MORPHO_APICAL`): it must be the
-  orientation the units were localised with.  The other one gives a wrong, nearly flat trace (on
+  orientation the units were localized with.  The other one gives a wrong, nearly flat trace (on
   g7 0316: ±0.8 um instead of ±5.6).
 - Writes `<base>.morpho-drift.<method>.<g>.<tag>.tsv`: `t_start_s`, `t_end_s`, `shift_um` (relative to
   the session's mean; + = the cells sit further from the first site), `sd_um` (posterior), `units`
@@ -581,9 +581,9 @@ fiber-morpho pack --probe P.probe --channels 48,49,50,51,52,53,54,55 --flip-y 0 
 ```
 
 - **The volume.** A cylinder of `--radius` (200 µm) around the shank axis, a band of
-  somata `thickness` thick centred `--layer-depth` beyond the first site
+  somata `thickness` thick centered `--layer-depth` beyond the first site
   (`--layer-from`: the median depth of a `localize` sidecar's clusters). No two soma
-  centres nearer than `min_dist`, none within `--shank-clear` of the probe face or
+  centers nearer than `min_dist`, none within `--shank-clear` of the probe face or
   back. Layer `ca1-pyramidale`: 272,400 somata/mm³, 60 µm, 10 µm, rates log-normal
   with median 0.5 Hz; each of these can be overridden.
 - **Each cell** is one of the morphologies, turned by a random angle about its
@@ -595,7 +595,7 @@ fiber-morpho pack --probe P.probe --channels 48,49,50,51,52,53,54,55 --flip-y 0 
   cells are detectable depends on the background, so the two are solved together.
 - **`--match N@K`.** Independent cells alone leave almost no background: without
   other noise every cell out to 130–180 µm would stand out. What else is in the
-  recording is not modelled, so it is taken from the recording: the noise is set so
+  recording is not modeled, so it is taken from the recording: the noise is set so
   that N cells reach K sds, as N units of the sort do. What the model then says about
   smaller cells is its prediction. `--extra-sd` gives that noise directly instead (µV
   of the model).
@@ -611,7 +611,7 @@ fiber-morpho pack --probe P.probe --channels 48,49,50,51,52,53,54,55 --flip-y 0 
   `.summary.tsv` (one row per packing). No verdict is printed.
 
 On sirotaA-jg-000005-20120316 group 7 (71 CA1 pyramidal cells with estimated
-diameters, 1200 Hz, layer centre 50 µm, matched to the 14 reference units of 39 that
+diameters, 1200 Hz, layer center 50 µm, matched to the 14 reference units of 39 that
 reach 10 sds; four packings of 2,054 cells):
 
 | trough, background sds | model | 39-unit reference |
@@ -727,7 +727,7 @@ largest units of the recording (≥ 20 sds) are absent from the model, so its
 amplitudes near the shank are too small or too uniform; rates are log-normal without
 silent cells unless `--ever-active` says so; no synchrony; one spike per cell, of one
 size (no adaptation within a burst — under a current step the `pyramidal` preset
-fires one full spike and then stays depolarised, so it cannot supply one); the
+fires one full spike and then stays depolarized, so it cannot supply one); the
 noise is white in the census.
 Absolute microvolts are the model's (a 15–20 µm cell gives 30–40 µV above 1200 Hz),
 and everything above is a ratio.
@@ -740,11 +740,11 @@ noise, not of the sort, so `identify` answers it by simulation alone:
 
 1. each morphology's spike is simulated once and its transmembrane currents compressed to low rank
    (`morpho_identify.lowrank_currents`; a few tens of components);
-2. the cell is placed on a grid around the probe's centre -- x across one shank pitch around the
+2. the cell is placed on a grid around the probe's center -- x across one shank pitch around the
    middle shank, depth around the middle of the recorded span, distance z from the probe plane,
    rotation about the depth axis -- and the peak-to-peak on every site of the WHOLE probe recorded
    (the PositionTable profile of `morpho_localize`, extended to all shanks and to x);
-3. for a sample of entries taken as the truth, every entry whose normalised profile is within
+3. for a sample of entries taken as the truth, every entry whose normalized profile is within
    `tol = sqrt((d' * sigma_avg / amp)^2 + model_err^2)` is indistinguishable, with `sigma_avg =
    noise_uv / sqrt(n_spikes)` the noise of the average and `model_err` the model's own, systematic
    mismatch (no averaging removes it);
@@ -889,7 +889,7 @@ range the linker is built to track.
 Consequences worth taking seriously:
 
 - This is a **within-unit, state-dependent nuisance of the same magnitude as the
-  drift being corrected**, and it is correlated with firing rate and behaviour
+  drift being corrected**, and it is correlated with firing rate and behavior
   rather than with time. A drift model fitted to template drift alone will
   absorb some of it.
 - It is **asymmetric across pathways**: Schaffer input (proximal, dense) matters;
@@ -1020,8 +1020,8 @@ sink collapses while the dendritic return current does not, so the footprint's
 dominant phase inverts, and a trough-aligned extraction then cuts an essentially
 arbitrary feature. Whether recorded spikes do this — and whether a real detector
 would even fire on them — **has not been established.** Until it is, use the
-envelope at `--detect ≥ 50 µV`, where the behaviour is clean and monotone, and
-treat the low-amplitude tail as unknown rather than as licence.
+envelope at `--detect ≥ 50 µV`, where the behavior is clean and monotone, and
+treat the low-amplitude tail as unknown rather than as license.
 
 ### The fiber premise, tested from first principles
 
@@ -1054,7 +1054,7 @@ impossible spike. Combine them downstream where the drift budget is known.
 - **Na slow inactivation** (`na3`'s `s` gate, `na_ar < 1`) — sets the decrement
   across a complex-spike burst and recovery over ~1.5 s at rest.
 - **h-gate incomplete recovery** — sets the second spike of a doublet.
-- **Burst plateau** (`--plateaus`) — a labelled *stand-in* for the dendritic
+- **Burst plateau** (`--plateaus`) — a labeled *stand-in* for the dendritic
   calcium plateau, since this model has no calcium channels. Without it the soma
   repolarizes fully between spikes and the model reports a decrement several
   times smaller than the recorded one. Because an under-estimated envelope
@@ -1215,7 +1215,7 @@ nComp=4, recShift=6, centered=False, method=8`.
   31-sample vectors by zero-padding: `corr(c0,c1)` at lag −3 = 1.000,
   `corr(c1,c2)` at lag −3 = 1.000, `corr(c0,c2)` at lag −6 = 1.000. With
   `recShift=6`, PC1's 25-sample support sits at absolute samples 6–31, 9–34,
-  12–37 — centred on peak−3, peak, peak+3. `PcaBasis.lag_structure()` recovers
+  12–37 — centered on peak−3, peak, peak+3. `PcaBasis.lag_structure()` recovers
   this from the file rather than assuming it.
 
 **Verified:** projecting the recorded `.spk` through `load_pca` + `project`
@@ -1494,7 +1494,7 @@ pushed through the identical chain into the 32 feature columns.
 Measured baseline noise on g5: SD **119–166 ADU** rising with channel index,
 median inter-channel |r| **0.34**, and a strongly oscillatory autocorrelation
 (lag 1 **+0.67**, lag 5 **−0.78**) — band-passed, not white, so it must be
-modelled as coloured and channel-correlated.
+modeled as colored and channel-correlated.
 
 | clu | n | observed r | \|template\| | noise r | residual r | residual/\|t\| | noise share of variance |
 |---|---|---|---|---|---|---|---|
@@ -1533,11 +1533,11 @@ differenced waveform achieved.
 
 ### A bias worth recording
 
-The first version of `baseline_noise_cov` centred the baseline **within each
+The first version of `baseline_noise_cov` centered the baseline **within each
 spike**, across its 8 samples. Because the noise is strongly autocorrelated,
 those 8 samples' mean carries far more than 1/8 of the variance, and the
 estimator came out **16% low in SD and 31% low in propagated radius** — which
-under-stated the noise share as 68–81% instead of 79–93%. Centring across spikes
+under-stated the noise share as 68–81% instead of 79–93%. Centering across spikes
 at each (sample, channel) instead costs 1/N of a degree of freedom and removes
 any residual template baseline. On the synthetic ground truth the recovered
 noise radius went 0.69× → **0.99×** of the true value.
@@ -1575,7 +1575,7 @@ reasons visible in the data itself:
 ### An estimator that touches none of that
 
 Two spikes of the same cell less than a second apart share the electrode
-position, the dendritic state and the behavioural context. Whatever differs
+position, the dendritic state and the behavioral context. Whatever differs
 between them is spike-independent:
 
 `V_fast = E[ |F_i − F_j|² ] / 2` over temporally adjacent pairs.
@@ -1633,7 +1633,7 @@ fired. A state variable can, because the state evolves in time, so one half
 systematically precedes the other.
 
 On cluster 2103, splitting at the median along each residual principal axis,
-after local ±60 s centring:
+after local ±60 s centering:
 
 | PC | var % | asym 0–10 ms | asym **10–50 ms** | asym 100–150 ms | short-gap state variance |
 |---|---|---|---|---|---|
@@ -1777,7 +1777,7 @@ recovery, and nothing here distinguishes those two.
 
 ## Gamma sub-bands: also no
 
-Theta is volume-conducted and global, so it localises nothing. Gamma is
+Theta is volume-conducted and global, so it localizes nothing. Gamma is
 pathway-specific — ~25–50 Hz tracks CA3→radiatum, ~60–100 Hz entorhinal→SLM,
 180–240 Hz is the ripple band — so band power at spike time is a direct test of
 the surviving dendritic-integration hypothesis, and it can say *which* input.
@@ -1935,10 +1935,10 @@ Excluding every sample within 30 of a detected spike leaves 95.5% of the slice
 | | group ch0 | group ch7 |
 |---|---|---|
 | **true, spike-free wideband** | 149.9 (MAD 144.0) | 199.1 (MAD **174.5**) |
-| `.spk` baseline, across-spike centring | 157.5 (**+5%**) | 232.8 (**+17%**) |
-| `.spk` baseline, within-spike centring | 119.0 (**−21%**) | 162.7 (**−18%**) |
+| `.spk` baseline, across-spike centering | 157.5 (**+5%**) | 232.8 (**+17%**) |
+| `.spk` baseline, within-spike centering | 119.0 (**−21%**) | 162.7 (**−18%**) |
 
-The centring fix of patch 0333 moved the estimator from ~20% low to 5–17% high —
+The centering fix of patch 0333 moved the estimator from ~20% low to 5–17% high —
 so it errs conservatively now, over-attributing variance to noise.
 
 **And SD exceeds MAD by 14% on ch7** against 4% on ch0. Gaussian noise gives
@@ -2018,7 +2018,7 @@ is generated.
 **Not established: whether Kv3 closes the width gap.** A 20× sweep of `gkv3`
 left the measured trough-to-peak at exactly 0.430 ms while peak-to-peak rose
 64.7 → 75.6 µV — so the channel acts, but the width measure is integer-sample
-quantised (0.031 ms at 32552 Hz) and cannot resolve the change. The two sweeps
+quantized (0.031 ms at 32552 Hz) and cannot resolve the change. The two sweeps
 above are also not directly comparable: the first passed `axon_na_mult=1.0`, the
 second used the default 5.0. Sub-sample width estimation on both is the next
 step, and until then no claim is made that the model reproduces 0.271 ms.
@@ -2072,14 +2072,14 @@ independent gates, so it needs the Markov path added to `morpho_cable`.
 **Why it was worth the machinery.** The measured cell shows spikes ~11% *larger*
 after short intervals. Kv3, Na inactivation and Ih all predict the opposite
 sign. Resurgent sodium is the only candidate that facilitates: during
-repolarisation the blocked state unbinds back *through* the open state rather
+repolarization the blocked state unbinds back *through* the open state rather
 than through inactivation, so a preceding spike leaves channels poised to reopen.
 
 **Channel validation**, independent of any cell: `alfac` 3.500 and `btfac` 0.316
 match the published reversibility factors (derived from `Oon/Con` and
 `Ooff/Coff`, not free); generator columns sum to zero to 3.6e-12; and the
 voltage-step protocol reproduces the resurgent current — 50% of channels
-accumulate blocked at +30 mV, and on repolarisation to −30 the open probability
+accumulate blocked at +30 mV, and on repolarization to −30 the open probability
 rises again to **7.2×** its end-of-step value. Removing the O↔B transition
 collapses that to **1.0×**, so it comes from the block and not from the
 activation chain.
@@ -2177,7 +2177,7 @@ with provenance. A morphology not in the manifest is not one this project uses.
 
 The console script comes from `pyproject.toml`, so it only appears after an
 install: `pip install -e .`. Without that, use `python3 -m fiber_kit.morpho_fetch`
-from `src/` — identical behaviour.
+from `src/` — identical behavior.
 
 ```bash
 # find candidates (no download)
@@ -2203,7 +2203,7 @@ fiber-morpho-fetch verify --manifest morph/morphologies.tsv --dir morph/
 A reconstruction traced for its branching carries no diameters: the archive
 stores one placeholder radius on every dendrite point. The reference pyramidal
 set is such a set — all 71 files, 0.25 µm dendrites, somata 3.5 µm in the median
-(see [Auditing a localisation](#auditing-a-localisation-fiber-morpho-localize---audit)).
+(see [Auditing a localization](#auditing-a-localization-fiber-morpho-localize---audit)).
 The file forms one tree and passes the axon gate, and the cable model then runs a
 cell with a tenth of a neuron's membrane.
 
@@ -2257,7 +2257,7 @@ What the estimate is worth, measured on cells whose diameters are known:
 
 The estimate starts from a copy with 0.25 µm dendrites and a 5.6 µm soma, so
 nothing of the true diameters is used. It is better than the placeholder in 12 of
-12 cells, and it is **not exact**: 0.070 is the size of a localisation's own fit
+12 cells, and it is **not exact**: 0.070 is the size of a localization's own fit
 error. It is a class's calibre rule; the cell-to-cell spread of calibre is gone.
 
 On the reference set (71 files → `morph_pyr_est`): membrane 3,904 → 12,739 µm²
@@ -2307,7 +2307,7 @@ those; the HTTP round trip is not tested.
 
 The archive path segment is inferred to be the archive name lower-cased with
 spaces removed, from that single example rather than from documentation, so
-`swc_urls` returns **four candidates** — standardised and source versions of
+`swc_urls` returns **four candidates** — standardized and source versions of
 both the slugified and the raw archive string — and `download` tries each. If a
 multi-word archive breaks all four, the neuron's own page carries the link.
 
@@ -2316,7 +2316,7 @@ path that matters if you fetch by hand — and `adopt` exists precisely so that
 route is first-class rather than a workaround.
 
 
-## Localisation: position as a merge and link criterion
+## Localization: position as a merge and link criterion
 
 `morpho_localize` turns a cluster's per-channel amplitude profile into a
 **position**. That is evidence built on none of what the existing criteria use —
@@ -2500,10 +2500,10 @@ Note the variant is one dotted field with **underscores inside**:
 `<family>_<kind><order>`, and the feature-space suffix extends it.
 
 
-**`--jobs` parallelises the table build.** Morphologies are independent — load,
+**`--jobs` parallelizes the table build.** Morphologies are independent — load,
 simulate and sweep all happen per cell with no shared state — so the build
 scales nearly linearly with cores. Loading dominates the per-cell cost (3.2 s of
-3.7 s excluding the sweep), and it parallelises with everything else.
+3.7 s excluding the sweep), and it parallelizes with everything else.
 
 ```bash
 fiber-morpho localize ... --jobs -1        # all cores
@@ -2600,7 +2600,7 @@ served now. `Ca` and `KCa` remain declared missing for every interneuron type
 including O-LM.
 
 
-### Fitting is threaded, and the obvious vectorisation was wrong
+### Fitting is threaded, and the obvious vectorization was wrong
 
 Once the table is cached, the cost moves to the fits: 344 clusters plus 835
 atoms, each needing its own fit and eight more for its split-half floor — about
@@ -2614,7 +2614,7 @@ releases the GIL inside the ufunc loops that do the work.
 **The GEMM formulation was tried and rejected on measurement.** Expanding
 ‖P−q‖² = ‖P‖² − 2P·q + ‖q‖² turns the batch into one matrix product, which BLAS
 would thread for free. But with only 8 channels it saves no arithmetic, and it
-materialises an N×Q intermediate — 2.9 GB at 1.4 M entries and 256 queries —
+materializes an N×Q intermediate — 2.9 GB at 1.4 M entries and 256 queries —
 turning a memory-bound scan into a badly memory-bound one. Measured: **4.4 s
 against 0.6 s** for the naive loop. Threads keep peak memory at one N-vector per
 thread instead.
@@ -2648,12 +2648,12 @@ fiber-morpho validate --base <session> --group 5 \
 ```
 
 Run on g5's curated `anchor_linked` sort, cluster 2103 (47,254 spikes) and the
-13 neighbouring fragments the curator kept separate "because they show
+13 neighboring fragments the curator kept separate "because they show
 interesting deviations from the main waveform".
 
 ### The recovery prediction is falsified
 
-Pooled over 2103 + 13 fragments, amplitude normalised to 9,274 spikes with
+Pooled over 2103 + 13 fragments, amplitude normalized to 9,274 spikes with
 preceding ISI > 200 ms:
 
 | preceding ISI | n | amp ratio | model | 1−cos vs rested |
@@ -2707,7 +2707,7 @@ fraction by at most 0.091% → 0.103%.
 **Only 2100 is distinct** — 29× its own noise, 42× the unit's time budget — and
 its difference is in time course, not spatial profile.
 
-Two classes by time: **localised** (2094, 2098, 2100, 2101, 2107 — 14–30 min
+Two classes by time: **localized** (2094, 2098, 2100, 2101, 2107 — 14–30 min
 windows from ~164 min) versus **session-spanning** (2097, 2102, 2104, 2105,
 2108 — matching 2103's own extent). The first group looks like one instability
 episode, which is a drift problem rather than a merge decision.

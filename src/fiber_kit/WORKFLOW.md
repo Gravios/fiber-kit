@@ -237,7 +237,7 @@ fiber-drift <base>.fibers.stderiv.0 <base>.fibers.stderiv.1 ...   # a probe's gr
 ```
 
 Each unit tracked across chunks is a drift fiducial. The tool solves a
-decentralised registration `depth_u(c) = base_u + D(c)` (robust median
+decentralized registration `depth_u(c) = base_u + D(c)` (robust median
 alternation) for the shared drift curve `D(c)`, separating it from each unit's own
 depth. Several groups on one probe feed a joint `D(c)` (rigid probe) while each
 group also gets its own `D_g(c)`, so cross-shank spread exposes tilt/bending.
@@ -362,7 +362,7 @@ within-cluster band-ISI count (a small-N artifact, not real isolation gain). Two
 fixes:
 
 - `--split-min-corr C` (default 0.93): a split piece or knn-peel energy bucket
-  whose NORMALISED median waveform correlates >= C with its parent is not carved
+  whose NORMALIZED median waveform correlates >= C with its parent is not carved
   off (kept with the parent). Genuinely distinct sub-units (corr ~0.70 on g5)
   still split; same-shape energy clones (corr ~0.95) do not. Use 0.95 for more
   aggressive consolidation of high-rate units.
@@ -385,7 +385,7 @@ genuinely seed a better pass.
 `--reseed N` now runs the loop the way it should: each pass is
 `split -> merge_back -> refit fibers -> reassign` and the reassigned labels seed
 the next pass (`_refit_reassign` uses `fiber_tracer.run_from_seeds`: per-cluster
-trajectory fit, then every labelled spike re-assigned by whiteness residual;
+trajectory fit, then every labeled spike re-assigned by whiteness residual;
 noise preserved). Unlike the old label-refeed, this *converges* -- on g5 two
 passes settle at 23 clusters instead of drifting up.
 
@@ -445,7 +445,7 @@ Whole-session `refine` pools every spike of a cluster into ONE trajectory and ON
 whitener, which smears a drifting unit. `--chunk-minutes M` (with
 `--chunk-overlap-minutes`, default 1.0) instead windows the session the way
 `fiber_session` does -- disjoint CORE windows `[lo,hi)` that tile the session,
-plus EXTended windows `[lo-ov, hi+ov)` that overlap their neighbours -- fits a
+plus EXTended windows `[lo-ov, hi+ov)` that overlap their neighbors -- fits a
 SEPARATE whitener and runs the full refine loop inside each (quasi-stationary)
 window, then links per-window fibers by overlap-anchor (`fs.link_chunks`: the same
 physical spikes in adjacent windows' overlap prove identity, mutual-majority,
@@ -503,7 +503,7 @@ Two front-ends over the fiber math, both optional-dep (`pip install 'fiber-kit[v
 `fiber-view-gui <session>.bundles.<group>.npz` (PySide6 + pyqtgraph, rotatable)
 is the **selectable bundle table**: one row per global fiber (id, n, nchunks,
 t0/t1, drift score, mean bend/r_cv), sorted most-drift-first; selecting a row
-draws that bundle in a rotatable GL view -- the per-chunk trajectories coloured
+draws that bundle in a rotatable GL view -- the per-chunk trajectories colored
 by time plus the transparent drift manifold lofted between consecutive chunks.
 
 Data contract (producer/consumer):
@@ -530,7 +530,7 @@ known-drift validation cleanly separates stable (0.01) from drifting (0.51).
 PCA(3) discards most of the variance, so the default view can hide structure.
 The bundle GUI now exposes the projection as an editable **ncomp x 3 mixing
 matrix** (top-K PC scores -> the 3 display axes): a grid of sliders (K rows x
-X/Y/Z), identity = the default PC1/PC2/PC3, each PC row labelled with its
+X/Y/Z), identity = the default PC1/PC2/PC3, each PC row labeled with its
 variance %. Dialing a higher PC into an axis rotates that contribution into view;
 "reset to PC1/2/3" restores the default. The PCA is fit once per selected bundle;
 slider moves only re-multiply the cached scores, so it is live.
