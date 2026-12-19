@@ -173,6 +173,34 @@ Check on the data: cross-correlograms of unit pairs against their depth distance
 F apart must show no dip at 0.3-0.6 ms with this detector; with a group-wide dead time they will.
 Control: the same detector with the depth radius set to the whole shank must bring the dip back.
 
+## 5b. Morpho on the probe (added 2026-12-19, Justin)
+
+The forward model of `fiber-morpho` fits this probe better than the octrode:
+
+- **Both flanks are sampled.** At 15 um rows a pyramidal footprint covers 6-8 rows of a column,
+  against 2-3 sites on the octrode, so the depth fit is limited by the model, not the sampling.
+- **The offset across the shank is measured.** Two columns 32 um apart (four on NP 1.0) give the
+  in-plane offset `--x-offset` had to infer on the octrode from one line of sites.
+- **The layer is continuous.** Twelve tiles per shank over one strip let `pack` fit the whole cell
+  layer of a shank, not one group's slice.
+
+**What stays ambiguous.** All sites lie in one plane, four shanks included. A cell at distance r in
+front of the plane and its mirror image behind it give the same profile. `localize` reports r and
+not the side; `pack` takes the side from its packing constraint (two cells cannot overlap) or reports
+both, never one by default.
+
+**Four uses, replacing the simpler stand-ins above:**
+
+| use | stand-in until then | with morpho |
+|---|---|---|
+| M1 collision fit at detection (5a) | a footprint of width F | each event's profile as the forward model's profile at a fitted position; the table is position-dependent only, so the fit is a table search per event pair |
+| M2 autosort candidates (section 5) | event centroids | the units' fitted positions (`localize`, after drift); pairs within R in 3 coordinates, not depth only |
+| M3 drift D2 (section 4) | units' per-spike positions (D1) | the shift that best explains the window's recorded templates by the packed model; with many units per window it reaches shorter time scales than D1 |
+| M4 hybrid ground truth (phase 2) | none | g7's GT cells placed on the four-shank geometry at chosen positions, both sides of the plane included |
+
+M4 is also the test of the ambiguity: a cell placed behind the plane must come back at the same r,
+and `pack` must not put it in front with confidence.
+
 ## 6. Order, and why
 
 Each reason below is the octrode result that carries over, or the probe property that forces it.
@@ -210,6 +238,9 @@ tests, as in the repos now.
 | 8 | fk | `fiber-tile-reconcile`: home tile, each spike once, shank-level `.res` / `.clu` | each physical spike once; a second run with half-stride tiles gives the same cells |
 | 9 | fk | `fiber-pipeline --tiles` job pool; profile `cluster-morpho-np` (tile part + shank part) | the profile test: order, stage outputs, `--tiles 1` equals today's run on an octrode |
 | 10 | ns | NP 1.0 sample-offset correction, optional, with a lineage code | measured, not assumed (section 8) |
+| 11 | fk | M1: the collision fit of 5a on the forward model's table (`morpho_localize` per event pair) | against the footprint fit on hybrid pairs F/2-F apart: smaller centroid error; a pair of one cell's two spikes at one place is not split |
+| 12 | fk | M2: autosort candidates from fitted positions | pairs within R in depth but on opposite columns are compared, pairs R apart in x are not |
+| 13 | fk | M3: D2 from the packed model, a third input to the combine | on hybrid data with imposed drift, D2 recovers it at the shortest scale D1 cannot; shuffled bins read zero |
 | later | both | sparse `.fil` (plan 6a), cleaning rounds on tiles (plan 10) | as in the plan |
 
 Items 1 and 2 alone let one hand-made tile of a real NP 2.0 recording through today's
@@ -221,7 +252,7 @@ Items 1 and 2 alone let one hand-made tile of a real NP 2.0 recording through to
 |---|---|---|---|
 | 0 | g7 0316 split into two overlapping half-tiles (detect on channels 0-5 and 2-7, sort on 0-3 and 4-7), `cluster-morpho` per tile, autosort across | the joined sort matches the whole-group sort on the GT units within the run-to-run spread | anchors with event ids permuted: no anchor merge |
 | 1 | items 1-2; one 18-channel tile over the CA1 pyramidal layer of an NP 2.0 recording through today's `cluster-morpho` | it opens in Klusters; units with place fields; refractory periods clean | the same tile with channels shuffled within rows: positions change, unit count does not |
-| 2 | **hybrid ground truth**: g7's GT units, with their own spike trains (place fields included), injected into an NP 2.0 recording through the forward model at chosen positions, with an imposed drift | per injected unit: recall, precision, position error, the drift recovered | units injected where no cell is recorded are found there and nowhere else; with the drift switched off, D0 and D1 read zero |
+| 2 | **hybrid ground truth**: g7's GT units, with their own spike trains (place fields included), injected into an NP 2.0 recording through the forward model at chosen positions, with an imposed drift | per injected unit: recall, precision, position error, the drift recovered | units injected where no cell is recorded are found there and nowhere else; with the drift switched off, D0 and D1 read zero; a unit placed behind the plane comes back at the same distance, and `pack` does not put it in front with confidence |
 | 3 | items 3-9 on one shank | each physical spike once; units per depth; hybrid units recovered across borders | half-stride tiles give the same cells |
 | 4 | NP 1.0 data (when found): the sample offset | with and without the correction, the same units and stderiv features within the run-to-run spread, or the correction is kept | the offsets in the wrong order must make it worse; if it does not, the offset does not matter here (Justin's expectation) |
 
