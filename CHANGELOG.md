@@ -4,6 +4,20 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.155.0] — cli-lexicon is a submodule, pinned to the same commit
+
+### Added
+- `external/cli-lexicon`: cli-lexicon (the shared command-line lexicon: the tab-completion engine and
+  `fk doctor`'s report) as a git submodule. pyproject.toml pins the pip dependency to its commit
+  (cli-lexicon 0.7.0, 35e7053); it was unpinned.
+- test_cli_lexicon: `cli-lexicon pin --check`, the pin is the submodule's commit (control: a stale pin
+  fails). It skips outside a git checkout, or with no cli-lexicon 0.7.0 at hand.
+- README, Install: how to get the submodule (`git clone --recurse-submodules`, `git submodule update
+  --init`) and how to update it (`git submodule update --remote`, `cli-lexicon pin`, install, commit).
+
+### Changed
+- ruff leaves `external/` alone (linted in its own repository).
+
 ## [0.154.4] — test_unmix removes its temporary folder
 
 ### Fixed

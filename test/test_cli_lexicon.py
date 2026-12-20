@@ -2,10 +2,15 @@
 # test_cli_lexicon.py -- fk keeps the shared command-line lexicon (cli-lexicon, cli-lexicon.toml):
 #   * `cli-lexicon check` on fk's parser: no error;
 #   * control: the same check on a parser with -p for --profile (what fk set config had before 0.145.0) fails;
-#   * fk version / doctor / list / ls / status take --json (L5 has nothing to report).
+#   * fk version / doctor / list / ls / status take --json (L5 has nothing to report);
+#   * pyproject.toml pins cli-lexicon to the commit of the submodule external/cli-lexicon
+#     (`cli-lexicon pin --check`; control: a stale pin fails it).
 import argparse
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
@@ -28,6 +33,42 @@ except ImportError:              # Python < 3.11: the tomli backport (a cli-lexi
         import tomli as tomllib
     except ImportError:
         tomllib = None
+
+
+def pin_check(root):
+    """`cli-lexicon pin --check` on a checkout: (returncode, output), None when it cannot run here
+    (not a git checkout, or a cli-lexicon older than 0.7.0 and no submodule checked out)."""
+    if not os.path.exists(os.path.join(root, ".git")) or not shutil.which("git"):
+        return None
+    env = dict(os.environ)
+    sub = os.path.join(ROOT, "external", "cli-lexicon", "src")
+    if os.path.isdir(sub):
+        env["PYTHONPATH"] = sub + os.pathsep + env.get("PYTHONPATH", "")
+    r = subprocess.run([sys.executable, "-m", "cli_lexicon", "pin", "--check", "--repo", root],
+                       capture_output=True, text=True, env=env, check=False)
+    if r.returncode == 2 or "No module named" in r.stderr:
+        return None
+    return r.returncode, r.stdout + r.stderr
+
+
+def pins():
+    """pyproject.toml pins the submodule's commit; a copy with a stale pin does not."""
+    got = pin_check(ROOT)
+    if got is None:
+        print("  SKIP the pin check: not a git checkout, or no cli-lexicon >= 0.7.0 "
+              "(git submodule update --init external/cli-lexicon)")
+        return
+    check(got[0] == 0, f"pyproject.toml pins cli-lexicon to the submodule's commit ({got[1].strip()})")
+    with tempfile.TemporaryDirectory() as tmp:
+        g = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", tmp]
+        subprocess.run(["git", "init", "-q", tmp], check=True)
+        sha = subprocess.run(["git", "-C", ROOT, "ls-files", "--stage", "--", "external/cli-lexicon"],
+                             capture_output=True, text=True, check=True).stdout.split()[1]
+        subprocess.run(g + ["update-index", "--add", "--cacheinfo", f"160000,{sha},external/cli-lexicon"], check=True)
+        with open(os.path.join(tmp, "pyproject.toml"), "w") as fh:
+            fh.write('dependencies = ["cli-lexicon @ git+https://github.com/Gravios/cli-lexicon.git@0000000"]\n')
+        stale = pin_check(tmp)
+        check(stale is not None and stale[0] == 1 and "pinned to 0000000" in stale[1], "control: a stale pin fails")
 
 def main():
     try:
@@ -58,5 +99,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+    pins()
     print(f"test_cli_lexicon: {'PASS' if not fails else 'FAIL'} ({fails} failed)")
     sys.exit(1 if fails else 0)

@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.154.4-orange)
+![version](https://img.shields.io/badge/version-0.155.0-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -76,6 +76,37 @@ plotting and t-SNE packages, ...). Only the GPU and CNN extras are optional:
 install lines and add nothing.
 
 Python 3.9 or newer (CI runs 3.9 to 3.13).
+
+### cli-lexicon, a submodule
+
+[cli-lexicon](https://github.com/Gravios/cli-lexicon), the command-line vocabulary fiber-kit shares
+with neurosuite-3, FreeDLC, mufasa and ns3-sort-bench (its tab-completion engine and `fk doctor`'s
+report), is a git submodule in `external/cli-lexicon`. pip installs it at the same commit:
+`pyproject.toml` pins it, and `test/test_cli_lexicon.py` checks that the two agree.
+`pip install git+https://github.com/Gravios/fiber-kit.git` needs no submodule.
+
+Get it with the clone, or afterwards:
+
+```bash
+git clone --recurse-submodules https://github.com/Gravios/fiber-kit.git
+git submodule update --init external/cli-lexicon   # a clone made without it, or after a pull that moved it
+```
+
+Update it to cli-lexicon's newest `main`:
+
+```bash
+git submodule update --remote external/cli-lexicon   # cli-lexicon's newest commit
+cli-lexicon pin                                      # writes it into pyproject.toml
+pip install -e .
+git add external/cli-lexicon pyproject.toml
+git commit -m "cli-lexicon <version>"
+```
+
+`cli-lexicon pin --check` says what is out of step and changes nothing; without cli-lexicon installed,
+`PYTHONPATH=external/cli-lexicon/src python3 -m cli_lexicon pin` runs it from the submodule. Offline,
+`pip install -e external/cli-lexicon` before `pip install -e .`; `git config submodule.recurse true`
+makes every pull and checkout update the submodule too. cli-lexicon itself is changed in its own
+repository, not in `external/cli-lexicon`.
 
 ### With neurosuite-3, in one conda environment
 
@@ -587,6 +618,7 @@ scripts/               fiber-pipeline (the runner), fiber-pipeline-editor
 plans/                 example plans; TEMPLATE-all-stages.yaml lists every stage's defaults (generated)
 docs/                  stages.md and config.md (generated), pipeline.md, methods.md, bench.md, ...
 tools/                 gen_stages_doc.py, gen_config_doc.py, and one-off analysis scripts
+external/cli-lexicon/  the cli-lexicon submodule (git submodule update --init; see Install)
 test/                  run_all.py, test_*.py (one check each), the *_vectors.tsv tables shared with
                        neurosuite-3, verify_optimizations.py (kernel equality / GPU / --bench)
 ```
