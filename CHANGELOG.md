@@ -4,6 +4,19 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.154.2] — the tests run on Python 3.9 and 3.10 too
+
+### Fixed
+- test_cli_lexicon and test_morpho (§ 25, console scripts) imported `tomllib`, which Python has only since
+  3.11: on 3.9/3.10 test_cli_lexicon said "cli-lexicon is not installed" and test_morpho stopped with an
+  ImportError. Both fall back to the `tomli` backport (a cli-lexicon dependency there), and skip with
+  the reason without either. Checked with `tomllib` hidden and with both hidden.
+
+Nothing else needs more than 3.9 (vermin over every Python file), no module or API removed in 3.12 or
+3.13 is used, and no NumPy name removed in 2.0 or added after 2.0. test/run_all.py --fast: 164/164 on
+Python 3.11 with NumPy 2.0.2 / SciPy 1.13.1 (the newest that install on 3.9), on 3.12 and on 3.13
+(NumPy 2.5, SciPy 1.18).
+
 ## [0.154.1] — test/run_all.py --fast passes again (164/164)
 
 ### Fixed

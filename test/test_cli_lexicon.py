@@ -21,12 +21,22 @@ def check(cond, what):
         fails += 1
 
 
+try:
+    import tomllib
+except ImportError:              # Python < 3.11: the tomli backport (a cli-lexicon dependency there)
+    try:
+        import tomli as tomllib
+    except ImportError:
+        tomllib = None
+
 def main():
     try:
-        import tomllib
         from cli_lexicon import load, check as chk, model
     except ImportError:
         print("  SKIP cli-lexicon is not installed (pip install 'cli-lexicon @ git+https://github.com/Gravios/cli-lexicon.git')")
+        return
+    if tomllib is None:
+        print("  SKIP no TOML reader (Python < 3.11 without tomli)")
         return
     with open(os.path.join(ROOT, "cli-lexicon.toml"), "rb") as fh:
         decl = tomllib.load(fh)

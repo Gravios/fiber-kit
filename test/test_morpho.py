@@ -1275,8 +1275,16 @@ else:
 print("[25] console-script registration")
 _root = os.path.join(HERE, "..")
 _pj = os.path.join(_root, "pyproject.toml")
-if os.path.exists(_pj):
+try:
     import tomllib as _tl
+except ImportError:              # Python < 3.11
+    try:
+        import tomli as _tl
+    except ImportError:
+        _tl = None
+if _tl is None:
+    print("  (skipped: no TOML reader -- Python < 3.11 without tomli)")
+elif os.path.exists(_pj):
     _scripts = _tl.loads(Path(_pj).read_text()).get("project", {}).get("scripts", {})
     # A module with a main() and no entry point is invisible to the user: it was
     # shipped, tested and documented, and `command not found` was the first
