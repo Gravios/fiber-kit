@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.154.4] — test_unmix removes its temporary folder
+
+### Fixed
+- test_unmix wrote a ~300 MB `fk-unmix-*` folder to the temporary directory (the memmap pickling check)
+  and never removed it, so every test/run_all.py left one behind; a few runs filled a small disk. It
+  is now removed when the test exits.
+
 ## [0.154.3] — CI runs on Python 3.9 to 3.13
 
 ### Changed

@@ -19,7 +19,9 @@ NEGATIVE CONTROL: the same noise rows with the labels of A/B/C permuted onto
 detections of pure noise (no spike under them) -- nothing is called `one` or
 `collision` beyond 2 %.
 """
+import atexit
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -116,6 +118,7 @@ def main():
     # pickles a file-backed memmap as its file name, never its data, and the result does not change
     import pickle
     tmpd = tempfile.mkdtemp(prefix="fk-unmix-")
+    atexit.register(shutil.rmtree, tmpd, True)     # ~300 MB: was left behind by every run
     path = os.path.join(tmpd, "x.fil")
     np.asarray(fil, np.float64).tofile(path)
     mm = np.memmap(path, dtype=np.float64, mode="r").reshape(-1, C)
