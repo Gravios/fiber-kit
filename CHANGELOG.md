@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.155.2] — README: the cli-lexicon submodule in a new clone and in one you have
+
+### Docs
+- README, Install, *cli-lexicon, a submodule*: a new clone with its address (`git clone
+  --recurse-submodules` alone only prints git's usage); a clone you already have: `git pull`, `git
+  submodule update --init external/cli-lexicon`, and once `git config submodule.recurse true`.
+
 ## [0.155.1] — the cli-lexicon submodule and pin at 95b3b07
 
 ### Fixed

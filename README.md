@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.155.1-orange)
+![version](https://img.shields.io/badge/version-0.155.2-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -85,14 +85,22 @@ report), is a git submodule in `external/cli-lexicon`. pip installs it at the sa
 `pyproject.toml` pins it, and `test/test_cli_lexicon.py` checks that the two agree.
 `pip install git+https://github.com/Gravios/fiber-kit.git` needs no submodule.
 
-Get it with the clone, or afterwards:
+**A new clone:** the address is needed (`git clone --recurse-submodules` alone only prints git's usage):
 
 ```bash
 git clone --recurse-submodules https://github.com/Gravios/fiber-kit.git
-git submodule update --init external/cli-lexicon   # a clone made without it, or after a pull that moved it
 ```
 
-Update it to cli-lexicon's newest `main`:
+**A clone you already have** (made without `--recurse-submodules`, or from before the submodule), in
+its folder:
+
+```bash
+git pull
+git submodule update --init external/cli-lexicon
+git config submodule.recurse true    # once: later pulls and checkouts keep the submodule in step
+```
+
+**Update** it to cli-lexicon's newest `main`:
 
 ```bash
 git submodule update --remote external/cli-lexicon   # cli-lexicon's newest commit
@@ -104,8 +112,7 @@ git commit -m "cli-lexicon <version>"
 
 `cli-lexicon pin --check` says what is out of step and changes nothing; without cli-lexicon installed,
 `PYTHONPATH=external/cli-lexicon/src python3 -m cli_lexicon pin` runs it from the submodule. Offline,
-`pip install -e external/cli-lexicon` before `pip install -e .`; `git config submodule.recurse true`
-makes every pull and checkout update the submodule too. cli-lexicon itself is changed in its own
+`pip install -e external/cli-lexicon` before `pip install -e .`. cli-lexicon itself is changed in its own
 repository, not in `external/cli-lexicon`.
 
 ### With neurosuite-3, in one conda environment
