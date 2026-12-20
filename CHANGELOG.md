@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.155.1] — the cli-lexicon submodule and pin at 95b3b07
+
+### Fixed
+- 0.155.0 pointed the submodule `external/cli-lexicon` and the pip pin at 35e7053, a cli-lexicon commit that
+  is not on GitHub (the same 0.7.0, made on other hashes of 0.5.1–0.6.1): `git submodule update --init`
+  and `pip install` failed. Both now name 95b3b07, cli-lexicon 0.7.0 on its main.
+
 ## [0.155.0] — cli-lexicon is a submodule, pinned to the same commit
 
 ### Added
