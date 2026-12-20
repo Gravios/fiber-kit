@@ -15,7 +15,7 @@ Where fiber-kit stands today:
 |---|---|
 | `requires-python` (pyproject.toml) | `>=3.9` |
 | README badge / requirements line | `python ≥3.9` |
-| CI (`.github/workflows/ci.yml`) | one job, Python 3.12, ubuntu-24.04 |
+| CI (`.github/workflows/ci.yml`) | a matrix, Python 3.9 to 3.13, ubuntu-24.04 (one job, 3.12, until 0.154.3) |
 
 ## 1. What 3.15 (and 3.14) offer fiber-kit
 

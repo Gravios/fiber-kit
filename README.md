@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.154.2-orange)
+![version](https://img.shields.io/badge/version-0.154.3-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -75,7 +75,7 @@ plotting and t-SNE packages, ...). Only the GPU and CNN extras are optional:
 `fiber-cnn`). The extras `dip`, `viz`, `qc`, `editor` and `consensus` are kept as names for older
 install lines and add nothing.
 
-Python 3.9 or newer (CI runs 3.12).
+Python 3.9 or newer (CI runs 3.9 to 3.13).
 
 ### With neurosuite-3, in one conda environment
 

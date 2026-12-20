@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.154.3] — CI runs on Python 3.9 to 3.13
+
+### Changed
+- `.github/workflows/ci.yml`: the run_all job is a matrix over Python 3.9, 3.10, 3.11, 3.12 and 3.13
+  (fail-fast off), instead of one job on 3.12. The floor in pyproject.toml (`>=3.9`) is now tested.
+  Every dependency has binary wheels for each of them on Linux, macOS and Windows (uv pip compile
+  --only-binary); on 3.9 pip gets NumPy 2.0.2, SciPy 1.13.1, scikit-learn 1.6.1.
+- README and docs/python-upgrade-plan.md say so.
+
 ## [0.154.2] — the tests run on Python 3.9 and 3.10 too
 
 ### Fixed

@@ -1,5 +1,6 @@
 # ---------------------------------------------------------------------------
-# Continuous integration — every check in test/run_all.py, on every push.
+# Continuous integration — every check in test/run_all.py, on every push, on
+# each Python from the floor in pyproject.toml (3.9) to 3.13.
 #
 # run_all.py discovers test/test_*.py, runs tools/gen_stages_doc.py --check
 # --template (docs/stages.md and the plan template match the parsers) and ruff
@@ -24,8 +25,12 @@ concurrency:
 
 jobs:
   test:
-    name: run_all (ubuntu-24.04, Python 3.12)
+    name: run_all (ubuntu-24.04, Python ${{ matrix.python }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.9', '3.10', '3.11', '3.12', '3.13']
     steps:
       - uses: actions/checkout@v4
 
@@ -37,7 +42,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.python }}
           cache: pip
 
       - name: Install fiber-kit and ruff
