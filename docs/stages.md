@@ -2332,7 +2332,19 @@ Each group takes the smallest id of its members; the `.clc` is kept and the `.cl
 the distance, the cosine, the refractory verdict and what was done (merged, or the gate that stopped it).
 `--remove-overlap 1` deletes the record once the output is written; without a record the stage stops, or
 with `--overlap-missing skip` copies its input to its output.  Not chunk-aware: `fiber-pipeline` refuses it
-while `FK_CHUNKS` is set.  As a plan step it is the `cluster-morpho` profile's, after fiber-lowmix.
+while `FK_CHUNKS` is set.
+
+**In the `cluster-morpho` profile** (0.159.0): fiber-cluster writes the record (`FK_CLUSTER_OVERLAP_RECORD 1`),
+fiber-morpho-localize places fc_cluster_lowmix, and `{stage: fiber-overlap-merge, name: overlap, in:
+fc_cluster_lowmix, out: fc_cluster_lowmix_overlap}` merges and deletes the record (`FK_OVERLAP_REMOVE 1`);
+fiber-autosort (with the drift) and fiber-xcorr-merge (`FK_XCM_COS_THR 0.99`) follow, into fc_cluster_final.
+
+On g7 0316 `-e` (fiber-cluster with that profile's knobs: 39 clusters; 62 recorded clusters of bands 2
+and 3): 150 voted pairs, 21 candidates.  With the positions, 1 merge -- 2 + 25 (106,571 + 13,567 spikes,
+5 um apart, cosine 0.972), one unit in the curator's sort of that session -- 10 candidates stopped by the
+place gate, among them 8 + 38 at 43 um (two units in the curator's sort; cosine 0.958, so the shape gate
+alone merges them), and 10 by the shape gate, most of them pairs with a mixed cluster (27, 16 % one unit).
+fiber-xcorr-merge at 0.99 then merged nothing.  One session; 2 s.
 
 Positional: `base`, `elec`
 

@@ -560,7 +560,8 @@ fiber-morpho drift --base <session>-e --group 7 --variant stderiv --tag fc_clust
   spike back to the cells' average place; the noise clusters 0 and 1 are no longer used as units.
 - As a plan step: `fiber-morpho-drift` (`{stage: fiber-morpho-drift, in: fc_cluster}`), knobs
   `FK_MORPHO_DRIFT_MAX_RMSE`, `_MIN_UNIT_SPIKES`, `_MIN_SPIKES`, `_SCALES`, `_RANGE`; in the
-  `cluster-morpho` profile it runs on the first sort and feeds `fiber-autosort`.
+  `cluster-morpho` profile it runs on the first sort and feeds `fiber-autosort`.  That profile also
+  localizes fc_cluster_lowmix for `fiber-overlap-merge`'s place gate (0.159.0).
 
 On g7 0316 (the 39-unit reference sort, 12 units used): −5.5 … +5.7 um about the mean over 80 min,
 posterior sd 0.8 um; spikes shuffled in time give a flat trace (sd 0.2 um); a planted drift (20 um

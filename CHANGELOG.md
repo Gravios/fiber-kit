@@ -4,6 +4,30 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.159.0] — cluster-morpho keeps its band overlaps to the end and finishes with three merges
+
+### Changed
+- The `cluster-morpho` profile (`fk set config --profile cluster-morpho`):
+  - fiber-cluster records its band overlaps (`FK_CLUSTER_OVERLAP_RECORD 1`): a temporary
+    `<base>.cluster_overlap.<method>.<g>.fc_cluster.npz` that rides through fiber-autoclean,
+    fiber-sparse and fiber-lowmix (they relabel spikes and keep the rows);
+  - fiber-morpho-localize places fc_cluster_lowmix (step `morpho_lowmix`) for the place gate;
+  - THE FINISH, each merge on the one before: fiber-overlap-merge (`overlap`, fc_cluster_lowmix ->
+    fc_cluster_lowmix_overlap, the record deleted after: `FK_OVERLAP_REMOVE 1`), fiber-autosort with the
+    drift (-> fc_cluster_lowmix_overlap_autosort), fiber-xcorr-merge (`xcorr`, `FK_XCM_COS_THR 0.99`, the
+    near-identical clusters left) -> **fc_cluster_final**, the profile's output (was
+    fc_cluster_lowmix_autosort);
+  - the final localize and pack run on fc_cluster_final.
+- Without a morphology package the overlap merge runs without the place gate
+  (`FK_OVERLAP_POSITIONS_MISSING skip`). The overlaps are the energy bands', not time chunks': the
+  profile still sorts the whole group at once. The `cluster` profile is unchanged.
+
+### Tests
+- test_profiles.py: the cluster-morpho order (the finish between lowmix and pack, three localizes), the
+  three merges chained into fc_cluster_final, the record written by fiber-cluster, read on
+  fc_cluster_lowmix after its places and deleted; NEGATIVE CONTROL: the cluster profile records nothing
+  and has no overlap merge.
+
 ## [0.158.0] — fiber-overlap-merge: the clusters fiber-cluster's lower bands kept together
 
 ### Added

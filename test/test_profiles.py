@@ -253,20 +253,34 @@ def main():
         r = fk("run", "6", "--profile", "cluster-morpho", "--dry-run", cwd=tmp)
         o = r.stdout
         order = ["fiber-cluster", "fiber-morpho-localize", "fiber-morpho-drift", "fiber-autoclean", "fiber-sparse",
-                 "fiber-lowmix", "fiber-autosort", "fiber-morpho-pack"]
+                 "fiber-lowmix", "fiber-overlap-merge", "fiber-autosort", "fiber-xcorr-merge", "fiber-morpho-pack"]
         pos = [o.find(x) for x in order]
         check(r.returncode == 0 and all(p >= 0 for p in pos) and pos == sorted(pos)
-              and o.count("fiber-morpho-localize") >= 2 and o.rfind("fiber-morpho-localize") > o.find("fiber-autosort"),
+              and o.count("fiber-morpho-localize") >= 3 and o.rfind("fiber-morpho-localize") > o.find("fiber-xcorr-merge"),
               "fk run --profile cluster-morpho: sort, localize + drift on fc_cluster, autoclean, sparse, lowmix, "
-              "autosort, then localize again and pack on the final sort")
+              "the finish (overlap merge, autosort, xcorr merge), then localize again and pack on the final sort")
         cm = _yaml.safe_load(ic.profile_text("cluster-morpho")[2])
         cmp_ = [(st["stage"], st.get("in"), st.get("out")) for st in cm["pipeline"]]
+        chain_cm = [(a_, i_, o_) for a_, i_, o_ in cmp_ if o_]
         check(("fiber-morpho-drift", "fc_cluster", None) in cmp_
-              and ("fiber-morpho-localize", "fc_cluster_lowmix_autosort", None) in cmp_
-              and ("fiber-morpho-pack", "fc_cluster_lowmix_autosort", None) in cmp_
+              and ("fiber-morpho-localize", "fc_cluster_final", None) in cmp_
+              and ("fiber-morpho-pack", "fc_cluster_final", None) in cmp_
               and str(cm["FK_AUTOSORT_DRIFT"]) == "fc_cluster" and cm["FK_AUTOSORT_DRIFT_MISSING"] == "skip"
               and cm["FK_MORPHO_MISSING"] == "skip",
               "the cluster-morpho profile: the drift of fc_cluster feeds fiber-autosort; without a package both go on")
+        check(all(chain_cm[i][1] == chain_cm[i - 1][2] for i in range(1, len(chain_cm)))
+              and [a_ for a_, _, _ in chain_cm][-3:] == ["fiber-overlap-merge", "fiber-autosort", "fiber-xcorr-merge"]
+              and chain_cm[-1][2] == "fc_cluster_final",
+              f"the cluster-morpho profile finishes with three merges, each on the one before, into fc_cluster_final ({chain_cm})")
+        check(cm["FK_CLUSTER_OVERLAP_RECORD"] == 1 and cm["FK_OVERLAP_REMOVE"] == 1 and str(cm["FK_OVERLAP_FROM"]) == "fc_cluster"
+              and ("fiber-morpho-localize", "fc_cluster_lowmix", None) in cmp_
+              and cmp_.index(("fiber-morpho-localize", "fc_cluster_lowmix", None))
+              < cmp_.index(("fiber-overlap-merge", "fc_cluster_lowmix", "fc_cluster_lowmix_overlap")),
+              "the cluster-morpho profile: fiber-cluster records its band overlaps, the overlap merge reads them on "
+              "fc_cluster_lowmix after its places are fitted, and deletes the record")
+        ccl = _yaml.safe_load(ic.profile_text("cluster")[2])
+        check(ccl["FK_CLUSTER_OVERLAP_RECORD"] == 0 and "fiber-overlap-merge" not in [st["stage"] for st in ccl["pipeline"]],
+              "NEGATIVE CONTROL: the cluster profile records nothing and has no overlap merge")
         extra = [(st["stage"], st.get("in")) for st in pl if "out" not in st]
         check(extra == [("fiber-morpho-localize", "fc_cluster"), ("fiber-morpho-pack", "fc_cluster")]
               and [st["stage"] for st in pl].index("fiber-morpho-localize") == 1,
