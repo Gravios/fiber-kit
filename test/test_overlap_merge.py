@@ -100,10 +100,10 @@ def the_merge():
     W, T, L, groups, pos = cells(rng)
     v = om.votes(L, groups, min_pair=5, min_share=0.1)
     check("votes: the pair a recorded cluster holds gets min(count), summed over the clusters (2, 3: 60 + 25)",
-          v.get((2, 3)) == [85, 2])
+          v.get((2, 3)) == [85, 2, 0])
     check("votes: noise and the reserved chunk clusters never vote; 3 spikes is under --min-pair",
           not any(1 in k or fch.RESERVED_LO + 2 in k for k in v) and (6, 9) not in v)
-    check("votes: --min-share 0.45 leaves out a 25-of-55 pair cluster", om.votes(L, groups, 5, 0.46)[(2, 3)] == [60, 1])
+    check("votes: --min-share 0.45 leaves out a 25-of-55 pair cluster", om.votes(L, groups, 5, 0.46)[(2, 3)] == [60, 1, 0])
     c = om.candidates(L, v, min_votes=20, min_frac=0.05)
     check("candidates: best supported first", [x[2] for x in c] == sorted((x[2] for x in c), reverse=True))
     kw = dict(pos=pos, max_um=15.0, cos=0.95, seed=0)
@@ -121,9 +121,9 @@ def the_merge():
     check("NEGATIVE CONTROL: at --cos -1 the two shapes merge", [6, 7] in g3)
     g4, _ = om.merge(L, c, W, T, SR, PEAK, **dict(kw, refrac_min_exp=1e12))
     check("NEGATIVE CONTROL: with the refractory gate abstaining 8 and 9 merge", [8, 9] in g4)
-    ok, d = om.place_gate([4], [5], {4: pos[4]}, 15.0, "veto")
-    check("--unplaced veto: a member with no place stops the merge; allow lets it pass",
-          not ok and om.place_gate([4], [5], {4: pos[4]}, 15.0, "allow")[0])
+    ok, d = om.place_gate(4, 5, {4: pos[4]}, 15.0, "veto")
+    check("--unplaced veto: a cluster with no place stops the merge; allow lets it pass",
+          not ok and om.place_gate(4, 5, {4: pos[4]}, 15.0, "allow")[0])
     return W, T, L, groups, pos
 
 

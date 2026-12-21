@@ -4,6 +4,43 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.160.0] — fiber-cluster in time chunks; fiber-overlap-merge joins them
+
+### Added
+- `fiber-cluster --chunk-min L --chunk-overlap-min O` (`FK_CLUSTER_CHUNK_MIN`, 0 = the whole group as
+  before; `FK_CLUSTER_CHUNK_OVERLAP_MIN`, 10): the group is cut into chunks of L minutes, neighbours
+  sharing O, and each is sorted alone (its own bands, locks, dump and CNN). The clusters stay each chunk's
+  own, numbered past the chunks before; a spike two chunks sort takes the label of the chunk whose half of
+  the overlap holds it; the tree table has a `chunk` column. With `--overlap-record 1` each chunk's cluster
+  holding spikes of an overlap goes into the record (record version 2: `group_kind`, `chunk`, the chunks
+  and every chunk's bands in the meta; `fiber_cluster.read_overlap_kinds`).
+- `--jobs` (`FK_CLUSTER_JOBS`, 1; 0 = one per core): chunks sorted at once, each in a process of its own
+  (spawned) holding its chunk's waveforms, with cores / workers BLAS threads. Each chunk has its own random
+  generator, so the `.clu` is the same whatever `--jobs`.
+- fiber-overlap-merge joins the chunks from the record: a chunk's cluster has its overlap spikes in its own
+  cluster on its half and in the neighbour's on the other, so the same votes link a cell's pieces chunk to
+  chunk. The report has a `chunk_votes` column.
+
+### Changed
+- fiber-overlap-merge's place and shape gates compare the candidate's two clusters, not the groups the
+  earlier merges made (a cell joined over many chunks drifts); the refractory gate still takes the groups,
+  so cells that fire together are not chained into one. The first merges are unchanged (a group of one).
+
+### Measured
+- g7 0316 `-e` (79 min, the cluster-morpho knobs, 4 chunks of 30 min sharing 10): 155 clusters; joined by
+  fiber-overlap-merge (no positions), 60 at ARI 0.981, purity 0.914, completeness 0.933 against the
+  curator's sort; the whole group, joined the same way: 37 at 0.983 / 0.912 / 0.939. Time on 2 cores:
+  319 s one chunk after the other, 200 s with `--jobs 0` (the same `.clu`), 122 s for the whole group --
+  each chunk fits its four mixtures on as many spikes as a whole group, so the gain is from many cores.
+  The whole-group `.clu` is byte-identical to 0.159.0's.
+
+### Tests
+- test_cluster_chunks.py (new): chunk_spans (cover, shared overlaps, cores partition, refusals); the
+  stage in 3 chunks: own ids per chunk, the tree's chunk column, the record's chunk entries inside the
+  overlaps; NEGATIVE CONTROL: before the join every unit is split over a cluster per chunk; after
+  fiber-overlap-merge one cluster per unit holds >= 90 % of its spikes outside the noise at >= 95 %
+  purity; a chunk longer than the recording gives the whole group's `.clu`.
+
 ## [0.159.0] — cluster-morpho keeps its band overlaps to the end and finishes with three merges
 
 ### Changed

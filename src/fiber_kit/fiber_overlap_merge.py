@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""fiber-overlap-merge -- merge the clusters of a sort that fiber-cluster's lower bands kept together (0.158.0).
+"""fiber-overlap-merge -- merge the clusters of a sort that fiber-cluster's band and chunk overlaps kept together (0.158.0).
 
 fiber-cluster sorts overlapping energy bands from the top down.  A spike in the overlap of two bands is
 sorted twice: the band above gives it its label, the band below sorts it again with the band's other
@@ -10,6 +10,13 @@ which of them the band above had labeled) in <base>.cluster_overlap.<method>.<g>
 after it (fiber-autoclean, fiber-sparse, fiber-lowmix) relabel spikes but keep the rows, so the record
 still applies to their output.
 
+TIME CHUNKS (0.160.0).  With --chunk-min, fiber-cluster sorts each chunk alone and leaves every chunk its
+own clusters; the spikes two neighbouring chunks share are sorted in both, and each takes the label of the
+chunk whose half of the overlap holds it.  The record then also holds each chunk's cluster with spikes in
+such an overlap: its spikes there lie in its own final cluster on its half, and in the neighbour's on the
+other half, so the same votes link a cell's pieces from one chunk to the next.  This stage is where
+the chunks are joined.
+
 VOTES.  For each recorded cluster, its spikes are counted per cluster of the sort read here (noise 0 and
 1 and the reserved chunk clusters left out).  Two clusters A and B it holds at least --min-pair spikes
 each, the smaller at least --min-share of the two, get min(count A, count B) votes from it.  A pair is
@@ -17,22 +24,23 @@ a candidate when its votes reach --min-votes and --min-frac of the smaller clust
 
 GATES.  Candidates are merged best supported first, each into the group the earlier merges made, while
   * PLACE (fiber-morpho-localize's positions of the sort read here, <base>.fk-cpos.<method>.<g>.<in>):
-    every placed member of one group within --max-um of every placed member of the other (depth,
-    lateral and in-plane offset; a fit above --max-rmse is not a place).  A cluster with no place passes
-    (--unplaced allow) or stops the merge (--unplaced veto).  With no positions file the gate is off
-    (--positions-missing skip).
+    the two clusters of the candidate lie within --max-um (depth, lateral and in-plane offset; a fit above
+    --max-rmse is not a place).  The pair, not the groups: a cell joined over many chunks drifts.  A cluster
+    with no place passes (--unplaced allow) or stops the merge (--unplaced veto).  With no positions file
+    the gate is off (--positions-missing skip).
   * SHAPE: the windowed cosine (Klusters' Hamming window, +- --window-ms, best shift within --shift) of
-    the two groups' median waveforms on the raw .spk is at least --cos;
+    the two clusters' median waveforms on the raw .spk is at least --cos;
   * REFRACTORY: the cross-correlogram of the two groups is not a powered one without a dip
-    (fiber_ccg.refractory_gate at --refrac-ms, --refrac-thr, --refrac-min-exp).
+    (fiber_ccg.refractory_gate at --refrac-ms, --refrac-thr, --refrac-min-exp): two cells that fire at the
+    same time are not joined however the chain of pairs runs.
 Each group takes the smallest id of its members; the .clc is kept (whole clusters merge, so the atoms stay
 nested) and the .clp rebuilt.  Report: <base>.overlap_merge.<method>.<g>.<out>.tsv, a row per candidate
 with its votes, distance, cosine, refractory verdict and what was done.
 
 --remove-overlap 1 deletes the record once the output is written: the cluster-morpho profile keeps it as
 a temporary file from fiber-cluster to here.  Without the record (--overlap-missing skip) the stage
-copies its input to its output, so a plan goes on.  Not chunk-aware: fiber-pipeline refuses it while
-FK_CHUNKS is set.
+copies its input to its output, so a plan goes on.  Not FK_CHUNKS-aware (those are reserved-cluster chunk
+runs, another thing): fiber-pipeline refuses it while FK_CHUNKS is set.
 """
 import argparse
 import os
@@ -81,12 +89,13 @@ def _skip_labels(labels):
     return (labels <= 1) | fch.is_reserved(labels)
 
 
-def votes(clu, groups, min_pair=5, min_share=0.1):
-    """{(a, b): [votes, clusters that voted]} for a < b from the recorded clusters of the bands below
-    (`groups`, arrays of rows of the .res).  See the module docstring."""
+def votes(clu, groups, min_pair=5, min_share=0.1, kinds=None):
+    """{(a, b): [votes, clusters that voted, votes of chunk overlaps]} for a < b from the recorded clusters
+    (`groups`, arrays of rows of the .res; `kinds` 1 for a chunk overlap's).  See the module docstring."""
     clu = np.asarray(clu, np.int64)
+    kinds = np.zeros(len(groups), np.int64) if kinds is None else np.asarray(kinds, np.int64)
     out = {}
-    for rows in groups:
+    for rows, kind in zip(groups, kinds):
         lab = clu[np.asarray(rows, np.int64)]
         lab = lab[~_skip_labels(lab)]
         if lab.size == 0:
@@ -99,9 +108,11 @@ def votes(clu, groups, min_pair=5, min_share=0.1):
                 lo, hi = sorted((int(cnt[i]), int(cnt[j])))
                 if lo < min_share * (lo + hi):
                     continue
-                v = out.setdefault((int(ids[i]), int(ids[j])), [0, 0])
+                v = out.setdefault((int(ids[i]), int(ids[j])), [0, 0, 0])
                 v[0] += lo
                 v[1] += 1
+                if kind == 1:
+                    v[2] += lo
     return out
 
 
@@ -111,7 +122,8 @@ def candidates(clu, vote, min_votes=20, min_frac=0.05):
     ids, cnt = np.unique(np.asarray(clu, np.int64), return_counts=True)
     size = dict(zip(ids.tolist(), cnt.tolist()))
     out = []
-    for (a, b), (v, k) in vote.items():
+    for (a, b), vv in vote.items():
+        v, k = vv[0], vv[1]
         frac = v / max(1, min(size.get(a, 0), size.get(b, 0)))
         if v >= min_votes and frac >= min_frac:
             out.append((a, b, int(v), int(k), float(frac)))
@@ -129,18 +141,16 @@ def places(cpos_rows, max_rmse=0.06):
     return out
 
 
-def place_gate(ga, gb, pos, max_um, unplaced="allow"):
-    """(ok, largest distance in um or nan): every placed member of ga within max_um of every placed member
-    of gb; a member with no place passes (unplaced allow) or fails (unplaced veto).  pos None = gate off."""
+def place_gate(a, b, pos, max_um, unplaced="allow"):
+    """(ok, distance in um or nan) of the two clusters of a candidate: within max_um; a cluster with no place
+    passes (unplaced allow) or fails (unplaced veto).  pos None = gate off.  The pair, not the groups the
+    earlier merges made: a cell linked across time chunks drifts, and its first and last pieces may sit
+    further apart than max_um."""
     if pos is None:
         return True, float("nan")
-    pa = [pos[m] for m in ga if m in pos]
-    pb = [pos[m] for m in gb if m in pos]
-    if unplaced == "veto" and (len(pa) < len(ga) or len(pb) < len(gb)):
-        return False, float("nan")
-    if not pa or not pb:
-        return True, float("nan")
-    d = float(max(np.linalg.norm(x - y) for x in pa for y in pb))
+    if a not in pos or b not in pos:
+        return unplaced != "veto", float("nan")
+    d = float(np.linalg.norm(pos[a] - pos[b]))
     return d <= max_um, d
 
 
@@ -170,10 +180,10 @@ def merge(clu, cands, W, res, sr, peak, *, pos=None, max_um=15.0, unplaced="allo
     def group_rows(r):
         return np.sort(np.concatenate([rows_of[m] for m in members[r]]))
 
-    def template(r):
-        if r not in tmpl:
-            tmpl[r] = fcl.template(W, group_rows(r), rng, cap)
-        return tmpl[r]
+    def ctemplate(c):
+        if c not in tmpl:
+            tmpl[c] = fcl.template(W, rows_of[c], rng, cap)
+        return tmpl[c]
 
     out = []
     for a, b, v, k, frac in cands:
@@ -184,13 +194,13 @@ def merge(clu, cands, W, res, sr, peak, *, pos=None, max_um=15.0, unplaced="allo
             row["result"] = "same group"
             out.append(row)
             continue
-        ok, d = place_gate(members[ra], members[rb], pos, max_um, unplaced)
+        ok, d = place_gate(a, b, pos, max_um, unplaced)
         row["dist_um"] = round(d, 1) if d == d else d
         if not ok:
             row["result"] = "place"
             out.append(row)
             continue
-        c = float(fl.wcos_row(template(ra), template(rb)[None], *wx)[0])
+        c = float(fl.wcos_row(ctemplate(a), ctemplate(b)[None], *wx)[0])
         row["cos"] = round(c, 4)
         if c < cos:
             row["result"] = "shape"
@@ -206,7 +216,6 @@ def merge(clu, cands, W, res, sr, peak, *, pos=None, max_um=15.0, unplaced="allo
         keep, gone = (ra, rb) if ra < rb else (rb, ra)
         root[gone] = keep
         members[keep] = sorted(members[keep] + members.pop(gone))
-        tmpl.pop(keep, None); tmpl.pop(gone, None)
         row["result"] = f"merged into {keep}"
         out.append(row)
     groups = sorted(members[r] for r in members if find(r) == r)
@@ -219,9 +228,9 @@ def write_report(path, rows, clu, stage_from):
     with nio.atomic_write(path, "w") as fh:
         fh.write(f"# fiber-overlap-merge: the pairs fiber-cluster's lower bands kept together (record of .{stage_from}), "
                  "best supported first, and what the gates said\n")
-        fh.write("a\tb\tspikes_a\tspikes_b\tvotes\tvoters\tfrac\tdist_um\tcos\trefrac\trefrac_ratio\tresult\n")
+        fh.write("a\tb\tspikes_a\tspikes_b\tvotes\tchunk_votes\tvoters\tfrac\tdist_um\tcos\trefrac\trefrac_ratio\tresult\n")
         for r in rows:
-            fh.write(f"{r['a']}\t{r['b']}\t{n.get(r['a'], 0)}\t{n.get(r['b'], 0)}\t{r['votes']}\t{r['voters']}\t"
+            fh.write(f"{r['a']}\t{r['b']}\t{n.get(r['a'], 0)}\t{n.get(r['b'], 0)}\t{r['votes']}\t{r.get('chunk_votes', 0)}\t{r['voters']}\t"
                      f"{r['frac']:g}\t{r['dist_um']:g}\t{r['cos']:g}\t{r['refrac']}\t{r['refrac_ratio']:g}\t{r['result']}\n")
     return path
 
@@ -312,6 +321,7 @@ def main(argv=None):
         return 0
     try:
         groups, _above, _band, _target, meta = fcl.read_overlap(op, n=len(clu))
+        kinds = fcl.read_overlap_kinds(op)
     except ValueError as e:
         raise SystemExit(f"{PROG}: {e}") from None
     info = sy.load_session(a.base, a.elec)
@@ -343,10 +353,12 @@ def main(argv=None):
     else:
         raise SystemExit(f"{PROG}: no positions {pp} (fiber-morpho-localize writes it; --positions-missing skip "
                          "merges without)")
-    vote = votes(clu, groups, a.min_pair, a.min_share)
+    vote = votes(clu, groups, a.min_pair, a.min_share, kinds)
     cands = candidates(clu, vote, a.min_votes, a.min_frac)
-    log(f"[overlap] {os.path.basename(cp)}: {len(clu):,} spikes; {len(groups):,} recorded clusters of the bands below "
-        f"(.{meta.get('stage', '?')}) vote for {len(vote):,} pairs, {len(cands)} candidates "
+    nch = int((kinds == 1).sum())
+    log(f"[overlap] {os.path.basename(cp)}: {len(clu):,} spikes; {len(groups) - nch:,} recorded clusters of the bands below"
+        + (f" and {nch:,} of the time chunks ({len(meta.get('chunks', []))} chunks)" if nch else "")
+        + f" (.{meta.get('stage', '?')}) vote for {len(vote):,} pairs, {len(cands)} candidates "
         f"(>= {a.min_votes} votes, >= {a.min_frac:g} of the smaller)")
     grp, rows = merge(clu, cands, W, res, float(sr), int(peak), pos=pos, max_um=a.max_um, unplaced=a.unplaced,
                       cos=a.cos, window_ms=a.window_ms, shift=a.shift, refrac_ms=a.refrac_ms,
@@ -367,6 +379,8 @@ def main(argv=None):
     path = nio.write_clu(a.base, a.elec, new, variant=m, tag=out)
     nio.write_clu_file(trio[4], clc)
     nio.write_clu_file(trio[5], clp)
+    for r_ in rows:
+        r_["chunk_votes"] = vote[(r_["a"], r_["b"])][2]
     rep = write_report(nio.session_path(a.base, "overlap_merge", a.elec, variant=m, tag=out) + ".tsv", rows, clu,
                        meta.get("stage", "?"))
     log(f"[overlap] wrote {os.path.basename(path)} (+ .clc/.clp: "

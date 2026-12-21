@@ -93,7 +93,19 @@ The measurements (0316 group 8 against its curated ground truth, per version) ar
 isolation-distance cut, the band-3 cosine and --dump-coh were set on that one session.  The seed moves
 the ARI there by ~0.02, more than any option, and the mixture (scikit-learn's GaussianMixture) and BLAS
 decide the clusters too: the same seed on another machine or library version can give other clusters.
-Not chunk-aware: fiber-pipeline refuses it while FK_CHUNKS is set.
+TIME CHUNKS (--chunk-min, 0.160.0): the group is cut into chunks of --chunk-min minutes, neighbours sharing
+--chunk-overlap-min, and each chunk is sorted alone, as above (its own bands, locks, dump and CNN); --jobs
+sorts several at once.  The clusters stay each chunk's own (ids past the chunks before); a spike both chunks
+sort takes the label of the chunk whose half of the overlap holds it.  With --overlap-record 1 each chunk's
+cluster holding spikes of an overlap goes into the record too, and fiber-overlap-merge joins the chunks
+from it (a cell's pieces in two neighbouring chunks share those spikes).  On g7 0316 -e (79 min, 4 chunks
+of 30 min sharing 10): 155 clusters, joined to 60 at ARI 0.981 against the curator's sort (the whole group
+at once, joined the same way: 37 at 0.983).  On 2 cores 319 s one chunk after the other, 200 s with --jobs 0,
+122 s for the whole group: each chunk costs nearly what a short group does, so the time comes back from
+many cores (--jobs 0: a process per chunk, each with cores / workers BLAS threads; the .clu is the same).
+
+Not FK_CHUNKS-aware (those are the reserved-cluster chunk runs): fiber-pipeline refuses it while FK_CHUNKS
+is set.
 """
 import argparse
 import os
@@ -124,7 +136,7 @@ except ImportError:
     import neuro_io as nio
     import session_yaml as sy
 
-TREE_COLS = ["id", "parent", "atom", "kind", "band", "label", "how", "wcos", "wcos_to_unit", "locked", "n"]
+TREE_COLS = ["id", "parent", "atom", "kind", "band", "label", "how", "wcos", "wcos_to_unit", "locked", "n", "chunk"]
 looks_like_time_column = fl.looks_like_time_column
 residual_variance = fl.channel_residual_variance
 
@@ -195,6 +207,13 @@ OPTIONS = (
     ("reassign_core", float, 1.0, "train the CNN on each cluster's core: this fraction of its spikes closest to "
                                   "its template (1 = every spike, up to 1500 at random)"),
     ("seed", int, 0, "random seed"),
+    ("chunk_min", float, 0.0, "sort the group in time chunks of this many minutes, each alone (0 = the whole group "
+                              "at once); neighbouring chunks share --chunk-overlap-min, and the clusters stay each "
+                              "chunk's own: fiber-overlap-merge links them from the record (--overlap-record 1)"),
+    ("chunk_overlap_min", float, 10.0, "minutes two neighbouring chunks share (sorted in both; each spike's label "
+                                       "comes from the chunk whose half of the overlap it lies in)"),
+    ("jobs", int, 1, "time chunks sorted at once, each in a process of its own holding its chunk's waveforms "
+                     "(1 = one after the other; 0 = one per core)"),
     ("overlap_record", int, 0, "1 = write the band overlaps' evidence for fiber-overlap-merge: each cluster of a "
                                "band below that holds spikes the band above had labeled, with its spikes "
                                "(<base>.cluster_overlap.<method>.<elec>.<out>.npz)"),
@@ -818,7 +837,7 @@ def sort_bands(W, F, res, sr, peak, log=None, exclude=None, Wq=None, hybrid=None
 
 
 OVERLAP_KIND = "fiber-cluster band overlaps"
-OVERLAP_VERSION = 1
+OVERLAP_VERSION = 2
 
 
 def overlap_path(base, elec, method, tag):
@@ -826,16 +845,26 @@ def overlap_path(base, elec, method, tag):
     return nio.session_path(base, "cluster_overlap", elec, variant=method, tag=tag) + ".npz"
 
 
-def write_overlap(path, overlap, n, edges, stage):
+def write_overlap(path, overlap, n, edges, stage, chunks=None):
     """The evidence record_overlap gathered: one entry per cluster of a band below that held spikes the band
     above had labeled -- its rows of the .res (`rows`, ragged), which of them were labeled above (`above`,
-    ragged), its band, its node in the merge history and the unit it went to."""
+    ragged), its band, its node in the merge history and the unit it went to.  With time chunks (`chunks`,
+    the chunk_spans; `edges` then one band list per chunk) also one entry per cluster of a chunk holding
+    spikes of an overlap with a neighbour (`group_kind` 1): its spikes there, `above` marking those whose
+    label is the neighbour's."""
     from . import npz_safe as nz
-    arrays = dict(meta=nz.text(dict(kind=OVERLAP_KIND, version=OVERLAP_VERSION, n_spikes=int(n), stage=stage,
-                                    bands=[[float(a), float(b)] for a, b in edges])),
+    per = edges if chunks else [edges]
+    m = dict(kind=OVERLAP_KIND, version=OVERLAP_VERSION, n_spikes=int(n), stage=stage,
+             bands=[[float(a), float(b)] for a, b in per[0]],
+             bands_per_chunk=[[[float(a), float(b)] for a, b in e] for e in per])
+    if chunks:
+        m["chunks"] = [[int(v) for v in c] for c in chunks]
+    arrays = dict(meta=nz.text(m),
                   band=np.array([o["band"] for o in overlap], np.int64),
                   node=np.array([o["node"] for o in overlap], np.int64),
-                  target=np.array([o["target"] for o in overlap], np.int64))
+                  target=np.array([o["target"] for o in overlap], np.int64),
+                  group_kind=np.array([1 if o.get("kind") == "chunk" else 0 for o in overlap], np.int64),
+                  chunk=np.array([o.get("chunk", 0) for o in overlap], np.int64))
     arrays.update(nz.pack_ragged("rows", [o["rows"] for o in overlap]))
     arrays.update(nz.pack_ragged("above", [o["above"] for o in overlap]))
     with nio.atomic_write(path) as fh:
@@ -855,6 +884,139 @@ def read_overlap(path, n=None):
             raise ValueError(f"{path}: written for {m.get('n_spikes')} spikes, the sort has {n}")
         return (nz.ragged(z, "rows"), [a.astype(bool) for a in nz.ragged(z, "above")], z["band"].copy(),
                 z["target"].copy(), m)
+
+
+def read_overlap_kinds(path):
+    """Each entry's kind in a record: 0 a band overlap's, 1 a chunk overlap's (a version-1 record: all 0)."""
+    from . import npz_safe as nz
+    with nz.load(path) as z:
+        if "group_kind" in z.files:
+            return z["group_kind"].astype(np.int64)
+        return np.zeros(len(z["band"]), np.int64)
+
+
+# ── time chunks ──────────────────────────────────────────────────────────────────────────────────────
+def chunk_spans(res, sr, chunk_min, overlap_min):
+    """[(lo, hi, core_lo, core_hi)] in samples: chunk k spans [lo, hi) and shares overlap_min minutes with
+    each neighbour; a spike's label comes from the chunk whose core [core_lo, core_hi) holds it (the cores
+    split each overlap at its middle and cover the recording).  One span when chunk_min is 0 or the
+    recording is not longer than one chunk; the last chunk runs to the end."""
+    res = np.asarray(res, np.int64)
+    t0, t1 = int(res.min()), int(res.max()) + 1
+    if chunk_min <= 0:
+        return [(t0, t1, t0, t1)]
+    L = int(round(float(chunk_min) * 60.0 * float(sr)))
+    O = int(round(float(overlap_min) * 60.0 * float(sr)))
+    if not 0 <= O < L:
+        raise ValueError(f"--chunk-overlap-min {overlap_min:g} must be at least 0 and below --chunk-min {chunk_min:g}")
+    step = L - O
+    starts = [t0]
+    while starts[-1] + L < t1:                          # the last chunk runs to the end, longer than the overlap
+        starts.append(starts[-1] + step)
+    spans = []
+    for k, lo in enumerate(starts):
+        hi = t1 if k == len(starts) - 1 else lo + L
+        core_lo = t0 if k == 0 else lo + O // 2
+        core_hi = t1 if k == len(starts) - 1 else starts[k + 1] + O // 2
+        spans.append((lo, hi, core_lo, core_hi))
+    return spans
+
+
+def sort_chunk(W, F, res, sr, peak, a, kw, rng, *, exclude=None, Wq=None, hybrid=None, log=None):
+    """The whole sort of one chunk (or of the whole group): the bands, the dump and the CNN reassignment.
+    Returns sort_bands' dict with lab, leaf and the history after the dump and the reassignment."""
+    log = log or (lambda s: None)
+    out = sort_bands(W, F, res, sr, peak, log=log, exclude=exclude, Wq=Wq, hybrid=hybrid, **kw)
+    Wr = out["W"]                            # the realigned windows, where the sort realigned
+    lab, leaf, locked, H = out["lab"], out["leaf"], out["locked"], out["history"]
+    if a.dump_coh > 0:
+        d = dump_incoherent(Wr, lab, leaf, locked, H, a.dump_coh, rng, min_n=a.dump_min_n)
+        log(f"[cluster] dump: {len(d)} leaves below median cosine {a.dump_coh:g} or under {a.dump_min_n} spikes -> "
+            f"the noise cluster ({int((lab == 1).sum()):,} spikes there)")
+    if a.reassign == "cnn":
+        reassign_cnn(Wr, lab, leaf, H, out["unode"], edge_noise_sd(Wr, rng), p_min=a.reassign_p, seed=a.seed,
+                     core=a.reassign_core, log=log)
+    out["W"] = None                          # the caller has no use for the chunk's copy
+    return out
+
+
+def _chunk_job(args):
+    """One chunk's sort in a worker process (--jobs): the arrays are the chunk's own copies; the hybrid comes
+    as its bases and selection (rebuilt here, so nothing defined in a script's __main__ is pickled)."""
+    W, F, res, sr, peak, a, kw, seed, art, Wq, hyb_state, threads = args
+    hyb = None
+    if hyb_state is not None:
+        hyb = Hybrid(hyb_state[0], hyb_state[1])
+        hyb.sel = hyb_state[2]
+    try:                                                 # the cores shared out: no process runs a BLAS per core
+        from threadpoolctl import threadpool_limits
+        lim = threadpool_limits(limits=threads)
+    except ImportError:                                  # pragma: no cover - comes with scikit-learn
+        lim = None
+    try:
+        return sort_chunk(W, F, res, sr, peak, a, kw, np.random.default_rng(seed), exclude=art, Wq=Wq, hybrid=hyb,
+                          log=lambda s_: print(s_, file=sys.stderr, flush=True))
+    finally:
+        if lim is not None:
+            lim.unregister()
+
+
+def _job_target():
+    """_chunk_job as the importable module's (when this file runs as __main__, its own functions do not pickle)."""
+    import importlib
+    try:
+        return importlib.import_module("fiber_kit.fiber_cluster")._chunk_job
+    except ImportError:                                 # pragma: no cover - run from src/fiber_kit
+        return importlib.import_module("fiber_cluster")._chunk_job
+
+
+def assemble(n, res, spans, parts):
+    """One sort from the chunks' (parts[k] = (rows, sort_chunk's dict)): each spike takes the label, leaf and
+    lock of the chunk whose core holds it; chunk k's units are renumbered past the chunks before (0 and 1 stay),
+    its history nodes too, every node marked with its chunk.  The band overlaps' entries are mapped to the
+    group's rows, and each chunk's cluster holding spikes of an overlap with a neighbour adds an entry of its
+    own (kind chunk; `above` = the spike's label is the neighbour's).  Returns (lab, leaf, locked, History,
+    units {global label: dict}, overlap entries, the chunks' band edges)."""
+    res = np.asarray(res, np.int64)
+    lab = np.zeros(n, np.int64); leaf = np.full(n, -1, np.int64); locked = np.zeros(n, bool)
+    H = History(); units = {}; overlap = []; edges = []
+    shift, node_off = 0, 0
+    many = len(spans) > 1
+    for k, ((_lo, _hi, clo, chi), (rows, out)) in enumerate(zip(spans, parts)):
+        lb = out["lab"]
+        g = np.where(lb >= 2, lb + shift, lb)
+        lf = np.where(out["leaf"] >= 0, out["leaf"] + node_off, -1)
+        t = res[rows]
+        core = (t >= clo) & (t < chi)
+        lab[rows[core]] = g[core]; leaf[rows[core]] = lf[core]; locked[rows[core]] = out["locked"][core]
+        for nd in out["history"].nodes:
+            nn = dict(nd)
+            nn["id"] = nd["id"] + node_off
+            nn["parent"] = nd["parent"] + node_off if nd["parent"] >= 0 else -1
+            if nn.get("label") is not None and nd["kind"] == "unit" and nn["label"] >= 2:
+                nn["label"] = nn["label"] + shift
+            if many:
+                nn["chunk"] = k
+            H.nodes.append(nn)
+        for u, d in out["units"].items():
+            units[u + shift] = dict(d, chunk=k)
+        for o in out["overlap"]:
+            overlap.append(dict(o, rows=rows[o["rows"]], node=o["node"] + node_off,
+                                target=o["target"] + shift if o["target"] >= 2 else o["target"], chunk=k, kind="band"))
+        if many:
+            shared = np.zeros(len(t), bool)                    # inside an overlap with a neighbour
+            if k > 0:
+                shared |= t < spans[k - 1][1]
+            if k < len(spans) - 1:
+                shared |= t >= spans[k + 1][0]
+            for c in np.unique(lb[shared & (lb >= 2)]):
+                m = shared & (lb == c)
+                overlap.append(dict(rows=rows[m], above=~core[m], band=0, node=-1, target=int(c + shift),
+                                    how="chunk", chunk=k, kind="chunk"))
+        edges.append(out["bands"])
+        shift += max(int(lb.max()) - 1, 0) if lb.size else 0
+        node_off += len(out["history"].nodes)
+    return lab, leaf, locked, H, units, overlap, edges
 
 
 # ── the dump, and the option: reassign the noise cluster with a CNN ──────────────────────────────────
@@ -1197,18 +1359,59 @@ def main(argv=None):
     kw = {k: getattr(a, k) for k in SORT_KEYS}
     kw["x_locked"] = xl
     try:
-        out = sort_bands(W, F, res, sr, peak, log=log, exclude=art, Wq=Wq, hybrid=hyb, **kw)
+        spans = chunk_spans(res, sr, a.chunk_min, a.chunk_overlap_min)
     except ValueError as e:
         raise SystemExit(f"fiber-cluster: {e}") from None
-    W = out["W"]                             # the realigned windows, where the sort realigned
-    lab, leaf, locked, H = out["lab"], out["leaf"], out["locked"], out["history"]
-    if a.dump_coh > 0:
-        d = dump_incoherent(W, lab, leaf, locked, H, a.dump_coh, rng, min_n=a.dump_min_n)
-        log(f"[cluster] dump: {len(d)} leaves below median cosine {a.dump_coh:g} or under {a.dump_min_n} spikes -> "
-            f"the noise cluster ({int((lab == 1).sum()):,} spikes there)")
-    if a.reassign == "cnn":
-        reassign_cnn(W, lab, leaf, H, out["unode"], edge_noise_sd(W, rng), p_min=a.reassign_p, seed=a.seed,
-                     core=a.reassign_core, log=log)
+    many = len(spans) > 1
+    if many:
+        log(f"[cluster] {len(spans)} time chunks of {a.chunk_min:g} min sharing {a.chunk_overlap_min:g} min, each "
+            "sorted alone; their clusters stay each chunk's own"
+            + (" (fiber-overlap-merge links them from the record)" if a.overlap_record else
+               " -- WITHOUT --overlap-record 1 nothing links them later"))
+    parts = []
+    jobs = (os.cpu_count() or 1) if a.jobs == 0 else max(1, a.jobs)
+    jobs = min(jobs, len(spans))
+    threads = max(1, (os.cpu_count() or 1) // jobs)
+    if many and jobs > 1:
+        log(f"[cluster] {jobs} chunks at a time, each in a process of its own ({threads} BLAS thread(s) each)")
+    pool = None
+    if jobs > 1:                                         # spawn: no forked copy of a parent's threads (JAX, BLAS)
+        import multiprocessing as mp
+        from concurrent.futures import ProcessPoolExecutor
+        pool = ProcessPoolExecutor(jobs, mp_context=mp.get_context("spawn"))
+    futs = []
+    try:
+        for k, (lo, hi, _clo, _chi) in enumerate(spans):
+            rows = np.flatnonzero((res >= lo) & (res < hi)) if many else np.arange(n)
+            if many:
+                log(f"[cluster] chunk {k + 1}/{len(spans)}: {(lo - spans[0][0]) / sr / 60:.1f}-{(hi - spans[0][0]) / sr / 60:.1f} "
+                    f"min, {len(rows):,} spikes")
+            take = (lambda X, r=rows: X[r]) if many else (lambda X: X)        # noqa: E731
+            # each chunk its own generator (the whole group: --seed's, as before), so --jobs changes nothing
+            crng = rng if not many else np.random.default_rng([a.seed, k])
+            if pool is not None:
+                hs = None if hyb is None else (hyb.b_std, hyb.b_ex, hyb.sel)
+                futs.append((rows, pool.submit(_job_target(), (np.asarray(take(W)), take(F), take(res), sr, peak, a, kw,
+                                                               [a.seed, k], take(art),
+                                                               None if Wq is None else np.asarray(Wq[rows]), hs,
+                                                               threads))))
+                continue
+            try:
+                out = sort_chunk(take(W) if many else W, take(F), take(res), sr, peak, a, kw, crng, exclude=take(art),
+                                 Wq=None if Wq is None else (Wq[rows] if many else Wq), hybrid=hyb, log=log)
+            except ValueError as e:
+                raise SystemExit(f"fiber-cluster: {e}") from None
+            parts.append((rows, out))
+        for rows, f in futs:
+            try:
+                parts.append((rows, f.result()))
+            except ValueError as e:
+                raise SystemExit(f"fiber-cluster: {e}") from None
+    finally:
+        if pool is not None:
+            pool.shutdown(cancel_futures=True)
+    lab, leaf, locked, H, units, ovr, edges = assemble(n, res, spans, parts)
+    out = dict(units=units, overlap=ovr, bands=edges if many else edges[0])
     path = nio.write_clu(base, a.elec, lab, variant=a.clu_method, tag=a.out_tag)
     hpaths = [nio.session_path(base, k, a.elec, variant=a.clu_method, tag=a.out_tag) for k in ("clc", "clp")]
     if a.hierarchy:
@@ -1225,10 +1428,14 @@ def main(argv=None):
     op = overlap_path(base, a.elec, a.clu_method, a.out_tag)
     if a.overlap_record:
         ov = out["overlap"]
-        write_overlap(op, ov, n, out["bands"], a.out_tag)
-        log(f"[cluster] band overlaps: {len(ov):,} clusters of a band below held spikes the band above labeled "
-            f"({sum(int(o['above'].sum()) for o in ov):,} such spikes) -> {os.path.basename(op)} "
-            "(for fiber-overlap-merge)")
+        write_overlap(op, ov, n, out["bands"], a.out_tag, chunks=spans if many else None)
+        ob = [o for o in ov if o.get("kind") != "chunk"]
+        oc = [o for o in ov if o.get("kind") == "chunk"]
+        log(f"[cluster] band overlaps: {len(ob):,} clusters of a band below held spikes the band above labeled "
+            f"({sum(int(o['above'].sum()) for o in ob):,} such spikes)"
+            + (f"; chunk overlaps: {len(oc):,} clusters of a chunk with spikes in an overlap with a neighbour "
+               f"({sum(len(o['rows']) for o in oc):,} spikes)" if many else "")
+            + f" -> {os.path.basename(op)} (for fiber-overlap-merge)")
     elif os.path.exists(op):                 # an earlier run's evidence is not this sort's
         os.remove(op)
         log(f"[cluster] removed {os.path.basename(op)}: the earlier run's band overlaps, not this .clu's")

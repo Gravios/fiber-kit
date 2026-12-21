@@ -1051,6 +1051,22 @@ of a band below is written, with its rows of the `.res` and which of them the ba
 reads it after the stages that relabel spikes (they keep the rows); the `cluster-morpho` profile writes it
 and removes it there.  `--overlap-record 0` (the default) removes an earlier run's record at the tag.
 
+**Time chunks** (0.160.0): `--chunk-min L` (`FK_CLUSTER_CHUNK_MIN`, 0 = the whole group) cuts the group into
+chunks of L minutes, neighbours sharing `--chunk-overlap-min` (10), and sorts each alone -- its own bands,
+locks, dump and CNN -- one after the other, or `--jobs` at once (0 = one per core; each process holds its
+chunk's waveforms; the result does not depend on it).  The clusters stay each chunk's own, numbered past the
+chunks before; a spike two chunks sort takes the label of the chunk whose half of the overlap holds it, and
+the tree table's `chunk` column says each node's chunk.  With `--overlap-record 1` every chunk's cluster
+holding spikes of an overlap is an entry of the record too (its spikes there, those labeled by the
+neighbour marked), and [`fiber-overlap-merge`](#fiber-overlap-merge) joins the chunks from it.  On g7 0316
+`-e` (79 min, 4 chunks of 30 min sharing 10, the cluster-morpho knobs): 155 clusters; joined, 60 at ARI
+0.981, purity 0.914, completeness 0.933 against the curator's sort -- the whole group at once, joined the
+same way: 37 at 0.983 / 0.912 / 0.939.  Time on 2 cores: 319 s one chunk after the other, 200 s with
+`--jobs 0`, 122 s for the whole group -- each chunk fits its four mixtures on as many spikes as the whole
+group's, so a chunk costs nearly what a short group does, and the time comes back from running the
+chunks at once on many cores (each worker gets the cores / workers BLAS threads; the same `.clu` whatever
+`--jobs`).
+
 Positional: `base`, `elec`
 
 | flag | default | description |
@@ -1098,6 +1114,9 @@ Positional: `base`, `elec`
 | `--reassign-p` | `0.9` | CNN probability to reassign (FK_CLUSTER_REASSIGN_P; default 0.9) |
 | `--reassign-core` | `1.0` | train the CNN on each cluster's core: this fraction of its spikes closest to its template (1 = every spike, up to 1500 at random) (FK_CLUSTER_REASSIGN_CORE; default 1) |
 | `--seed` | `0` | random seed (FK_CLUSTER_SEED; default 0) |
+| `--chunk-min` | `0.0` | sort the group in time chunks of this many minutes, each alone (0 = the whole group at once); neighbouring chunks share --chunk-overlap-min, and the clusters stay each chunk's own: fiber-overlap-merge links them from the record (--overlap-record 1) (FK_CLUSTER_CHUNK_MIN; default 0) |
+| `--chunk-overlap-min` | `10.0` | minutes two neighbouring chunks share (sorted in both; each spike's label comes from the chunk whose half of the overlap it lies in) (FK_CLUSTER_CHUNK_OVERLAP_MIN; default 10) |
+| `--jobs` | `1` | time chunks sorted at once, each in a process of its own holding its chunk's waveforms (1 = one after the other; 0 = one per core) (FK_CLUSTER_JOBS; default 1) |
 | `--overlap-record` | `0` | 1 = write the band overlaps' evidence for fiber-overlap-merge: each cluster of a band below that holds spikes the band above had labeled, with its spikes (<base>.cluster_overlap.<method>.<elec>.<out>.npz) (FK_CLUSTER_OVERLAP_RECORD; default 0) |
 | `--hierarchy` | `1` | 1 = also write the .clc/.clp (default) |
 ### `fiber-relink`
@@ -2317,15 +2336,22 @@ reserved chunk clusters left out).  Two clusters it holds at least `--min-pair` 
 least `--min-share` of the two, get min(count) votes from it.  A pair whose votes reach `--min-votes` and
 `--min-frac` of the smaller cluster's spikes is a candidate.
 
+**Time chunks** (0.160.0): after `fiber-cluster --chunk-min`, the record also holds each chunk's cluster with
+spikes in an overlap with a neighbour.  Those spikes lie in its own cluster on its half of the overlap and
+in the neighbour's clusters on the other half, so the same votes join a cell's pieces from chunk to chunk:
+this stage is where the chunks are joined.  The report's `chunk_votes` column is the chunk overlaps' share.
+
 **Gates.**  Candidates are merged best supported first, each into the group the earlier merges made, when
-  * PLACE: every placed member of one group lies within `--max-um` of every placed member of the other
-    (depth, lateral, in-plane offset of [`fiber-morpho-localize`](#fiber-morpho-localize)'s fit of the sort
-    read, `<base>.fk-cpos.<method>.<g>.<in>`, or `--positions`; a fit above `--max-rmse` is not a place).  A
-    cluster with no place passes (`--unplaced allow`) or stops the merge (`veto`); with no positions file
-    the gate is off (`--positions-missing skip`);
-  * SHAPE: the windowed cosine of the two groups' medians on the raw `.spk` (Klusters' Hamming window,
+  * PLACE: the candidate's two clusters lie within `--max-um` (depth, lateral, in-plane offset of
+    [`fiber-morpho-localize`](#fiber-morpho-localize)'s fit of the sort read, `<base>.fk-cpos.<method>.<g>.<in>`,
+    or `--positions`; a fit above `--max-rmse` is not a place) -- the pair, not the groups (0.160.0): a cell
+    joined over many chunks drifts.  A cluster with no place passes (`--unplaced allow`) or stops the merge
+    (`veto`); with no positions file the gate is off (`--positions-missing skip`);
+  * SHAPE: the windowed cosine of the two clusters' medians on the raw `.spk` (Klusters' Hamming window,
     +-`--window-ms`, best shift within `--shift`) is at least `--cos`;
-  * REFRACTORY: their cross-correlogram is not a powered one without a dip (`fiber_ccg.refractory_gate`).
+  * REFRACTORY: the two groups' cross-correlogram is not a powered one without a dip
+    (`fiber_ccg.refractory_gate`): cells that fire at the same time are not joined, however the chain of
+    pairs runs.
 
 Each group takes the smallest id of its members; the `.clc` is kept and the `.clp` rebuilt.  The report
 `<base>.overlap_merge.<method>.<g>.<out>.tsv` has a row per candidate: its votes, the clusters that voted,
