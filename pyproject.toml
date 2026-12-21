@@ -37,7 +37,7 @@ dependencies = [
     "umap-learn>=0.5",              # tools/theta_bg_topology.py latent map
     "gudhi>=3.8",                   # tools/theta_bg_topology.py persistent homology (wheels; ripser also used if present)
     "py-spy>=0.4",                  # fiber-profile (sampling profiler; a binary wheel, no compiler needed)
-    "cli-lexicon @ git+https://github.com/Gravios/cli-lexicon.git@95b3b072fd4a827b2474d96ba4bc0895ba21ac18",   # the shared CLI lexicon: completion engine, doctor report
+    "cli-lexicon @ git+https://github.com/Gravios/cli-lexicon.git@31176f765c1d82f32e18df9c226554794626cb75",   # the shared CLI lexicon: completion engine, doctor report
 ]
 
 [project.optional-dependencies]
