@@ -124,9 +124,19 @@ def swc_urls(rec):
     return uniq
 
 
+def _file_name(name):
+    """The record's neuron_name as a file name in dest.  The name comes from the archive's answer,
+    so one with a path in it (`../x`, `/x`, `a\\b`) would put the file elsewhere: refused."""
+    name = str(name)
+    if (not name or name.startswith(".") or "\0" in name
+            or any(c in name for c in ("/", "\\", os.sep, os.altsep or "/"))):
+        raise ValueError(f"neuron_name {name!r} is not a plain file name")
+    return name
+
+
 def download(rec, dest, overwrite=False):
     """Fetch one reconstruction, trying each candidate URL.  Returns the path."""
-    name = rec["neuron_name"]
+    name = _file_name(rec["neuron_name"])
     path = os.path.join(dest, f"{name}.CNG.swc")
     if os.path.exists(path) and not overwrite:
         return path, None

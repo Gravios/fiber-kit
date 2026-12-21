@@ -157,6 +157,17 @@ _RE_FOR = re.compile(r"\bfor\s+([A-Za-z_]\w*)\s*=\s*(-?\d+)\s*,\s*(-?\d+)\s*\{([
 _RE_FOR1 = re.compile(r"\bfor\s+([A-Za-z_]\w*)\s*=\s*(-?\d+)\s*,\s*(-?\d+)\s+([^\n{}]+)")
 _RE_IDXEXPR = re.compile(r"\[([^\]]+)\]")
 _SAFE_IDX = re.compile(r"^[\d\s+\-*/()]+$")
+# A geometry file is downloaded, so its numbers are not trusted to be sane: a section count or a
+# loop longer than this is refused (a real cell has a few thousand sections), and an index is
+# arithmetic without ** (`9**9**9**9` would never finish).
+MAX_SECTIONS = 200000
+MAX_TEXT = 64 << 20          # the text the for loops unroll to
+
+
+def _count(n, what):
+    if n > MAX_SECTIONS:
+        raise ValueError(f"{what}: {n} sections, more than {MAX_SECTIONS} -- not a cell")
+    return n
 
 
 def _expand_for(txt, max_iter=200000):
@@ -176,17 +187,21 @@ def _expand_for(txt, max_iter=200000):
                 break
             guard += 1
             var, a, b, body = m.group(1), int(m.group(2)), int(m.group(3)), m.group(4)
+            if b - a + 1 > max_iter:
+                raise ValueError(f"for {var}={a},{b}: {b - a + 1} iterations, more than {max_iter} -- not a cell")
             out = []
             for k in range(a, b + 1):
                 piece = re.sub(rf"\b{re.escape(var)}\b", str(k), body)
                 out.append(_RE_IDXEXPR.sub(_eval_idx, piece))
             txt = txt[:m.start()] + "\n".join(out) + txt[m.end():]
+            if len(txt) > MAX_TEXT:
+                raise ValueError(f"the loops unroll to more than {MAX_TEXT >> 20} MB -- not a cell")
     return txt
 
 
 def _eval_idx(m):
     e = m.group(1)
-    if not _SAFE_IDX.match(e):
+    if not _SAFE_IDX.match(e) or "**" in e:
         return m.group(0)
     try:
         return "[" + str(int(eval(e, {"__builtins__": {}}, {}))) + "]"   # noqa: S307
@@ -249,7 +264,7 @@ def load_hoc(path):
                 mm = re.match(r"([A-Za-z_]\w*)\s*(?:\[\s*([\d.]+)\s*\])?", decl)
                 if not mm:
                     continue
-                n = int(float(mm.group(2) or 1))
+                n = _count(int(float(mm.group(2) or 1)), f"create {mm.group(1)}")
                 for k in range(n):
                     get(f"{mm.group(1)}[{k}]")
             continue
@@ -597,7 +612,7 @@ def load_cable_template(path, template=None, spread_deg=25.0):
             for decl in m.group(1).split(","):
                 mm = re.match(r"\s*([A-Za-z_]\w*)\s*(?:\[\s*([\d.]+)\s*\])?", decl)
                 if mm and mm.group(1):
-                    for k in range(int(float(mm.group(2) or 1))):
+                    for k in range(_count(int(float(mm.group(2) or 1)), f"create {mm.group(1)}")):
                         n = _norm(f"{mm.group(1)}[{k}]")
                         if n not in order:
                             order.append(n)

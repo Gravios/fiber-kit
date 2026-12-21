@@ -4,6 +4,19 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.155.3] — A downloaded morphology is not trusted
+
+### Security
+- `fiber-morpho-fetch` (morpho_fetch.download): a `neuron_name` from NeuroMorpho with a path in it
+  (`../x`, `/x`, `a\b`, `.x`) is refused (SKIP); it was joined to `--dest` and could put the file
+  anywhere you can write.
+- morpho_geom, a NEURON geometry file: an index expression with `**` is left as written (`9**9**9**9`
+  never finished); a `for` loop or a `create NAME[N]` of more than 200,000 sections, or loops that unroll
+  to more than 64 MB of text, are a ValueError ("not a cell") instead of exhausting the memory.
+- Tests: test_morpho_untrusted.py, with controls (a plain name is written in dest, `dend[2*3]` is
+  `dend[6]`, a short loop unrolls, a small create loads). On 0.155.2 the bad names were written outside
+  dest and `9**9**9**9` was still running after 10 s.
+
 ## [0.155.2] — README: the cli-lexicon submodule in a new clone and in one you have
 
 ### Docs
