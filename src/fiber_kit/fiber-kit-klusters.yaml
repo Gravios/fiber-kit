@@ -1697,6 +1697,31 @@ FK_AUTOSORT_DRIFT:       ""       # "" | path | tag (--drift).  Correct every sp
                                   #   fiber-morpho drift table, or the tag of the sort it was measured on.
 FK_AUTOSORT_DRIFT_MISSING: error  # error | skip (--drift-missing).  A DRIFT table that is not there stops the stage,
                                   #   or the stage runs without it.
+# ============================================================================
+#  FIBER-OVERLAP-MERGE -- merge the clusters fiber-cluster's lower bands kept together  (plan step of the
+#  cluster-morpho profile, 0.158.0).  Reads fiber-cluster's band-overlap record (FK_CLUSTER_OVERLAP_RECORD 1):
+#  a cluster of a band below that holds spikes now in clusters A and B gives the pair min(count) votes.
+#  Candidates merge best supported first while they sit at one place (fiber-morpho-localize), have one
+#  shape and no refractory conflict.  Each knob is the default of the flag in brackets.
+# ============================================================================
+FK_OVERLAP_FROM:         fc_cluster # fc_cluster | tag | path (--overlap-from).  The fiber-cluster stage whose record
+                                  #   is read (<base>.cluster_overlap.<method>.<g>.<tag>.npz).
+FK_OVERLAP_MISSING:      error    # error | skip (--overlap-missing).  No record: stop, or copy the input to the output.
+FK_OVERLAP_REMOVE:       0        # 0 | 1 (--remove-overlap).  1 = delete the record once the output is written.
+FK_OVERLAP_MIN_PAIR:     5        # 5 (--min-pair).  Votes: spikes a recorded cluster holds in each of the two.
+FK_OVERLAP_MIN_SHARE:    0.1      # 0.1 | 0-0.5 (--min-share).  Votes: smallest share of the smaller of the two.
+FK_OVERLAP_MIN_VOTES:    20       # 20 (--min-votes).  Candidate: fewest votes over the recorded clusters.
+FK_OVERLAP_MIN_FRAC:     0.05     # 0.05 (--min-frac).  Candidate: votes over the smaller cluster's spikes.
+FK_OVERLAP_POSITIONS:    ""       # "" | tag | path (--positions).  fiber-morpho-localize's positions; "" = those of
+                                  #   the sort read (<base>.fk-cpos.<method>.<g>.<in>).
+FK_OVERLAP_POSITIONS_MISSING: skip # skip | error (--positions-missing).  No positions: merge without the place gate.
+FK_OVERLAP_MAX_UM:       15.0     # 15 (--max-um).  Place: largest distance of two members (depth, lateral, offset).
+FK_OVERLAP_MAX_RMSE:     0.06     # 0.06 (--max-rmse).  Place: a fit above this rmse is no place.
+FK_OVERLAP_UNPLACED:     allow    # allow | veto (--unplaced).  Place: a member with no place passes, or stops it.
+FK_OVERLAP_COS:          0.95     # 0.95 (--cos).  Shape: smallest windowed cosine of the two medians.
+FK_OVERLAP_REFRAC_MS:    2.0      # 2.0 (--refrac-ms).  Refractory: period.
+FK_OVERLAP_REFRAC_THR:   0.3      # 0.3 (--refrac-thr).  Refractory: largest observed / expected coincidences.
+FK_OVERLAP_REFRAC_MIN_EXP: 5.0    # 5.0 (--refrac-min-exp).  Refractory: fewest expected coincidences to judge.
 
 
 # ============================================================================

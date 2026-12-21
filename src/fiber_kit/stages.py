@@ -112,6 +112,10 @@ STAGES = (
           "small fragments grouped by their median waveforms: each realigned to its own median and pruned, merged "
           "greedily while they agree on the deepest channels; another channel that differs vetoes -> .<in>_autosort "
           "(+ .clc/.clp)"),
+    Stage("fiber-overlap-merge", "fiber_overlap_merge", "post",
+          "the clusters fiber-cluster's lower bands kept together (its band-overlap record, --overlap-record 1) "
+          "merged where they sit at one place, have one shape and no refractory conflict -> .<in>_overlap "
+          "(+ .clc/.clp)"),
     Stage("fiber-recluster", "fiber_recluster", "post",
           "Klusters' Recluster Against References per cluster, in rounds: pooled with random overlapping good "
           "clusters (unchanged by the sort), the new clusters checked by a windowed waveform xcorr and folded -> .<in>_recluster"),
@@ -150,7 +154,8 @@ for _n in ("fiber-peel", "fiber-cpos", "fiber-intrachunk", "fiber-link", "fiber-
            "fiber-anchor-link", "fiber-xcorr-merge", "fiber-residual-merge", "fiber-psame-merge"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-stage", "--method": "--clu-method"}
 for _n in ("fiber-consensus", "fiber-lowmix", "fiber-manifold", "fiber-polish", "fiber-polish-pca", "fiber-unmix",
-           "fiber-cnn", "fiber-clean", "fiber-autoclean", "fiber-sparse", "fiber-autosort", "fiber-recluster",
+           "fiber-cnn", "fiber-clean", "fiber-autoclean", "fiber-sparse", "fiber-autosort", "fiber-overlap-merge",
+           "fiber-recluster",
            "fiber-morpho-localize", "fiber-morpho-pack", "fiber-morpho-drift"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-tag", "--method": "--clu-method"}
 del _n

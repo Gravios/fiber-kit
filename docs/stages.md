@@ -1047,8 +1047,8 @@ two bands says.  A spike the band above labeled and did not lock is sorted again
 label from above stands, and the band below's cluster that holds it may also hold spikes the band above
 put in other units -- evidence that those units are one cell, lost without the record.  Every such cluster
 of a band below is written, with its rows of the `.res` and which of them the band above had labeled, to
-`<base>.cluster_overlap.<method>.<g>.<out>.npz` (no pickles).  `fiber-overlap-merge`
-(0.158.0) reads it after the stages that relabel spikes (they keep the rows); the `cluster-morpho` profile writes it
+`<base>.cluster_overlap.<method>.<g>.<out>.npz` (no pickles).  [`fiber-overlap-merge`](#fiber-overlap-merge)
+reads it after the stages that relabel spikes (they keep the rows); the `cluster-morpho` profile writes it
 and removes it there.  `--overlap-record 0` (the default) removes an earlier run's record at the tag.
 
 Positional: `base`, `elec`
@@ -2305,6 +2305,61 @@ Positional: `base`, `elec`
 | `--drift` | `""` | correct every spike for the shank's drift first: a fiber-morpho drift table (a path), or the tag of the sort it was measured on (<base>.morpho-drift.<method>.<g>.<tag>.tsv); '' = none [FK_AUTOSORT_DRIFT; default ''] |
 | `--drift-missing` | `error` | a --drift table that is not there stops the stage, or the stage runs without it [FK_AUTOSORT_DRIFT_MISSING; default 'error'] — choices: `error`, `skip` |
 | `--gpu` | flag (off) | realign on the GPU (CuPy, the [gpu] extra; FIBER_KIT_GPU as for the other stages); the CPU without a device |
+### `fiber-overlap-merge`
+
+The clusters fiber-cluster's lower bands kept together, merged (0.158.0).  It reads the band-overlap record
+of `--overlap-from` (`FK_OVERLAP_FROM`, default `fc_cluster`; [`fiber-cluster --overlap-record 1`](#fiber-cluster)
+writes it) and the sort `--clu-stage`, any stage after it that kept the rows (fiber-autoclean, fiber-sparse
+and fiber-lowmix relabel spikes).
+
+**Votes.**  Each recorded cluster's spikes are counted per cluster of the sort (noise 0 and 1 and the
+reserved chunk clusters left out).  Two clusters it holds at least `--min-pair` spikes each, the smaller at
+least `--min-share` of the two, get min(count) votes from it.  A pair whose votes reach `--min-votes` and
+`--min-frac` of the smaller cluster's spikes is a candidate.
+
+**Gates.**  Candidates are merged best supported first, each into the group the earlier merges made, when
+  * PLACE: every placed member of one group lies within `--max-um` of every placed member of the other
+    (depth, lateral, in-plane offset of [`fiber-morpho-localize`](#fiber-morpho-localize)'s fit of the sort
+    read, `<base>.fk-cpos.<method>.<g>.<in>`, or `--positions`; a fit above `--max-rmse` is not a place).  A
+    cluster with no place passes (`--unplaced allow`) or stops the merge (`veto`); with no positions file
+    the gate is off (`--positions-missing skip`);
+  * SHAPE: the windowed cosine of the two groups' medians on the raw `.spk` (Klusters' Hamming window,
+    +-`--window-ms`, best shift within `--shift`) is at least `--cos`;
+  * REFRACTORY: their cross-correlogram is not a powered one without a dip (`fiber_ccg.refractory_gate`).
+
+Each group takes the smallest id of its members; the `.clc` is kept and the `.clp` rebuilt.  The report
+`<base>.overlap_merge.<method>.<g>.<out>.tsv` has a row per candidate: its votes, the clusters that voted,
+the distance, the cosine, the refractory verdict and what was done (merged, or the gate that stopped it).
+`--remove-overlap 1` deletes the record once the output is written; without a record the stage stops, or
+with `--overlap-missing skip` copies its input to its output.  Not chunk-aware: `fiber-pipeline` refuses it
+while `FK_CHUNKS` is set.  As a plan step it is the `cluster-morpho` profile's, after fiber-lowmix.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from |
+| `--clu-stage` (`--in`) | `fc_cluster_lowmix` | the sort: <base>.clu.<method>.<g>.<stage> |
+| `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_overlap) |
+| `--overlap-from` | `fc_cluster` | the fiber-cluster stage whose band-overlap record is read (<base>.cluster_overlap.<method>.<g>.<stage>.npz), or a path [FK_OVERLAP_FROM; default 'fc_cluster'] |
+| `--overlap-missing` | `error` | no record: stop, or copy the input to the output [FK_OVERLAP_MISSING; default 'error'] — choices: `error`, `skip` |
+| `--remove-overlap` | `0` | 1 = delete the record once the output is written (a temporary file) [FK_OVERLAP_REMOVE; default 0] |
+| `--min-pair` | `5` | votes: spikes a recorded cluster holds in each of the two [FK_OVERLAP_MIN_PAIR; default 5] |
+| `--min-share` | `0.1` | votes: smallest share of the smaller of the two [FK_OVERLAP_MIN_SHARE; default 0.1] |
+| `--min-votes` | `20` | candidate: fewest votes over the recorded clusters [FK_OVERLAP_MIN_VOTES; default 20] |
+| `--min-frac` | `0.05` | candidate: votes over the smaller cluster's spikes [FK_OVERLAP_MIN_FRAC; default 0.05] |
+| `--positions` | `""` | fiber-morpho-localize's positions: a path, or the tag of the sort they were fitted on (<base>.fk-cpos.<method>.<g>.<tag>); '' = the sort read here [FK_OVERLAP_POSITIONS; default ''] |
+| `--positions-missing` | `skip` | no positions file: stop, or merge without the place gate [FK_OVERLAP_POSITIONS_MISSING; default 'skip'] — choices: `error`, `skip` |
+| `--max-um` | `15.0` | place: largest distance of two members, um [FK_OVERLAP_MAX_UM; default 15.0] |
+| `--max-rmse` | `0.06` | place: a fit above this rmse is not a place [FK_OVERLAP_MAX_RMSE; default 0.06] |
+| `--unplaced` | `allow` | place: a member with no place [FK_OVERLAP_UNPLACED; default 'allow'] — choices: `allow`, `veto` |
+| `--cos` | `0.95` | shape: smallest windowed cosine of the two medians [FK_OVERLAP_COS; default 0.95] |
+| `--window-ms` | `0.3` | shape: half-width of the Hamming window, ms |
+| `--shift` | `6` | shape: largest shift of the cosine, samples |
+| `--refrac-ms` | `2.0` | refractory: period, ms [FK_OVERLAP_REFRAC_MS; default 2.0] |
+| `--refrac-thr` | `0.3` | refractory: largest observed/expected ratio [FK_OVERLAP_REFRAC_THR; default 0.3] |
+| `--refrac-min-exp` | `5.0` | refractory: fewest expected coincidences to judge [FK_OVERLAP_REFRAC_MIN_EXP; default 5.0] |
+| `--seed` | `0` |  |
 ### `fiber-spkc`
 
 Write a stage's sparse `.spkc` (0.70.0): every collision row -- two or more template classes in

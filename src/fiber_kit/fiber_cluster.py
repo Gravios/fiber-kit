@@ -78,8 +78,8 @@ not lock) is sorted again in the band below, and the band below's cluster that h
 the band above put in other units.  Its label from the band above stands, so that evidence is lost --
 unless it is recorded: every cluster of a band below that holds a spike the band above had labeled is
 written, with its spikes and which of them were labeled above, to
-<base>.cluster_overlap.<method>.<elec>.<out>.npz, for a stage that merges, after the later stages, the
-final clusters the band below had kept together (docs/stages.md).  Rows of the .res, so
+<base>.cluster_overlap.<method>.<elec>.<out>.npz.  fiber-overlap-merge reads it after the later stages
+and merges the final clusters the band below had kept together (docs/stages.md).  Rows of the .res, so
 the stages between may relabel spikes but not add or drop them.
 
 Writes the flat .clu at --out-tag and, with --hierarchy 1 (default), the .clc/.clp beside it: the

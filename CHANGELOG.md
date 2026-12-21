@@ -4,6 +4,36 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.158.0] — fiber-overlap-merge: the clusters fiber-cluster's lower bands kept together
+
+### Added
+- `fiber-overlap-merge` (stage, `fk overlap-merge`, plan step; `FK_OVERLAP_*`). It reads fiber-cluster's
+  band-overlap record (`--overlap-from`, default `fc_cluster`; 0.157.0) and a sort that kept the rows
+  (fiber-autoclean, fiber-sparse, fiber-lowmix relabel spikes). VOTES: each recorded cluster of a band
+  below gives a pair of the sort's clusters it holds (>= `--min-pair` spikes each, the smaller >=
+  `--min-share` of the two) min(count) votes; noise 0/1 and the reserved chunk clusters never vote; a
+  pair with >= `--min-votes` votes and >= `--min-frac` of the smaller cluster is a candidate. GATES,
+  best supported first, each into the group the earlier merges made: PLACE (every placed member within
+  `--max-um` of fiber-morpho-localize's positions of the sort; `--unplaced allow|veto`; no positions
+  file = gate off), SHAPE (windowed cosine of the medians >= `--cos`), REFRACTORY (no powered
+  cross-correlogram without a dip). Each group takes its smallest id, the `.clc` is kept and the `.clp`
+  rebuilt; `<base>.overlap_merge.<method>.<g>.<out>.tsv` has a row per candidate and the gate that
+  stopped it. `--remove-overlap 1` deletes the record once the output is written; without a record the
+  stage stops, or copies its input (`--overlap-missing skip`). Not chunk-aware.
+- On g7 0316 `-e` (fiber-cluster with the cluster-morpho knobs, 39 clusters): 150 voted pairs, 21
+  candidates; with fiber-morpho-localize's positions 1 merge (2 + 25, 106,571 + 13,567 spikes, 5 um
+  apart, cosine 0.972; the curator's sort has both in one unit), 10 stopped by the place gate (among them
+  8 + 38 at 43 um, two units in the curator's sort) and 10 by the shape gate. Without the positions 8 + 38
+  merged too (cosine 0.958). One session; 2 s.
+
+### Tests
+- test_overlap_merge.py (new): votes (min of the counts, summed; noise and reserved clusters out;
+  --min-pair, --min-share), candidates best first, and each gate on cells built for it -- a split cell
+  merged; one shape at two places stopped by the place gate, two shapes by the shape gate, two dense
+  cells by the refractory gate, each with its NEGATIVE CONTROL (no positions, --cos -1, a gate that
+  abstains: merged); the stage: only the split cell merged, the .clc kept and the .clp under the new
+  ids, the report, --remove-overlap 1, and without a record a stop (default) or a copy.
+
 ## [0.157.0] — fiber-cluster keeps what its band overlaps say (--overlap-record)
 
 ### Added
