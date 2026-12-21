@@ -4,6 +4,26 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.157.0] — fiber-cluster keeps what its band overlaps say (--overlap-record)
+
+### Added
+- `fiber-cluster --overlap-record 1` (`FK_CLUSTER_OVERLAP_RECORD`, default 0). Where two energy bands
+  overlap, a spike the band above labeled (and did not lock) is sorted again with the band below, and
+  its label from above stands: when the band below's cluster also holds spikes the band above put in
+  other units, the evidence that those units are one cell was thrown away. Now every such cluster of a
+  band below is written, with its rows of the `.res` and which of them the band above had labeled, to
+  `<base>.cluster_overlap.<method>.<g>.<out>.npz` (no pickles; `fiber_cluster.write_overlap` /
+  `read_overlap`), for a stage that merges the final clusters after the stages that relabel spikes.
+  `--overlap-record 0` removes an earlier run's record at the tag. The sort itself is unchanged.
+- On g7 0316 `-e` (248,734 spikes, the cluster-morpho profile's knobs): 62 clusters of bands 2 and 3,
+  holding 51,900 spikes the band above had labeled; a few seconds of the run.
+
+### Tests
+- test_cluster_overlap.py (new, 9 checks): the record's clusters are of the bands below the first, each
+  holds a spike labeled above, its rows lie in its band and the marked ones in the band above too;
+  read_overlap refuses another spike count and a file that is not a record; NEGATIVE CONTROL:
+  `--overlap-record 0` writes none and removes the earlier one.
+
 ## [0.156.0] — No pickles in a .npz; fk upgrade
 
 ### Security

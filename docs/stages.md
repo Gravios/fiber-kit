@@ -1042,6 +1042,15 @@ little; the stderiv realign of the bands above lowers every score here, at +-1 s
 why `low` is the default.  Why it does is not established: the components it aligns are mixture components
 and may hold more than one unit.  One session, one group, one seed.
 
+**The band overlaps** (0.157.0): `--overlap-record 1` (`FK_CLUSTER_OVERLAP_RECORD`) keeps what the overlap of
+two bands says.  A spike the band above labeled and did not lock is sorted again with the band below; its
+label from above stands, and the band below's cluster that holds it may also hold spikes the band above
+put in other units -- evidence that those units are one cell, lost without the record.  Every such cluster
+of a band below is written, with its rows of the `.res` and which of them the band above had labeled, to
+`<base>.cluster_overlap.<method>.<g>.<out>.npz` (no pickles).  `fiber-overlap-merge`
+(0.158.0) reads it after the stages that relabel spikes (they keep the rows); the `cluster-morpho` profile writes it
+and removes it there.  `--overlap-record 0` (the default) removes an earlier run's record at the tag.
+
 Positional: `base`, `elec`
 
 | flag | default | description |
@@ -1089,6 +1098,7 @@ Positional: `base`, `elec`
 | `--reassign-p` | `0.9` | CNN probability to reassign (FK_CLUSTER_REASSIGN_P; default 0.9) |
 | `--reassign-core` | `1.0` | train the CNN on each cluster's core: this fraction of its spikes closest to its template (1 = every spike, up to 1500 at random) (FK_CLUSTER_REASSIGN_CORE; default 1) |
 | `--seed` | `0` | random seed (FK_CLUSTER_SEED; default 0) |
+| `--overlap-record` | `0` | 1 = write the band overlaps' evidence for fiber-overlap-merge: each cluster of a band below that holds spikes the band above had labeled, with its spikes (<base>.cluster_overlap.<method>.<elec>.<out>.npz) (FK_CLUSTER_OVERLAP_RECORD; default 0) |
 | `--hierarchy` | `1` | 1 = also write the .clc/.clp (default) |
 ### `fiber-relink`
 

@@ -105,6 +105,7 @@ FK_CLUSTER_REASSIGN:     cnn      # cnn | none.  cnn: a window CNN on the kept c
 FK_CLUSTER_REASSIGN_P:   0.9      # 0.9.  CNN probability to reassign.
 FK_CLUSTER_REASSIGN_CORE: 1.0     # 1.0 | 0.5.  Train the CNN on each cluster's core (this fraction nearest its template).
 FK_CLUSTER_SEED:         0        # 0.
+FK_CLUSTER_OVERLAP_RECORD: 0      # 0 | 1.  1 = keep the band overlaps' evidence for fiber-overlap-merge.
 
 # fiber-lowmix (fiber-kit-klusters.yaml has every FK_LOWMIX_* knob with its comment; the others keep their defaults)
 FK_LOWMIX_SIGNAL:        ""       # "" = <session>.fil | path.  The continuous filtered int16 file; the stage needs it.

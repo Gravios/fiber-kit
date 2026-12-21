@@ -680,6 +680,7 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_CLUSTER_REASSIGN_P` | `0.9` | `0.9` | — | 0.9.  CNN probability to reassign. |
 | `FK_CLUSTER_REASSIGN_CORE` | `1.0` | `1.0` | — | 1.0 \| 0.5.  Train the CNN on each cluster's core (this fraction nearest its template). |
 | `FK_CLUSTER_SEED` | `0` | `0` | — | 0. |
+| `FK_CLUSTER_OVERLAP_RECORD` | `0` | `0` | — | 0 \| 1.  1 = keep the band overlaps' evidence for fiber-overlap-merge: each cluster of a band below that holds spikes the band above labeled, with its spikes (<base>.cluster_overlap.<method>.<g>.<out>.npz).  The cluster-morpho profile. |
 
 ## [K] FIBER-ROUNDS -- cleaning rounds: round 2's spikes given to round 1's curated units; the rounds merged
 

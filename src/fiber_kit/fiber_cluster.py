@@ -73,6 +73,15 @@ it found:
                cluster it names at p >= --reassign-p.  The CNN sees the .spk windows, not the .fil;
                it is not fiber-cnn.  Needs fiber-kit[cnn].
 
+THE BAND OVERLAPS (--overlap-record 1): where two bands overlap, a spike the band above labeled (and did
+not lock) is sorted again in the band below, and the band below's cluster that holds it may hold spikes
+the band above put in other units.  Its label from the band above stands, so that evidence is lost --
+unless it is recorded: every cluster of a band below that holds a spike the band above had labeled is
+written, with its spikes and which of them were labeled above, to
+<base>.cluster_overlap.<method>.<elec>.<out>.npz, for a stage that merges, after the later stages, the
+final clusters the band below had kept together (docs/stages.md).  Rows of the .res, so
+the stages between may relabel spikes but not add or drop them.
+
 Writes the flat .clu at --out-tag and, with --hierarchy 1 (default), the .clc/.clp beside it: the
 leaves are Klusters' children, each under the cluster it ended in (spikes never labeled: child 1 under
 the noise).  The whole history -- leaves, the joins between them with their cosine, how each joined
@@ -186,6 +195,9 @@ OPTIONS = (
     ("reassign_core", float, 1.0, "train the CNN on each cluster's core: this fraction of its spikes closest to "
                                   "its template (1 = every spike, up to 1500 at random)"),
     ("seed", int, 0, "random seed"),
+    ("overlap_record", int, 0, "1 = write the band overlaps' evidence for fiber-overlap-merge: each cluster of a "
+                               "band below that holds spikes the band above had labeled, with its spikes "
+                               "(<base>.cluster_overlap.<method>.<elec>.<out>.npz)"),
 )
 SORT_KEYS = ("bands", "overlap", "k_per", "k_min", "k_max", "gmm_fit_cap", "x_open", "amp_ratio", "isi_merge",
              "x_locked", "lock_n", "lock_rv", "lock_isi", "lock_energy_q", "lock_iso", "last_band", "assign_chi2",
@@ -437,6 +449,7 @@ class BandSorter:
         self.units, self.unode = {}, {}
         self.nxt = 2
         self.report = []
+        self.overlap = []                              # the band overlaps' evidence (record_overlap)
 
     # ── pieces ──
     def veto(self, rows, unit_rows):
@@ -462,6 +475,15 @@ class BandSorter:
         if isi_violations(res[rows], self.refrac) > p["lock_isi"] or np.median(self.logE[rows]) < self.E_lock:
             return False
         return isolation_distance(Fz, rows, pool) >= p["lock_iso"] * Fz.shape[1] / 24.0
+
+    def record_overlap(self, g, band, gid, target, how):
+        """A cluster of this band that holds spikes the band above labeled: its spikes, which of them were
+        labeled above (their labels stand), and where the cluster went.  Called before the cluster's fresh
+        spikes are labeled."""
+        above = self.lab[g] > 0
+        if above.any():
+            self.overlap.append(dict(rows=np.asarray(g, np.int64), above=above, band=int(band), node=int(gid),
+                                     target=int(target), how=how))
 
     # ── steps ──
     def postop(self, groups, rec):
@@ -620,6 +642,7 @@ class BandSorter:
             # the lock test judges those spikes, among the pool less the cluster's spikes labeled above
             if target is None and len(fresh) >= p["lock_n"] and self.lock_ok(fresh, np.setdiff1d(pool, g[lab[g] > 0]), Fz):
                 target = self.new_unit(band, True)
+                self.record_overlap(g, band, gid, target, "lock")
                 self.H.set(gid, parent=self.unode[target], how="lock")
                 lab[fresh] = target; locked[fresh] = True; self.leaf[fresh] = self.cnode[fresh]
                 unit_rows[target] = fresh
@@ -642,6 +665,7 @@ class BandSorter:
                 rec["open_new"] += 1
             else:
                 rec["to_locked" if how == "xcorr" else "to_open"] += 1
+            self.record_overlap(g, band, gid, target, how)
             sel = g[lab[g] == 0]                     # the higher band's label stands
             lab[sel] = target; self.leaf[sel] = self.cnode[sel]
             unit_rows[target] = np.union1d(unit_rows.get(target, np.empty(0, np.int64)), sel)
@@ -790,7 +814,47 @@ def sort_bands(W, F, res, sr, peak, log=None, exclude=None, Wq=None, hybrid=None
     with (realigned rows replaced), shift (n,) each spike's realign shift in samples)."""
     s = BandSorter(W, F, res, sr, peak, log=log, exclude=exclude, Wq=Wq, hybrid=hybrid, **kw).run()
     return dict(lab=s.lab, locked=s.locked, leaf=s.leaf, history=s.H, units=s.units, unode=s.unode, bands=s.edges,
-                report=s.report, logE=s.logE, W=s.W, shift=s.tshift)
+                report=s.report, logE=s.logE, W=s.W, shift=s.tshift, overlap=s.overlap)
+
+
+OVERLAP_KIND = "fiber-cluster band overlaps"
+OVERLAP_VERSION = 1
+
+
+def overlap_path(base, elec, method, tag):
+    """<base>.cluster_overlap.<method>.<elec>.<tag>.npz: the band overlaps' evidence of the stage <tag>."""
+    return nio.session_path(base, "cluster_overlap", elec, variant=method, tag=tag) + ".npz"
+
+
+def write_overlap(path, overlap, n, edges, stage):
+    """The evidence record_overlap gathered: one entry per cluster of a band below that held spikes the band
+    above had labeled -- its rows of the .res (`rows`, ragged), which of them were labeled above (`above`,
+    ragged), its band, its node in the merge history and the unit it went to."""
+    from . import npz_safe as nz
+    arrays = dict(meta=nz.text(dict(kind=OVERLAP_KIND, version=OVERLAP_VERSION, n_spikes=int(n), stage=stage,
+                                    bands=[[float(a), float(b)] for a, b in edges])),
+                  band=np.array([o["band"] for o in overlap], np.int64),
+                  node=np.array([o["node"] for o in overlap], np.int64),
+                  target=np.array([o["target"] for o in overlap], np.int64))
+    arrays.update(nz.pack_ragged("rows", [o["rows"] for o in overlap]))
+    arrays.update(nz.pack_ragged("above", [o["above"] for o in overlap]))
+    with nio.atomic_write(path) as fh:
+        nz.savez(fh, **arrays)
+    return path
+
+
+def read_overlap(path, n=None):
+    """(groups [rows arrays], above [bool arrays], band, target, meta) of a file write_overlap wrote; ValueError
+    when it is not one, or holds another number of spikes than n."""
+    from . import npz_safe as nz
+    with nz.load(path) as z:
+        m = nz.meta(z)
+        if m.get("kind") != OVERLAP_KIND:
+            raise ValueError(f"{path}: not a fiber-cluster band-overlap file")
+        if n is not None and int(m.get("n_spikes", -1)) != int(n):
+            raise ValueError(f"{path}: written for {m.get('n_spikes')} spikes, the sort has {n}")
+        return (nz.ragged(z, "rows"), [a.astype(bool) for a in nz.ragged(z, "above")], z["band"].copy(),
+                z["target"].copy(), m)
 
 
 # ── the dump, and the option: reassign the noise cluster with a CNN ──────────────────────────────────
@@ -1158,6 +1222,16 @@ def main(argv=None):
                 log(f"[cluster] removed {os.path.basename(hp)}: the earlier run's hierarchy, not this .clu's")
     tp = write_tree(nio.session_path(base, "cluster_tree", a.elec, variant=a.clu_method, tag=a.out_tag) + ".tsv",
                     tree_rows(H, lab, leaf))
+    op = overlap_path(base, a.elec, a.clu_method, a.out_tag)
+    if a.overlap_record:
+        ov = out["overlap"]
+        write_overlap(op, ov, n, out["bands"], a.out_tag)
+        log(f"[cluster] band overlaps: {len(ov):,} clusters of a band below held spikes the band above labeled "
+            f"({sum(int(o['above'].sum()) for o in ov):,} such spikes) -> {os.path.basename(op)} "
+            "(for fiber-overlap-merge)")
+    elif os.path.exists(op):                 # an earlier run's evidence is not this sort's
+        os.remove(op)
+        log(f"[cluster] removed {os.path.basename(op)}: the earlier run's band overlaps, not this .clu's")
     nlock = sum(1 for u in out["units"].values() if u["locked"])
     ncl = len(set(lab[lab > 1].tolist()))
     log(f"[cluster] wrote {os.path.basename(path)}: {ncl} clusters ({nlock} locked, {int(locked.sum()):,} locked "

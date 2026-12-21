@@ -1929,6 +1929,9 @@ FK_CLUSTER_REASSIGN:     none     # none | cnn.  cnn: a window CNN on the kept c
 FK_CLUSTER_REASSIGN_P:   0.9      # 0.9.  CNN probability to reassign.
 FK_CLUSTER_REASSIGN_CORE: 1.0     # 1.0 | 0.5.  Train the CNN on each cluster's core (this fraction nearest its template).
 FK_CLUSTER_SEED:         0        # 0.
+FK_CLUSTER_OVERLAP_RECORD: 0      # 0 | 1.  1 = keep the band overlaps' evidence for fiber-overlap-merge: each cluster
+                                  #   of a band below that holds spikes the band above labeled, with its spikes
+                                  #   (<base>.cluster_overlap.<method>.<g>.<out>.npz).  The cluster-morpho profile.
 FK_ROUNDS_DO:            assign   # assign | merge.  assign: before round 2 is curated; merge: after.
 FK_ROUNDS_IN:            ""       # "" | a clu stage.  assign: round 2's sort whose clusters the spikes not given keep
                                   #   ("" = the base .clu if any); merge: round 2 as curated ("" = the assign stage

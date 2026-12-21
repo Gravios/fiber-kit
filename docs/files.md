@@ -95,6 +95,7 @@ section of [stages.md](stages.md).
 | `.sparse.…tsv` | [`fiber-sparse`](stages.md#fiber-sparse) |
 | `.lmx.<g>.<stage>` | [`fiber-lowmix`](stages.md#fiber-lowmix) (the groups of each unit and where they went) |
 | `.autosort.…tsv` | [`fiber-autosort`](stages.md#fiber-autosort) (each merge, its distance, ratio and veto) |
+| `.cluster_overlap.<method>.<g>.<stage>.npz` | [`fiber-cluster --overlap-record 1`](stages.md#fiber-cluster) (each cluster of a band below that held spikes the band above labeled; read by `fiber-overlap-merge`) |
 | `.recluster.…tsv`, `.collisions.…tsv` | [`fiber-recluster`](stages.md#fiber-recluster) |
 | `.collide.…tsv` | [`fiber-collide`](stages.md#fiber-collide) |
 | `.rdr.…tsv` | [`fiber-rdr`](stages.md#fiber-rdr) |
