@@ -2275,7 +2275,8 @@ with no hierarchy, one child per original cluster; the `.clp`; and `<base>.autos
 the value the spike had d um further along the shank, interpolated between the sites -- so fragments of one
 cell from different times compare as one.  A missing table stops the stage unless `--drift-missing skip`.
 On g7 0316: 226 merges instead of 212, ARI against the old curation 0.855 vs 0.847; the drift's sign
-flipped, 0.758.  The `cluster-morpho` profile measures the drift on fc_cluster and passes it here.
+flipped, 0.758.  The `cluster-morpho` profile measures the drift on its joined sort, fc_cluster_lowmix_overlap
+(0.161.0; on fc_cluster before, when that sort was not in time chunks), and passes it here.
 
 **As a plan step** (0.139.0): `{stage: fiber-autosort, name: autosort, in: fc_cluster_lowmix, out:
 fc_cluster_lowmix_autosort}` -- the last step of the `cluster` profile.  `FK_AUTOSORT_<FLAG>` (THR, MIN_RATIO,
@@ -2360,10 +2361,12 @@ the distance, the cosine, the refractory verdict and what was done (merged, or t
 with `--overlap-missing skip` copies its input to its output.  Not chunk-aware: `fiber-pipeline` refuses it
 while `FK_CHUNKS` is set.
 
-**In the `cluster-morpho` profile** (0.159.0): fiber-cluster writes the record (`FK_CLUSTER_OVERLAP_RECORD 1`),
+**In the `cluster-morpho` profile** (0.159.0; time chunks 0.161.0): fiber-cluster sorts 30-min chunks sharing 10
+(`FK_CLUSTER_CHUNK_MIN`, a process per chunk) and writes the record (`FK_CLUSTER_OVERLAP_RECORD 1`),
 fiber-morpho-localize places fc_cluster_lowmix, and `{stage: fiber-overlap-merge, name: overlap, in:
-fc_cluster_lowmix, out: fc_cluster_lowmix_overlap}` merges and deletes the record (`FK_OVERLAP_REMOVE 1`);
-fiber-autosort (with the drift) and fiber-xcorr-merge (`FK_XCM_COS_THR 0.99`) follow, into fc_cluster_final.
+fc_cluster_lowmix, out: fc_cluster_lowmix_overlap}` joins the chunks, merges and deletes the record
+(`FK_OVERLAP_REMOVE 1`); the drift is measured on the joined sort, and fiber-autosort (with it) and
+fiber-xcorr-merge (`FK_XCM_COS_THR 0.99`) follow, into fc_cluster_final.
 
 On g7 0316 `-e` (fiber-cluster with that profile's knobs: 39 clusters; 62 recorded clusters of bands 2
 and 3): 150 voted pairs, 21 candidates.  With the positions, 1 merge -- 2 + 25 (106,571 + 13,567 spikes,

@@ -23,11 +23,11 @@ the package:
                                  low-amplitude mixtures, and the small fragments grouped by their medians; fiber-lowmix
                                  needs the .fil)
     cluster-morpho  fiber-kit-cluster-morpho.yaml  the energy-band profile with the morphology in it: the
-                                 cluster profile's steps, the drift measured from the first sort's placed units
-                                 (fiber-morpho-localize + fiber-morpho-drift on fc_cluster), fiber-cluster's band
-                                 overlaps kept to the end (a temporary record), and a finish of three merges --
-                                 fiber-overlap-merge (the overlaps, gated by place), fiber-autosort (with the
-                                 drift), fiber-xcorr-merge -- into fc_cluster_final, localized and packed
+                                 cluster profile's steps with fiber-cluster in 30-min time chunks (a process
+                                 per chunk), its band and chunk overlaps kept to the end (a temporary record),
+                                 and a finish of three merges -- fiber-overlap-merge (joins the chunks, gated by
+                                 place), fiber-autosort (with the drift measured on the joined sort),
+                                 fiber-xcorr-merge -- into fc_cluster_final, localized and packed
     morpho  fiber-kit-morpho.yaml  the morphology profile: fiber-morpho-localize, then fiber-morpho-pack, on a
                                  finished sort (where the cells sit, from packages of reconstructions held to
                                  their contracts, and how many cells are missing at each noise level; no .clu)

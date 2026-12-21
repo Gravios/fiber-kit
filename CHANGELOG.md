@@ -4,6 +4,26 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.161.0] — cluster-morpho sorts in 30-min time chunks, a process per chunk
+
+### Changed
+- The `cluster-morpho` profile: fiber-cluster sorts the group in time chunks of 30 min sharing 10
+  (`FK_CLUSTER_CHUNK_MIN 30`, `FK_CLUSTER_CHUNK_OVERLAP_MIN 10`; a 6 h session is 18 chunks), all at once
+  (`FK_CLUSTER_JOBS 0`: a process per chunk, up to one per core, each with cores / workers BLAS threads).
+  Its record holds the chunk overlaps with the band overlaps, and fiber-overlap-merge joins the chunks.
+- The drift is now measured on the joined sort: fiber-morpho-localize + fiber-morpho-drift run on
+  fc_cluster_lowmix_overlap, after the overlap merge (they ran on fc_cluster, first, before), and
+  `FK_AUTOSORT_DRIFT` is fc_cluster_lowmix_overlap. A chunk's units span 30 min; the drift fit anchors
+  each unit on its own whole-session profile, so on chunk-local units each chunk would be anchored apart.
+  The drift no longer survives a run that stops at fiber-lowmix (no `.fil`).
+- Order: cluster -> autoclean -> sparse -> lowmix -> localize (lowmix) -> overlap merge -> localize +
+  drift (joined) -> autosort -> xcorr merge -> fc_cluster_final -> localize, pack. The `cluster` profile
+  is unchanged (whole group, no record).
+
+### Tests
+- test_profiles.py: the new order, the drift after the join and on the joined sort, the chunk knobs;
+  NEGATIVE CONTROL: the cluster profile sorts the whole group, records nothing, has no overlap merge.
+
 ## [0.160.0] — fiber-cluster in time chunks; fiber-overlap-merge joins them
 
 ### Added
