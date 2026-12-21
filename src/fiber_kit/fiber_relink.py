@@ -30,10 +30,12 @@ try:
     from . import neuro_io as nio
     from . import fiber_ccg as cg
     from . import fiber_chunks as _fch
+    from . import npz_safe
 except ImportError:
     import neuro_io as nio
     import fiber_ccg as cg
     import fiber_chunks as _fch
+    import npz_safe
 
 
 def gid_clu_maps(z):
@@ -229,7 +231,7 @@ def relink(npz_path, prof_thr=0.10, tcorr_min=0.96, prof_gate=0.18, tdist_gate=0
     geometry/template match alone cannot fuse two co-active cells.  The test is
     power-aware (overlap_refractory_gate) and ABSTAINS where rates are too low,
     so it never vetoes blindly -- it only ever removes false linkages."""
-    z = np.load(npz_path, allow_pickle=True)
+    z = npz_safe.load(npz_path)
     F = {k: z[k] for k in ('gid', 'chunk', 'grid', 'dir', 'template', 'nspk', 'depth', 'radius')}
     G = len(F['gid'])
     uf = _UF(G)
@@ -417,7 +419,7 @@ def main():
         write_report(rep, a.report); print(f"[relink] report -> {a.report}")
     if a.clu:
         out = a.out or (a.clu + "_relinked")
-        _, c2g = gid_clu_maps(np.load(a.fibers, allow_pickle=True))
+        _, c2g = gid_clu_maps(npz_safe.load(a.fibers))
         k, n = rewrite_clu(a.clu, out, oldgid2unit, c2g)
         print(f"[relink] {n} spikes remapped -> {k} units -> {out}")
 

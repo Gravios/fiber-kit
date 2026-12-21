@@ -45,11 +45,13 @@ try:
     from . import fiber_consolidate as fcons
     from . import config as cfgmod
     from .config import IntrachunkConfig, load_global_config as _load_gcfg
+    from . import npz_safe
 except ImportError:
     import fiber_geometry as fg, fiber_lib as fl, neuro_io as nio, session_yaml as sy
     import fiber_consolidate as fcons
     import config as cfgmod
     from config import IntrachunkConfig, load_global_config as _load_gcfg
+    import npz_safe
 
 try:
     from .fiber_cfiber import channel_angles as _cf_angles, complex_loop as _cf_loop, shape_descriptor as _cf_shape
@@ -788,6 +790,16 @@ def aggregate_units(sig, label):
     for kk in _rest:
         try:    out[kk] = np.array(out[kk], dtype=np.asarray(sig[kk]).dtype)
         except Exception:    out[kk] = np.array(out[kk], dtype=object)
+    return out
+
+
+def units_arrays(units):
+    """The arrays of a .units.npz: a unit's members, spike times and feature samples are lists of
+    arrays of unequal length, written as KEY__flat + KEY__offsets (npz_safe.pack_ragged; read back
+    with npz_safe.ragged), so the file loads without pickles."""
+    out = {}
+    for k, v in units.items():
+        out.update(npz_safe.plain(k, v))
     return out
 
 
@@ -1597,10 +1609,8 @@ def main():
                                  warp_thr=a.backbone_warp)
         dch = np.array(sorted(D)); dum = np.array([D[c] for c in dch], float)
         upath = out_path + ".units.npz"
-        np.savez(upath, **{k: v for k, v in units.items() if k != "members"},
-                 members=np.array(units["members"], dtype=object),
-                 backbone=np.array(bb, int).reshape(-1, 2),
-                 drift_chunks=dch, drift_um=dum)
+        npz_safe.savez(upath, compressed=False, **units_arrays(units),
+                       backbone=np.array(bb, int).reshape(-1, 2), drift_chunks=dch, drift_um=dum)
         _log("wrote")
         _det("units", f"{upath}   ({nunits:,} signatures · {len(bb):,} backbone anchors · "
                       f"drift {dum.min():.0f}..{dum.max():.0f} um)")

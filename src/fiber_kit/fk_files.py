@@ -15,6 +15,7 @@
 #    fk copy OLD NEW [-g G ...]          the triplet of OLD (with its per-row files) under NEW
 #    fk diff A B -g G                    which clusters of A were kept, merged, split, moved to noise in B
 #    fk clean TAG ... [-g G ...] --yes   delete a stage's files (the curated sort is kept unless --force)
+#    fk upgrade [FILE ...] [-n]          rewrite .npz files that hold pickles without them (npz_safe.py)
 # ─────────────────────────────────────────────────────────────────────────────
 import glob
 import json
@@ -29,8 +30,10 @@ import numpy as np
 
 try:
     from . import neuro_io as nio
+    from . import npz_safe
 except ImportError:                                   # script / direct execution
     import neuro_io as nio
+    import npz_safe
 
 TRIPLET = ("clu", "clc", "clp")
 WITH = ("cli", "cur", "res", "rsf", "spk", "fet", "spkx", "spkc")   # what belongs with a stage's triplet
@@ -395,6 +398,41 @@ def cmd_clean(base, tags, groups=(), method=None, yes=False, dry_run=False, forc
     return 0
 
 
+# ── fk upgrade ───────────────────────────────────────────────────────────────
+def cmd_upgrade(base, files, dry_run=False, out=sys.stdout):
+    """Rewrite each .npz that holds Python objects (pickles, as fiber-kit wrote before 0.156.0) in the
+    encodings of npz_safe.py; the original is kept as FILE.pickled.  FILE...: those files; none: every
+    such file in the session's folder and its units/ tree.  It reads the pickles, so it is for files
+    you trust: what the fiber-kit stages read is never unpickled.  0, or 1 when a file could not be
+    converted."""
+    if files:
+        paths = [str(f) for f in files]
+        missing = [f for f in paths if not os.path.isfile(f)]
+        if missing:
+            raise FilesError(f"no file {', '.join(missing)}")
+    else:
+        folder = os.path.dirname(os.path.abspath(base)) or "."
+        paths = npz_safe.candidates(folder)
+        out.write(f"{folder}: {len(paths)} file(s) holding pickles\n")
+    bad = 0
+    for p in paths:
+        try:
+            members = npz_safe.upgrade(p, dry_run=dry_run)
+        except (TypeError, ValueError, OSError) as e:
+            out.write(f"  not converted  {p}: {e}\n")
+            bad += 1
+            continue
+        if not members:
+            out.write(f"  nothing to do  {p}\n")
+        else:
+            verb = "would convert" if dry_run else "converted"
+            keep = "" if dry_run else f" (the original: {os.path.basename(p)}{npz_safe.BACKUP})"
+            out.write(f"  {verb}  {p}: {', '.join(m or 'its array' for m in members)}{keep}\n")
+    if dry_run:
+        out.write("dry run: nothing written\n")
+    return 1 if bad else 0
+
+
 # ── the fk subcommands ───────────────────────────────────────────────────────
 def _session_args(p):
     p.add_argument("-s", "--session", default=None, metavar="BASE", help="the session by its base path (default: this folder's)")
@@ -439,14 +477,23 @@ def add_parsers(sub):
     p.add_argument("-n", "--dry-run", action="store_true", help="list, delete nothing")
     p.add_argument("-f", "--force", action="store_true", help="delete the curated sort too")
     _session_args(p)
+    p = sub.add_parser("upgrade", help="fk upgrade [FILE...]: rewrite .npz files that hold Python objects "
+                                       "(pickles, written before fiber-kit 0.156.0) without them; the original "
+                                       "is kept as FILE.pickled.  No FILE: the session's folder.  It reads the "
+                                       "pickles: run it on files you trust")
+    p.add_argument("files", nargs="*", metavar="FILE", help="the files (default: every such file of the session)")
+    p.add_argument("-n", "--dry-run", action="store_true", help="say what would be converted, write nothing")
+    _session_args(p)
 
 
-COMMANDS = ("ls", "copy", "diff", "clean")
+COMMANDS = ("ls", "copy", "diff", "clean", "upgrade")
 
 
 def run(a):
     """Run the fk subcommand a.cmd; FilesError for a refusal."""
     base = session_base(a.session, a.lineage)
+    if a.cmd == "upgrade":
+        return cmd_upgrade(base, a.files, a.dry_run)
     if a.cmd == "ls":
         return cmd_ls(base, a.group, a.method, as_json=a.json)
     if a.cmd == "copy":

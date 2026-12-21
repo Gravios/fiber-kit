@@ -42,8 +42,10 @@ import numpy as np
 
 try:
     from . import morpho_eap as me
+    from . import npz_safe
 except ImportError:
     import morpho_eap as me
+    import npz_safe
 
 
 # ── spike trains ────────────────────────────────────────────────────────────
@@ -265,17 +267,15 @@ class Envelope:
         return bool(rho <= self.ratio_max and d <= thr), rho, d, thr
 
     def save(self, path):
-        np.savez_compressed(path, edges=self.edges, cos_thr=self.cos_thr,
-                            q=self.q, ratio_max=self.ratio_max,
-                            along_frac=self.along_frac,
-                            meta=np.array(sorted(self.meta.items()), dtype=object))
+        npz_safe.savez(path, edges=self.edges, cos_thr=self.cos_thr,
+                       q=self.q, ratio_max=self.ratio_max,
+                       along_frac=self.along_frac, meta=npz_safe.text(self.meta))
 
     @staticmethod
     def load(path):
-        z = np.load(path, allow_pickle=True)
+        z = npz_safe.load(path)
         return Envelope(z["edges"], z["cos_thr"], float(z["q"]), float(z["ratio_max"]),
-                        float(z["along_frac"]),
-                        dict(z["meta"].tolist()) if "meta" in z else {})
+                        float(z["along_frac"]), npz_safe.meta(z))
 
     def __repr__(self):
         return (f"<Envelope q={self.q:.3f} ratio<={self.ratio_max:.2f} "
@@ -376,17 +376,15 @@ class Recovery:
         return np.where(t < self.isi_min, np.nan, np.clip(out, 0.0, None))
 
     def save(self, path):
-        np.savez_compressed(path, a=self.a, tau_f=self.tau_f, b=self.b, tau_s=self.tau_s,
-                            floor=self.floor, isi_min=self.isi_min,
-                            isi=self.isi, ratio=self.ratio,
-                            meta=np.array(sorted(self.meta.items()), dtype=object))
+        extra = {k: v for k, v in (("isi", self.isi), ("ratio", self.ratio)) if v is not None}
+        npz_safe.savez(path, a=self.a, tau_f=self.tau_f, b=self.b, tau_s=self.tau_s,
+                       floor=self.floor, isi_min=self.isi_min, meta=npz_safe.text(self.meta), **extra)
 
     @staticmethod
     def load(path):
-        z = np.load(path, allow_pickle=True)
+        z = npz_safe.load(path)
         return Recovery(z["a"], z["tau_f"], z["b"], z["tau_s"], z["floor"], z["isi_min"],
-                        z.get("isi"), z.get("ratio"),
-                        dict(z["meta"].tolist()) if "meta" in z else {})
+                        z.get("isi"), z.get("ratio"), npz_safe.meta(z))
 
     def __repr__(self):
         return (f"<Recovery floor={self.floor:.3f} fast {self.a:.3f}/{self.tau_f:.1f}ms "

@@ -67,12 +67,14 @@ try:
     from . import config as cfgmod
     from . import fiber_link_core as flc
     from . import fiber_consolidate as fcons
+    from . import npz_safe
 except ImportError:
     import neuro_io as nio, fiber_geometry as fg, fiber_lib as fl, session_yaml as sy
     import fiber_pca as _fpca
     import config as cfgmod
     import fiber_link_core as flc
     import fiber_consolidate as fcons
+    import npz_safe
 
 
 # ── knob resolution: default <- global fiber-kit.yaml (FK_ALINK_*) <- FK_* env <- CLI ──
@@ -110,7 +112,7 @@ def read_anchor_pairs(path):
     if not path or not os.path.exists(path):
         return []
     try:
-        f = np.load(path, allow_pickle=True)
+        f = npz_safe.load(path)
     except Exception:
         return []
     if "drift_anchor_pairs" not in getattr(f, "files", []):

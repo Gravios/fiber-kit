@@ -284,6 +284,7 @@ fk ls                                  # the stages of each group: spikes, clust
 fk copy fc_cluster fc_mine -g 7        # the fc_cluster triplet (and its per-row files) as stage fc_mine
 fk diff fc_cluster fc_cluster_lowmix -g 7   # kept / merged / split / to noise, ARI
 fk clean fc_test -g 7                  # delete a stage's files, reports included (asks first)
+fk upgrade -n                          # .npz files from before 0.156.0 that hold pickles; without -n: rewritten
 fk autosort <session> 7 --in fc_cluster_lowmix   # any stage as fk <stage> (= fiber-autosort ...)
 fk help [topic]                        # fk's subcommands and the stages; the help of one
 fk status 7                            # each plan step of group 7: done / stale / missing, and where to go on

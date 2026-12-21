@@ -4,6 +4,37 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.156.0] — No pickles in a .npz; fk upgrade
+
+### Security
+- What fiber-kit writes loads with `allow_pickle=False`. An object array in a `.npz` is a pickle, and
+  `np.load(..., allow_pickle=True)` ran whatever code a file carried: a `.npz` from a shared folder
+  could run code when a stage opened it (security review 2026-12-21). The objects fiber-kit stored are
+  now (npz_safe.py, docs/files.md *No pickles in a .npz*):
+  - a `meta` dict (position tables `.morpho-table`, `fiber-morpho envelope`'s Envelope, the Recovery
+    model): one string, its JSON;
+  - the lists of arrays of unequal length of a `.units.npz` (`members`, `times`, `feat`; fiber-intrachunk
+    `--emit-units`, fiber-refit): `KEY__flat` + `KEY__offsets`;
+  - strings and paths: `<U`.
+- Every stage reads with `npz_safe.load` (allow_pickle=False). A file holding objects is refused with
+  a message that names `fk upgrade`; nothing in it runs. The `.fibers` readers (anchor link, drift,
+  position, relink) and `fiber-morpho gate --templates` no longer pass allow_pickle=True: those files
+  never held objects.
+
+### Added
+- `fk upgrade [FILE...] [-n]` (the lexicon's `upgrade` verb): rewrites a `.npz` fiber-kit wrote before
+  0.156.0 without its objects and keeps the original as `FILE.pickled` (with its permissions). Without
+  FILE: every such file in the session's folder and its `units/` tree. It reads the pickles: run it on
+  files you trust. A `.morpho-table` from before is otherwise rebuilt by fiber-morpho-localize, as an
+  unreadable cache is.
+
+### Tests
+- test_npz_safe.py: the encodings round-trip; savez refuses an object array; a hostile `.npz` is
+  refused and its code does not run (control: with allow_pickle=True it runs); Envelope, Recovery,
+  PositionTable and `.units.npz` write no objects and read back equal; `fk upgrade` converts an old
+  `.units.npz` and an old table, keeps the originals and their mode, finds them in a session, writes
+  nothing with -n; no module but npz_safe passes allow_pickle=True.
+
 ## [0.155.3] — A downloaded morphology is not trusted
 
 ### Security

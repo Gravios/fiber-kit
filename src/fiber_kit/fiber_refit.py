@@ -27,8 +27,10 @@ def _det(k, v, w=10): print(f"{' ' * (len(_LP) + 3)}{k:<{w}} {v}")
 try:
     from . import (fiber_intrachunk as ic, fiber_lib as fl, neuro_io as nio,
                    session_yaml as sy, fiber_cpos as cp)
+    from . import npz_safe
 except ImportError:                                              # script / direct execution
     import fiber_intrachunk as ic, fiber_lib as fl, neuro_io as nio, session_yaml as sy, fiber_cpos as cp
+    import npz_safe
 
 
 def refit_units(spkD, cur_clu, res_s, pos, peak, nsamp, *, chunk_min=12.0, min_n=ic.DEFAULT_MIN_N,
@@ -151,8 +153,7 @@ def main():
     out_stage = a.out_stage or ("%s_refit" % a.variant if a.variant else "refit")
     out_base = nio.session_path(base, "clu", elec, variant=a.clu_method, tag=out_stage)
     upath = out_base + ".units.npz"
-    np.savez(upath, **{k: v for k, v in units.items() if k != "members"},
-             members=np.array(units["members"], dtype=object))
+    npz_safe.savez(upath, compressed=False, **ic.units_arrays(units))
     _log("wrote")
     _det("units", f"{upath}   ({n_sigs:,} unit-chunk signatures keyed on curated labels)")
 

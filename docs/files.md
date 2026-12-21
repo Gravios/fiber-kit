@@ -29,6 +29,24 @@ All names are built by `neuro_io.session_path`:
 - In a session with `databank: units`, the per-group files are in the group's directory (ns3
   `formats/databank.md`); `neuro_io.layout_base` chooses the directory.
 
+## No pickles in a .npz
+
+Every `.npz` and `.npy` fiber-kit writes holds numbers and text, so it loads with
+`np.load(path)` (`allow_pickle=False`, numpy's default): an object array is a pickle, which runs
+code when it is read. What used to be stored as Python objects (before 0.156.0) is now
+([npz_safe.py](../src/fiber_kit/npz_safe.py)):
+
+| was | is |
+|---|---|
+| a dict of settings (`meta` of the position tables, the envelope and the recovery model) | one string, its JSON: `json.loads(str(z["meta"]))` |
+| a list of arrays of unequal length (a unit's `members`, `times`, `feat` in `.units.npz`) | `KEY__flat` (the arrays joined on axis 0) and `KEY__offsets` (int64, n + 1): item i is `flat[off[i]:off[i+1]]` |
+| strings, paths | a unicode array (`<U`) |
+
+The stages read with `npz_safe.load`, which refuses a file holding objects and says so. `fk upgrade
+[FILE...]` rewrites such a file (one fiber-kit wrote before 0.156.0) without them and keeps the
+original as `FILE.pickled`; without FILE it looks through the session's folder and its `units/`
+tree. It reads the pickles, so run it only on files you trust.
+
 ## neurosuite-3 formats fiber-kit writes
 
 Layout and versions: ns3 `formats/<type>.md`. The versions fiber-kit reads and writes are in
@@ -57,7 +75,7 @@ Read but not written: `.nst`, `.cli` (`fiber-cnn`), `.wtl`, `.mti` / `.mtf`, `.s
 | `.cpos.<method>.<g>.<stage>` | `fiber-cpos` | `fiber-link`, `fiber-intrachunk`, `fiber-morpho clu` | binary: int32 column count, then float32 rows in `.res` order; columns `x0 y0 z0 A dist depth_shift one_flank` (`fiber_cpos.CPOS_COLS`) |
 | `.cpos.<method>.<g>.<stage>.clusters.npz` | `fiber-cpos` | `fiber-link`, `fiber-intrachunk` | one row per cluster: the position fit and (unless `--no-templates`) the median template |
 | `.fibers.<method>.<g>[.<stage>]` | `fiber-session`, `fiber-stats` | `fiber-anchor-link` | npz: the fibers of a chunked sort ([stages.md](stages.md#fiber-anchor-link)) |
-| `<out>.units.npz` | `fiber-intrachunk --emit-units` | `fiber-link --from-units` | per-chunk unit signatures |
+| `<out>.units.npz` | `fiber-intrachunk --emit-units`, `fiber-refit` | `fiber-link --from-units` | per-chunk unit signatures; `members`, `times`, `feat` as `KEY__flat` + `KEY__offsets` (above) |
 | `.offsets.<g>.npy` | `fiber-realign` | `neuro_io`, `fiber-session`, `fiber-unmix` | float32 sub-sample shift per spike |
 | `.realign.<g>[.<stage>].pending.npz` | `fiber-realign` | `fiber-realign` commit | shifts computed but not yet applied |
 | `.adlp.<method>.<g>.npz` | `fiber-adlp` | — | the cutoff per spike and the parameters of the low-pass |
@@ -102,7 +120,7 @@ table serves every base of a session.
 |---|---|---|---|
 | `<base>.fk-cpos.<method>.<g>.<stage>` | `fiber-morpho-localize` | `fiber-morpho-pack`, `-drift`, `fiber-morpho clu` | text: `#` header lines (probe, channels, table, axes), then one row per cluster and atom (`atom=-1` the whole cluster); depth along the shank from the first site, lateral from the probe face, x across the shank |
 | `.morpho-audit.<method>.<g>.<stage>.tsv` | `fiber-morpho-localize` | — | TSV |
-| `<root>.morpho-table.<g>.npz` | `fiber-morpho-localize` (cache) | `fiber-morpho-localize`, `-pack`, `-drift` | npz |
+| `<root>.morpho-table.<g>.npz` | `fiber-morpho-localize` (cache) | `fiber-morpho-localize`, `-pack`, `-drift` | npz; `meta` JSON |
 | `<root>.morpho-src.<g>.pyr.npz`, `.inter.npz` | `fiber-morpho-localize` / `-pack` (simulated cells, cache) | the same | npz |
 | `.morpho-pack.<method>.<g>.<stage>.tsv` / `.npz` | `fiber-morpho-pack` (missing cells per noise level; their waveforms) | — | TSV / npz |
 | `.morpho-cells.<method>.<g>.<stage>.tsv` | `fiber-morpho-pack` (the cells of the first packing) | — | TSV |

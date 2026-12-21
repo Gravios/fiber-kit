@@ -633,7 +633,7 @@ def _cmd_subsession(a):
 
 
 _FK_COMMANDS = ("list", "run", "set", "completion", "install", "subsession", "ls", "copy", "diff", "clean",
-               "status", "knob", "doctor", "version", "help")
+               "upgrade", "status", "knob", "doctor", "version", "help")
 LIST_NOUNS = ("steps", "profiles", "profile", "config", "stages", "knobs", "groups")
 
 
@@ -801,7 +801,7 @@ def main(argv=None):
                                            "(what Klusters' fiber-kit recluster does), or remove one: "
                                            "fk subsession export|clean ... (-h for the options)", add_help=False)
     ss.add_argument("rest", nargs=argparse.REMAINDER)
-    _fk_files().add_parsers(sub)                              # fk ls / copy / diff / clean
+    _fk_files().add_parsers(sub)                              # fk ls / copy / diff / clean / upgrade
     _fk_state().add_parsers(sub)                              # fk status / knob / doctor
     hp = sub.add_parser("help", help="fk help [subcommand|stage]: fk's subcommands and the stages, or the help of one; "
                                      "any stage also runs as fk <stage> ... (fk autosort = fiber-autosort)")

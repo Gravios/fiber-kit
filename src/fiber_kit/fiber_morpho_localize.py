@@ -32,9 +32,11 @@ import numpy as np
 try:
     from . import config as cfgmod, neuro_io as nio, stages as _stages
     from . import morpho_study, morpho_audit as mau, session_yaml as sy, morpho_clu as mcl
+    from . import npz_safe
 except ImportError:                                   # pragma: no cover - script use
     import config as cfgmod, neuro_io as nio, stages as _stages
     import morpho_study, morpho_audit as mau, session_yaml as sy, morpho_clu as mcl
+    import npz_safe
 
 STAGE = "fiber-morpho-localize"
 
@@ -180,8 +182,8 @@ def table_stale(path, want_meta):
     if not os.path.exists(path):
         return ""
     try:
-        z = np.load(path, allow_pickle=True)
-        meta = dict(z["meta"].tolist()) if "meta" in z.files else {}
+        z = npz_safe.load(path)
+        meta = npz_safe.meta(z)
         has_amp = "amp" in z.files
     except Exception as e:                            # noqa: BLE001 - an unreadable cache is rebuilt
         return f"it cannot be read ({e})"

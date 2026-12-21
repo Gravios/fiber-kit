@@ -46,6 +46,7 @@ try:
     from . import morpho_package as mpkg
     from . import morpho_clu as mcl
     from . import config as cfgmod
+    from . import npz_safe
 except ImportError:
     import morpho_geom as mg, morpho_cable as mc, morpho_eap as me
     import morpho_input as mi, morpho_archetype as ma
@@ -63,6 +64,7 @@ except ImportError:
     import morpho_package as mpkg
     import morpho_clu as mcl
     import config as cfgmod
+    import npz_safe
 try:
     from .usage import UsageError
 except ImportError:                                   # run as a script
@@ -453,7 +455,7 @@ def cmd_envelope(args):
 def cmd_gate(args):
     """Apply an envelope to candidate merge pairs."""
     env = mv.Envelope.load(args.envelope)
-    z = np.load(args.templates, allow_pickle=True)
+    z = npz_safe.load(args.templates)
     key = args.key or ("templates" if "templates" in z else z.files[0])
     T = np.asarray(z[key], float)
     if T.ndim != 3:

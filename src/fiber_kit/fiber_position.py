@@ -45,9 +45,11 @@ import numpy as np
 try:
     from . import fiber_lib as fl
     from . import fiber_chunks as _fch
+    from . import npz_safe
 except ImportError:
     import fiber_lib as fl
     import fiber_chunks as _fch
+    import npz_safe
 try:
     from . import fiber_relink as frl
 except ImportError:
@@ -99,7 +101,7 @@ def load_manifolds(fibers_file, relink=True, min_nspk=60, n_u=64, verbose=True):
     Returns {unit: dict(u, dhat (n_u,p), n_rows, n_spk, r_lo, r_hi)} and a meta
     dict (mask, nsamp, nchan, p, sr, channels).  Units are the re-linked tracks
     (default) or raw .fibers gids (relink=False)."""
-    z = np.load(fibers_file, allow_pickle=True)
+    z = npz_safe.load(fibers_file)
     gid = z['gid']; nspk = z['nspk']
     grid = z['dir'].shape[1] and z['grid']; dirs = z['dir']      # (M,G), (M,G,p)
     meta = dict(mask=np.asarray(z['meta_mask']) if 'meta_mask' in z.files else fl.MASK_FULL,
@@ -283,7 +285,7 @@ def main():
         nchan = nchan if nchan is not None else prm.get("nchan")
         ntotal = ntotal if ntotal is not None else prm.get("ntotal")
     if gch is None or sr is None:
-        z = np.load(a.fibers, allow_pickle=True)
+        z = npz_safe.load(a.fibers)
         if gch is None and 'meta_channels' in z.files: gch = np.asarray(z['meta_channels'])
         if sr is None and 'meta_sr' in z.files: sr = float(z['meta_sr'])
     if gch is None or sr is None:

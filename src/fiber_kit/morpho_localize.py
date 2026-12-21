@@ -35,6 +35,11 @@ import os
 
 import numpy as np
 
+try:
+    from . import npz_safe
+except ImportError:
+    import npz_safe
+
 
 def profile(waves):
     """Normalized per-channel peak-to-peak of a mean waveform.
@@ -177,15 +182,13 @@ class PositionTable:
 
     def save(self, path):
         extra = {} if self.amp is None else dict(amp=self.amp.astype(np.float32))
-        np.savez_compressed(path, profiles=self.profiles, grid=self.grid,
-                            names=np.array(self.names),
-                            meta=np.array(sorted(self.meta.items()), dtype=object), **extra)
+        npz_safe.savez(path, profiles=self.profiles, grid=self.grid,
+                       names=np.array(self.names, dtype=str), meta=npz_safe.text(self.meta), **extra)
 
     @staticmethod
     def load(path):
-        z = np.load(path, allow_pickle=True)
-        return PositionTable(z["profiles"], z["grid"], [str(s) for s in z["names"]],
-                             dict(z["meta"].tolist()) if "meta" in z else {},
+        z = npz_safe.load(path)
+        return PositionTable(z["profiles"], z["grid"], [str(s) for s in z["names"]], npz_safe.meta(z),
                              amp=z["amp"] if "amp" in z.files else None)
 
 

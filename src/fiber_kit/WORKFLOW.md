@@ -94,7 +94,7 @@ Adaptation: `adapt_corr`, `adapt_tau`, `adapt_snr`, `adapt_meanabsz`, `adapt_fra
 Quick reads of the time series (Python):
 ```python
 import numpy as np
-f = np.load("sirotaA-jg-000005-20120312.fibers.stderiv.5", allow_pickle=True)
+f = np.load("sirotaA-jg-000005-20120312.fibers.stderiv.5")   # numbers only: no allow_pickle
 for g in np.unique(f['gid'][f['gid'] >= 0]):
     m = f['gid'] == g; o = np.argsort(f['tmin'][m])
     depth_t  = f['depth'][m][o]      # drift trajectory

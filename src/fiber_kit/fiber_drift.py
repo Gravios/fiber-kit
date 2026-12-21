@@ -32,15 +32,17 @@ import numpy as np
 
 try:
     from . import fiber_relink as frl
+    from . import npz_safe
 except ImportError:
     import fiber_relink as frl
+    import npz_safe
 
 
 def _load_depths(fibers_file, relink=True, min_nspk=60, min_span=3):
     """Return obs[unit]->{chunk:depth}, chunk->tmin(min), and the group id, using
     re-linked units (more fiducials) or the raw .fibers gid when relink=False.
     Only fibers with >= min_nspk spikes are used; units must span >= min_span chunks."""
-    z = np.load(fibers_file, allow_pickle=True)
+    z = npz_safe.load(fibers_file)
     gid, chunk, depth, nspk, tmin = z['gid'], z['chunk'], z['depth'], z['nspk'], z['tmin']
     group = int(z['meta_elec']) if 'meta_elec' in z.files else -1
     if relink:
