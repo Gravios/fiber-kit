@@ -215,6 +215,15 @@ CATALOG = {
         _p("cos", "float", 0.95, "shape: smallest windowed cosine of the two medians"),
         _p("unplaced", "str", "allow", "place: a member with no place: allow | veto"),
         _p("remove-overlap", "int", 0, "1 = delete the record once the output is written")]),
+    "fiber-pursue": dict(input=True, tags=["in", "out"], params=[  # the spikes the detector missed; not in `all`
+        _p("chunk-min", "float", 30.0, "time chunks, min: a template is a chunk's median (0 = the whole recording)"),
+        _p("chunk-overlap-min", "float", 10.0, "minutes two neighboring chunks share"),
+        _p("jobs", "int", 0, "chunks at once, a process each (0 = one per core)"),
+        _p("min-corr", "float", 0.6, "cut-off: lowest correlation tried"),
+        _p("blind-corr", "float", 0.8, "cut-off: lowest one where the refractory test cannot judge"),
+        _p("max-decoy", "float", 0.05, "cut-off: most matches of the reversed template, of the template's"),
+        _p("refrac-ratio", "float", 0.25, "refractory: most pairs, of the expected"),
+        _p("signal-missing", "str", "error", "no .fil: error | skip (write nothing)")]),
     "fiber-recluster": dict(input=True, tags=["in", "out"], params=[  # Recluster Against References in rounds; not in `all`
         _p("clusters", "str", "", "only these clusters (empty = every cluster)"),
         _p("doubtful", "str", "", "a switch (tick, no value): only the input stage's doubtful clusters"),

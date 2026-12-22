@@ -1670,6 +1670,34 @@ FK_OVERLAP_REFRAC_THR:   0.3      # 0.3 (--refrac-thr).  Refractory: largest obs
 FK_OVERLAP_REFRAC_MIN_EXP: 5.0    # 5.0 (--refrac-min-exp).  Refractory: fewest expected coincidences to judge.
 
 # ============================================================================
+#  FIBER-PURSUE -- the spikes the detector missed, by each cluster's own median waveform  (last plan step of the
+#  cluster-morpho profile, 0.162.0).  In every time chunk each cluster's median is the template of a search of the
+#  .fil; each cluster's cut-off is the lowest correlation whose finds pass the tests (reversed templates find next to
+#  nothing; the refractory period stays empty).  Writes an added-rows stage: the group's files stay as they are.
+#  Each knob is the default of the flag in brackets.
+# ============================================================================
+FK_PURSUE_SIGNAL:        ""       # "" | path (--signal).  The continuous filtered file; "" = <base>.fil.
+FK_PURSUE_SIGNAL_MISSING: error   # error | skip (--signal-missing).  No such file: stop, or write nothing.
+FK_PURSUE_CHUNK_MIN:     30       # 30 | 0 = the whole recording (--chunk-min).  Time chunks: a template is a chunk's median.
+FK_PURSUE_CHUNK_OVERLAP_MIN: 10   # 10 (--chunk-overlap-min).  Minutes two neighboring chunks share.
+FK_PURSUE_JOBS:          0        # 0 = one per core (--jobs).  Chunks at once, a process each; the result is the same.
+FK_PURSUE_MIN_SPIKES:    50       # 50 (--min-spikes).  Template: fewest spikes a cluster has in the chunk.
+FK_PURSUE_DETECT:        0.5      # 0.5 (--detect).  Search: a candidate's depth, of the template's trough.
+FK_PURSUE_CHANNEL_FRACTION: 0.3   # 0.3 (--channel-fraction).  Search: the template's channels, of its largest peak-to-peak.
+FK_PURSUE_MIN_SCALE:     0.6      # 0.6 (--min-scale).  Search: smallest size, of the template's.
+FK_PURSUE_MAX_SCALE:     1.6      # 1.6 (--max-scale).  Search: largest size.
+FK_PURSUE_COLLISION:     -1       # -1 = the window's longer side | samples (--collision).  Another row this near: a collision, left out.
+FK_PURSUE_MIN_CORR:      0.6      # 0.6 (--min-corr).  Cut-off: lowest correlation tried.
+FK_PURSUE_MAX_CORR:      0.95     # 0.95 (--max-corr).  Cut-off: highest correlation tried.
+FK_PURSUE_BLIND_CORR:    0.8      # 0.8 (--blind-corr).  Cut-off: lowest one where the refractory test cannot judge.
+FK_PURSUE_MAX_DECOY:     0.05     # 0.05 (--max-decoy).  Cut-off: most matches of the reversed template, of the template's.
+FK_PURSUE_REFRAC_LO_MS:  1.3      # 1.3 (--refrac-lo-ms).  Refractory: pairs from here on.
+FK_PURSUE_REFRAC_MS:     2.5      # 2.5 (--refrac-ms).  Refractory: pairs up to here.
+FK_PURSUE_REFRAC_RATIO:  0.25     # 0.25 (--refrac-ratio).  Refractory: most pairs, of the expected.
+FK_PURSUE_REFRAC_MIN_EXP: 5.0     # 5.0 (--refrac-min-exp).  Refractory: fewest expected pairs to judge.
+FK_PURSUE_MIN_NEW:       20       # 20 (--min-new).  Fewest new spikes a cluster is given.
+
+# ============================================================================
 #  [E] FIBER-RDR -- contamination QC from the residual's temporal derivative  (opt-in step; not in the plan)
 #  Per cluster: Klusters alignment (0.10), one median template per chunk, D = RMS of diff(spike - template)
 #  per spike and channel in units of the noise derivative RMS (.nst, else the windows' lead-in).  A clean

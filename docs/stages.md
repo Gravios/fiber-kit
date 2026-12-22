@@ -3773,6 +3773,74 @@ Positional: `base`, `elec`
 | `--min-spikes` | `20` | spikes of a unit a time window needs to use it [FK_MORPHO_DRIFT_MIN_SPIKES; default 20] |
 | `--scales` | `30,60,120,300,900` | window lengths, s; the shortest is the bin [FK_MORPHO_DRIFT_SCALES; default 30,60,120,300,900] |
 | `--range` | `40.0` | largest shift tried, um [FK_MORPHO_DRIFT_RANGE; default 40.0] |
+### `fiber-pursue`
+
+The spikes the detector missed, found with each cluster's own median waveform (0.162.0): Klusters' Template
+Pursuit (neurosuite-3) for every cluster of a finished sort.
+
+**The search.**  The recording is cut into time chunks of `--chunk-min` minutes sharing `--chunk-overlap-min`,
+as [`fiber-cluster --chunk-min`](#fiber-cluster) cuts them.  In each, the median waveform of a cluster's spikes
+there (at least `--min-spikes`) is its template, so it follows the drift, and the chunk's core is searched in the
+continuous `.fil`.  A candidate is a local minimum of the template's peak channel at least `--detect` of its
+trough deep; it matches when its correlation on the template's channels reaches the cluster's cut-off and its
+size lies within `--min-scale` and `--max-scale` of the template's.  Of several clusters that match an event, the
+one whose template explains most of the window's energy gets it.
+
+**Collisions are left out**: an event with another row of the group (any cluster, the noise too) within
+`--collision` samples.  Those are [`fiber-collide`](#fiber-collide)'s.
+
+**The cut-off** is each cluster's own, tested on the whole recording from `--max-corr` down in steps of 0.05
+until a test fails, `--min-corr` at the lowest:
+  * reversed templates: every template is searched for backwards in time too; what that finds is chance, and may
+    be at most `--max-decoy` of what the template finds;
+  * the refractory period: pairs of a new spike with a spike of the cluster, and of two new ones, `--refrac-lo-ms`
+    to `--refrac-ms` apart, at most `--refrac-ratio` of the number their 10-50 ms level predicts;
+  * where fewer than `--refrac-min-exp` pairs are expected, that test cannot judge and the cut-off stops at
+    `--blind-corr`.
+A cluster that passes nowhere, or finds fewer than `--min-new`, gets nothing.
+
+**The output keeps only the rows it adds** (neurosuite-3 `doc/ndmanager-plugins/formats/addedrows.md`): the `.clu`,
+`.clc` and `.clp` of all rows, each cluster's new spikes being one child of it; `.addrows.<g>.<out>`, their
+places among the group's rows; and `.resadd`, `.spkadd[.<method>]` and `.fetadd[.<method>]` with `.<g>.<out>` beside
+the group's files, which stay as they are, as do all other stages.  Klusters opens the stage (`<out>` in its list).
+A space whose rows the `.fil` or its basis cannot give (super-sampled waveforms, no `.pca`) is named in the log and
+cannot be shown there.  No other fiber-kit stage reads an added-rows stage, so this is a plan's last step.
+
+**Report** `<base>.pursue.<method>.<g>.<out>.tsv`: per cluster its spikes, cut-off, spikes added, matches of the
+reversed template, the refractory pairs seen and expected, and what stopped the cut-off (`lowest tried`: nothing).
+
+On g7 0316 -e (248,734 spikes, 80 min) against the curator's original sort: 34,520 spikes added, 55 % the
+cluster's own unit, 7 % another unit, 16 % the original's noise, 22 % not in it; the original units' spikes that are
+detected rose from 0.817 to 0.907.  Lowering `--blind-corr` to 0.7 finds more of the small units' spikes.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from |
+| `--clu-stage` (`--in`) | `fc_cluster_final` | the sort: <base>.clu.<method>.<g>.<stage> |
+| `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_pursue) |
+| `--signal` | `""` | continuous filtered int16 file the spikes were cut from ('' = <base>.fil) [FK_PURSUE_SIGNAL; default ''] |
+| `--signal-missing` | `error` | no such file: stop, or write nothing [FK_PURSUE_SIGNAL_MISSING; default 'error'] — choices: `error`, `skip` |
+| `--chunk-min` | `30.0` | time chunks, min: a template is a chunk's median (0 = the whole recording) [FK_PURSUE_CHUNK_MIN; default 30.0] |
+| `--chunk-overlap-min` | `10.0` | minutes two neighboring chunks share: each searches its own half, its template takes all [FK_PURSUE_CHUNK_OVERLAP_MIN; default 10.0] |
+| `--jobs` | `0` | chunks at once, a process each (0 = one per core) [FK_PURSUE_JOBS; default 0] |
+| `--min-spikes` | `50` | template: fewest spikes a cluster has in the chunk [FK_PURSUE_MIN_SPIKES; default 50] |
+| `--detect` | `0.5` | search: a candidate's depth, of the template's trough [FK_PURSUE_DETECT; default 0.5] |
+| `--channel-fraction` | `0.3` | search: the template's channels, peak-to-peak at least this part of its largest [FK_PURSUE_CHANNEL_FRACTION; default 0.3] |
+| `--min-scale` | `0.6` | search: smallest size, of the template's [FK_PURSUE_MIN_SCALE; default 0.6] |
+| `--max-scale` | `1.6` | search: largest size [FK_PURSUE_MAX_SCALE; default 1.6] |
+| `--collision` | `-1` | samples within which another row makes a match a collision, left out (-1 = the window's longer side) [FK_PURSUE_COLLISION; default -1] |
+| `--min-corr` | `0.6` | cut-off: lowest correlation tried [FK_PURSUE_MIN_CORR; default 0.6] |
+| `--max-corr` | `0.95` | cut-off: highest correlation tried [FK_PURSUE_MAX_CORR; default 0.95] |
+| `--blind-corr` | `0.8` | cut-off: lowest one where the refractory test has too few expected pairs to judge [FK_PURSUE_BLIND_CORR; default 0.8] |
+| `--max-decoy` | `0.05` | cut-off: most matches of the reversed template, of the template's [FK_PURSUE_MAX_DECOY; default 0.05] |
+| `--refrac-lo-ms` | `1.3` | refractory: pairs from here (nearer, two windows overlap and spoil each other's match) [FK_PURSUE_REFRAC_LO_MS; default 1.3] |
+| `--refrac-ms` | `2.5` | refractory: pairs up to here [FK_PURSUE_REFRAC_MS; default 2.5] |
+| `--refrac-ratio` | `0.25` | refractory: most pairs, of the expected [FK_PURSUE_REFRAC_RATIO; default 0.25] |
+| `--refrac-min-exp` | `5.0` | refractory: fewest expected pairs to judge [FK_PURSUE_REFRAC_MIN_EXP; default 5.0] |
+| `--min-new` | `20` | fewest new spikes a cluster is given [FK_PURSUE_MIN_NEW; default 20] |
+| `--seed` | `0` | picks the spikes a template's median is made of, in a cluster with more than 600 in the chunk |
 ### `fiber-morpho`
 
 Morphology modeling experiments, as sub-commands; each writes an `.npz` beside its report.  Sub-commands and their

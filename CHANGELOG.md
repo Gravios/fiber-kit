@@ -4,6 +4,32 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.162.0] — fiber-pursue: the spikes the detector missed
+
+### Added
+- `fiber-pursue` (`fk pursue`, plan step, `FK_PURSUE_*`): Klusters' Template Pursuit for a finished sort.
+  In every time chunk (30 min sharing 10) each cluster's median waveform is the template of a search of the
+  chunk's core in the `.fil`; the spikes found that no row holds become rows of that cluster.
+  - Each cluster gets a cut-off of its own: from correlation 0.95 down to 0.6, until templates reversed in
+    time find more than 5 % of what the template finds, or pairs 1.3-2.5 ms apart (new with own, new with
+    new) exceed a quarter of the expected. Where there are too few pairs to judge it stops at 0.8. A
+    cluster that passes nowhere gets nothing.
+  - An event with another row of the group within the window's longer side (a collision) is left out.
+  - The output is an ADDED-ROWS stage (neurosuite-3 `formats/addedrows.md`; Klusters opens it): `.clu`, `.clc`
+    (each cluster's new spikes one child), `.clp`, `.addrows.<g>.<out>`, and `.resadd` / `.spkadd` / `.fetadd`
+    beside the group's files, which stay as they are. No other fiber-kit stage reads such a stage.
+  - Report `.pursue.<method>.<g>.<out>.tsv`: per cluster its cut-off, the spikes added, the counts of each test.
+- On g7 0316 -e (`fc_cluster`, 248,734 rows, 80 min; 43 s on 2 cores) against the curator's original sort:
+  34,520 spikes added to 34 of 47 clusters; spikes of the original units that are detected 0.817 -> 0.907; of
+  the added ones 55 % are their cluster's own unit, 7 % another unit, 16 % the original's noise, 22 % no row
+  there. Without the cut-offs (every match from 0.55) 333,000 were added, 9 % the own unit.
+
+### Tests
+- test_pursue.py: the index byte for byte neurosuite-3's; the missed spikes of three cells found on their
+  sample; collisions, a noise cluster and a time-symmetric wave get nothing; the deltas against the .fil and
+  the bases; the group's files unchanged; --jobs 2 the same bytes; NEGATIVE CONTROLS: --collision 0, the tests
+  switched off, a refractory ratio of 9.
+
 ## [0.161.0] — cluster-morpho sorts in 30-min time chunks, a process per chunk
 
 ### Changed
