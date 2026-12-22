@@ -71,6 +71,35 @@ def session(rng):
     return (np.clip(np.array(W)[o], -32000, 32000).astype(np.int16), np.array(clu)[o], np.array(cell)[o])
 
 
+def refractory_checks():
+    """Two cells of one waveform, told apart by their spike times alone, in three fragments each."""
+    rng = np.random.default_rng(8)
+    T, clu, cell = [], [], []
+    for u, ids in (("E", (2, 3, 4)), ("F", (5, 6, 7))):
+        t = np.cumsum(100 + rng.exponential(1500, 1500)).astype(np.int64)      # none nearer than 100 samples
+        T.append(t); clu.append(rng.choice(ids, len(t))); cell += [u] * len(t)
+    T, clu = np.concatenate(T), np.concatenate(clu)
+    prof = np.array([0.7, 1.0, 0.8, 0.05, 0.05, 0.05, 0.05, 0.05])
+    W = 160 * np.outer(shape(), prof)[None] + rng.normal(0, 18, (len(T), NS, NC))
+    kw = dict(times=T, refrac=65)
+    print("refractory veto")
+    r = fa.autosort(clu, W, **kw)
+    check("two cells of one shape: each cell's fragments join, the two do not", r["groups"] == [[2, 3, 4], [5, 6, 7]],
+          str(r["groups"]))
+    check("... and the refused merges are kept with their ratio", r["refused"] and all(q[4] > 0.3 for q in r["refused"]))
+    r0 = fa.autosort(clu, W)
+    check("NEGATIVE CONTROL: without the spike times all six are one group", r0["groups"] == [[2, 3, 4, 5, 6, 7]]
+          and not r0["refused"], str(r0["groups"]))
+    r1 = fa.autosort(clu, W, **kw, refrac_min_exp=1e9)
+    check("NEGATIVE CONTROL: with too few expected pairs to judge it says nothing", len(r1["groups"]) == 1)
+    with tempfile.TemporaryDirectory() as td:
+        p = fa.write_report(os.path.join(td, "r.tsv"), r, clu)
+        with open(p) as fh:
+            L = [ln.rstrip("\n").split("\t") for ln in fh][1:]
+        check("the report has a 'refused' row with the ratio, every row as wide as the header",
+              any(q[0] == "refused" and float(q[6]) > 0.3 for q in L[1:]) and {len(q) for q in L} == {7})
+
+
 def cells_of(groups, clu, cell):
     first = {int(c): cell[clu == c][0] for c in np.unique(clu)}
     return [sorted({first[m] for m in g}) for g in groups], first
@@ -157,6 +186,7 @@ def main():
           all((fa.relabel(clu, r["groups"])[np.isin(clu, g)] == g[0]).all() for g in r["groups"]))
 
     print("drift")
+    refractory_checks()
     drift_checks()
     print("the command")
     with tempfile.TemporaryDirectory() as td:

@@ -2265,10 +2265,19 @@ standard errors of a median difference and by more than `--veto-frac` of the lar
 cells alike only where the spike is largest.  A measure scaled by the noise of a median is not used: it
 stops merging as a group grows.
 
+**The spike times veto** (0.164.0): two groups whose spikes fall within `--refrac-ms` of each other more than
+`--refrac-thr` times as often as their rates predict are two cells, however alike their medians.  The whole
+groups are judged, at the moment they would merge, and only where `--refrac-min-exp` pairs or more are expected;
+a refused pair is tried again once one of the two has grown.  `--refrac-ms 0` turns it off.  On g6 0312 `-e`
+(1.35 M spikes, 5.9 h, drifting; the curator's original sort without its three large interneurons) the stage
+took the ARI from 0.634 to 0.465 without the veto, and to 0.638 with it (59 merges, 18 refused).  It needs the
+`.res` and the sampling rate; the Klusters plugin warns and goes on without.
+
 Writes the stage `<out>` (default `<clu-stage>_autosort`): the `.clu` with each group under the smallest
 id of its members; the `.clc` of the sort kept (whole clusters merge, so its children stay nested) or,
 with no hierarchy, one child per original cluster; the `.clp`; and `<base>.autosort.<method>.<g>.<out>.tsv`
-(the groups and the merges in order with their difference and trough ratio).
+(the groups, the merges in order with their difference and trough ratio, and the merges the refractory period
+refused, with its ratio).
 
 **Drift** (0.140.0): `--drift <tag>` (or a path) reads the `fiber-morpho-drift` table of the sort at `<tag>`
 (`FK_AUTOSORT_DRIFT`), and every spike is brought back to the cells' average place first -- each site takes
@@ -2280,7 +2289,7 @@ flipped, 0.758.  The `cluster-morpho` profile measures the drift on its joined s
 
 **As a plan step** (0.139.0): `{stage: fiber-autosort, name: autosort, in: fc_cluster_lowmix, out:
 fc_cluster_lowmix_autosort}` -- the last step of the `cluster` profile.  `FK_AUTOSORT_<FLAG>` (THR, MIN_RATIO,
-VETO_K, VETO_FRAC, MAX_DEPTH, TOP_CH, CHANNELS, MIN_N, HALF_WIN, MAX_SHIFT, PRUNE_K, MAX_SPIKES, SKIP, JOBS, SEED)
+VETO_K, VETO_FRAC, REFRAC_MS, REFRAC_THR, REFRAC_MIN_EXP, MAX_DEPTH, TOP_CH, CHANNELS, MIN_N, HALF_WIN, MAX_SHIFT, PRUNE_K, MAX_SPIKES, SKIP, JOBS, SEED)
 sets a flag's default from the environment or `$FK_CONFIG`.
 
 **In Klusters**: `fk install klusters-plugin` also installs `fiber-autosort.yaml`.  Select the small
@@ -2318,6 +2327,9 @@ Positional: `base`, `elec`
 | `--min-ratio` | `0.75` | smallest trough ratio of two medians that merge [FK_AUTOSORT_MIN_RATIO; default 0.75] |
 | `--veto-k` | `4.0` | a channel outside the comparison vetoes a merge above this many standard errors (0 = no veto) [FK_AUTOSORT_VETO_K; default 4.0] |
 | `--veto-frac` | `0.25` | ... and above this fraction of the larger trough [FK_AUTOSORT_VETO_FRAC; default 0.25] |
+| `--refrac-ms` | `2.0` | refractory veto: period, ms, on the .res of the sort (0 = no veto) [FK_AUTOSORT_REFRAC_MS; default 2.0] |
+| `--refrac-thr` | `0.3` | refractory veto: largest observed/expected ratio of the two groups' pairs in it [FK_AUTOSORT_REFRAC_THR; default 0.3] |
+| `--refrac-min-exp` | `5.0` | refractory veto: fewest expected pairs to judge [FK_AUTOSORT_REFRAC_MIN_EXP; default 5.0] |
 | `--max-spikes` | `3000` | spikes per cluster or group its median is taken on [FK_AUTOSORT_MAX_SPIKES; default 3000] |
 | `--skip` | `0,1` | clusters left as they are (noise) [FK_AUTOSORT_SKIP; default '0,1'] |
 | `--seed` | `0` | None [FK_AUTOSORT_SEED; default 0] |

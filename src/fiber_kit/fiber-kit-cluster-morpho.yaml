@@ -144,6 +144,7 @@ FK_AUTOSORT_THR:         0.12     # 0.12 | 0.08-0.20.  Largest relative differen
 FK_AUTOSORT_MIN_RATIO:   0.75     # 0.75 | 0.6.  Smallest trough ratio of two medians that merge (0.6 lets burst or
                                   #   drifted pieces of two thirds the amplitude join).
 FK_AUTOSORT_VETO_K:      4        # 4 | 0 = off.  A channel outside the comparison vetoes above this many standard errors.
+FK_AUTOSORT_REFRAC_MS:   2.0      # 2.0 | 0 = off (ms).  Two groups that fire this close as often as chance are two cells: no merge.
 FK_AUTOSORT_MAX_DEPTH:   0        # 0 = every cluster | ADC units.  Clusters with a deeper median trough stay as they are.
 FK_AUTOSORT_JOBS:        0        # 0 = one process per core for the first realignment | 1.
 FK_AUTOSORT_DRIFT:       fc_cluster_lowmix_overlap # The drift table fiber-morpho-drift measured on the joined sort: every spike is brought

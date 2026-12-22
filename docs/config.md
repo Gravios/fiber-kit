@@ -490,6 +490,9 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_AUTOSORT_MIN_RATIO` | `0.75` | `0.75` | — | 0.75 (--min-ratio).  Smallest trough ratio of two medians that merge. |
 | `FK_AUTOSORT_VETO_K` | `4.0` | `4.0` | — | 4.0 \| 0 = no veto (--veto-k).  A channel outside the comparison vetoes a merge above this many standard errors ... |
 | `FK_AUTOSORT_VETO_FRAC` | `0.25` | `0.25` | — | 0.25 (--veto-frac).  ... and above this fraction of the larger trough. |
+| `FK_AUTOSORT_REFRAC_MS` | `2.0` | `2.0` | — | 2.0 \| 0 = no veto (--refrac-ms).  Two groups whose spikes fall this close (ms) as often as chance are two cells: no merge, however alike the medians (0.164.0). |
+| `FK_AUTOSORT_REFRAC_THR` | `0.3` | `0.3` | — | 0.3 (--refrac-thr).  ... largest observed/expected ratio of such pairs. |
+| `FK_AUTOSORT_REFRAC_MIN_EXP` | `5.0` | `5.0` | — | 5.0 (--refrac-min-exp).  ... judged from this many expected pairs on. |
 | `FK_AUTOSORT_MAX_SPIKES` | `3000` | `3000` | — | 3000 (--max-spikes).  Spikes per cluster or group its median is taken on. |
 | `FK_AUTOSORT_SKIP` | `0,1` | `0,1` | — | "0,1" (--skip).  Clusters left as they are (noise). |
 | `FK_AUTOSORT_JOBS` | `1` | `1` | — | 1 \| 0 = one per core (--jobs).  Processes for the first realignment pass. |

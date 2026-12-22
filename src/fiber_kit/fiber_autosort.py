@@ -14,6 +14,13 @@ is not used.  The channels outside the comparison can VETO a merge: when the two
 there by more than --veto-k standard errors of a median difference and by more than --veto-frac of
 the larger trough, they are two cells that look alike where the spike is largest.
 
+The spike TIMES veto too (0.164.0): two groups whose spikes fall within --refrac-ms of each other more than
+--refrac-thr times as often as chance are two cells, however alike their medians (fiber_ccg.refractory_gate,
+as fiber-overlap-merge and fiber-xcorr-merge have it).  It judges the whole groups, at the moment they would
+merge, and says nothing where fewer than --refrac-min-exp pairs are expected.  Without it the stage undid the
+others' vetoes: on g6 0312 it joined four pairs fiber-overlap-merge had just refused, and one group of 57,342
+spikes held several cells with clean refractory periods of their own.
+
 Measured on g7 0316 `-e` (a lowmix sort, the 168 clusters of >= 10 spikes in the amplitude range of
 four units the curator then built by hand from 20 of them): pairs of those 20 are grouped with
 precision 1.00 / recall 0.49 at --thr 0.12 (0.66 at 0.16, 0.79 at 0.20), joining 11 / 27 / 53 other
@@ -44,10 +51,12 @@ import numpy as np
 
 try:
     from . import config as cfgmod
+    from . import fiber_ccg as fcg
     from . import neuro_io as nio
     from . import session_yaml as sy
 except ImportError:                                       # pragma: no cover
     import config as cfgmod
+    import fiber_ccg as fcg
     import neuro_io as nio
     import session_yaml as sy
 
@@ -60,6 +69,8 @@ _KNOBS = {
     "FK_AUTOSORT_MIN_RATIO": ("min_ratio", float), "FK_AUTOSORT_VETO_K": ("veto_k", float),
     "FK_AUTOSORT_VETO_FRAC": ("veto_frac", float), "FK_AUTOSORT_MAX_SPIKES": ("max_spikes", int),
     "FK_AUTOSORT_SKIP": ("skip", str), "FK_AUTOSORT_JOBS": ("jobs", int), "FK_AUTOSORT_SEED": ("seed", int),
+    "FK_AUTOSORT_REFRAC_MS": ("refrac_ms", float), "FK_AUTOSORT_REFRAC_THR": ("refrac_thr", float),
+    "FK_AUTOSORT_REFRAC_MIN_EXP": ("refrac_min_exp", float),
     "FK_AUTOSORT_DRIFT": ("drift", str), "FK_AUTOSORT_DRIFT_MISSING": ("drift_missing", str),
 }
 
@@ -295,13 +306,16 @@ def _first_pass(tasks, spk, jobs, shifts, centre, half, amp, prune_k, xp, log):
 
 def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, top_ch=3, half=8, max_shift=2.0,
              shift_step=0.25, amp=(0.8, 1.25), prune_k=3.0, thr=0.12, min_ratio=0.75, veto_k=4.0, veto_frac=0.25,
-             max_spikes=3000, skip=(0, 1), seed=0, jobs=1, gpu=False, drift=None, log=None):
+             max_spikes=3000, skip=(0, 1), seed=0, jobs=1, gpu=False, drift=None, times=None, refrac=0,
+             refrac_thr=0.3, refrac_min_exp=5.0, log=None):
     """Group the clusters of `clu` (spk (n, nsamp, nchan) rows in the same order).  Returns
-    dict(groups=[sorted member lists], merges=[(rel, ratio, a members, b members)], units, vetoed pairs).
+    dict(groups=[sorted member lists], merges=[(rel, ratio, a members, b members)], refused=[the same and the
+    refractory ratio], units, vetoed pairs).
     jobs: processes for the first pass (one realignment per cluster; 0 = one per core); gpu: realign on
     CuPy (backend.xp()).  Neither changes the result beyond floating-point rounding.  drift: (um per spike,
     the sites' coordinates along the shank) -- every spike is brought back to the cells' average place
-    (drift_correct) before it is realigned, so fragments of one cell from different times compare as one."""
+    (drift_correct) before it is realigned, so fragments of one cell from different times compare as one.
+    times, refrac (samples): the refractory veto on the groups' spike times (0 or no times: none)."""
     log = log or (lambda m: None)
     if drift is not None:
         spk = DriftView(spk, drift[0], drift[1])
@@ -318,7 +332,7 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
     if units is not None:
         cand = [c for c in cand if c in set(units)]
     if len(cand) < 2:
-        return dict(groups=[[c] for c in cand], merges=[], units=cand, vetoed=0, depth={})
+        return dict(groups=[[c] for c in cand], merges=[], refused=[], units=cand, vetoed=0, depth={})
     ns = spk.shape[1]
     shifts = np.arange(-max_shift, max_shift + 1e-9, shift_step)
     rows_of = {c: np.flatnonzero(clu == c) for c in cand}
@@ -385,7 +399,11 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
     log(f"[autosort] {N} clusters (>= {min_n} spikes), window {centre - half}..{centre + half} of {ns} "
         f"samples, shifts +-{max_shift:g}, noise sd {np.sqrt(sig2):.0f}; {vetoed} pairs vetoed by another channel")
     alive = np.ones(N, bool)
-    merges = []
+    merges, refused = [], []
+    judge = times is not None and refrac > 0
+    if judge:
+        times = np.asarray(times, np.int64)
+        dur = int(times.max() - times.min()) + 1
     while True:
         cand_rel = np.where(OK, REL, np.inf)
         flat = int(cand_rel.argmin())
@@ -394,6 +412,13 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
             break
         rel = float(REL[x, y])
         gx, gy = groups[keys[x]], groups[keys[y]]
+        if judge:
+            ta, tb = (np.sort(times[np.concatenate([rows_of[m] for m in g.members])]) for g in (gx, gy))
+            v = fcg.refractory_gate(ta, tb, dur, refrac, thr=refrac_thr, min_exp=refrac_min_exp)
+            if v["verdict"] == "veto":                   # until one of the two has grown (fill judges it anew)
+                refused.append((rel, float(RAT[x, y]), sorted(gx.members), sorted(gy.members), float(v["ratio"])))
+                OK[x, y] = False
+                continue
         r = sample(np.concatenate([rows_of[m] for m in gx.members + gy.members]))
         rr, X = _realign_cluster(r, spk, shifts, centre, half, amp, prune_k, xp=xp)
         g = Group(gx.members + gy.members, rr, X, gx.n + gy.n, shifts)
@@ -407,7 +432,7 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
         fill(x, np.flatnonzero(alive & (np.arange(N) != x)))
     out = [sorted(g.members) for g in groups.values()]
     out += [[c] for c in cand if c not in {m for g in out for m in g}]
-    return dict(groups=sorted(out), merges=merges, units=cand, vetoed=int(vetoed), depth=depth)
+    return dict(groups=sorted(out), merges=merges, refused=refused, units=cand, vetoed=int(vetoed), depth=depth)
 
 
 def relabel(clu, groups):
@@ -445,13 +470,16 @@ def write_report(path, res, clu):
     n = dict(zip(ids.tolist(), cnt.tolist()))
     with open(path, "w") as fh:
         fh.write("# fiber-autosort: groups of clusters whose median waveforms agree, and the merges in order\n")
-        fh.write("kind\tcluster\tmembers\tspikes\trel_diff\tamp_ratio\n")
+        fh.write("kind\tcluster\tmembers\tspikes\trel_diff\tamp_ratio\trefrac_ratio\n")
         for g in res["groups"]:
             if len(g) > 1:
-                fh.write(f"group\t{g[0]}\t{','.join(map(str, g))}\t{sum(n.get(m, 0) for m in g)}\t\t\n")
+                fh.write(f"group\t{g[0]}\t{','.join(map(str, g))}\t{sum(n.get(m, 0) for m in g)}\t\t\t\n")
         for rel, ratio, a_, b_ in res["merges"]:
             fh.write(f"merge\t{min(a_ + b_)}\t{','.join(map(str, a_))}+{','.join(map(str, b_))}\t"
-                     f"{sum(n.get(m, 0) for m in a_ + b_)}\t{rel:.4f}\t{ratio:.3f}\n")
+                     f"{sum(n.get(m, 0) for m in a_ + b_)}\t{rel:.4f}\t{ratio:.3f}\t\n")
+        for rel, ratio, a_, b_, rr in res.get("refused", []):
+            fh.write(f"refused\t{min(a_ + b_)}\t{','.join(map(str, a_))}+{','.join(map(str, b_))}\t"
+                     f"{sum(n.get(m, 0) for m in a_ + b_)}\t{rel:.4f}\t{ratio:.3f}\t{rr:.3f}\n")
     return path
 
 
@@ -461,7 +489,7 @@ def main(argv=None):
         description="Group the small fragments of a sort whose median waveforms agree where the spike is: each "
                     "realigned to its own median and pruned, then merged greedily (best sub-sample shift, scale "
                     "near 1) while the relative difference stays under --thr; a channel outside the comparison "
-                    "that differs vetoes a merge.  Writes <clu-stage>_autosort, or %%final as a Klusters plugin.")
+                    "that differs vetoes a merge, and so does a cross-correlogram without a refractory dip.  Writes <clu-stage>_autosort, or %%final as a Klusters plugin.")
     ap.add_argument("base"); ap.add_argument("elec", type=int)
     ap.add_argument("--clu-method", default="stderiv", help="method the clu stems from")
     ap.add_argument("--clu-stage", default="", help="the sort: <base>.clu.<method>.<g>.<stage> ('' = no stage tag)")
@@ -489,6 +517,12 @@ def main(argv=None):
                     help="a channel outside the comparison vetoes a merge above this many standard errors (0 = no veto)")
     ap.add_argument("--veto-frac", type=float, default=0.25,
                     help="... and above this fraction of the larger trough")
+    ap.add_argument("--refrac-ms", type=float, default=2.0,
+                    help="refractory veto: period, ms, on the .res of the sort (0 = no veto)")
+    ap.add_argument("--refrac-thr", type=float, default=0.3,
+                    help="refractory veto: largest observed/expected ratio of the two groups' pairs in it")
+    ap.add_argument("--refrac-min-exp", type=float, default=5.0,
+                    help="refractory veto: fewest expected pairs to judge")
     ap.add_argument("--max-spikes", type=int, default=3000, help="spikes per cluster or group its median is taken on")
     ap.add_argument("--skip", default="0,1", help="clusters left as they are (noise)")
     ap.add_argument("--seed", type=int, default=0)
@@ -520,7 +554,9 @@ def main(argv=None):
                            (a.max_shift >= 0 and a.shift_step > 0, "--max-shift >= 0, --shift-step > 0"),
                            (0 < a.amp_lo <= 1 <= a.amp_hi, "--amp-lo <= 1 <= --amp-hi"), (a.thr > 0, "--thr > 0"),
                            (0 <= a.min_ratio <= 1, "0 <= --min-ratio <= 1"), (a.top_ch >= 1, "--top-ch >= 1"),
-                           (a.max_spikes >= 20, "--max-spikes >= 20"), (a.jobs >= 0, "--jobs >= 0")) if not ok]
+                           (a.max_spikes >= 20, "--max-spikes >= 20"),
+                           (a.refrac_ms >= 0 and a.refrac_thr >= 0 and a.refrac_min_exp > 0,
+                            "--refrac-ms and --refrac-thr >= 0, --refrac-min-exp > 0"), (a.jobs >= 0, "--jobs >= 0")) if not ok]
     if bad:
         raise SystemExit("fiber-autosort: " + "; ".join(bad))
     m = a.clu_method
@@ -543,6 +579,22 @@ def main(argv=None):
     spk = nio.open_spk_file(rs.path, nsamp, nchan)
     if len(spk) != len(clu):
         raise SystemExit(f"fiber-autosort: .clu {len(clu):,} and {os.path.basename(rs.path)} {len(spk):,} rows: not one sort")
+    res, sr = None, info.get("sr")
+    if a.refrac_ms > 0 or a.drift:
+        rr = nio.resolve_any(a.base, "res", a.elec, preferred=m)
+        if rr is not None and rr.found and sr:
+            res = np.asarray(nio.read_res_file(rr.path), np.int64)
+            if len(res) != len(clu):
+                raise SystemExit(f"fiber-autosort: .res {len(res):,} and .clu {len(clu):,} rows: not one sort")
+    refrac = 0
+    if a.refrac_ms > 0:
+        if res is not None:
+            refrac = fcg.refrac_samples(a.refrac_ms, sr)
+        elif a.final_clu:                                # a sub-session without times: shape alone, and say so
+            log("[autosort] WARNING: no .res or sampling rate in the sub-session: merging without the refractory veto")
+        else:
+            raise SystemExit("fiber-autosort: the refractory veto needs the .res and the sampling rate (the session's "
+                             "yaml); --refrac-ms 0 merges by shape alone")
     drift = None
     if a.drift:
         dp = a.drift if (os.sep in a.drift or a.drift.endswith(".tsv")) else \
@@ -554,13 +606,8 @@ def main(argv=None):
                 raise SystemExit(f"fiber-autosort: no drift table {dp} (fiber-morpho-drift writes it; "
                                  "--drift-missing skip runs without)")
         else:
-            rr = nio.resolve_any(a.base, "res", a.elec, preferred=m)
-            sr = info.get("sr")
-            if rr is None or not rr.found or not sr:
+            if res is None:
                 raise SystemExit("fiber-autosort: --drift needs the .res and the sampling rate (the session's yaml)")
-            res = np.fromfile(rr.path, dtype=np.int64)
-            if len(res) != len(clu):
-                raise SystemExit(f"fiber-autosort: .res {len(res):,} and .clu {len(clu):,} rows: not one sort")
             try:
                 dz, y = drift_per_spike(dp, res / float(sr))
             except ValueError as e:
@@ -579,9 +626,11 @@ def main(argv=None):
     r = autosort(clu, spk, min_n=a.min_n, max_depth=a.max_depth, channels=chans, top_ch=a.top_ch, half=a.half_win,
                  max_shift=a.max_shift, shift_step=a.shift_step, amp=(a.amp_lo, a.amp_hi), prune_k=a.prune_k,
                  thr=a.thr, min_ratio=a.min_ratio, veto_k=a.veto_k, veto_frac=a.veto_frac, max_spikes=a.max_spikes,
-                 skip=skip, seed=a.seed, jobs=a.jobs, gpu=a.gpu, drift=drift, log=log)
+                 skip=skip, seed=a.seed, jobs=a.jobs, gpu=a.gpu, drift=drift, times=res, refrac=refrac,
+                 refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp, log=log)
     multi = [g for g in r["groups"] if len(g) > 1]
-    log(f"[autosort] {len(r['merges'])} merges: {len(multi)} groups of {sum(len(g) for g in multi)} clusters")
+    log(f"[autosort] {len(r['merges'])} merges: {len(multi)} groups of {sum(len(g) for g in multi)} clusters; "
+        f"{len(r['refused'])} refused by the refractory period")
     new = relabel(clu, r["groups"])
     if a.final_clu:
         ids = sorted(np.unique(new).tolist())

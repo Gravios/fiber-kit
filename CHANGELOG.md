@@ -4,6 +4,24 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.164.0] — fiber-autosort: the refractory period can veto a merge
+
+### Fixed
+- `fiber-autosort` compared waveforms only and joined cells that look alike. Two groups whose spikes fall
+  within `--refrac-ms` (2) of each other more than `--refrac-thr` (0.3) times as often as chance no longer
+  merge, judged on the whole groups at the moment they would, from `--refrac-min-exp` (5) expected pairs on
+  (`fiber_ccg.refractory_gate`, as fiber-overlap-merge and fiber-xcorr-merge have it). `--refrac-ms 0` is
+  the stage as it was. Knobs `FK_AUTOSORT_REFRAC_MS` / `_THR` / `_MIN_EXP`; the Klusters plugin has
+  `refrac-ms`. The stage needs the `.res` and the sampling rate now (the plugin warns and goes on without).
+- The report has a `refused` row per vetoed merge, and a `refrac_ratio` column.
+- On g6 0312 -e (1.35 M spikes, 5.9 h, drifting) against the curator's original sort: the stage joined pairs
+  fiber-overlap-merge had just refused, and took the ARI without the three large interneurons from 0.634 to
+  0.465; with the veto 0.638 (18 merges refused, 59 made).
+
+### Tests
+- test_autosort.py: two cells of one waveform in three fragments each stay two; NEGATIVE CONTROLS: without
+  the times, and with too few expected pairs to judge, they are one.
+
 ## [0.163.0] — cluster-morpho ends with fiber-pursue
 
 ### Changed

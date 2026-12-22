@@ -9,7 +9,8 @@
 #  each selected cluster realigned to its own median (sub-sample shifts) and pruned, then the two whose
 #  medians agree best where the spike is (the deepest channels, best shift, amplitude scale near 1) merged,
 #  realigned and pruned again, until no pair agrees within thr.  A channel outside the comparison that
-#  differs between two medians vetoes their merge (two cells alike only where the spike is largest).
+#  differs between two medians vetoes their merge (two cells alike only where the spike is largest), and so
+#  do the spike times: two groups that fire within refrac-ms of each other as often as chance are two cells.
 #
 #  Install:   fk install klusters-plugin        (copies this file into Klusters' plugin directory)
 #  Then:      select the small clusters to sort (and the clusters they might belong to), Plugins > fiber-autosort.
@@ -54,6 +55,14 @@ program:
       max: 1
       step: 0.05
       help: "... and by more than this fraction of the larger trough."
+    - name: refrac-ms
+      value: 2
+      status: Optional
+      type: real
+      min: 0
+      max: 10
+      step: 0.5
+      help: "Refractory veto: two groups whose spikes fall this close (ms) more than 0.3 times as often as chance do not merge, however alike their medians (0 = no veto)."
     - name: min-ratio
       value: 0.75
       status: Optional
@@ -113,7 +122,8 @@ program:
   help: |-
     Group the selected clusters whose median waveforms agree where the spike is: each realigned to its own
     median and pruned, then merged greedily (best sub-sample shift, amplitude scale near 1) while the
-    relative difference stays under thr; another channel that differs vetoes a merge.  The groups replace
+    relative difference stays under thr; another channel that differs vetoes a merge, and so does a
+    cross-correlogram without a refractory dip.  The groups replace
     the selection; the selected clusters come back as their children.  One undo step.
 klusters:
   kind: recluster
