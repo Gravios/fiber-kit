@@ -4,6 +4,19 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.167.0] — cluster-morpho sorts in 6 energy bands
+
+### Changed
+- `FK_CLUSTER_BANDS` is 6 in the `cluster-morpho` profile (4 before; the stage's default and the other profiles stay
+  at 4). On g6 0312 -e, six of its 18 chunks, two seeds each, against the curator's original sort: mean F1 per unit
+  0.663 vs 0.628, better in all six; units at recall and purity >= 0.8 per chunk 9.3 vs 8.1; 1.8 x the time. After
+  the chunks are joined and the finish has run (one run each) the two are level: ARI without the three large
+  interneurons 0.735 vs 0.749, mean F1 0.569 vs 0.581, ARI over all units 0.906 vs 0.892.
+- A config made from the profile before this keeps its own value.
+
+### Tests
+- test_profiles.py: 6 bands in cluster-morpho, 4 in cluster.
+
 ## [0.166.0] — cluster-morpho fits no positions before the chunks are joined
 
 ### Changed

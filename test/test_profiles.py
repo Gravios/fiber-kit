@@ -275,6 +275,8 @@ def main():
               "package both go on")
         check(cm["FK_CLUSTER_CHUNK_MIN"] == 30 and cm["FK_CLUSTER_CHUNK_OVERLAP_MIN"] == 10 and cm["FK_CLUSTER_JOBS"] == 0,
               "the cluster-morpho profile sorts in 30-min chunks sharing 10, a process per chunk")
+        check(cm["FK_CLUSTER_BANDS"] == 6 and _yaml.safe_load(ic.profile_text("cluster")[2])["FK_CLUSTER_BANDS"] == 4,
+              "the cluster-morpho profile sorts in 6 energy bands (the cluster profile stays at 4)")
         check(all(chain_cm[i][1] == chain_cm[i - 1][2] for i in range(1, len(chain_cm)))
               and [a_ for a_, _, _ in chain_cm][-4:] == ["fiber-overlap-merge", "fiber-autosort", "fiber-xcorr-merge", "fiber-pursue"]
               and chain_cm[-2][2] == "fc_cluster_final",
