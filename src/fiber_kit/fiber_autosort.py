@@ -53,12 +53,14 @@ try:
     from . import config as cfgmod
     from . import fiber_ccg as fcg
     from . import fiber_lib as fl
+    from . import fiber_spread as fsp
     from . import neuro_io as nio
     from . import session_yaml as sy
 except ImportError:                                       # pragma: no cover
     import config as cfgmod
     import fiber_ccg as fcg
     import fiber_lib as fl
+    import fiber_spread as fsp
     import neuro_io as nio
     import session_yaml as sy
 
@@ -70,6 +72,7 @@ _KNOBS = {
     "FK_AUTOSORT_PRUNE_K": ("prune_k", float), "FK_AUTOSORT_THR": ("thr", float),
     "FK_AUTOSORT_MIN_RATIO": ("min_ratio", float), "FK_AUTOSORT_VETO_K": ("veto_k", float),
     "FK_AUTOSORT_AMP_SPAN": ("amp_span", float),
+    "FK_AUTOSORT_SPREAD": ("spread", float), "FK_AUTOSORT_SPREAD_MIN": ("spread_min", float),
     "FK_AUTOSORT_VETO_FRAC": ("veto_frac", float), "FK_AUTOSORT_MAX_SPIKES": ("max_spikes", int),
     "FK_AUTOSORT_SKIP": ("skip", str), "FK_AUTOSORT_JOBS": ("jobs", int), "FK_AUTOSORT_SEED": ("seed", int),
     "FK_AUTOSORT_REFRAC_MS": ("refrac_ms", float), "FK_AUTOSORT_REFRAC_THR": ("refrac_thr", float),
@@ -310,7 +313,8 @@ def _first_pass(tasks, spk, jobs, shifts, centre, half, amp, prune_k, xp, log):
 def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, top_ch=3, half=8, max_shift=2.0,
              shift_step=0.25, amp=(0.8, 1.25), prune_k=3.0, thr=0.12, min_ratio=0.75, veto_k=4.0, veto_frac=0.25,
              max_spikes=3000, skip=(0, 1), seed=0, jobs=1, gpu=False, drift=None, times=None, refrac=0,
-             refrac_thr=0.3, refrac_min_exp=5.0, amp_span=0.0, log=None):
+             refrac_thr=0.3, refrac_min_exp=5.0, amp_span=0.0, spread=0.0, spread_spk=None, peak=None,
+             stretch=0, log=None):
     """Group the clusters of `clu` (spk (n, nsamp, nchan) rows in the same order).  Returns
     dict(groups=[sorted member lists], merges=[(rel, ratio, a members, b members)], refused=[the same and the
     refractory ratio], units, vetoed pairs).
@@ -320,6 +324,9 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
     (drift_correct) before it is realigned, so fragments of one cell from different times compare as one.
     amp_span: largest over smallest trough among a group's clusters (0 = any); min_ratio compares two medians, which a
     growing group carries along.
+    spread: largest interquartile range of two groups' spikes together over the larger of their own, on the windows
+    spread_spk (default spk) with the spike at sample `peak`, within stretches of `stretch` samples (fiber_spread; 0 = any;
+    groups that never fire in one stretch pass).  Needs times.
     times, refrac (samples): the refractory veto on the groups' spike times (0 or no times: none)."""
     log = log or (lambda m: None)
     if drift is not None:
@@ -337,7 +344,7 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
     if units is not None:
         cand = [c for c in cand if c in set(units)]
     if len(cand) < 2:
-        return dict(groups=[[c] for c in cand], merges=[], refused=[], units=cand, vetoed=0, depth={})
+        return dict(groups=[[c] for c in cand], merges=[], refused=[], wider=[], units=cand, vetoed=0, depth={})
     ns = spk.shape[1]
     shifts = np.arange(-max_shift, max_shift + 1e-9, shift_step)
     rows_of = {c: np.flatnonzero(clu == c) for c in cand}
@@ -405,9 +412,10 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
     log(f"[autosort] {N} clusters (>= {min_n} spikes), window {centre - half}..{centre + half} of {ns} "
         f"samples, shifts +-{max_shift:g}, noise sd {np.sqrt(sig2):.0f}; {vetoed} pairs vetoed by another channel")
     alive = np.ones(N, bool)
-    merges, refused = [], []
+    merges, refused, wider = [], [], []
     judge = times is not None and refrac > 0
-    if judge:
+    wide = spread > 0 and times is not None and peak is not None and stretch > 0
+    if judge or wide:
         times = np.asarray(times, np.int64)
         dur = int(times.max() - times.min()) + 1
     while True:
@@ -425,6 +433,12 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
                 refused.append((rel, float(RAT[x, y]), sorted(gx.members), sorted(gy.members), float(v["ratio"])))
                 OK[x, y] = False
                 continue
+        if wide:
+            ra, rb = (np.sort(np.concatenate([rows_of[m] for m in g.members])) for g in (gx, gy))
+            if fsp.stretch_spread(spk if spread_spk is None else spread_spk, times, ra, rb, peak, stretch) > spread:
+                wider.append((sorted(gx.members), sorted(gy.members)))
+                OK[x, y] = False
+                continue
         r = sample(np.concatenate([rows_of[m] for m in gx.members + gy.members]))
         rr, X = _realign_cluster(r, spk, shifts, centre, half, amp, prune_k, xp=xp)
         g = Group(gx.members + gy.members, rr, X, gx.n + gy.n, shifts)
@@ -438,7 +452,7 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
         fill(x, np.flatnonzero(alive & (np.arange(N) != x)))
     out = [sorted(g.members) for g in groups.values()]
     out += [[c] for c in cand if c not in {m for g in out for m in g}]
-    return dict(groups=sorted(out), merges=merges, refused=refused, units=cand, vetoed=int(vetoed), depth=depth)
+    return dict(groups=sorted(out), merges=merges, refused=refused, wider=wider, units=cand, vetoed=int(vetoed), depth=depth)
 
 
 def relabel(clu, groups):
@@ -521,6 +535,11 @@ def main(argv=None):
     ap.add_argument("--min-ratio", type=float, default=0.75, help="smallest trough ratio of two medians that merge")
     ap.add_argument("--amp-span", type=float, default=0.0,
                     help="largest over smallest trough among all the clusters of a group (0 = no limit)")
+    ap.add_argument("--spread", type=float, default=0.0,
+                    help="largest interquartile range of two groups' spikes together over the larger of their own, within "
+                         "--spread-min minutes (0 = no limit)")
+    ap.add_argument("--spread-min", type=float, default=20.0,
+                    help="--spread: minutes of a stretch; drift widens a cell over longer ones")
     ap.add_argument("--veto-k", type=float, default=4.0,
                     help="a channel outside the comparison vetoes a merge above this many standard errors (0 = no veto)")
     ap.add_argument("--veto-frac", type=float, default=0.25,
@@ -564,7 +583,8 @@ def main(argv=None):
                            (0 <= a.min_ratio <= 1, "0 <= --min-ratio <= 1"), (a.top_ch >= 1, "--top-ch >= 1"),
                            (a.max_spikes >= 20, "--max-spikes >= 20"),
                            (a.refrac_ms >= 0 and a.refrac_thr >= 0 and a.refrac_min_exp > 0,
-                            "--refrac-ms and --refrac-thr >= 0, --refrac-min-exp > 0"), (a.jobs >= 0, "--jobs >= 0")) if not ok]
+                            "--refrac-ms and --refrac-thr >= 0, --refrac-min-exp > 0"), (a.jobs >= 0, "--jobs >= 0"),
+                           (a.spread >= 0 and a.spread_min > 0, "--spread >= 0, --spread-min > 0")) if not ok]
     if bad:
         raise SystemExit("fiber-autosort: " + "; ".join(bad))
     m = a.clu_method
@@ -588,7 +608,7 @@ def main(argv=None):
     if len(spk) != len(clu):
         raise SystemExit(f"fiber-autosort: .clu {len(clu):,} and {os.path.basename(rs.path)} {len(spk):,} rows: not one sort")
     res, sr = None, info.get("sr")
-    if a.refrac_ms > 0 or a.drift:
+    if a.refrac_ms > 0 or a.drift or a.spread > 0:
         rr = nio.resolve_any(a.base, "res", a.elec, preferred=m)
         if rr is not None and rr.found and sr:
             res = np.asarray(nio.read_res_file(rr.path), np.int64)
@@ -631,14 +651,26 @@ def main(argv=None):
     skip = [int(v) for v in a.skip.split(",") if v.strip()]
     log(f"[autosort] {os.path.basename(cp)}: {len(clu):,} spikes, {len(np.unique(clu))} clusters; "
         f"{os.path.basename(rs.path)}")
+    sw = None
+    if a.spread > 0 and (res is None or info.get("peak") is None):
+        if not a.final_clu:
+            raise SystemExit("fiber-autosort: --spread needs the .res, the sampling rate and the peak sample (the session's "
+                             "yaml); --spread 0 merges without it")
+        log("[autosort] WARNING: no .res or peak sample in the sub-session: merging without the spread limit")
+    elif a.spread > 0:
+        mp = None if a.final_clu else nio.method_spk_path(a.base, a.elec, m)[0]
+        sw = spk if mp is None else nio.open_spk_file(mp, spk.shape[1], nchan)
+        if len(sw) != len(clu):
+            raise SystemExit(f"fiber-autosort: {os.path.basename(mp)} holds {len(sw):,} spikes, the sort {len(clu):,}")
     r = autosort(clu, spk, min_n=a.min_n, max_depth=a.max_depth, channels=chans, top_ch=a.top_ch, half=a.half_win,
                  max_shift=a.max_shift, shift_step=a.shift_step, amp=(a.amp_lo, a.amp_hi), prune_k=a.prune_k,
-                 thr=a.thr, min_ratio=a.min_ratio, amp_span=a.amp_span, veto_k=a.veto_k, veto_frac=a.veto_frac, max_spikes=a.max_spikes,
-                 skip=skip, seed=a.seed, jobs=a.jobs, gpu=a.gpu, drift=drift, times=res, refrac=refrac,
-                 refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp, log=log)
+                 thr=a.thr, min_ratio=a.min_ratio, amp_span=a.amp_span, veto_k=a.veto_k, veto_frac=a.veto_frac,
+                 max_spikes=a.max_spikes, skip=skip, seed=a.seed, jobs=a.jobs, gpu=a.gpu, drift=drift, times=res, refrac=refrac,
+                 refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp, spread=a.spread, spread_spk=sw,
+                 peak=info.get("peak"), stretch=int(a.spread_min * 60 * float(sr or 0)), log=log)
     multi = [g for g in r["groups"] if len(g) > 1]
     log(f"[autosort] {len(r['merges'])} merges: {len(multi)} groups of {sum(len(g) for g in multi)} clusters; "
-        f"{len(r['refused'])} refused by the refractory period")
+        f"{len(r['refused'])} refused by the refractory period, {len(r['wider'])} by spread")
     new = relabel(clu, r["groups"])
     if a.final_clu:
         ids = sorted(np.unique(new).tolist())

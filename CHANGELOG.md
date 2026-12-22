@@ -4,6 +4,26 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.172.0] — merges stop where the spikes together are wider than either side: --spread
+
+### Added
+- `--spread` of `fiber-overlap-merge` and `fiber-autosort` (`FK_OVERLAP_SPREAD`, `FK_AUTOSORT_SPREAD`): two clusters whose
+  medians agree are not merged when the interquartile range of their spikes together is more than this many times the
+  larger of their own (per sample and channel, the mean of the five largest ratios, equal numbers of both sides, the
+  method's windows). It is asked within a stretch of time -- the chunk, the minutes two chunks share, `--spread-min` (20)
+  minutes in autosort -- since drift widens a cell over hours; groups that never fire in one stretch pass. 0 = no limit,
+  the default; the `cluster-morpho` profile sets 1.25 (overlap-merge) and 1.2 (autosort). New module `fiber_spread`.
+
+### Measured
+- g6 0312 -e, 6 bands, against the ns2 sort, fiber-cluster to fiber-autosort without lowmix and drift: spikes in another
+  unit's cluster (without the three large interneurons) 40,275 -> 35,197 at 1.25, 34,698 at 1.2; mean best F1 0.586 ->
+  0.594, 0.613 (runs vary by about 0.01). At the joining of the chunks it changes next to nothing (37 pairs refused, the
+  scores the same). Pooled over the whole session instead of within stretches, the same test helped nothing.
+
+### Tests
+- test_spread.py: two cells of one shape kept apart in join_chunk, link_chunks and autosort; a drifting cell is not taken
+  for two; NEGATIVE CONTROLS: without the limit each case merges, and the drifting cell pooled over time looks like two.
+
 ## [0.171.0] — clusters of unrelated energy no longer merge: --amp-span
 
 ### Fixed

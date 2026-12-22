@@ -149,6 +149,7 @@ FK_AUTOSORT_MIN_RATIO:   0.75     # 0.75 | 0.6.  Smallest trough ratio of two me
                                   #   drifted pieces of two thirds the amplitude join).
 FK_AUTOSORT_AMP_SPAN:    1.75     # 1.75 | 0 = no limit.  Largest over smallest trough among all the clusters of a group (MIN_RATIO compares
                                   #   two medians, and several such steps can chain).
+FK_AUTOSORT_SPREAD:      1.2      # 1.2 | 0 = no limit, 1.2-1.3.  The same test within 20 minutes; groups that never fire together pass.
 FK_AUTOSORT_VETO_K:      4        # 4 | 0 = off.  A channel outside the comparison vetoes above this many standard errors.
 FK_AUTOSORT_REFRAC_MS:   2.0      # 2.0 | 0 = off (ms).  Two groups that fire this close as often as chance are two cells: no merge.
 FK_AUTOSORT_MAX_DEPTH:   0        # 0 = every cluster | ADC units.  Clusters with a deeper median trough stay as they are.
@@ -166,6 +167,8 @@ FK_OVERLAP_MISSING:      error    # error | skip.  No record: stop, or copy fc_c
 FK_OVERLAP_CHUNKS:       join     # join | votes.  The chunks: inside each, then one to one | every voted pair (before 0.165.0).
 FK_OVERLAP_AMP_SPAN:     2        # 2 | 0 = no limit.  Largest over smallest median peak-to-peak among the clusters of one cell in a chunk, and
                                   #   of two pieces linked across chunks: the cosine is blind to size.
+FK_OVERLAP_SPREAD:       1.25     # 1.25 | 0 = no limit, 1.2-1.3.  Largest interquartile range of two sides' spikes together over the larger of
+                                  #   their own, inside the chunk or the shared minutes: two cells side by side are wider than either.
 FK_OVERLAP_JOIN_COS:     0.97     # 0.97 | 0.95-0.98.  Cosine to join two clusters of one chunk (stderiv windows).
 FK_OVERLAP_LINK_COS:     0.85     # 0.85 | 0.85-0.9.  Cosine to link two pieces of neighbouring chunks that share spikes.
 FK_OVERLAP_ALONE_COS:    0.97     # 0.97 | 0 = off.  Cosine to link two pieces without shared spikes.

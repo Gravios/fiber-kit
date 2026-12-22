@@ -2264,7 +2264,9 @@ whose medians agree best are merged, the group realigned and pruned again, and s
 relative difference -- the residual energy of one median fitted by the other at the best shift and scale,
 over its own energy, the larger of the two ways -- is under `--thr` and their trough ratio over
 `--min-ratio`; with `--amp-span` above 0 the troughs of all the clusters of a group must also lie within that factor,
-as several steps that each pass `--min-ratio` can chain.  The comparison is on the `--top-ch` deepest channels of the larger median, or on
+as several steps that each pass `--min-ratio` can chain.  With `--spread` above 0 the two groups' spikes together may
+not be wider (interquartile range) than that many times either one's own, compared within `--spread-min` minutes, as the
+drift widens a cell over longer stretches; groups that never fire in one stretch pass.  The comparison is on the `--top-ch` deepest channels of the larger median, or on
 `--channels`.  The other channels can veto: when the two medians differ there by more than `--veto-k`
 standard errors of a median difference and by more than `--veto-frac` of the larger trough, they are two
 cells alike only where the spike is largest.  A measure scaled by the noise of a median is not used: it
@@ -2331,6 +2333,8 @@ Positional: `base`, `elec`
 | `--thr` | `0.12` | largest relative difference of two medians that merge [FK_AUTOSORT_THR; default 0.12] |
 | `--min-ratio` | `0.75` | smallest trough ratio of two medians that merge [FK_AUTOSORT_MIN_RATIO; default 0.75] |
 | `--amp-span` | `0.0` | largest over smallest trough among all the clusters of a group (0 = no limit) [FK_AUTOSORT_AMP_SPAN; default 0.0] |
+| `--spread` | `0.0` | largest interquartile range of two groups' spikes together over the larger of their own, within --spread-min minutes (0 = no limit) [FK_AUTOSORT_SPREAD; default 0.0] |
+| `--spread-min` | `20.0` | --spread: minutes of a stretch; drift widens a cell over longer ones [FK_AUTOSORT_SPREAD_MIN; default 20.0] |
 | `--veto-k` | `4.0` | a channel outside the comparison vetoes a merge above this many standard errors (0 = no veto) [FK_AUTOSORT_VETO_K; default 4.0] |
 | `--veto-frac` | `0.25` | ... and above this fraction of the larger trough [FK_AUTOSORT_VETO_FRAC; default 0.25] |
 | `--refrac-ms` | `2.0` | refractory veto: period, ms, on the .res of the sort (0 = no veto) [FK_AUTOSORT_REFRAC_MS; default 2.0] |
@@ -2362,14 +2366,16 @@ record of several chunks (`--chunks join`, the default since 0.165.0) the votes 
 
 1. **Inside each chunk** the clusters of one cell are joined, the most alike pair first (windowed cosine at least
    `--join-cos`), the median taken again after each join, unless the refractory gate refuses the two trains or the
-   clusters of the joined group would differ in size by more than `--amp-span` (peak-to-peak; the cosine is blind to it).
+   clusters of the joined group would differ in size by more than `--amp-span` (peak-to-peak; the cosine is blind to it), or
+   the two sides' spikes together are wider than `--spread` times either side's own (interquartile range per sample and
+   channel, the mean of the five largest ratios, equal numbers of both): two cells side by side are wider than either.
 2. **From one chunk to the next** each piece gets at most one partner before and one after it, in three passes:
    mutual best by shared spikes (at least `--link-shared`, cosine at least `--link-cos`); of what is left, mutual best by
    cosine at least `--alone-cos`; and at `--gap-cos` across one chunk where the cell has nothing,
    or across a silence of any length (chunks without spikes).  The refractory gate
    is asked on the overlap's spikes, for every pair but those sharing `--link-sure` or more of the smaller
    piece's: there it refused 45 right pairs and 8 wrong ones (cells that burst within 2 ms, pieces with a few foreign
-   spikes).  `--amp-span` holds for the two pieces of a link, not for a chain, whose cell may drift over hours.
+   spikes).  `--spread` is asked on the shared minutes' spikes.  `--amp-span` holds for the two pieces of a link, not for a chain, whose cell may drift over hours.
 
 The order follows the rest of fiber-kit: fiber-anchor-link checks before it picks a mutual best and never gives a
 cell two pieces of a chunk, and joining inside the chunks before linking them was the better order on g6 0316 too.
@@ -2448,6 +2454,7 @@ Positional: `base`, `elec`
 | `--refrac-thr` | `0.3` | refractory: largest observed/expected ratio [FK_OVERLAP_REFRAC_THR; default 0.3] |
 | `--refrac-min-exp` | `5.0` | refractory: fewest expected coincidences to judge [FK_OVERLAP_REFRAC_MIN_EXP; default 5.0] |
 | `--amp-span` | `0.0` | size: largest over smallest median peak-to-peak among the clusters joined, inside a chunk over the whole group, across chunks for the two pieces linked (0 = no limit) [FK_OVERLAP_AMP_SPAN; default 0.0] |
+| `--spread` | `0.0` | chunks: largest interquartile range of the two sides' spikes together over the larger of their own, inside the chunk or the shared minutes (0 = no limit) [FK_OVERLAP_SPREAD; default 0.0] |
 | `--chunks` | `join` | a record of several time chunks: join = inside each chunk, then link one to one; votes = every candidate pair, as without chunks [FK_OVERLAP_CHUNKS; default 'join'] — choices: `join`, `votes` |
 | `--wave` | `method` | chunks: the windows compared, the method's .spk (raw when there is none) or the raw ones [FK_OVERLAP_WAVE; default 'method'] — choices: `method`, `raw` |
 | `--join-cos` | `0.97` | chunks: cosine to join two clusters of one chunk [FK_OVERLAP_JOIN_COS; default 0.97] |
