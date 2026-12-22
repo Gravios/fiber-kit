@@ -4,6 +4,22 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.173.0] — cluster-morpho runs without fiber-autosort
+
+### Changed
+- The `cluster-morpho` profile no longer runs `fiber-autosort`, nor the localize and drift steps before it, which only
+  measured the drift for it: `fiber-xcorr-merge` takes the joined chunks (fc_cluster_lowmix_overlap) into fc_cluster_final.
+  The three steps stand in the plan as comments, with what turns them on again; their knobs stay. A config written before
+  keeps its own plan: write it again (`fk set config --profile cluster-morpho`).
+
+### Measured
+- g6 0312 -e, 6 bands, against the ns2 sort (without lowmix and drift): mean best F1 0.587 without autosort, 0.592 with it
+  as in 0.171.0; spikes in another unit's cluster 31,694 and 36,462; clusters 749 and 240, of 100 spikes and more 200
+  and about 100. Cleaner pieces, more of them to join by hand.
+
+### Tests
+- test_profiles.py: the plan without autosort, chained; the plan with it turned on as the comment says, chained too.
+
 ## [0.172.0] — merges stop where the spikes together are wider than either side: --spread
 
 ### Added
