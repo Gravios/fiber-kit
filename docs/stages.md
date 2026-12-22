@@ -2291,8 +2291,8 @@ refused, with its ratio).
 the value the spike had d um further along the shank, interpolated between the sites -- so fragments of one
 cell from different times compare as one.  A missing table stops the stage unless `--drift-missing skip`.
 On g7 0316: 226 merges instead of 212, ARI against the old curation 0.855 vs 0.847; the drift's sign
-flipped, 0.758.  The `cluster-morpho` profile, with this stage turned on in its plan (it is off since 0.173.0), measures the
-drift on its joined sort, fc_cluster_lowmix_overlap, and passes it here.
+flipped, 0.758.  The `cluster-morpho` profile measures the drift on its joined sort, fc_cluster_lowmix_overlap
+(0.161.0; on fc_cluster before, when that sort was not in time chunks), and passes it here.
 
 **As a plan step** (0.139.0): `{stage: fiber-autosort, name: autosort, in: fc_cluster_lowmix, out:
 fc_cluster_lowmix_autosort}` -- the last step of the `cluster` profile.  `FK_AUTOSORT_<FLAG>` (THR, MIN_RATIO,

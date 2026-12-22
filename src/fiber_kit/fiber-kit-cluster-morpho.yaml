@@ -1,6 +1,7 @@
 # ============================================================================
 #  fiber-kit-cluster-morpho.yaml  —  the ENERGY-BAND profile with the MORPHOLOGY in it: the `cluster`
-#  profile's sort and refinements (fiber-autosort, and the drift measured for it, are off), and the cells placed and packed on the final sort.
+#  profile's sort and refinements, the drift measured from the first sort's units and used by
+#  fiber-autosort, and the cells placed and packed on the final sort.
 #
 #  The order, and why:
 #    1. fiber-cluster           -> fc_cluster.  The sort, IN TIME CHUNKS (FK_CLUSTER_CHUNK_MIN 30, sharing
@@ -10,17 +11,17 @@
 #                               a TEMPORARY file that rides along until step 3 (the stages between relabel spikes but
 #                               keep the rows, so it still applies).
 #    2. fiber-autoclean, fiber-sparse, fiber-lowmix -> fc_cluster_lowmix (as in `cluster`), on the chunks' clusters.
-#  THE FINISH: two merges, each on the one before; steps 4 and 5 are OFF (0.173.0; the plan below says how to turn them on).
+#  THE FINISH: three merges, each on the one before.
 #    3. fiber-overlap-merge     on fc_cluster_lowmix with the record of step 1: the chunks JOINED -- the clusters of one
 #                               cell inside each chunk, then each piece to at most one of the next chunk's, by the spikes
 #                               of the overlap both hold -> fc_cluster_lowmix_overlap.  It reads no positions: fitted to
 #                               one chunk's spikes they scatter as far as the next cell, and fitting a thousand of
 #                               the chunks' clusters took longer than the join.  FK_OVERLAP_REMOVE 1: the record is
 #                               deleted once this is written.
-#    4. (off) fiber-morpho-localize + fiber-morpho-drift on fc_cluster_lowmix_overlap: the drift needs units that span the
+#    4. fiber-morpho-localize + fiber-morpho-drift on fc_cluster_lowmix_overlap: the drift needs units that span the
 #                               session, so it is measured once the chunks are joined (a chunk's units would anchor
 #                               each chunk on its own).
-#    5. (off) fiber-autosort    with that drift (FK_AUTOSORT_DRIFT: fc_cluster_lowmix_overlap): the small fragments
+#    5. fiber-autosort          with that drift (FK_AUTOSORT_DRIFT: fc_cluster_lowmix_overlap): the small fragments
 #                               whose medians agree, every spike brought back to the cells' average place first
 #                               -> fc_cluster_lowmix_overlap_autosort.
 #    6. fiber-xcorr-merge       Klusters' roll-shift cosine of the realigned templates, the refractory veto: the
@@ -33,7 +34,7 @@
 #                               data -> fc_cluster_final_pursue, the stage to curate.  It holds only the rows it adds (the
 #                               group's .res/.spk/.fet stay as they are; each unit's new spikes are one child), and no
 #                               other stage reads it: it must stay last.  fc_cluster_final is the sort without them.
-#  With autosort on, localizing twice costs little: the position table and the simulated cells are cached per session
+#  Localizing twice costs little: the position table and the simulated cells are cached per session
 #  (<root>.morpho-table.<g>.npz, <root>.morpho-src.<g>.pyr.npz), so only the first run simulates.
 #
 #  WITHOUT A MORPHOLOGY PACKAGE (FK_MORPHO_PYR beside the session file) the morphology steps write nothing
@@ -51,12 +52,10 @@ pipeline:
   - {stage: fiber-sparse, name: sparse, in: fc_cluster_autoclean, out: fc_cluster_sparse}
   - {stage: fiber-lowmix, name: lowmix, in: fc_cluster_sparse, out: fc_cluster_lowmix}
   - {stage: fiber-overlap-merge, name: overlap, in: fc_cluster_lowmix, out: fc_cluster_lowmix_overlap}
-  # AUTOSORT IS OFF (0.173.0).  To turn it on: take the # from the three steps, and give xcorr
-  # `in: fc_cluster_lowmix_overlap_autosort`.  morpho and drift only measure the drift for it.
-  # - {stage: fiber-morpho-localize, name: morpho, in: fc_cluster_lowmix_overlap}
-  # - {stage: fiber-morpho-drift, name: drift, in: fc_cluster_lowmix_overlap}
-  # - {stage: fiber-autosort, name: autosort, in: fc_cluster_lowmix_overlap, out: fc_cluster_lowmix_overlap_autosort}
-  - {stage: fiber-xcorr-merge, name: xcorr, in: fc_cluster_lowmix_overlap, out: fc_cluster_final}
+  - {stage: fiber-morpho-localize, name: morpho, in: fc_cluster_lowmix_overlap}
+  - {stage: fiber-morpho-drift, name: drift, in: fc_cluster_lowmix_overlap}
+  - {stage: fiber-autosort, name: autosort, in: fc_cluster_lowmix_overlap, out: fc_cluster_lowmix_overlap_autosort}
+  - {stage: fiber-xcorr-merge, name: xcorr, in: fc_cluster_lowmix_overlap_autosort, out: fc_cluster_final}
   - {stage: fiber-morpho-localize, name: morpho_final, in: fc_cluster_final}
   - {stage: fiber-morpho-pack, name: pack, in: fc_cluster_final}
   - {stage: fiber-pursue, name: pursue, in: fc_cluster_final, out: fc_cluster_final_pursue}

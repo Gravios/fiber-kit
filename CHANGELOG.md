@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.174.0] — cluster-morpho runs fiber-autosort again
+
+### Changed
+- The `cluster-morpho` profile runs `fiber-autosort` again, with the localize and drift steps before it, as before 0.173.0,
+  and with the spread limit (`FK_AUTOSORT_SPREAD` 1.2) of 0.172.0. A config written with 0.173.0 keeps its own plan: write
+  it again (`fk set config --profile cluster-morpho`).
+
 ## [0.173.0] — cluster-morpho runs without fiber-autosort
 
 ### Changed

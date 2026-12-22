@@ -253,41 +253,34 @@ def main():
         r = fk("run", "6", "--profile", "cluster-morpho", "--dry-run", cwd=tmp)
         o = r.stdout
         order = ["fiber-cluster", "fiber-autoclean", "fiber-sparse", "fiber-lowmix",
-                 "fiber-overlap-merge", "fiber-xcorr-merge", "fiber-morpho-localize", "fiber-morpho-pack", "fiber-pursue"]
+                 "fiber-overlap-merge", "fiber-morpho-localize", "fiber-morpho-drift", "fiber-autosort", "fiber-xcorr-merge", "fiber-morpho-pack",
+                 "fiber-pursue"]
         pos = [o.find(x) for x in order]
         check(r.returncode == 0 and all(p >= 0 for p in pos) and pos == sorted(pos)
-              and "fiber-autosort" not in o and "fiber-morpho-drift" not in o,
+              and o.count("fiber-morpho-localize") >= 2 and o.rfind("fiber-morpho-localize") > o.find("fiber-xcorr-merge"),
               "fk run --profile cluster-morpho: the chunked sort, autoclean, sparse, lowmix, the finish "
-              "(the overlap merge joining the chunks, xcorr merge), then localize and pack on the final sort, and fiber-pursue "
-              "last; no fiber-autosort, nor the drift only it reads")
-        txt_cm = ic.profile_text("cluster-morpho")[2]
-        cm = _yaml.safe_load(txt_cm)
-        # what the profile says turns autosort on: the three steps' # away, and the xcorr merge's input
-        on = txt_cm.replace("  # - {stage:", "  - {stage:").replace(
-            "name: xcorr, in: fc_cluster_lowmix_overlap,", "name: xcorr, in: fc_cluster_lowmix_overlap_autosort,")
-        on = [(st["stage"], st.get("in"), st.get("out")) for st in _yaml.safe_load(on)["pipeline"]]
-        c_on = [x for x in on if x[2]]
-        check([a_ for a_, _, _ in c_on][-4:] == ["fiber-overlap-merge", "fiber-autosort", "fiber-xcorr-merge", "fiber-pursue"]
-              and all(c_on[i][1] == c_on[i - 1][2] for i in range(1, len(c_on)))
-              and on.index(("fiber-overlap-merge", "fc_cluster_lowmix", "fc_cluster_lowmix_overlap"))
-              < on.index(("fiber-morpho-drift", "fc_cluster_lowmix_overlap", None)) < on.index(c_on[-3]),
-              f"cluster-morpho with autosort turned on as its comment says: chained, the drift before it ({c_on})")
+              "(the overlap merge joining the chunks, localize and the drift on the joined sort, autosort, xcorr merge), then "
+              "localize again and pack on the final sort, and fiber-pursue last")
+        cm = _yaml.safe_load(ic.profile_text("cluster-morpho")[2])
         cmp_ = [(st["stage"], st.get("in"), st.get("out")) for st in cm["pipeline"]]
         chain_cm = [(a_, i_, o_) for a_, i_, o_ in cmp_ if o_]
-        check(("fiber-morpho-localize", "fc_cluster_final", None) in cmp_
+        check(("fiber-morpho-drift", "fc_cluster_lowmix_overlap", None) in cmp_
+              and ("fiber-morpho-localize", "fc_cluster_final", None) in cmp_
               and ("fiber-morpho-pack", "fc_cluster_final", None) in cmp_
               and str(cm["FK_AUTOSORT_DRIFT"]) == "fc_cluster_lowmix_overlap" and cm["FK_AUTOSORT_DRIFT_MISSING"] == "skip"
-              and cm["FK_MORPHO_MISSING"] == "skip",
-              "the cluster-morpho profile: localize and pack on the final sort, skipped without a package; the drift's knobs "
-              "stand for when autosort is on")
+              and cm["FK_MORPHO_MISSING"] == "skip"
+              and cmp_.index(("fiber-overlap-merge", "fc_cluster_lowmix", "fc_cluster_lowmix_overlap"))
+              < cmp_.index(("fiber-morpho-drift", "fc_cluster_lowmix_overlap", None)),
+              "the cluster-morpho profile: the drift, measured on the joined sort, feeds fiber-autosort; without a "
+              "package both go on")
         check(cm["FK_CLUSTER_CHUNK_MIN"] == 30 and cm["FK_CLUSTER_CHUNK_OVERLAP_MIN"] == 10 and cm["FK_CLUSTER_JOBS"] == 0,
               "the cluster-morpho profile sorts in 30-min chunks sharing 10, a process per chunk")
         check(cm["FK_CLUSTER_BANDS"] == 6 and _yaml.safe_load(ic.profile_text("cluster")[2])["FK_CLUSTER_BANDS"] == 4,
               "the cluster-morpho profile sorts in 6 energy bands (the cluster profile stays at 4)")
         check(all(chain_cm[i][1] == chain_cm[i - 1][2] for i in range(1, len(chain_cm)))
-              and [a_ for a_, _, _ in chain_cm][-3:] == ["fiber-overlap-merge", "fiber-xcorr-merge", "fiber-pursue"]
+              and [a_ for a_, _, _ in chain_cm][-4:] == ["fiber-overlap-merge", "fiber-autosort", "fiber-xcorr-merge", "fiber-pursue"]
               and chain_cm[-2][2] == "fc_cluster_final",
-              f"the cluster-morpho profile finishes with two merges, each on the one before, into fc_cluster_final ({chain_cm})")
+              f"the cluster-morpho profile finishes with three merges, each on the one before, into fc_cluster_final ({chain_cm})")
         check(cmp_[-1] == ("fiber-pursue", "fc_cluster_final", "fc_cluster_final_pursue")
               and "fc_cluster_final_pursue" not in [i_ for _, i_, _ in cmp_]
               and (cm["FK_PURSUE_CHUNK_MIN"], cm["FK_PURSUE_CHUNK_OVERLAP_MIN"], cm["FK_PURSUE_JOBS"])
