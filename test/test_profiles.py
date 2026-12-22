@@ -253,13 +253,14 @@ def main():
         r = fk("run", "6", "--profile", "cluster-morpho", "--dry-run", cwd=tmp)
         o = r.stdout
         order = ["fiber-cluster", "fiber-autoclean", "fiber-sparse", "fiber-lowmix", "fiber-morpho-localize",
-                 "fiber-overlap-merge", "fiber-morpho-drift", "fiber-autosort", "fiber-xcorr-merge", "fiber-morpho-pack"]
+                 "fiber-overlap-merge", "fiber-morpho-drift", "fiber-autosort", "fiber-xcorr-merge", "fiber-morpho-pack",
+                 "fiber-pursue"]
         pos = [o.find(x) for x in order]
         check(r.returncode == 0 and all(p >= 0 for p in pos) and pos == sorted(pos)
               and o.count("fiber-morpho-localize") >= 3 and o.rfind("fiber-morpho-localize") > o.find("fiber-xcorr-merge"),
               "fk run --profile cluster-morpho: the chunked sort, autoclean, sparse, lowmix, localize, the finish "
               "(the overlap merge joining the chunks, the drift on the joined sort, autosort, xcorr merge), then "
-              "localize again and pack on the final sort")
+              "localize again and pack on the final sort, and fiber-pursue last")
         cm = _yaml.safe_load(ic.profile_text("cluster-morpho")[2])
         cmp_ = [(st["stage"], st.get("in"), st.get("out")) for st in cm["pipeline"]]
         chain_cm = [(a_, i_, o_) for a_, i_, o_ in cmp_ if o_]
@@ -275,9 +276,16 @@ def main():
         check(cm["FK_CLUSTER_CHUNK_MIN"] == 30 and cm["FK_CLUSTER_CHUNK_OVERLAP_MIN"] == 10 and cm["FK_CLUSTER_JOBS"] == 0,
               "the cluster-morpho profile sorts in 30-min chunks sharing 10, a process per chunk")
         check(all(chain_cm[i][1] == chain_cm[i - 1][2] for i in range(1, len(chain_cm)))
-              and [a_ for a_, _, _ in chain_cm][-3:] == ["fiber-overlap-merge", "fiber-autosort", "fiber-xcorr-merge"]
-              and chain_cm[-1][2] == "fc_cluster_final",
+              and [a_ for a_, _, _ in chain_cm][-4:] == ["fiber-overlap-merge", "fiber-autosort", "fiber-xcorr-merge", "fiber-pursue"]
+              and chain_cm[-2][2] == "fc_cluster_final",
               f"the cluster-morpho profile finishes with three merges, each on the one before, into fc_cluster_final ({chain_cm})")
+        check(cmp_[-1] == ("fiber-pursue", "fc_cluster_final", "fc_cluster_final_pursue")
+              and "fc_cluster_final_pursue" not in [i_ for _, i_, _ in cmp_]
+              and (cm["FK_PURSUE_CHUNK_MIN"], cm["FK_PURSUE_CHUNK_OVERLAP_MIN"], cm["FK_PURSUE_JOBS"])
+              == (cm["FK_CLUSTER_CHUNK_MIN"], cm["FK_CLUSTER_CHUNK_OVERLAP_MIN"], cm["FK_CLUSTER_JOBS"])
+              and "fiber-pursue" not in [st["stage"] for st in pl],
+              "the cluster-morpho profile ends with fiber-pursue on fc_cluster_final, in the sort's chunks, and no step reads "
+              "its added-rows stage (NEGATIVE CONTROL: the cluster profile has none)")
         check(cm["FK_CLUSTER_OVERLAP_RECORD"] == 1 and cm["FK_OVERLAP_REMOVE"] == 1 and str(cm["FK_OVERLAP_FROM"]) == "fc_cluster"
               and ("fiber-morpho-localize", "fc_cluster_lowmix", None) in cmp_
               and cmp_.index(("fiber-morpho-localize", "fc_cluster_lowmix", None))

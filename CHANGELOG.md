@@ -4,6 +4,17 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.163.0] — cluster-morpho ends with fiber-pursue
+
+### Changed
+- The `cluster-morpho` profile's last step is fiber-pursue on fc_cluster_final, in the sort's 30-min chunks
+  sharing 10 -> `fc_cluster_final_pursue`, the stage to curate in Klusters. fc_cluster_final stays as it was,
+  and localize and pack still read it. A config made from the profile before this keeps its own plan.
+
+### Tests
+- test_profiles.py: fiber-pursue last, on fc_cluster_final, its output read by no other step, the chunk
+  knobs those of the sort; NEGATIVE CONTROL: the cluster profile has no such step.
+
 ## [0.162.0] — fiber-pursue: the spikes the detector missed
 
 ### Added

@@ -27,7 +27,8 @@ the package:
                                  per chunk), its band and chunk overlaps kept to the end (a temporary record),
                                  and a finish of three merges -- fiber-overlap-merge (joins the chunks, gated by
                                  place), fiber-autosort (with the drift measured on the joined sort),
-                                 fiber-xcorr-merge -- into fc_cluster_final, localized and packed
+                                 fiber-xcorr-merge -- into fc_cluster_final, localized and packed;
+                                 then fiber-pursue adds the spikes the detector missed (fc_cluster_final_pursue)
     morpho  fiber-kit-morpho.yaml  the morphology profile: fiber-morpho-localize, then fiber-morpho-pack, on a
                                  finished sort (where the cells sit, from packages of reconstructions held to
                                  their contracts, and how many cells are missing at each noise level; no .clu)

@@ -26,15 +26,21 @@
 #                               -> fc_cluster_lowmix_overlap_autosort.
 #    7. fiber-xcorr-merge       Klusters' roll-shift cosine of the realigned templates, the refractory veto: the
 #                               near-identical clusters left (FK_XCM_COS_THR 0.99) -> fc_cluster_final,
-#                               THE PROFILE'S OUTPUT.
+#                               THE PROFILE'S SORT.
 #    8. fiber-morpho-localize   on fc_cluster_final: the positions of the final units and its sort by place.
 #    9. fiber-morpho-pack       on fc_cluster_final: the cells the final sort is missing.
+#   10. fiber-pursue            on fc_cluster_final: the spikes the detector missed.  In every time chunk each unit's
+#                               median waveform there is searched in the .fil, with a cut-off per unit tested on the
+#                               data -> fc_cluster_final_pursue, the stage to curate.  It holds only the rows it adds (the
+#                               group's .res/.spk/.fet stay as they are; each unit's new spikes are one child), and no
+#                               other stage reads it: it must stay last.  fc_cluster_final is the sort without them.
 #  Localizing three times costs little: the position table and the simulated cells are cached per session
 #  (<root>.morpho-table.<g>.npz, <root>.morpho-src.<g>.pyr.npz), so only the first run simulates.
 #
 #  WITHOUT A MORPHOLOGY PACKAGE (FK_MORPHO_PYR beside the session file) the morphology steps write nothing
 #  (FK_MORPHO_MISSING: skip), fiber-autosort sorts without the drift (FK_AUTOSORT_DRIFT_MISSING: skip) and
-#  fiber-overlap-merge without the place gate (FK_OVERLAP_POSITIONS_MISSING: skip).  fiber-lowmix NEEDS THE CONTINUOUS .fil (FK_LOWMIX_SIGNAL).
+#  fiber-overlap-merge without the place gate (FK_OVERLAP_POSITIONS_MISSING: skip).  fiber-lowmix and fiber-pursue
+#  NEED THE CONTINUOUS .fil (FK_LOWMIX_SIGNAL, FK_PURSUE_SIGNAL).
 #
 #  fiber-kit-cluster.yaml has the comments on the sort's knobs, fiber-kit-morpho.yaml on the morphology's.
 #  FK_CHUNKS must stay empty: those are the reserved-cluster chunk runs, another thing; this profile's time chunks
@@ -54,6 +60,7 @@ pipeline:
   - {stage: fiber-xcorr-merge, name: xcorr, in: fc_cluster_lowmix_overlap_autosort, out: fc_cluster_final}
   - {stage: fiber-morpho-localize, name: morpho_final, in: fc_cluster_final}
   - {stage: fiber-morpho-pack, name: pack, in: fc_cluster_final}
+  - {stage: fiber-pursue, name: pursue, in: fc_cluster_final, out: fc_cluster_final_pursue}
 
 FK_AUTO_TUNE:            off      # off | on | report (fiber-kit-exp.yaml has the full comment)
 FK_CHUNKS:               ""       # must stay empty: fiber-cluster sorts the whole group at once
@@ -162,6 +169,14 @@ FK_OVERLAP_COS:          0.95     # 0.95.  Shape: smallest windowed cosine of th
 # fiber-xcorr-merge (fiber-kit-exp.yaml has every FK_XCM_* knob with its comment; the others keep their defaults)
 FK_XCM_COS_THR:          0.99     # 0.99.  Klusters' roll-shift cosine of the realigned templates; the near-identical only.
 FK_XCM_MIN_N:            40       # 40.  Smallest cluster compared.
+
+# fiber-pursue (fiber-kit-exp.yaml has every FK_PURSUE_* knob with its comment; the others keep their defaults)
+FK_PURSUE_SIGNAL:        ""       # "" = <session>.fil | path.  The continuous filtered int16 file; the stage needs it.
+FK_PURSUE_CHUNK_MIN:     30       # 30 (min).  Time chunks, as the sort's: a template is a unit's median in one chunk.
+FK_PURSUE_CHUNK_OVERLAP_MIN: 10   # 10 (min).  Minutes two neighboring chunks share.
+FK_PURSUE_JOBS:          0        # 0 = a process per chunk, up to one per core.
+FK_PURSUE_BLIND_CORR:    0.8      # 0.8 | 0.7.  Lowest correlation where there are too few spikes for the refractory test;
+                                  #   0.7 finds more of the small units' spikes.
 
 FK_MORPHO_MISSING:       skip     # error | skip.  skip: no morphology package (or no positions for pack) -> the
                                   #   morpho steps write nothing and the sort goes on.
