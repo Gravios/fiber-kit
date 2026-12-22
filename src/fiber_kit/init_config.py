@@ -25,8 +25,8 @@ the package:
     cluster-morpho  fiber-kit-cluster-morpho.yaml  the energy-band profile with the morphology in it: the
                                  cluster profile's steps with fiber-cluster in 30-min time chunks (a process
                                  per chunk), its band and chunk overlaps kept to the end (a temporary record),
-                                 and a finish of three merges -- fiber-overlap-merge (joins the chunks, gated by
-                                 place), fiber-autosort (with the drift measured on the joined sort),
+                                 and a finish of three merges -- fiber-overlap-merge (joins the chunks one to
+                                 one), fiber-autosort (with the drift measured on the joined sort),
                                  fiber-xcorr-merge -- into fc_cluster_final, localized and packed;
                                  then fiber-pursue adds the spikes the detector missed (fc_cluster_final_pursue)
     morpho  fiber-kit-morpho.yaml  the morphology profile: fiber-morpho-localize, then fiber-morpho-pack, on a

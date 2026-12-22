@@ -8,38 +8,37 @@
 #                               FK_CLUSTER_CHUNK_OVERLAP_MIN 10; FK_CLUSTER_JOBS 0: a process per chunk, the chunks at
 #                               once), each chunk with its own clusters.  FK_CLUSTER_OVERLAP_RECORD 1: the band and
 #                               chunk overlaps' evidence goes to <base>.cluster_overlap.<method>.<g>.fc_cluster.npz --
-#                               a TEMPORARY file that rides along until step 4 (the stages between relabel spikes but
+#                               a TEMPORARY file that rides along until step 3 (the stages between relabel spikes but
 #                               keep the rows, so it still applies).
 #    2. fiber-autoclean, fiber-sparse, fiber-lowmix -> fc_cluster_lowmix (as in `cluster`), on the chunks' clusters.
-#    3. fiber-morpho-localize   on fc_cluster_lowmix: the places the next step's place gate reads.
 #  THE FINISH: three merges, each on the one before.
-#    4. fiber-overlap-merge     on fc_cluster_lowmix with the record of step 1: the chunks JOINED (a cell's pieces in
-#                               two neighbouring chunks share the overlap's spikes), and the clusters a band below
-#                               held together merged -- where they sit at one place (step 3), have one shape and no
-#                               refractory conflict -> fc_cluster_lowmix_overlap.  FK_OVERLAP_REMOVE 1: the record is
+#    3. fiber-overlap-merge     on fc_cluster_lowmix with the record of step 1: the chunks JOINED -- the clusters of one
+#                               cell inside each chunk, then each piece to at most one of the next chunk's, by the spikes
+#                               of the overlap both hold -> fc_cluster_lowmix_overlap.  It reads no positions: fitted to
+#                               one chunk's spikes they scatter as far as the next cell, and fitting a thousand of
+#                               the chunks' clusters took longer than the join.  FK_OVERLAP_REMOVE 1: the record is
 #                               deleted once this is written.
-#    5. fiber-morpho-localize + fiber-morpho-drift on fc_cluster_lowmix_overlap: the drift needs units that span the
+#    4. fiber-morpho-localize + fiber-morpho-drift on fc_cluster_lowmix_overlap: the drift needs units that span the
 #                               session, so it is measured once the chunks are joined (a chunk's units would anchor
 #                               each chunk on its own).
-#    6. fiber-autosort          with that drift (FK_AUTOSORT_DRIFT: fc_cluster_lowmix_overlap): the small fragments
+#    5. fiber-autosort          with that drift (FK_AUTOSORT_DRIFT: fc_cluster_lowmix_overlap): the small fragments
 #                               whose medians agree, every spike brought back to the cells' average place first
 #                               -> fc_cluster_lowmix_overlap_autosort.
-#    7. fiber-xcorr-merge       Klusters' roll-shift cosine of the realigned templates, the refractory veto: the
+#    6. fiber-xcorr-merge       Klusters' roll-shift cosine of the realigned templates, the refractory veto: the
 #                               near-identical clusters left (FK_XCM_COS_THR 0.99) -> fc_cluster_final,
 #                               THE PROFILE'S SORT.
-#    8. fiber-morpho-localize   on fc_cluster_final: the positions of the final units and its sort by place.
-#    9. fiber-morpho-pack       on fc_cluster_final: the cells the final sort is missing.
-#   10. fiber-pursue            on fc_cluster_final: the spikes the detector missed.  In every time chunk each unit's
+#    7. fiber-morpho-localize   on fc_cluster_final: the positions of the final units and its sort by place.
+#    8. fiber-morpho-pack       on fc_cluster_final: the cells the final sort is missing.
+#    9. fiber-pursue            on fc_cluster_final: the spikes the detector missed.  In every time chunk each unit's
 #                               median waveform there is searched in the .fil, with a cut-off per unit tested on the
 #                               data -> fc_cluster_final_pursue, the stage to curate.  It holds only the rows it adds (the
 #                               group's .res/.spk/.fet stay as they are; each unit's new spikes are one child), and no
 #                               other stage reads it: it must stay last.  fc_cluster_final is the sort without them.
-#  Localizing three times costs little: the position table and the simulated cells are cached per session
+#  Localizing twice costs little: the position table and the simulated cells are cached per session
 #  (<root>.morpho-table.<g>.npz, <root>.morpho-src.<g>.pyr.npz), so only the first run simulates.
 #
 #  WITHOUT A MORPHOLOGY PACKAGE (FK_MORPHO_PYR beside the session file) the morphology steps write nothing
-#  (FK_MORPHO_MISSING: skip), fiber-autosort sorts without the drift (FK_AUTOSORT_DRIFT_MISSING: skip) and
-#  fiber-overlap-merge without the place gate (FK_OVERLAP_POSITIONS_MISSING: skip).  fiber-lowmix and fiber-pursue
+#  (FK_MORPHO_MISSING: skip) and fiber-autosort sorts without the drift (FK_AUTOSORT_DRIFT_MISSING: skip).  fiber-lowmix and fiber-pursue
 #  NEED THE CONTINUOUS .fil (FK_LOWMIX_SIGNAL, FK_PURSUE_SIGNAL).
 #
 #  fiber-kit-cluster.yaml has the comments on the sort's knobs, fiber-kit-morpho.yaml on the morphology's.
@@ -52,7 +51,6 @@ pipeline:
   - {stage: fiber-autoclean, name: autoclean, in: fc_cluster, out: fc_cluster_autoclean}
   - {stage: fiber-sparse, name: sparse, in: fc_cluster_autoclean, out: fc_cluster_sparse}
   - {stage: fiber-lowmix, name: lowmix, in: fc_cluster_sparse, out: fc_cluster_lowmix}
-  - {stage: fiber-morpho-localize, name: morpho_lowmix, in: fc_cluster_lowmix}
   - {stage: fiber-overlap-merge, name: overlap, in: fc_cluster_lowmix, out: fc_cluster_lowmix_overlap}
   - {stage: fiber-morpho-localize, name: morpho, in: fc_cluster_lowmix_overlap}
   - {stage: fiber-morpho-drift, name: drift, in: fc_cluster_lowmix_overlap}
@@ -130,7 +128,7 @@ FK_CLUSTER_CHUNK_MIN:    30       # 30 | 0 = the whole group (min).  Time chunks
 FK_CLUSTER_CHUNK_OVERLAP_MIN: 10  # 10 (min).  Minutes two neighbouring chunks share; fiber-overlap-merge joins them there.
 FK_CLUSTER_JOBS:         0        # 0 = a process per chunk, up to one per core | 1 = one chunk after the other.  Each
                                   #   holds its chunk's waveforms (g7 0316, 30 min: 1.4 GB).
-FK_CLUSTER_OVERLAP_RECORD: 1      # 1 | 0.  Keep the band overlaps' evidence for fiber-overlap-merge (step 6), a
+FK_CLUSTER_OVERLAP_RECORD: 1      # 1 | 0.  Keep the band overlaps' evidence for fiber-overlap-merge (step 3), a
                                   #   temporary <base>.cluster_overlap.<method>.<g>.fc_cluster.npz.
 
 # fiber-lowmix (fiber-kit-klusters.yaml has every FK_LOWMIX_* knob with its comment; the others keep their defaults)
@@ -157,15 +155,17 @@ FK_OVERLAP_FROM:         fc_cluster # The stage whose record (band and chunk ove
 FK_OVERLAP_REMOVE:       1        # 1 | 0.  Delete the record once fc_cluster_lowmix_overlap is written (a temporary file;
                                   #   to run the step again, run fiber-cluster again).
 FK_OVERLAP_MISSING:      error    # error | skip.  No record: stop, or copy fc_cluster_lowmix to the output.
+FK_OVERLAP_CHUNKS:       join     # join | votes.  The chunks: inside each, then one to one | every voted pair (before 0.165.0).
+FK_OVERLAP_JOIN_COS:     0.97     # 0.97 | 0.95-0.98.  Cosine to join two clusters of one chunk (stderiv windows).
+FK_OVERLAP_LINK_COS:     0.85     # 0.85 | 0.85-0.9.  Cosine to link two pieces of neighbouring chunks that share spikes.
+FK_OVERLAP_ALONE_COS:    0.97     # 0.97 | 0 = off.  Cosine to link two pieces without shared spikes.
+FK_OVERLAP_GAP_COS:      0.97     # 0.97 | 0 = off.  Cosine to link across one chunk in which the cell has nothing.
+#   A recording of one chunk (<= FK_CLUSTER_CHUNK_MIN) is merged by the bands' votes instead:
 FK_OVERLAP_MIN_VOTES:    20       # 20.  Candidate: fewest votes (spikes of the smaller of the two in one cluster of a band
                                   #   below, summed over those clusters).
 FK_OVERLAP_MIN_FRAC:     0.05     # 0.05.  Candidate: votes over the smaller cluster's spikes.
-FK_OVERLAP_MAX_UM:       15       # 15 (um).  Place: largest distance of two members (fiber-morpho-localize, step 5).  On
-                                  #   g7 0316 it stopped 10 of 21 candidates, among them 8 + 38 at 43 um (two units in the
-                                  #   curator's sort; their cosine 0.958 passed the shape gate).
-FK_OVERLAP_UNPLACED:     allow    # allow | veto.  A member with no place passes the place gate, or stops the merge.
-FK_OVERLAP_POSITIONS_MISSING: skip # skip | error.  No positions (no package): merge without the place gate.
 FK_OVERLAP_COS:          0.95     # 0.95.  Shape: smallest windowed cosine of the two medians.
+FK_OVERLAP_POSITIONS_MISSING: skip # skip | error.  This plan fits no positions before the merge, so it has no place gate.
 
 # fiber-xcorr-merge (fiber-kit-exp.yaml has every FK_XCM_* knob with its comment; the others keep their defaults)
 FK_XCM_COS_THR:          0.99     # 0.99.  Klusters' roll-shift cosine of the realigned templates; the near-identical only.

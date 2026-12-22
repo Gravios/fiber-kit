@@ -4,6 +4,18 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.166.0] — cluster-morpho fits no positions before the chunks are joined
+
+### Changed
+- The `cluster-morpho` profile has no fiber-morpho-localize on fc_cluster_lowmix any more: only the place gate of
+  fiber-overlap-merge read those positions, and the join of the time chunks does not (0.165.0). On g6 0312 the
+  chunked sort has 900 clusters to fit; with a finished position table that had not ended after 10 min.
+  The profile carries the `FK_OVERLAP_*` knobs of the join. A recording of one chunk (up to 30 min) is merged by the
+  bands' votes as before, now without the place gate. A config made from the profile before this keeps its own plan.
+
+### Tests
+- test_profiles.py: no localize before the overlap merge, the join mode set.
+
 ## [0.165.0] — fiber-overlap-merge joins the time chunks one to one
 
 ### Changed

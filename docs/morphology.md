@@ -562,8 +562,8 @@ fiber-morpho drift --base <session>-e --group 7 --variant stderiv --tag fc_clust
   `FK_MORPHO_DRIFT_MAX_RMSE`, `_MIN_UNIT_SPIKES`, `_MIN_SPIKES`, `_SCALES`, `_RANGE`; in the
   `cluster-morpho` profile it runs on the sort fiber-overlap-merge has joined across fiber-cluster's time
   chunks (fc_cluster_lowmix_overlap; 0.161.0 -- a chunk's units would anchor each chunk on its own) and
-  feeds `fiber-autosort`.  That profile also localizes fc_cluster_lowmix for `fiber-overlap-merge`'s place
-  gate (0.159.0).
+  feeds `fiber-autosort`.  (From 0.159.0 to 0.165.0 that profile also localized fc_cluster_lowmix, for
+  `fiber-overlap-merge`'s place gate.)
 
 On g7 0316 (the 39-unit reference sort, 12 units used): −5.5 … +5.7 um about the mean over 80 min,
 posterior sd 0.8 um; spikes shuffled in time give a flat trace (sd 0.2 um); a planted drift (20 um

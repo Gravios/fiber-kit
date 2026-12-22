@@ -2403,9 +2403,8 @@ while `FK_CHUNKS` is set.
 
 **In the `cluster-morpho` profile** (0.159.0; time chunks 0.161.0): fiber-cluster sorts 30-min chunks sharing 10
 (`FK_CLUSTER_CHUNK_MIN`, a process per chunk) and writes the record (`FK_CLUSTER_OVERLAP_RECORD 1`),
-fiber-morpho-localize places fc_cluster_lowmix, and `{stage: fiber-overlap-merge, name: overlap, in:
-fc_cluster_lowmix, out: fc_cluster_lowmix_overlap}` joins the chunks, merges and deletes the record
-(`FK_OVERLAP_REMOVE 1`); the drift is measured on the joined sort, and fiber-autosort (with it) and
+and `{stage: fiber-overlap-merge, name: overlap, in: fc_cluster_lowmix, out: fc_cluster_lowmix_overlap}` joins
+the chunks and deletes the record (`FK_OVERLAP_REMOVE 1`; no positions are fitted before it since 0.166.0); the drift is measured on the joined sort, and fiber-autosort (with it) and
 fiber-xcorr-merge (`FK_XCM_COS_THR 0.99`) follow, into fc_cluster_final.
 
 Without chunks, on g7 0316 `-e` (fiber-cluster with that profile's knobs: 39 clusters; 62 recorded clusters of bands 2
