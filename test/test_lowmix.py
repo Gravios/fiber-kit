@@ -93,6 +93,23 @@ def test_decide_keeps_the_core_and_gates_copies_on_refractory():
     assert v3 == ["copy"]
 
 
+def test_a_copys_home_fires_while_it_does():
+    """In a sort made in time chunks every chunk has a cluster of the cell: the group's home is the one of its own
+    chunk, not the best match of the session, which the refractory test cannot judge."""
+    t = np.arange(1000, 2000, 10)
+    spans = {5: (900, 2100), 6: (5000, 9000), 7: (0, 9000), 8: (1700, 4000)}
+    assert lm.concurrent(t, spans) == {5, 7}
+    rng = np.random.default_rng(0)
+    m = rng.normal(size=(NS, NC))
+    tmpl = {5: m + rng.normal(0, 0.2, m.shape), 6: m.copy()}
+    assert lm.best_match(m, tmpl, None, 2)[1] == 6                      # NEGATIVE CONTROL: the session's best match
+    assert lm.best_match(m, {u: tmpl[u] for u in lm.concurrent(t, spans) if u in tmpl}, None, 2)[1] == 5
+    # a group alike a unit of another chunk only is not novel: it stays a unit of its own, not noise
+    v = [x["verdict"] for x in lm.decide([dict(n=500, cos=0.5, refrac="abstain"),
+                                          dict(n=100, cos=0.4, cos_any=0.95, refrac="abstain")])]
+    assert v == ["keep", "new"], v
+
+
 def test_noise_snippets_avoid_spikes():
     rng = np.random.default_rng(2)
     sig = rng.standard_normal((200000, NC)).astype(np.float32)

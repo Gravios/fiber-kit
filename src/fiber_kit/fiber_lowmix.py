@@ -175,6 +175,15 @@ def best_match(m, templates, exclude, max_shift):
     return (float(c[k]), int(keys[k // S]), k % S - int(max_shift))
 
 
+def concurrent(times, spans, share=0.5):
+    """The units of `spans` {unit: (first, last)} that a group firing at `times` can be a copy of: those with at least
+    `share` of the group's spikes between their first and last one.  In a sort made in time chunks (fiber-cluster
+    --chunk-min) a cluster lives in its own chunk, and a cell has one in every chunk, all of nearly one shape: the best match
+    of the whole session is most often another chunk's, which the refractory test cannot judge."""
+    t = np.asarray(times)
+    return {u for u, (a, b) in spans.items() if np.mean((t >= a) & (t <= b)) >= share}
+
+
 def _cross(ta, tb, lo, hi):
     """(a, b) pairs with lo < |t_b - t_a| <= hi; tb sorted."""
     up = np.searchsorted(tb, ta + hi, "right") - np.searchsorted(tb, ta + lo, "right")
@@ -212,8 +221,8 @@ def local_refractory(t_group, t_target, sr, *, refrac_ms=1.5, censor_ms=0.6, bas
 
 
 def decide(groups, *, copy_cos=0.95, novel_cos=0.90, copy_on_abstain=False):
-    """groups: list of dicts with n, cos, target, refrac ('allow'|'abstain'|'veto').  Adds 'verdict':
-    copy | keep | new | novel.  The largest non-copy group keeps the unit (verdict 'keep').  A shape copy
+    """groups: list of dicts with n, cos, target, refrac ('allow'|'abstain'|'veto') and, optionally, cos_any (the
+    best cosine to any unit, the copy's target or not; default cos).  Adds 'verdict': copy | keep | new | novel.  The largest non-copy group keeps the unit (verdict 'keep').  A shape copy
     returns only on a refractory 'allow' (or 'abstain' with copy_on_abstain); otherwise it stays a new unit."""
     ok = ("allow", "abstain") if copy_on_abstain else ("allow",)
     for g in groups:
@@ -224,7 +233,7 @@ def decide(groups, *, copy_cos=0.95, novel_cos=0.90, copy_on_abstain=False):
         core["verdict"] = "keep"
         for g in rest:
             if g is not core:
-                g["verdict"] = "new" if g["cos"] >= novel_cos else "novel"
+                g["verdict"] = "new" if g.get("cos_any", g["cos"]) >= novel_cos else "novel"
     return groups
 
 
@@ -356,7 +365,7 @@ def main(argv=None):
     log(f"[lowmix] noise: {len(noise)} spike-free snippets, whitened dims {Wh.shape[1]}")
 
     units, cnt = np.unique(clu[clu > max(RESERVE)], return_counts=True)
-    tmpl, ptp = {}, {}
+    tmpl, ptp, spans = {}, {}, {}
     for u, n in zip(units, cnt):
         if n < min(a.template_min_n, a.min_n):
             continue
@@ -367,6 +376,8 @@ def main(argv=None):
         ptp[int(u)] = float(np.ptp(t, 0).max())
         if n >= a.template_min_n:
             tmpl[int(u)] = t
+            tu = res[clu == u]
+            spans[int(u)] = (int(tu.min()), int(tu.max()))
     if a.units:
         pick = [int(x) for x in a.units.split(",") if x.strip()]
     else:
@@ -392,12 +403,14 @@ def main(argv=None):
             if m.sum() == 0:
                 continue
             med = np.median(W[m], 0)
-            c, v, sh = best_match(med, tmpl, u, a.max_shift)
+            c_any = best_match(med, tmpl, u, a.max_shift)[0]
+            here = concurrent(res[iu[m]], spans)          # a copy's home fires while it does
+            c, v, sh = best_match(med, {q: tmpl[q] for q in here}, u, a.max_shift)
             verdict = "allow" if a.refrac_ms <= 0 else "abstain"
             if a.refrac_ms > 0 and v is not None and m.sum() >= a.min_group:
                 verdict = local_refractory(res[iu[m]], res[clu == v], SR, refrac_ms=a.refrac_ms,
                                            min_exp=a.refrac_min_exp)["verdict"]
-            groups.append(dict(g=gi, idx=iu[m], n=int(m.sum()), ptp=float(np.ptp(med, 0).max()), cos=c,
+            groups.append(dict(g=gi, idx=iu[m], n=int(m.sum()), ptp=float(np.ptp(med, 0).max()), cos=c, cos_any=c_any,
                                target=v, shift=sh, refrac=verdict))
         small = [g for g in groups if g["n"] < a.min_group]
         big = decide([g for g in groups if g["n"] >= a.min_group], copy_cos=a.copy_cos, novel_cos=a.novel_cos,

@@ -4,6 +4,20 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.169.0] — fiber-lowmix: a copy's home is a unit that fires while it does
+
+### Fixed
+- In a sort made in time chunks every chunk has a cluster of the same cell, and `fiber-lowmix` compared a group with
+  all of them: its best match was mostly another chunk's, where the refractory test has nothing to judge, so the group
+  was never returned and became a unit of its own. A copy's home is now looked for among the units whose first and last
+  spike enclose at least half of the group's. Whether a group is novel is still judged against every unit.
+- On g6 0312 -e (18 chunks, the noise from 12 min of its .fil): 43 groups returned instead of 4, 27 of the 40 that can be
+  told to a cluster of their own unit; the final sort is level (ARI without the three large interneurons 0.744 vs
+  0.751, mean F1 0.567 vs 0.568).
+
+### Tests
+- test_lowmix.py: the home of a copy, NEGATIVE CONTROL: the session's best match is another chunk's.
+
 ## [0.168.0] — time chunks without spikes
 
 ### Fixed
