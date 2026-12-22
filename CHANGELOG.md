@@ -4,6 +4,27 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.165.0] — fiber-overlap-merge joins the time chunks one to one
+
+### Changed
+- `fiber-overlap-merge` on a record of several time chunks no longer merges every voted pair. It joins the
+  clusters of one cell inside each chunk (windowed cosine >= `--join-cos` 0.97, the refractory gate), then gives
+  each piece at most one partner in the next chunk: mutual best by shared spikes (`--link-shared` 20,
+  `--link-cos` 0.85), by cosine alone (`--alone-cos` 0.97), and across one empty chunk (`--gap-cos` 0.97). The gate
+  is not asked of a pair sharing `--link-sure` (0.1) or more of the smaller piece's overlap spikes. The medians
+  are the method's windows (`--wave method`), and positions are not read. `--chunks votes` is the stage as it was;
+  a record without chunks is merged as before. Knobs `FK_OVERLAP_CHUNKS`, `_WAVE`, `_JOIN_COS`, `_LINK_COS`,
+  `_LINK_SHARED`, `_LINK_SURE`, `_ALONE_COS`, `_GAP_COS`.
+- The report of such a run has a row per pair judged with its step, shared spikes, cosine and verdict.
+- On g6 0312 -e (5.9 h, 18 chunks) against the curator's original sort: ARI without the three large interneurons
+  0.661 -> 0.762, mean F1 per unit 0.505 -> 0.573, units at recall and purity >= 0.8 6 -> 7; ARI over all units
+  0.900 -> 0.888. One session.
+
+### Tests
+- test_overlap_merge.py: five steps on three synthetic chunks (joined inside, linked, two cells mixed in one
+  chunk kept apart, a silent chunk bridged, two cells of one waveform kept apart). NEGATIVE CONTROLS: the votes
+  join the mixed cells, `--gap-cos 0`, the refractory gate abstaining.
+
 ## [0.164.0] — fiber-autosort: the refractory period can veto a merge
 
 ### Fixed

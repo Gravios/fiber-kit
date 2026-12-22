@@ -502,6 +502,14 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_OVERLAP_FROM` | `fc_cluster` | `fc_cluster` | — | fc_cluster \| tag \| path (--overlap-from).  The fiber-cluster stage whose record is read (<base>.cluster_overlap.<method>.<g>.<tag>.npz). |
 | `FK_OVERLAP_MISSING` | `error` | `error` | — | error \| skip (--overlap-missing).  No record: stop, or copy the input to the output. |
 | `FK_OVERLAP_REMOVE` | `0` | `0` | — | 0 \| 1 (--remove-overlap).  1 = delete the record once the output is written. |
+| `FK_OVERLAP_CHUNKS` | `join` | `join` | — | join \| votes (--chunks).  A record of several time chunks: join the clusters of one cell inside each chunk, then link chunk to chunk one to one; votes = every candidate pair under the gates below, as without chunks. |
+| `FK_OVERLAP_WAVE` | `method` | `method` | — | method \| raw (--wave).  Chunks: the windows compared, the method's .spk or the raw ones. |
+| `FK_OVERLAP_JOIN_COS` | `0.97` | `0.97` | — | 0.97 \| 0.95-0.98 (--join-cos).  Chunks: cosine to join two clusters of one chunk. |
+| `FK_OVERLAP_LINK_COS` | `0.85` | `0.85` | — | 0.85 \| 0.85-0.9 (--link-cos).  Chunks: cosine to link two pieces that share spikes. |
+| `FK_OVERLAP_LINK_SHARED` | `20` | `20` | — | 20 (--link-shared).  Chunks: fewest shared spikes of such a link. |
+| `FK_OVERLAP_LINK_SURE` | `0.1` | `0.1` | — | 0.1 (--link-sure).  Chunks: share of the smaller piece's overlap spikes above which the refractory gate is not asked (on such pairs it refused 45 right and 8 wrong). |
+| `FK_OVERLAP_ALONE_COS` | `0.97` | `0.97` | — | 0.97 \| 0 = off (--alone-cos).  Chunks: cosine to link without shared spikes. |
+| `FK_OVERLAP_GAP_COS` | `0.97` | `0.97` | — | 0.97 \| 0 = off (--gap-cos).  Chunks: cosine to link across one chunk with nothing in it. |
 | `FK_OVERLAP_MIN_PAIR` | `5` | `5` | — | 5 (--min-pair).  Votes: spikes a recorded cluster holds in each of the two. |
 | `FK_OVERLAP_MIN_SHARE` | `0.1` | `0.1` | — | 0.1 \| 0-0.5 (--min-share).  Votes: smallest share of the smaller of the two. |
 | `FK_OVERLAP_MIN_VOTES` | `20` | `20` | — | 20 (--min-votes).  Candidate: fewest votes over the recorded clusters. |

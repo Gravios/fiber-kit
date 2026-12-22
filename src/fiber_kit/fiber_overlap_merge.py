@@ -10,12 +10,26 @@ which of them the band above had labeled) in <base>.cluster_overlap.<method>.<g>
 after it (fiber-autoclean, fiber-sparse, fiber-lowmix) relabel spikes but keep the rows, so the record
 still applies to their output.
 
-TIME CHUNKS (0.160.0).  With --chunk-min, fiber-cluster sorts each chunk alone and leaves every chunk its
-own clusters; the spikes two neighbouring chunks share are sorted in both, and each takes the label of the
-chunk whose half of the overlap holds it.  The record then also holds each chunk's cluster with spikes in
-such an overlap: its spikes there lie in its own final cluster on its half, and in the neighbour's on the
-other half, so the same votes link a cell's pieces from one chunk to the next.  This stage is where
-the chunks are joined.
+TIME CHUNKS (0.160.0; joined as below since 0.165.0).  With --chunk-min, fiber-cluster sorts each chunk alone
+and leaves every chunk its own clusters; the spikes two neighbouring chunks share are sorted in both, and each
+takes the label of the chunk whose half of the overlap holds it.  The record then also holds each chunk's
+cluster with spikes in such an overlap, so every cluster can be given back the spikes its chunk put in it,
+and a cell's clusters in two neighbouring chunks hold the same ones.  This stage is where the chunks are joined.
+With a record of several chunks (--chunks join) it does so in two steps, and asks neither the votes nor the
+gates further down:
+  1. INSIDE each chunk, the clusters of one cell: the most alike pair first (windowed cosine >= --join-cos), its
+     median taken again after each join, unless the refractory gate refuses the two trains.
+  2. FROM ONE CHUNK TO THE NEXT, one piece to one: mutual best by the spikes both hold (>= --link-shared of them,
+     cosine >= --link-cos; the refractory gate is asked only of a pair sharing under --link-sure of the smaller), then
+     what is left, mutual best by cosine >= --alone-cos where the refractory gate allows it, then a cell with nothing
+     in one chunk, across it at >= --gap-cos.
+One to one is what keeps two cells' chains apart: with every supported pair joined (--chunks votes, as before) one
+wrong link joined two cells over the whole recording.  It asks for step 1 first, or the pieces a cell has in one
+chunk would each start a chain.  The medians are the method's (stderiv) windows where the session has them
+(--wave method): on the raw ones two neighbours look more alike.  No place gate: a position fitted to one chunk's
+spikes scatters as far as the next cell (g6 0312: 15 um would refuse 196 right pairs of 636, and 25 wrong of 81).
+Measured on g6 0312 (18 chunks, 1,245 clusters, against the curator's sort): ARI 0.66 -> 0.76 without the three
+interneurons that hold 94 % of the spikes, 0.90 -> 0.89 with them.
 
 VOTES.  For each recorded cluster, its spikes are counted per cluster of the sort read here (noise 0 and
 1 and the reserved chunk clusters left out).  Two clusters A and B it holds at least --min-pair spikes
@@ -43,6 +57,7 @@ copies its input to its output, so a plan goes on.  Not FK_CHUNKS-aware (those a
 runs, another thing): fiber-pipeline refuses it while FK_CHUNKS is set.
 """
 import argparse
+import heapq
 import os
 import shutil
 import sys
@@ -80,6 +95,10 @@ _KNOBS = {
     "FK_OVERLAP_POSITIONS": ("positions", str), "FK_OVERLAP_POSITIONS_MISSING": ("positions_missing", str),
     "FK_OVERLAP_COS": ("cos", float), "FK_OVERLAP_REFRAC_MS": ("refrac_ms", float),
     "FK_OVERLAP_REFRAC_THR": ("refrac_thr", float), "FK_OVERLAP_REFRAC_MIN_EXP": ("refrac_min_exp", float),
+    "FK_OVERLAP_CHUNKS": ("chunks", str), "FK_OVERLAP_WAVE": ("wave", str),
+    "FK_OVERLAP_JOIN_COS": ("join_cos", float), "FK_OVERLAP_LINK_COS": ("link_cos", float),
+    "FK_OVERLAP_LINK_SHARED": ("link_shared", int), "FK_OVERLAP_LINK_SURE": ("link_sure", float),
+    "FK_OVERLAP_ALONE_COS": ("alone_cos", float), "FK_OVERLAP_GAP_COS": ("gap_cos", float),
     "FK_OVERLAP_REMOVE": ("remove_overlap", int), "FK_OVERLAP_MISSING": ("overlap_missing", str),
 }
 
@@ -222,6 +241,226 @@ def merge(clu, cands, W, res, sr, peak, *, pos=None, max_um=15.0, unplaced="allo
     return groups, out
 
 
+# ── the time chunks: join inside each, then link ─────────────────────────────────────────────────────
+def chunk_views(clu, res, spans, groups, above, kinds):
+    """({cluster: chunk}, {cluster: rows}) of a sort whose clusters are each a time chunk's own.  A cluster's
+    rows are those it holds, and -- from the record -- the spikes of the overlaps that its chunk gave it and
+    the neighbour's label stands for: the chunk's own view, in which two neighbouring clusters of one cell
+    hold the SAME spikes.  A recorded cluster belongs to the cluster of the sort that holds most of its spikes on
+    its chunk's side (the stages between may have cut it); one with none left there is dropped."""
+    clu = np.asarray(clu, np.int64)
+    res = np.asarray(res, np.int64)
+    ends = np.array([s[3] for s in spans], np.int64)
+    core = np.minimum(np.searchsorted(ends, res, side="right"), len(spans) - 1)
+    skip = _skip_labels(clu)
+    o = np.flatnonzero(~skip)
+    o = o[np.argsort(clu[o], kind="stable")]
+    ids, st = np.unique(clu[o], return_index=True)
+    rows = {int(c): np.sort(r) for c, r in zip(ids, np.split(o, st[1:]))} if len(ids) else {}
+    chunk = {c: int(np.bincount(core[r]).argmax()) for c, r in rows.items()}
+    add = {}
+    for g, there, kind in zip(groups, above, kinds):
+        if kind != 1:
+            continue
+        g, there = np.asarray(g, np.int64), np.asarray(there, bool)
+        mine = g[~there & ~skip[g]]                       # `above`: labeled by the neighbour
+        if len(mine) and there.any():
+            k = int(np.bincount(core[mine]).argmax())
+            c, n = np.unique(clu[mine], return_counts=True)
+            ok = np.array([chunk[int(x)] == k for x in c])
+            if ok.any():
+                add.setdefault(int(c[np.argmax(np.where(ok, n, 0))]), []).append(g[there])
+    for c, extra in add.items():
+        rows[c] = np.unique(np.concatenate([rows[c], *extra]))
+    return chunk, rows
+
+
+def _median(W, rows, seed, cap):
+    return fcl.template(W, rows, np.random.default_rng([seed, len(rows), int(rows[0])]), cap)
+
+
+def join_chunk(ids, rows, tmpl, W, res, dur, refrac, *, cos=0.97, wx=(14, 10, 6), thr=0.3, min_exp=5.0,
+               seed=0, cap=800, chunk=0):
+    """The clusters of ONE chunk that are one cell: the most alike pair first, at a windowed cosine of at least
+    `cos`, unless the refractory gate refuses the two trains; the joined cluster's median is taken again before it is
+    compared again.  Returns ([{chunk, members, rows, T}], report rows)."""
+    G = {i: dict(chunk=chunk, members=[c], rows=rows[c], T=tmpl[c]) for i, c in enumerate(ids)}
+    ver = dict.fromkeys(G, 0)
+    heap, out = [], []
+
+    def offer(i, others):
+        others = [j for j in others if j != i]
+        if not others:
+            return
+        c = fl.wcos_row(G[i]["T"], np.array([G[j]["T"] for j in others]), *wx)
+        for j, s in zip(others, c):
+            if s >= cos:
+                a, b = min(i, j), max(i, j)
+                heapq.heappush(heap, (-float(s), a, b, ver[a], ver[b]))
+
+    for i in list(G):
+        offer(i, range(i + 1, len(ids)))
+    while heap:
+        s, i, j, vi, vj = heapq.heappop(heap)
+        if i not in G or j not in G or ver[i] != vi or ver[j] != vj:
+            continue
+        g = fcg.refractory_gate(res[G[i]["rows"]], res[G[j]["rows"]], dur, refrac, thr=thr, min_exp=min_exp)
+        out.append(dict(step="chunk", chunk=chunk, a=min(G[i]["members"]), b=min(G[j]["members"]), shared=0, share=0.0,
+                        cos=-s, refrac=g["verdict"], refrac_ratio=g["ratio"],
+                        result="refractory" if g["verdict"] == "veto" else "joined"))
+        if g["verdict"] == "veto":
+            continue
+        gone = G.pop(j)
+        G[i]["members"] = sorted(G[i]["members"] + gone["members"])
+        G[i]["rows"] = np.sort(np.concatenate([G[i]["rows"], gone["rows"]]))
+        G[i]["T"] = _median(W, G[i]["rows"], seed, cap)
+        ver[i] += 1
+        offer(i, list(G))
+    return list(G.values()), out
+
+
+def _mutual(M):
+    """[(i, j)] where M[i, j] > 0 is the largest of its row and of its column."""
+    if not M.size:
+        return []
+    bi, bj = M.argmax(1), M.argmax(0)
+    return [(i, int(bi[i])) for i in range(len(M)) if M[i, bi[i]] > 0 and bj[bi[i]] == i]
+
+
+def link_chunks(pieces, spans, res, refrac, *, cos=0.85, min_shared=20, sure=0.1, cos_alone=0.97, gap_cos=0.97,
+                wx=(14, 10, 6), thr=0.3, min_exp=5.0):
+    """Link the pieces of neighbouring chunks (join_chunk's, every chunk's in one list), each to at most ONE before and
+    one after it, so a chain never holds two pieces of a chunk:
+      shared  mutual best by the spikes both hold (>= min_shared, cosine >= cos).  The refractory gate, on the
+              overlap's spikes that they do not share, may refuse a pair that shares under `sure` of the smaller; above
+              that it is not asked: a bursting cell, or a piece with a few foreign spikes, fails it (g6 0312: it refused
+              45 right pairs and 8 wrong ones);
+      alone   what is left, mutual best by cosine >= cos_alone, the gate asked (0 = off);
+      gap     a piece that ends in chunk k and one that begins in k + 2, both with nothing in k + 1: mutual best at
+              >= gap_cos (0 = off).
+    The checks come before the best is picked, so a refused best leaves the next one its chance.  Returns (chains
+    [lists of piece numbers, in time], report rows)."""
+    by = {}
+    for i, p in enumerate(pieces):
+        by.setdefault(p["chunk"], []).append(i)
+    after, before, out = {}, {}, []
+
+    def report(step, i, j, n, share, c, g):
+        out.append(dict(step=step, chunk=pieces[i]["chunk"], a=min(pieces[i]["members"]), b=min(pieces[j]["members"]),
+                        shared=n, share=share, cos=c, refrac=g["verdict"], refrac_ratio=g["ratio"], result=""))
+        return out[-1]
+
+    def take(step, i, j, row):
+        after[i], before[j] = j, i
+        row["result"] = "linked"
+
+    def cosines(A, B):
+        return fl.wcos_cross(np.array([pieces[i]["T"] for i in A]), np.array([pieces[j]["T"] for j in B]), *wx)
+
+    none = dict(verdict="", ratio=float("nan"))
+    for k in range(len(spans) - 1):
+        A, B = by.get(k, []), by.get(k + 1, [])
+        if not A or not B:
+            continue
+        lo, hi = spans[k + 1][0], spans[k][1]
+        both = {i: (lambda r: r[(res[r] >= lo) & (res[r] < hi)])(pieces[i]["rows"]) for i in A + B}
+        C = cosines(A, B)
+        S, L, rep = np.zeros(C.shape), np.zeros(C.shape), {}
+        floor = min(cos, cos_alone) if cos_alone > 0 else cos
+        for x, y in zip(*np.nonzero(floor <= C)):
+            ra, rb = both[A[x]], both[B[y]]
+            n = len(np.intersect1d(ra, rb, assume_unique=True))
+            share = n / max(1, min(len(ra), len(rb)))
+            g = none
+            if len(ra) and len(rb):                       # a shared spike is one spike, not a coincidence
+                exp = fcg.expected_coincidences(len(ra), len(rb), hi - lo, refrac)
+                obs = fcg.cross_coincidences(res[ra], res[rb], refrac) - n
+                g = dict(ratio=obs / exp if exp > 0 else float("nan"),
+                         verdict="abstain" if exp < min_exp else "veto" if obs > thr * exp else "allow")
+            by_shared = n >= min_shared and C[x, y] >= cos
+            alone = cos_alone > 0 and C[x, y] >= cos_alone
+            if not (by_shared or alone):
+                continue
+            row = rep[x, y] = report("shared" if by_shared else "alone", A[x], B[y], n, share, float(C[x, y]), g)
+            if g["verdict"] == "veto" and not (by_shared and share >= sure):
+                row["result"] = "refractory"
+                continue
+            if by_shared:
+                S[x, y] = n
+            if alone:
+                L[x, y] = C[x, y]
+        for x, y in _mutual(S):
+            take("shared", A[x], B[y], rep[x, y])
+        for x, i in enumerate(A):
+            if i in after:
+                L[x] = 0
+        for y, j in enumerate(B):
+            if j in before:
+                L[:, y] = 0
+        for x, y in _mutual(L):
+            rep[x, y]["step"] = "alone"
+            take("alone", A[x], B[y], rep[x, y])
+    if gap_cos > 0:
+        for k in range(len(spans) - 2):
+            A = [i for i in by.get(k, []) if i not in after]
+            B = [j for j in by.get(k + 2, []) if j not in before]
+            if not A or not B:
+                continue
+            C = cosines(A, B)
+            for x, y in _mutual(np.where(gap_cos <= C, C, 0)):
+                take("gap", A[x], B[y], report("gap", A[x], B[y], 0, 0.0, float(C[x, y]), none))
+    for r in out:
+        r["result"] = r["result"] or "not the best"
+    chains = []
+    for i in range(len(pieces)):
+        if i not in before:
+            c = [i]
+            while c[-1] in after:
+                c.append(after[c[-1]])
+            chains.append(c)
+    return chains, out
+
+
+def merge_chunks(clu, W, res, sr, peak, spans, groups, above, kinds, *, join_cos=0.97, link_cos=0.85, link_shared=20,
+                 link_sure=0.1, alone_cos=0.97, gap_cos=0.97, window_ms=0.3, shift=6, refrac_ms=2.0, refrac_thr=0.3,
+                 refrac_min_exp=5.0, seed=0, cap=800):
+    """The chunks of a sort joined: join_chunk in every chunk, then link_chunks (module docstring).  W: the
+    windows the medians are taken on.  Returns (groups [sorted member lists, every cluster], report rows)."""
+    clu = np.asarray(clu, np.int64)
+    res = np.asarray(res, np.int64)
+    wx = (int(peak), max(1, int(round(float(window_ms) * float(sr) / 1000.0))), int(shift))
+    refrac = fcg.refrac_samples(refrac_ms, sr)
+    chunk, rows = chunk_views(clu, res, spans, groups, above, kinds)
+    tmpl = {c: _median(W, r, seed, cap) for c, r in rows.items()}
+    pieces, rep = [], []
+    for k in range(len(spans)):
+        ids = sorted(c for c in rows if chunk[c] == k)
+        if ids:
+            p, r = join_chunk(ids, rows, tmpl, W, res, float(spans[k][1] - spans[k][0]), refrac, cos=join_cos, wx=wx,
+                              thr=refrac_thr, min_exp=refrac_min_exp, seed=seed, cap=cap, chunk=k)
+            pieces += p
+            rep += r
+    chains, r = link_chunks(pieces, spans, res, refrac, cos=link_cos, min_shared=link_shared, sure=link_sure,
+                            cos_alone=alone_cos, gap_cos=gap_cos, wx=wx, thr=refrac_thr, min_exp=refrac_min_exp)
+    out = [sorted(c for i in ch for c in pieces[i]["members"]) for ch in chains]
+    out += [[int(c)] for c in np.unique(clu[_skip_labels(clu)])]
+    return sorted(out), rep + r
+
+
+def write_link_report(path, rows, clu, stage_from):
+    """The report of merge_chunks: a row per pair judged, by step, with what it had and what was done."""
+    ids, cnt = np.unique(np.asarray(clu, np.int64), return_counts=True)
+    n = dict(zip(ids.tolist(), cnt.tolist()))
+    with nio.atomic_write(path, "w") as fh:
+        fh.write(f"# fiber-overlap-merge: the time chunks of .{stage_from} joined.  step chunk = two clusters of one chunk; "
+                 "shared, alone, gap = a chunk's piece and the next one's (a, b: a piece's smallest cluster)\n")
+        fh.write("step\tchunk\ta\tb\tspikes_a\tspikes_b\tshared\tshare\tcos\trefrac\trefrac_ratio\tresult\n")
+        for r in rows:
+            fh.write(f"{r['step']}\t{r['chunk']}\t{r['a']}\t{r['b']}\t{n.get(r['a'], 0)}\t{n.get(r['b'], 0)}\t{r['shared']}\t"
+                     f"{r['share']:.3f}\t{r['cos']:.4f}\t{r['refrac']}\t{r['refrac_ratio']:.3g}\t{r['result']}\n")
+    return path
+
+
 def write_report(path, rows, clu, stage_from):
     ids, cnt = np.unique(np.asarray(clu, np.int64), return_counts=True)
     n = dict(zip(ids.tolist(), cnt.tolist()))
@@ -270,6 +509,18 @@ def build_parser(gcfg=None):
     ap.add_argument("--refrac-ms", type=float, default=2.0, help="refractory: period, ms")
     ap.add_argument("--refrac-thr", type=float, default=0.3, help="refractory: largest observed/expected ratio")
     ap.add_argument("--refrac-min-exp", type=float, default=5.0, help="refractory: fewest expected coincidences to judge")
+    ap.add_argument("--chunks", default="join", choices=("join", "votes"),
+                    help="a record of several time chunks: join = inside each chunk, then link one to one; "
+                         "votes = every candidate pair, as without chunks")
+    ap.add_argument("--wave", default="method", choices=("method", "raw"),
+                    help="chunks: the windows compared, the method's .spk (raw when there is none) or the raw ones")
+    ap.add_argument("--join-cos", type=float, default=0.97, help="chunks: cosine to join two clusters of one chunk")
+    ap.add_argument("--link-cos", type=float, default=0.85, help="chunks: cosine to link two pieces that share spikes")
+    ap.add_argument("--link-shared", type=int, default=20, help="chunks: fewest shared spikes of such a link")
+    ap.add_argument("--link-sure", type=float, default=0.1,
+                    help="chunks: share of the smaller piece's overlap spikes above which the refractory gate is not asked")
+    ap.add_argument("--alone-cos", type=float, default=0.97, help="chunks: cosine to link without shared spikes (0 = off)")
+    ap.add_argument("--gap-cos", type=float, default=0.97, help="chunks: cosine to link across one empty chunk (0 = off)")
     ap.add_argument("--seed", type=int, default=0)
     gcfg = cfgmod.load_global_config() if gcfg is None else gcfg
     for name, (dest, typ) in _KNOBS.items():
@@ -294,7 +545,10 @@ def main(argv=None):
                            (a.min_votes >= 1, "--min-votes >= 1"), (a.min_frac >= 0, "--min-frac >= 0"),
                            (a.max_um > 0 and a.max_rmse > 0, "--max-um and --max-rmse above 0"),
                            (-1 <= a.cos <= 1, "-1 <= --cos <= 1"), (a.window_ms > 0 and a.shift >= 0,
-                                                                     "--window-ms above 0, --shift >= 0"))
+                                                                     "--window-ms above 0, --shift >= 0"),
+                           (all(-1 <= c <= 1 for c in (a.join_cos, a.link_cos, a.alone_cos, a.gap_cos)),
+                            "--join-cos, --link-cos, --alone-cos and --gap-cos from -1 to 1"),
+                           (a.link_shared >= 1 and a.link_sure >= 0, "--link-shared >= 1, --link-sure >= 0"))
            if not ok]
     if bad:
         raise SystemExit(f"{PROG}: " + "; ".join(bad))
@@ -320,7 +574,7 @@ def main(argv=None):
         log(f"[overlap] {msg}: .{tag} copied to .{out} (--overlap-missing skip)")
         return 0
     try:
-        groups, _above, _band, _target, meta = fcl.read_overlap(op, n=len(clu))
+        groups, above, _band, _target, meta = fcl.read_overlap(op, n=len(clu))
         kinds = fcl.read_overlap_kinds(op)
     except ValueError as e:
         raise SystemExit(f"{PROG}: {e}") from None
@@ -339,37 +593,58 @@ def main(argv=None):
     if not (len(W) == len(res) == len(clu)):
         raise SystemExit(f"{PROG}: .clu {len(clu):,}, {os.path.basename(rs.path)} {len(W):,} and .res {len(res):,} "
                          "rows: not one sort")
-    pos = None
-    pp = a.positions if (os.sep in a.positions) else \
-        nio.session_path(a.base, "fk-cpos", a.elec, variant=m, tag=a.positions or tag)
-    if os.path.exists(pp):
-        try:
-            pos = places(mcl.read_cpos(pp), a.max_rmse)
-        except mcl.MorphoCluError as e:
-            raise SystemExit(f"{PROG}: {e}") from None
-        log(f"[overlap] places: {len(pos)} clusters of {os.path.basename(pp)} (rmse <= {a.max_rmse:g})")
-    elif a.positions_missing == "skip":
-        log(f"[overlap] no positions {os.path.basename(pp)}: merging without the place gate (--positions-missing skip)")
+    spans = [tuple(int(v) for v in c) for c in meta.get("chunks", [])]
+    chunked = a.chunks == "join" and len(spans) > 1
+    if chunked:
+        mp = nio.method_spk_path(a.base, a.elec, m)[0] if a.wave == "method" else None
+        Wc = W if mp is None else nio.open_spk_file(mp, nsamp, nchan)
+        if len(Wc) != len(clu):
+            raise SystemExit(f"{PROG}: {os.path.basename(mp)} holds {len(Wc):,} spikes, the sort {len(clu):,}")
+        grp, rows = merge_chunks(clu, Wc, res, float(sr), int(peak), spans, groups, above, kinds,
+                                 join_cos=a.join_cos,
+                                 link_cos=a.link_cos, link_shared=a.link_shared, link_sure=a.link_sure,
+                                 alone_cos=a.alone_cos, gap_cos=a.gap_cos, window_ms=a.window_ms, shift=a.shift,
+                                 refrac_ms=a.refrac_ms, refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp,
+                                 seed=a.seed)
+        done = {s: sum(r["step"] == s and r["result"] in ("joined", "linked") for r in rows)
+                for s in ("chunk", "shared", "alone", "gap")}
+        log(f"[overlap] {os.path.basename(cp)}: {len(clu):,} spikes in {len(spans)} time chunks (.{meta.get('stage', '?')}), "
+            f"compared on the {'raw' if mp is None else m} windows | joined inside a chunk {done['chunk']}, linked to the "
+            f"next chunk by shared spikes {done['shared']}, by shape alone {done['alone']}, across an empty chunk "
+            f"{done['gap']} | refused by the refractory gate {sum(r['result'] == 'refractory' for r in rows)} | "
+            f"{int((np.unique(clu) > 1).sum())} clusters -> {sum(g[0] > 1 for g in grp)}")
     else:
-        raise SystemExit(f"{PROG}: no positions {pp} (fiber-morpho-localize writes it; --positions-missing skip "
-                         "merges without)")
-    vote = votes(clu, groups, a.min_pair, a.min_share, kinds)
-    cands = candidates(clu, vote, a.min_votes, a.min_frac)
-    nch = int((kinds == 1).sum())
-    log(f"[overlap] {os.path.basename(cp)}: {len(clu):,} spikes; {len(groups) - nch:,} recorded clusters of the bands below"
-        + (f" and {nch:,} of the time chunks ({len(meta.get('chunks', []))} chunks)" if nch else "")
-        + f" (.{meta.get('stage', '?')}) vote for {len(vote):,} pairs, {len(cands)} candidates "
-        f"(>= {a.min_votes} votes, >= {a.min_frac:g} of the smaller)")
-    grp, rows = merge(clu, cands, W, res, float(sr), int(peak), pos=pos, max_um=a.max_um, unplaced=a.unplaced,
-                      cos=a.cos, window_ms=a.window_ms, shift=a.shift, refrac_ms=a.refrac_ms,
-                      refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp, seed=a.seed, log=log)
-    why = {}
-    for r in rows:
-        k = "merged" if r["result"].startswith("merged") else r["result"]
-        why[k] = why.get(k, 0) + 1
-    multi = [g for g in grp if len(g) > 1]
-    log(f"[overlap] {why.get('merged', 0)} merges: {len(multi)} groups of {sum(len(g) for g in multi)} clusters | "
-        f"stopped by place {why.get('place', 0)}, shape {why.get('shape', 0)}, refractory {why.get('refractory', 0)}")
+        pos = None
+        pp = a.positions if (os.sep in a.positions) else \
+            nio.session_path(a.base, "fk-cpos", a.elec, variant=m, tag=a.positions or tag)
+        if os.path.exists(pp):
+            try:
+                pos = places(mcl.read_cpos(pp), a.max_rmse)
+            except mcl.MorphoCluError as e:
+                raise SystemExit(f"{PROG}: {e}") from None
+            log(f"[overlap] places: {len(pos)} clusters of {os.path.basename(pp)} (rmse <= {a.max_rmse:g})")
+        elif a.positions_missing == "skip":
+            log(f"[overlap] no positions {os.path.basename(pp)}: merging without the place gate (--positions-missing skip)")
+        else:
+            raise SystemExit(f"{PROG}: no positions {pp} (fiber-morpho-localize writes it; --positions-missing skip "
+                             "merges without)")
+        vote = votes(clu, groups, a.min_pair, a.min_share, kinds)
+        cands = candidates(clu, vote, a.min_votes, a.min_frac)
+        nch = int((kinds == 1).sum())
+        log(f"[overlap] {os.path.basename(cp)}: {len(clu):,} spikes; {len(groups) - nch:,} recorded clusters of the bands below"
+            + (f" and {nch:,} of the time chunks ({len(meta.get('chunks', []))} chunks)" if nch else "")
+            + f" (.{meta.get('stage', '?')}) vote for {len(vote):,} pairs, {len(cands)} candidates "
+            f"(>= {a.min_votes} votes, >= {a.min_frac:g} of the smaller)")
+        grp, rows = merge(clu, cands, W, res, float(sr), int(peak), pos=pos, max_um=a.max_um, unplaced=a.unplaced,
+                          cos=a.cos, window_ms=a.window_ms, shift=a.shift, refrac_ms=a.refrac_ms,
+                          refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp, seed=a.seed, log=log)
+        why = {}
+        for r in rows:
+            k = "merged" if r["result"].startswith("merged") else r["result"]
+            why[k] = why.get(k, 0) + 1
+        multi = [g for g in grp if len(g) > 1]
+        log(f"[overlap] {why.get('merged', 0)} merges: {len(multi)} groups of {sum(len(g) for g in multi)} clusters | "
+            f"stopped by place {why.get('place', 0)}, shape {why.get('shape', 0)}, refractory {why.get('refractory', 0)}")
     new = fas.relabel(clu, grp)
     pc, ppth = trio[1], trio[2]
     old_clc = np.asarray(nio.read_clu_file(pc)[1], np.int64) if os.path.exists(pc) and os.path.exists(ppth) else None
@@ -379,10 +654,11 @@ def main(argv=None):
     path = nio.write_clu(a.base, a.elec, new, variant=m, tag=out)
     nio.write_clu_file(trio[4], clc)
     nio.write_clu_file(trio[5], clp)
-    for r_ in rows:
-        r_["chunk_votes"] = vote[(r_["a"], r_["b"])][2]
-    rep = write_report(nio.session_path(a.base, "overlap_merge", a.elec, variant=m, tag=out) + ".tsv", rows, clu,
-                       meta.get("stage", "?"))
+    if not chunked:
+        for r_ in rows:
+            r_["chunk_votes"] = vote[(r_["a"], r_["b"])][2]
+    rep = (write_link_report if chunked else write_report)(
+        nio.session_path(a.base, "overlap_merge", a.elec, variant=m, tag=out) + ".tsv", rows, clu, meta.get("stage", "?"))
     log(f"[overlap] wrote {os.path.basename(path)} (+ .clc/.clp: "
         f"{'the sort children kept' if old_clc is not None else 'a child per original cluster'}) and {os.path.basename(rep)}")
     if a.remove_overlap:

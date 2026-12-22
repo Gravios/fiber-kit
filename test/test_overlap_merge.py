@@ -10,6 +10,15 @@ THE MERGE (functions, on synthetic clusters with known cells):
       two dense cells of one shape, one place (8, 9)      refractory (--refrac-min-exp huge: merged)
   * a group takes its smallest id; candidates come best supported first.
 
+THE TIME CHUNKS (merge_chunks, on three chunks sharing a minute with neighbouring ones, five cells, clusters known):
+  * chunk_views gives a cluster the overlap's spikes its chunk put in it, whichever label they carry;
+  * cell A in two clusters of chunk 0, one in 1 and 2      joined inside the chunk, then linked
+  * cells B and C, whose spikes one cluster of chunk 1 mixes: the chain of the larger share only
+        NEGATIVE CONTROL: the votes join B, C and the mixed cluster into one
+  * cell D silent in chunk 1                               linked across it (--gap-cos 0: two)
+  * cells E and F of one waveform, dense, in every chunk   kept apart by the refractory gate inside a chunk
+        NEGATIVE CONTROL: with the gate abstaining they are one.
+
 THE STAGE (fiber-overlap-merge on a session written here): the .clu merges 2 and 3 only, the .clc kept
 and the .clp under the new ids, a report row per candidate; --remove-overlap 1 deletes the record;
 without one, --overlap-missing skip copies the input and the default stops the stage.
@@ -127,6 +136,80 @@ def the_merge():
     return W, T, L, groups, pos
 
 
+def chunk_session(rng):
+    """W, res, clu, spans, groups, above and kinds (docstring, THE TIME CHUNKS)."""
+    m = 60 * SR
+    spans = [(0, 5 * m, 0, 4 * m + m // 2), (4 * m, 9 * m, 4 * m + m // 2, 8 * m + m // 2),
+             (8 * m, 13 * m, 8 * m + m // 2, 13 * m)]
+    dur = 13 * m
+    shapes = dict(A=(40, 400, 1.0), B=(70, 420, 1.0), C=(82, 420, 1.0), D=(110, 400, 1.5), E=(20, 380, 0.7), F=(20, 380, 0.7))
+    n = dict(A=2400, B=1500, C=900, D=1200, E=9000, F=9000)
+    W, T, cell = [], [], []
+    for c in "ABCDEF":
+        t = tc.train(rng, n[c], dur, int(0.003 * SR))
+        if c == "D":
+            t = t[(t < 4 * m) | (t >= 9 * m)]
+        W.append(tc.template(*shapes[c])[None] * np.exp(rng.normal(0, 0.1, len(t)))[:, None, None]
+                 + rng.normal(0, 10.0, (len(t), NS, NC)))
+        T.append(t); cell.append(np.full(len(t), c))
+    T = np.concatenate(T); o = np.argsort(T, kind="stable")
+    W, T, cell = np.concatenate(W)[o], T[o], np.concatenate(cell)[o]
+    half = rng.random(len(T)) < 0.5
+    own = []
+    for k in range(3):                                   # what each chunk's sort says of every spike of its span
+        lab = np.zeros(len(T), np.int64)
+        for j, c in enumerate("ABCDEF"):
+            lab[cell == c] = 10 * (k + 1) + j
+        if k == 0:
+            lab[(cell == "A") & half] = 19
+        if k == 1:
+            lab[cell == "C"] = 21                        # chunk 1 mixes B and C, B the larger share
+        own.append(lab)
+    core = np.searchsorted([s[3] for s in spans], T, side="right")
+    clu = np.choose(core, own)
+    groups, above = [], []
+    for k, (lo, hi, _a, _b) in enumerate(spans):
+        inside = (lo <= T) & (hi > T)
+        shared = inside & (((spans[k + 1][0] <= T) if k < 2 else False) | ((spans[k - 1][1] > T) if k else False))
+        for q in np.unique(own[k][shared]):
+            groups.append(np.flatnonzero(shared & np.equal(own[k], q)))
+            above.append(core[groups[-1]] != k)
+    return W.astype(np.float32), T, clu, spans, groups, above, np.ones(len(groups), np.int64)
+
+
+def the_chunks():
+    W, T, clu, spans, groups, above, kinds = chunk_session(np.random.default_rng(3))
+    chunk, rows = om.chunk_views(clu, T, spans, groups, above, kinds)
+    t = T[rows[24]]                                      # cell E's cluster of chunk 1
+    check("chunk_views: a cluster of chunk 1 holds spikes from the whole of its chunk's span, overlaps included",
+          chunk[24] == 1 and t.min() < spans[1][2] - 50 * 32 and t.max() > spans[1][3] + 50 * 32
+          and t.min() >= spans[1][0] and t.max() < spans[1][1])
+    check("chunk_views: cell E's clusters of two neighbouring chunks hold the same spikes in the overlap",
+          np.array_equal(*[r[(T[r] >= spans[1][0]) & (T[r] < spans[0][1])] for r in (rows[14], rows[24])]))
+
+    def run(**kw):
+        g, rep = om.merge_chunks(clu, W, T, SR, PEAK, spans, groups, above, kinds, **kw)
+        return {c: tuple(x) for x in g for c in x}, rep
+    at, rep = run()
+    print("      " + "; ".join("+".join(map(str, x)) for x in sorted(set(at.values()))))
+    check("cell A: its two clusters of chunk 0 joined, then linked over the three chunks", at[10] == (10, 19, 20, 30))
+    check("cells B and C, mixed in chunk 1: the mixed cluster goes to B, C stays apart",
+          at[11] == (11, 21, 31) and 11 not in at[12] and 21 not in at[12])
+    check("cell D, silent in chunk 1: linked across it", at[13] == (13, 33))
+    check("cells E and F, one waveform: two chains, never one", len({at[14], at[15]}) == 2 and not set(at[14]) & set(at[15]))
+    check("a chain holds one piece of a chunk: no group has two clusters of a chunk but those joined inside it",
+          all(len({chunk[c] for c in x}) == len(x) or 10 in x for x in set(at.values())))
+    check("the report says at which step each pair was joined, and what refused E and F",
+          {r["step"] for r in rep if r["result"] in ("joined", "linked")} >= {"chunk", "shared", "gap"}
+          and any(r["step"] == "chunk" and r["result"] == "refractory" for r in rep))
+    v = om.votes(clu, groups, kinds=kinds)
+    g, _ = om.merge(clu, om.candidates(clu, v), W, T, SR, PEAK, cos=0.85)
+    check("NEGATIVE CONTROL: the votes join B, C and the mixed cluster into one", any({11, 12, 21} <= set(x) for x in g))
+    check("NEGATIVE CONTROL: --gap-cos 0 leaves cell D in two", run(gap_cos=0.0)[0][13] == (13,))
+    at2, _ = run(refrac_min_exp=1e12)
+    check("NEGATIVE CONTROL: with the refractory gate abstaining E and F are one", at2[14] == at2[15])
+
+
 def write_cpos(path, pos, rmse=0.03):
     with open(path, "w") as fh:
         fh.write("# positions fitted by fiber-morpho localize\n")
@@ -187,6 +270,8 @@ def the_stage(W, T, L, groups, pos):
 def main():
     print("the merge")
     W, T, L, groups, pos = the_merge()
+    print("the time chunks")
+    the_chunks()
     print("the stage")
     the_stage(W, T, L, groups, pos)
     print(f"test_overlap_merge: {'PASS' if not fails else 'FAIL'} ({fails} failed)")

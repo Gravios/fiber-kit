@@ -2350,9 +2350,37 @@ least `--min-share` of the two, get min(count) votes from it.  A pair whose vote
 `--min-frac` of the smaller cluster's spikes is a candidate.
 
 **Time chunks** (0.160.0): after `fiber-cluster --chunk-min`, the record also holds each chunk's cluster with
-spikes in an overlap with a neighbour.  Those spikes lie in its own cluster on its half of the overlap and
-in the neighbour's clusters on the other half, so the same votes join a cell's pieces from chunk to chunk:
-this stage is where the chunks are joined.  The report's `chunk_votes` column is the chunk overlaps' share.
+spikes in an overlap with a neighbour, so a cell's clusters in two neighbouring chunks can each be given back the
+spikes their chunk put in them, and hold the same ones.  This stage is where the chunks are joined.  With a
+record of several chunks (`--chunks join`, the default since 0.165.0) the votes and gates below are not used:
+
+1. **Inside each chunk** the clusters of one cell are joined, the most alike pair first (windowed cosine at least
+   `--join-cos`), the median taken again after each join, unless the refractory gate refuses the two trains.
+2. **From one chunk to the next** each piece gets at most one partner before and one after it, in three passes:
+   mutual best by shared spikes (at least `--link-shared`, cosine at least `--link-cos`); of what is left, mutual best by
+   cosine at least `--alone-cos`; and across one chunk where the cell has nothing, at `--gap-cos`.  The refractory gate
+   is asked on the overlap's spikes, for every pair but those sharing `--link-sure` or more of the smaller
+   piece's: there it refused 45 right pairs and 8 wrong ones (cells that burst within 2 ms, pieces with a few foreign
+   spikes).
+
+The order follows the rest of fiber-kit: fiber-anchor-link checks before it picks a mutual best and never gives a
+cell two pieces of a chunk, and joining inside the chunks before linking them was the better order on g6 0316 too.
+The medians are the method's (stderiv) windows (`--wave method`; raw when there is no such `.spk`).  There is no
+place gate: positions fitted to one chunk's spikes scatter as far as the next cell (g6 0312: 15 um would
+refuse 196 of 636 right pairs and 25 of 81 wrong ones).  The report then has a row per pair judged: the step
+(`chunk`, `shared`, `alone`, `gap`), the shared spikes, cosine, refractory verdict and what was done.
+`--chunks votes` joins chunks as before 0.165.0: every candidate pair, a cluster to several of the next chunk's,
+so that one wrong link joins two cells for good; the report's `chunk_votes` column is the chunk overlaps' share.
+
+On g6 0312 `-e` (5.9 h, 18 chunks, 1,245 clusters of 4 bands) against the curator's original sort, 8 s:
+
+| | ARI | ARI without the 3 large interneurons | mean best F1 per unit | units at recall and purity >= 0.8 |
+|---|---|---|---|---|
+| `--chunks votes` | 0.900 | 0.661 | 0.505 | 6 |
+| `--chunks join` | 0.888 | 0.762 | 0.573 | 7 |
+| joined by the curator's sort (the ceiling) | 0.910 | 0.805 | 0.688 | 10 |
+
+`--join-cos` 0.95-0.98 and `--link-cos` 0.85-0.9 stay within 0.01 of these.
 
 **Gates.**  Candidates are merged best supported first, each into the group the earlier merges made, when
   * PLACE: the candidate's two clusters lie within `--max-um` (depth, lateral, in-plane offset of
@@ -2380,7 +2408,7 @@ fc_cluster_lowmix, out: fc_cluster_lowmix_overlap}` joins the chunks, merges and
 (`FK_OVERLAP_REMOVE 1`); the drift is measured on the joined sort, and fiber-autosort (with it) and
 fiber-xcorr-merge (`FK_XCM_COS_THR 0.99`) follow, into fc_cluster_final.
 
-On g7 0316 `-e` (fiber-cluster with that profile's knobs: 39 clusters; 62 recorded clusters of bands 2
+Without chunks, on g7 0316 `-e` (fiber-cluster with that profile's knobs: 39 clusters; 62 recorded clusters of bands 2
 and 3): 150 voted pairs, 21 candidates.  With the positions, 1 merge -- 2 + 25 (106,571 + 13,567 spikes,
 5 um apart, cosine 0.972), one unit in the curator's sort of that session -- 10 candidates stopped by the
 place gate, among them 8 + 38 at 43 um (two units in the curator's sort; cosine 0.958, so the shape gate
@@ -2412,6 +2440,14 @@ Positional: `base`, `elec`
 | `--refrac-ms` | `2.0` | refractory: period, ms [FK_OVERLAP_REFRAC_MS; default 2.0] |
 | `--refrac-thr` | `0.3` | refractory: largest observed/expected ratio [FK_OVERLAP_REFRAC_THR; default 0.3] |
 | `--refrac-min-exp` | `5.0` | refractory: fewest expected coincidences to judge [FK_OVERLAP_REFRAC_MIN_EXP; default 5.0] |
+| `--chunks` | `join` | a record of several time chunks: join = inside each chunk, then link one to one; votes = every candidate pair, as without chunks [FK_OVERLAP_CHUNKS; default 'join'] — choices: `join`, `votes` |
+| `--wave` | `method` | chunks: the windows compared, the method's .spk (raw when there is none) or the raw ones [FK_OVERLAP_WAVE; default 'method'] — choices: `method`, `raw` |
+| `--join-cos` | `0.97` | chunks: cosine to join two clusters of one chunk [FK_OVERLAP_JOIN_COS; default 0.97] |
+| `--link-cos` | `0.85` | chunks: cosine to link two pieces that share spikes [FK_OVERLAP_LINK_COS; default 0.85] |
+| `--link-shared` | `20` | chunks: fewest shared spikes of such a link [FK_OVERLAP_LINK_SHARED; default 20] |
+| `--link-sure` | `0.1` | chunks: share of the smaller piece's overlap spikes above which the refractory gate is not asked [FK_OVERLAP_LINK_SURE; default 0.1] |
+| `--alone-cos` | `0.97` | chunks: cosine to link without shared spikes (0 = off) [FK_OVERLAP_ALONE_COS; default 0.97] |
+| `--gap-cos` | `0.97` | chunks: cosine to link across one empty chunk (0 = off) [FK_OVERLAP_GAP_COS; default 0.97] |
 | `--seed` | `0` |  |
 ### `fiber-spkc`
 

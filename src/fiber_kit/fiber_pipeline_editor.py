@@ -207,8 +207,13 @@ CATALOG = {
         _p("min-n", "int", 10, "smallest cluster compared"),
         _p("jobs", "int", 0, "processes for the first realignment (0 = one per core)"),
         _p("drift", "str", "", "a fiber-morpho drift table, or the tag of the sort it was measured on (empty = none)")]),
-    "fiber-overlap-merge": dict(input=True, tags=["in", "out"], params=[  # fiber-cluster's band overlaps; not in `all`
+    "fiber-overlap-merge": dict(input=True, tags=["in", "out"], params=[  # fiber-cluster's chunks and band overlaps; not in `all`
         _p("overlap-from", "str", "fc_cluster", "the fiber-cluster stage whose band-overlap record is read"),
+        _p("chunks", "str", "join", "time chunks: join (inside each, then one to one) | votes"),
+        _p("join-cos", "float", 0.97, "chunks: cosine to join two clusters of one chunk"),
+        _p("link-cos", "float", 0.85, "chunks: cosine to link two pieces that share spikes"),
+        _p("alone-cos", "float", 0.97, "chunks: cosine to link without shared spikes (0 = off)"),
+        _p("gap-cos", "float", 0.97, "chunks: cosine to link across one empty chunk (0 = off)"),
         _p("min-votes", "int", 20, "candidate: fewest votes over the recorded clusters"),
         _p("min-frac", "float", 0.05, "candidate: votes over the smaller cluster's spikes"),
         _p("max-um", "float", 15.0, "place: largest distance of two members, um"),
