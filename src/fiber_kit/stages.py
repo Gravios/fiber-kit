@@ -113,9 +113,9 @@ STAGES = (
           "greedily while they agree on the deepest channels; another channel that differs vetoes -> .<in>_autosort "
           "(+ .clc/.clp)"),
     Stage("fiber-overlap-merge", "fiber_overlap_merge", "post",
-          "the clusters fiber-cluster's lower bands kept together (its band-overlap record, --overlap-record 1) "
-          "merged where they sit at one place, have one shape and no refractory conflict -> .<in>_overlap "
-          "(+ .clc/.clp)"),
+          "fiber-cluster's time chunks joined (inside each, then one to one by the spikes both hold); without chunks, "
+          "the clusters its lower bands kept together merged where they sit at one place, have one shape and no "
+          "refractory conflict -> .<in>_overlap (+ .clc/.clp)"),
     Stage("fiber-recluster", "fiber_recluster", "post",
           "Klusters' Recluster Against References per cluster, in rounds: pooled with random overlapping good "
           "clusters (unchanged by the sort), the new clusters checked by a windowed waveform xcorr and folded -> .<in>_recluster"),

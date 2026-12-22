@@ -10,6 +10,9 @@ overwrite (2026-12-12).
   - the group detected again (its .res newer) is sorted again;
   - overwrite: yes (the programs entry), --overwrite, FK_OVERWRITE=1 and NDM_OVERWRITE=1 (ndm_start
     runs the step again: its parameters changed, or NDM_RERUN=1) each sort it again;
+  - a config rewritten after the sort: still skipped (the .clu may be curated), with a warning that says so;
+    NEGATIVE CONTROL: no warning while the config is older than the sort;
+  - a stage whose command is not on PATH (installed editable, pulled, not reinstalled) runs as its module;
   - NEGATIVE CONTROL: a stage list on the command line is run, sorted or not;
   - NEGATIVE CONTROL: a plan with a .clu missing (another profile's plan) is run.
 
@@ -94,8 +97,23 @@ def main():
             check(f"{what} sorts it again", r.returncode == 0 and "already sorted" not in out
                   and "not sorted" in out, out)
         session(d)
+        cfg = os.path.join(d, "fiber-kit.yaml"); t1 = os.path.getmtime(clu)
+        r, out = run(d, env_extra={"FK_CONFIG": cfg})
+        check("NEGATIVE CONTROL: a config older than the sort: skipped, no warning",
+              "already sorted" in out and "newer than this sort" not in out, out)
+        os.utime(cfg, (t1 + 60, t1 + 60))
+        r, out = run(d, env_extra={"FK_CONFIG": cfg})
+        check("a config rewritten after the sort: skipped, its files untouched, and said",
+              "already sorted" in out and "newer than this sort" in out and os.path.getmtime(clu) == t1, out)
         r, out = run(d, "fiber-flag-artifacts")
         check("NEGATIVE CONTROL: a stage list given is run", "already sorted" not in out, out)
+        # an editable install after a `git pull`: the module of a new stage is there, its command is not
+        bare = os.path.join(d, "bin"); os.mkdir(bare); os.symlink(sys.executable, os.path.join(bare, "python3"))
+        r, out = run(d, "fiber-flag-artifacts", env_extra={"PATH": bare + ":/usr/bin:/bin", "FK_PYTHON": sys.executable,
+                                                              "FK_GROUP_MIN_SPIKES": "1"})
+        check("a stage whose command is not on PATH runs as its module, and says so",
+              "fiber-flag-artifacts is not on PATH: running fiber_kit.fiber_flag_artifacts" in out
+              and "command not found" not in out and "No module named" not in out, out)
         with open(os.path.join(d, "fiber-kit.yaml"), "a") as f:
             f.write("  - {stage: fiber-xcorr-merge, name: merge, in: fc_clean, out: fc_xcm}\n")
         r, out = run(d)

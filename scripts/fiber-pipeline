@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.169.0"
+FK_RUNNER_VERSION="0.170.0"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -487,6 +487,18 @@ _run() {   # run the command, or (dry-run) just print it
         local s=${starts[i]} e=${starts[i+1]:-$n} j
         for ((j = s; j < e; j++)); do out+=("${argv[j]}"); done
     done
+    # A stage's command that is not on PATH (an editable install: `git pull` brings the module of a new stage, only
+    # a reinstall its command) runs as its module, instead of ending the plan hours into it with "command not found".
+    if [ -z "${FK_DRYRUN:-}" ] && ! command -v "${out[0]}" >/dev/null 2>&1; then
+        local _mod
+        _mod="$("${FK_PYTHON:-python3}" -c 'import sys
+from fiber_kit import stages
+print(stages.module(sys.argv[1]) or "")' "${out[0]}" 2>/dev/null)" || _mod=""
+        if [ -n "$_mod" ]; then
+            echo "    ${out[0]} is not on PATH: running $_mod (reinstall fiber-kit for the command)"
+            out=("${FK_PYTHON:-python3}" -m "$_mod" "${out[@]:1}")
+        fi
+    fi
     # FK_PROFILE=<dir>: run the command under fiber-profile (py-spy, workers included); one
     # <step>-<time>.raw/.json/.txt per command in <dir>.  FK_PROFILE_ARGS adds record flags.
     if [ -n "${FK_PROFILE:-}" ] && [ -z "${FK_DRYRUN:-}" ]; then
@@ -1745,6 +1757,15 @@ done = bool(res) and os.path.exists(res) and all(os.path.exists(c) for c in clus
 sys.exit(0 if done else 1)' "$SESS" "$ELEC" $_dclus 2>/dev/null; then
             echo "fiber-pipeline: group $ELEC already sorted (every .clu of the plan is there, the newest newer" \
                  "than its .res): skipped -- overwrite: yes (ndm_fiber-kit) sorts it again" >&2
+            # The config was rewritten after the sort (another profile, a fiber-kit update): the sort is not that
+            # config's.  Said, not redone: the .clu may hold a curation.
+            local _dnew=1 _dc
+            for _dc in $_dclus; do [ "${FK_CONFIG:-/dev/null}" -nt "$_dc" ] || _dnew=0; done
+            if [ -n "${FK_CONFIG:-}" ] && [ "$_dnew" = 1 ]; then
+                echo "fiber-pipeline: group $ELEC: WARNING: $(basename "$FK_CONFIG") is newer than this sort: the sort was" \
+                     "made with other settings.  To sort again with these: overwrite: yes, or FK_OVERWRITE=1 (it replaces" \
+                     "the plan's .clu files: save a curated one under another name first)" >&2
+            fi
             exit 0
         fi
     fi

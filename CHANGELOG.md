@@ -4,6 +4,18 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.170.0] — fiber-pipeline: stages without a command, and sorts older than their config
+
+### Fixed
+- A stage whose command is not on PATH ended the plan with "command not found", after the stages before it had run: an
+  editable install gets a new stage's module by `git pull`, its command only by a reinstall. The runner starts it as its
+  module and says so.
+- A group already sorted is skipped although its config was rewritten since (another profile, a fiber-kit update). It is
+  still skipped, as the .clu may hold a curation, but the runner now warns and says how to sort again.
+
+### Tests
+- test_ndm_overwrite.py: both; NEGATIVE CONTROL: no warning while the config is older than the sort.
+
 ## [0.169.0] — fiber-lowmix: a copy's home is a unit that fires while it does
 
 ### Fixed
