@@ -336,8 +336,8 @@ def link_chunks(pieces, spans, res, refrac, *, cos=0.85, min_shared=20, sure=0.1
               that it is not asked: a bursting cell, or a piece with a few foreign spikes, fails it (g6 0312: it refused
               45 right pairs and 8 wrong ones);
       alone   what is left, mutual best by cosine >= cos_alone, the gate asked (0 = off);
-      gap     a piece that ends in chunk k and one that begins in k + 2, both with nothing in k + 1: mutual best at
-              >= gap_cos (0 = off).
+      gap     a piece that ends in chunk k and one that begins in k + 2, both with nothing in k + 1 -- or, after a
+              silence of whole chunks, in the first chunk that has spikes again: mutual best at >= gap_cos (0 = off).
     The checks come before the best is picked, so a refused best leaves the next one its chance.  Returns (chains
     [lists of piece numbers, in time], report rows)."""
     by = {}
@@ -401,9 +401,10 @@ def link_chunks(pieces, spans, res, refrac, *, cos=0.85, min_shared=20, sure=0.1
             rep[x, y]["step"] = "alone"
             take("alone", A[x], B[y], rep[x, y])
     if gap_cos > 0:
-        for k in range(len(spans) - 2):
-            A = [i for i in by.get(k, []) if i not in after]
-            B = [j for j in by.get(k + 2, []) if j not in before]
+        live = sorted(by)
+        for k, then in zip(live, live[1:]):              # the next chunk with any cluster
+            A = [i for i in by[k] if i not in after]
+            B = [j for j in by.get(then if then > k + 1 else k + 2, []) if j not in before]
             if not A or not B:
                 continue
             C = cosines(A, B)

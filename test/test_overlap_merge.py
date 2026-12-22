@@ -206,6 +206,18 @@ def the_chunks():
     g, _ = om.merge(clu, om.candidates(clu, v), W, T, SR, PEAK, cos=0.85)
     check("NEGATIVE CONTROL: the votes join B, C and the mixed cluster into one", any({11, 12, 21} <= set(x) for x in g))
     check("NEGATIVE CONTROL: --gap-cos 0 leaves cell D in two", run(gap_cos=0.0)[0][13] == (13,))
+    # a silence of two whole chunks: the last chunk moved on, two empty ones before it
+    far = 10 * 60 * SR
+    late = spans[2][0] <= T
+    T5 = T + np.where(late, far, 0)
+    s5 = [spans[0], (spans[1][0], spans[1][1], spans[1][2], spans[2][0]), (spans[2][0], spans[2][0] + 1, spans[2][0], spans[2][0] + 1),
+          (spans[2][0] + 1, spans[2][0] + 2, spans[2][0] + 1, spans[2][0] + far),
+          (spans[2][0] + far, spans[2][1] + far, spans[2][0] + far, spans[2][3] + far)]
+    lab5 = np.where(late, np.where(clu < 30, clu + 10 * (clu >= 20), clu), clu)
+    g5, _ = om.merge_chunks(lab5, W, T5, SR, PEAK, s5, [], [], [])
+    check("a silence of two whole chunks: cell A linked across it", any({20, 30} <= set(x) for x in g5))
+    check("NEGATIVE CONTROL: --gap-cos 0 and --alone-cos 0 leave it in two",
+          not any({20, 30} <= set(x) for x in om.merge_chunks(lab5, W, T5, SR, PEAK, s5, [], [], [], gap_cos=0.0, alone_cos=0.0)[0]))
     at2, _ = run(refrac_min_exp=1e12)
     check("NEGATIVE CONTROL: with the refractory gate abstaining E and F are one", at2[14] == at2[15])
 

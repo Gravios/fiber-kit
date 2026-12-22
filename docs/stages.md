@@ -2358,7 +2358,8 @@ record of several chunks (`--chunks join`, the default since 0.165.0) the votes 
    `--join-cos`), the median taken again after each join, unless the refractory gate refuses the two trains.
 2. **From one chunk to the next** each piece gets at most one partner before and one after it, in three passes:
    mutual best by shared spikes (at least `--link-shared`, cosine at least `--link-cos`); of what is left, mutual best by
-   cosine at least `--alone-cos`; and across one chunk where the cell has nothing, at `--gap-cos`.  The refractory gate
+   cosine at least `--alone-cos`; and at `--gap-cos` across one chunk where the cell has nothing,
+   or across a silence of any length (chunks without spikes).  The refractory gate
    is asked on the overlap's spikes, for every pair but those sharing `--link-sure` or more of the smaller
    piece's: there it refused 45 right pairs and 8 wrong ones (cells that burst within 2 ms, pieces with a few foreign
    spikes).

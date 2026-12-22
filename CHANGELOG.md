@@ -4,6 +4,18 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.168.0] — time chunks without spikes
+
+### Fixed
+- `fiber-cluster --chunk-min` stopped with an IndexError when a chunk held no spikes (a pause, a stretch taken out),
+  and the group with it. Such a chunk is passed over.
+- `fiber-overlap-merge` linked a cell across one empty chunk only; a silence of two or more chunks split every cell in
+  two there. It now looks at the first chunk that has clusters again (`--gap-cos`).
+
+### Tests
+- test_cluster_chunks.py: a chunk without spikes; test_overlap_merge.py: a silence of two chunks, NEGATIVE CONTROL
+  with `--gap-cos 0`.
+
 ## [0.167.0] — cluster-morpho sorts in 6 energy bands
 
 ### Changed

@@ -148,6 +148,17 @@ def stage():
         aj = np.asarray(nio.read_clu_file(f"{base}.clu.standard.1.chj")[1]) if rj.returncode == 0 else None
         check("--jobs 2 (a process per chunk): the same .clu as one chunk after the other",
               aj is not None and bool(np.all(aj == lab)))
+        # a silent stretch: the spikes of the middle chunk's core and overlaps taken out, one chunk has none
+        quiet = (ts < 2.9 * 60 * SR) | (ts >= 7.1 * 60 * SR)
+        with tempfile.TemporaryDirectory() as d2:
+            b2 = tom.write_session(d2, W[quiet], ts[quiet])
+            args = ["--clu-method", "standard", "--fet", "", "--k-per", "150", "--lock-iso", "20", "--dump-coh", "0",
+                    "--chunk-min", "4", "--chunk-overlap-min", "1", "--overlap-record", "1", "--out-tag", "q"]
+            rq = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_cluster", b2, "1", *args], capture_output=True,
+                                text=True, env=tom.env(), timeout=900)
+            q = np.asarray(nio.read_clu_file(f"{b2}.clu.standard.1.q")[1]) if rq.returncode == 0 else np.zeros(0)
+            check("a chunk without spikes: the stage says so, goes on and sorts the others",
+                  rq.returncode == 0 and "a chunk without spikes" in rq.stderr and len(q) == quiet.sum() and q.max() > 2)
         r1 = run("one", "--chunk-min", "100")
         r0 = run("whole")
         a1 = np.asarray(nio.read_clu_file(f"{base}.clu.standard.1.one")[1])

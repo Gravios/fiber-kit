@@ -926,6 +926,12 @@ def sort_chunk(W, F, res, sr, peak, a, kw, rng, *, exclude=None, Wq=None, hybrid
     """The whole sort of one chunk (or of the whole group): the bands, the dump and the CNN reassignment.
     Returns sort_bands' dict with lab, leaf and the history after the dump and the reassignment."""
     log = log or (lambda s: None)
+    if not len(res):                         # a silent chunk (a pause, a stretch taken out): nothing to sort
+        none = np.zeros(0, np.int64)
+        log("[cluster] a chunk without spikes: nothing to sort")
+        return dict(lab=none, locked=np.zeros(0, bool), leaf=none, history=History(), units={}, unode={},
+                    bands=[(-np.inf, np.inf)] * int(kw.get("bands", DEFAULTS["bands"])), report=[], logE=np.zeros(0), W=None,
+                    shift=np.zeros(0), overlap=[])
     out = sort_bands(W, F, res, sr, peak, log=log, exclude=exclude, Wq=Wq, hybrid=hybrid, **kw)
     Wr = out["W"]                            # the realigned windows, where the sort realigned
     lab, leaf, locked, H = out["lab"], out["leaf"], out["locked"], out["history"]
