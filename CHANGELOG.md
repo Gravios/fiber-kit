@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.170.1] — ndm_fiber-kit names every profile; --channels takes ranges
+
+### Fixed
+- The help of `ndm_fiber-kit` (the Programs tab's too) listed four profiles; it now names all, `cluster-morpho` first.
+- `--channels 40-47`, the example in the help of fiber-lowmix, fiber-consensus and fiber-manifold, was refused
+  (ValueError); ranges and lists are read.
+
 ## [0.170.0] — fiber-pipeline: stages without a command, and sorts older than their config
 
 ### Fixed

@@ -433,6 +433,22 @@ def pipeline_section(session, stage, program="ndm_fiber-kit"):
     return {k[len(pre):]: v for k, v in flat.items() if isinstance(k, str) and k.startswith(pre)}
 
 
+def channel_list(channels):
+    """[ints] of a --channels value: a sequence of numbers, or a text of numbers and ranges ("40-47", "40,41,44-47")."""
+    if not isinstance(channels, str):
+        return [int(x) for x in channels]
+    out = []
+    for part in (p.strip() for p in channels.split(",")):
+        if not part:
+            continue
+        a, dash, b = part.partition("-")
+        lo, hi = int(a), int(b if dash else a)
+        if hi < lo:
+            raise ValueError(f"channels {part!r}: the range runs backwards")
+        out += range(lo, hi + 1)
+    return out
+
+
 def resolve_session_params(session, group, channels=None, ntotal=None, nchan=None,
                            nsamp=None, sr=None, require=("channels", "ntotal"), verbose=True,
                            sdiff_pairs=None):
@@ -467,7 +483,7 @@ def resolve_session_params(session, group, channels=None, ntotal=None, nchan=Non
 
     # CLI overrides win
     if channels is not None:
-        ch = [int(x) for x in (channels.split(",") if isinstance(channels, str) else channels)]
+        ch = channel_list(channels)
         cfg["channels"] = ch; cfg["nchan"] = len(ch)
     if ntotal is not None: cfg["ntotal"] = ntotal
     if nchan is not None: cfg["nchan"] = nchan

@@ -86,6 +86,16 @@ def main():
                      f"all {len(names)} dataclass fields exposed to mapping access"
                      + (f" (missing {missing})" if missing else ""))
 
+        # --channels as numbers, ranges or both (the stages' help gives "40-47")
+        c3 = sy.resolve_session_params(os.path.join(tempfile.gettempdir(), "no_such_session"), 5, channels="40-43,46",
+                                       ntotal=96, verbose=False)
+        bad += check(c3["channels"] == [40, 41, 42, 43, 46] and c3["nchan"] == 5, "--channels 40-43,46: a range and a number")
+        try:
+            sy.channel_list("47-40")
+            bad += check(False, "NEGATIVE CONTROL: a range that runs backwards is refused")
+        except ValueError:
+            bad += check(True, "NEGATIVE CONTROL: a range that runs backwards is refused")
+
         # 5. and an unknown key must still fail loudly -- the reason the type exists
         try:
             cfg["samplingRate"]
