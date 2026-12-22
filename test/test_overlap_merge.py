@@ -222,6 +222,33 @@ def the_chunks():
     check("NEGATIVE CONTROL: with the refractory gate abstaining E and F are one", at2[14] == at2[15])
 
 
+def the_sizes():
+    """One shape at five sizes, each 1.25 x the last: every step passes the cosine, the ends are 2.4 x apart."""
+    rng = np.random.default_rng(3)
+    s = np.arange(NS) - PEAK
+    unit = np.outer(-np.exp(-0.5 * (s / 1.5) ** 2) + 0.35 * np.exp(-0.5 * ((s - 5) / 2.5) ** 2), np.linspace(1, 0.2, NC))
+    amp = [600 * 1.25 ** k for k in range(5)]
+    clu = np.repeat(np.arange(2, 7), 200)
+    W = np.array([amp[c - 2] * unit + rng.normal(0, 15, (NS, NC)) for c in clu]).astype(np.int16)
+    rows = {c: np.flatnonzero(clu == c) for c in range(2, 7)}
+    res = np.sort(rng.choice(int(60 * 60 * SR), len(clu), replace=False))[rng.permutation(len(clu))]
+    tm = {c: np.median(W[r_], 0) for c, r_ in rows.items()}
+
+    def run(span):
+        p, rep = om.join_chunk(sorted(rows), rows, tm, W, res, float(res.max()), 0.002 * SR, wx=(PEAK, 10, 6), amp_span=span)
+        return sorted(tuple(x["members"]) for x in p), rep
+    g, rep = run(1.7)
+    size = [np.ptp(tm[c], 0).max() for c in range(2, 7)]
+    check("--amp-span 1.7: no joined cluster holds clusters further apart in size, though each step is 1.25",
+          len(g) > 1 and all(size[max(x) - 2] <= 1.7 * size[min(x) - 2] for x in g) and any(r_["result"] == "size" for r_ in rep))
+    check("NEGATIVE CONTROL: without the limit the chain joins all five", run(0.0)[0] == [(2, 3, 4, 5, 6)])
+    far = {k: dict(chunk=k, members=[c], rows=rows[c], T=tm[c]) for k, c in ((0, 2), (1, 6))}
+    spans = [(0, 1, 0, 1), (0, 1, 0, 1)]
+    link = lambda x: om.link_chunks([far[0], far[1]], spans, res, 65, wx=(PEAK, 10, 6), amp_span=x)[0]     # noqa: E731
+    check("two pieces 2.4 x apart are not linked across chunks", link(1.7) == [[0], [1]])
+    check("NEGATIVE CONTROL: without the limit they are", link(0.0) == [[0, 1]])
+
+
 def write_cpos(path, pos, rmse=0.03):
     with open(path, "w") as fh:
         fh.write("# positions fitted by fiber-morpho localize\n")
@@ -284,6 +311,7 @@ def main():
     W, T, L, groups, pos = the_merge()
     print("the time chunks")
     the_chunks()
+    the_sizes()
     print("the stage")
     the_stage(W, T, L, groups, pos)
     print(f"test_overlap_merge: {'PASS' if not fails else 'FAIL'} ({fails} failed)")

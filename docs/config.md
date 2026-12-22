@@ -346,6 +346,7 @@ built-in default applies), then the yaml's own description, which usually starts
 |---|---|---|---|---|
 | `FK_XCM_COS_THR` | `0.96` | **`0.94`** | `0.94` | 0.99 \| 0.93-0.999.  Min roll-shift cosine to merge.  0.96 since 0.52.0, where the merge runs on fiber-session's fibers: tuned on group 7 of the reference session against 29 clean units of the old curation (plans/10-session-xcorr.yaml: 0.97 / 0.96 / 0.95 / 0.94 / 0.93 -> 0.377 / 0.405 / 0.396 / 0.350 / 0.343).  Earlier, as the step after anchor-link, 0.98 was measured on the lab session's recovered chain (2026-09-30): after anchor-link, cosine grid 0.995/0.99/0.985/0.98/0.975 gave cmp 0.51/0.55/0.58/0.61/0.61 at purity 0.734/0.734/0.733/0.731/0.724 -- 0.98 is the knee (ARI 0.433, +14pp completeness over the linker alone, purity -0.3pp; the CCG veto and band co-gate carry the precision).  Below 0.975 purity starts paying. |
 | `FK_XCM_SHIFT` | `6` | `6` | `6` | 6 \| 2-6 (samples; 4 before 0.87.6).  +/- shift of the template cosine (Klusters xcorr). |
+| `FK_XCM_AMP_SPAN` | `0` | `0` | — | 0 = no limit \| 1.75-2.  Largest over smallest peak-to-peak among the clusters of one group: the cosine is blind to size, and small steps can chain.  The cluster-morpho profile sets it. |
 | `FK_XCM_WINDOW_MS` | `0.3` | `0.3` | `0.3` | 0.3 \| 0 (ms).  Since 0.87.6 the cosine is taken under Klusters' Hamming correlation window, +- this around the peak, the other template's window cut at peak + shift from its own samples (no wrap-round).  0 = the full-window cosine with a circular np.roll shift, as before.  On the 0312 g8 slice after fiber-recluster at cos 0.94: 37 merges against 30, the absorbed sets' misfit to their host 1.20 against 1.19 (median; a random host 2.3-2.7). |
 | `FK_XCM_REFRAC_MS` | `2.0` | `2.0` | `2.0` | 2.0 \| 1.5-3.0.  Refractory window; 0 disables the CCG veto. |
 | `FK_XCM_REFRAC_THR` | `0.3` | `0.3` | `0.3` | 0.3.  CCG obs/exp ratio above which a powered pair is vetoed as two cells. |
@@ -488,6 +489,7 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_AUTOSORT_PRUNE_K` | `3.0` | `3.0` | — | 3.0 \| 0 = none (--prune-k).  Spikes beyond median + k x 1.4826 MAD of the realignment residual are left out of the median (no spike is dropped). |
 | `FK_AUTOSORT_THR` | `0.12` | `0.12` | — | 0.12 \| 0.12-0.20 (--thr).  Largest relative difference of two medians that merge (recall 0.49 / 0.66 / 0.79 at 0.12 / 0.16 / 0.20). |
 | `FK_AUTOSORT_MIN_RATIO` | `0.75` | `0.75` | — | 0.75 (--min-ratio).  Smallest trough ratio of two medians that merge. |
+| `FK_AUTOSORT_AMP_SPAN` | `0` | `0` | — | 0 = no limit \| 1.75-2 (--amp-span).  Largest over smallest trough among all the clusters of a group; MIN_RATIO compares two medians, and several such steps can chain. |
 | `FK_AUTOSORT_VETO_K` | `4.0` | `4.0` | — | 4.0 \| 0 = no veto (--veto-k).  A channel outside the comparison vetoes a merge above this many standard errors ... |
 | `FK_AUTOSORT_VETO_FRAC` | `0.25` | `0.25` | — | 0.25 (--veto-frac).  ... and above this fraction of the larger trough. |
 | `FK_AUTOSORT_REFRAC_MS` | `2.0` | `2.0` | — | 2.0 \| 0 = no veto (--refrac-ms).  Two groups whose spikes fall this close (ms) as often as chance are two cells: no merge, however alike the medians (0.164.0). |
@@ -504,6 +506,7 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_OVERLAP_REMOVE` | `0` | `0` | — | 0 \| 1 (--remove-overlap).  1 = delete the record once the output is written. |
 | `FK_OVERLAP_CHUNKS` | `join` | `join` | — | join \| votes (--chunks).  A record of several time chunks: join the clusters of one cell inside each chunk, then link chunk to chunk one to one; votes = every candidate pair under the gates below, as without chunks. |
 | `FK_OVERLAP_WAVE` | `method` | `method` | — | method \| raw (--wave).  Chunks: the windows compared, the method's .spk or the raw ones. |
+| `FK_OVERLAP_AMP_SPAN` | `0` | `0` | — | 0 = no limit \| 2 (--amp-span).  Largest over smallest median peak-to-peak among the clusters joined: inside a chunk over the whole group, across chunks for the two pieces linked. |
 | `FK_OVERLAP_JOIN_COS` | `0.97` | `0.97` | — | 0.97 \| 0.95-0.98 (--join-cos).  Chunks: cosine to join two clusters of one chunk. |
 | `FK_OVERLAP_LINK_COS` | `0.85` | `0.85` | — | 0.85 \| 0.85-0.9 (--link-cos).  Chunks: cosine to link two pieces that share spikes. |
 | `FK_OVERLAP_LINK_SHARED` | `20` | `20` | — | 20 (--link-shared).  Chunks: fewest shared spikes of such a link. |
@@ -696,6 +699,7 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_CLUSTER_GMM_FIT_CAP` | `20000` | `20000` | — | 20000.  Most spikes a band's mixture is fitted on (all are assigned). |
 | `FK_CLUSTER_X_OPEN` | `0.97` | `0.97` | — | 0.97 \| 0.94-0.98.  Windowed cosine (Hamming +-WINDOW_MS) to join components and to attach to an open label.  0.94 joined different cells on g8 (ARI 0.70 vs 0.72). |
 | `FK_CLUSTER_AMP_RATIO` | `1.3` | `1.3` | — | 1.3 \| 1.3-1.5.  Largest template-norm ratio of an open join (the cosine is blind to it). |
+| `FK_CLUSTER_AMP_SPAN` | `0` | `0` | — | 0 = no limit \| 1.75-2.  Largest over smallest peak-to-peak among the components of one unit, however it was put together (joins, attachments to a locked unit, locked merges, the last band's assignment).  The cosine is blind to size: units 2.4 x smaller joined a locked one (g6 0312). |
 | `FK_CLUSTER_ISI_MERGE` | `0.001` | `0.001` | — | 0.001.  Refractory violations a join may add. |
 | `FK_CLUSTER_X_LOCKED` | `0.98,0.98,0.97` | `0.98,0.98,0.97` | — | per band; the last value for later bands.  Cosine to attach to a locked unit. Same-cell band tails vs their top-band template: 0.983-0.998 in band 2, 0.970-0.995 in band 3 (g8). |
 | `FK_CLUSTER_LOCK_N` | `50` | `50` | — | 50.  Lock: fewest spikes it takes. |

@@ -4,6 +4,32 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.171.0] — clusters of unrelated energy no longer merge: --amp-span
+
+### Fixed
+- Clusters of very different size were merged, as a cosine is blind to size. On g6 0312, 6 bands, the children of lower
+  energy bands attached to a locked unit 1.6 to 2.6 times as large: that attachment had no size test at all, nor had
+  the locked merges, the last band's assignment, the joins of the time chunks and fiber-xcorr-merge. Where a pairwise
+  ratio was tested (`--amp-ratio`, autosort's `--min-ratio`) several steps could chain past it.
+
+### Added
+- `--amp-span` of `fiber-cluster`, `fiber-overlap-merge`, `fiber-autosort` and `fiber-xcorr-merge` (`FK_CLUSTER_AMP_SPAN`,
+  `FK_OVERLAP_AMP_SPAN`, `FK_AUTOSORT_AMP_SPAN`, `FK_XCM_AMP_SPAN`): the largest over the smallest peak-to-peak (autosort:
+  trough) among ALL the pieces of a merged cluster; links across time chunks test the two pieces, as a cell may drift.
+  0 = no limit, the default: other profiles sort as before, bit for bit in fiber-cluster. The `cluster-morpho` profile
+  sets 1.75, and 2 for fiber-overlap-merge.
+
+### Measured
+- g6 0312 -e (351.8 min, 1,354,421 spikes), 6 bands, fiber-cluster to fiber-xcorr-merge (without lowmix and drift) against
+  the ns2 sort: children more than 1.6 x their cluster's largest and another cell's 19 -> 8 (2,425 -> 1,076 spikes); mean
+  best F1 0.569 -> 0.592; ARI without the three large interneurons 0.735 -> 0.771, with them 0.906 -> 0.899; units with
+  recall and precision >= 0.8 7 -> 8.  The template norm was tried as the size and rejected: the slow baseline of the
+  raw windows is in it, and at 1.5 it split a large interneuron.
+
+### Tests
+- test_cluster.py, test_overlap_merge.py, test_autosort.py, test_xcorr_merge_vetoes.py: one waveform at several sizes joins
+  within the factor and not beyond it, chains included; NEGATIVE CONTROLS: without the limit each case merges.
+
 ## [0.170.1] — ndm_fiber-kit names every profile; --channels takes ranges
 
 ### Fixed

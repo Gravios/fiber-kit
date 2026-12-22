@@ -668,6 +668,26 @@ def wcos_matrix(T, peak, half_width, shift):
     return np.maximum(C, C.T)
 
 
+def size_of(T):
+    """(size, size) of a median waveform (samples, channels): its largest peak-to-peak on a channel, as the span of a group
+    of one.  Not its norm: the slow baseline of a raw window is in that, and makes a small spike's ratio to a large one of
+    2.35 one of 1.8 (g6 0312)."""
+    return (float(np.ptp(T, axis=0).max()),) * 2
+
+
+def size_span(*spans):
+    """(smallest, largest) size over several (smallest, largest): what a merged group would hold."""
+    return min(s[0] for s in spans), max(s[1] for s in spans)
+
+
+def span_ok(limit, *spans):
+    """May groups of these (smallest, largest) sizes (size_of) be one cell: does the whole range stay within the factor
+    `limit` (0 = any)?  A cosine is blind to size, and a limit on the two medians compared lets a group climb from
+    small to large in steps that each pass; this one holds for the group."""
+    lo, hi = size_span(*spans)
+    return not limit > 0 or hi <= limit * max(lo, 1e-9)
+
+
 def wcos_row(t, T, peak, half_width, shift):
     """(K,): the windowed shift cosine of template t with each of T (wcos_matrix's row)."""
     return wcos_cross(np.asarray(t)[None], T, peak, half_width, shift)[0]

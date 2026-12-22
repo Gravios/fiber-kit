@@ -95,6 +95,7 @@ _KNOBS = {
     "FK_OVERLAP_POSITIONS": ("positions", str), "FK_OVERLAP_POSITIONS_MISSING": ("positions_missing", str),
     "FK_OVERLAP_COS": ("cos", float), "FK_OVERLAP_REFRAC_MS": ("refrac_ms", float),
     "FK_OVERLAP_REFRAC_THR": ("refrac_thr", float), "FK_OVERLAP_REFRAC_MIN_EXP": ("refrac_min_exp", float),
+    "FK_OVERLAP_AMP_SPAN": ("amp_span", float),
     "FK_OVERLAP_CHUNKS": ("chunks", str), "FK_OVERLAP_WAVE": ("wave", str),
     "FK_OVERLAP_JOIN_COS": ("join_cos", float), "FK_OVERLAP_LINK_COS": ("link_cos", float),
     "FK_OVERLAP_LINK_SHARED": ("link_shared", int), "FK_OVERLAP_LINK_SURE": ("link_sure", float),
@@ -174,7 +175,8 @@ def place_gate(a, b, pos, max_um, unplaced="allow"):
 
 
 def merge(clu, cands, W, res, sr, peak, *, pos=None, max_um=15.0, unplaced="allow", cos=0.95, window_ms=0.3,
-          shift=6, refrac_ms=2.0, refrac_thr=0.3, refrac_min_exp=5.0, seed=0, cap=800, log=None):
+          shift=6, refrac_ms=2.0, refrac_thr=0.3, refrac_min_exp=5.0, amp_span=0.0,
+          seed=0, cap=800, log=None):
     """Merge the candidates, best first, through the gates (module docstring).  Returns (groups [sorted member
     lists, every cluster of the sort], rows [one dict per candidate: what the gates said and what was done])."""
     log = log or (lambda m: None)
@@ -223,6 +225,10 @@ def merge(clu, cands, W, res, sr, peak, *, pos=None, max_um=15.0, unplaced="allo
         row["cos"] = round(c, 4)
         if c < cos:
             row["result"] = "shape"
+            out.append(row)
+            continue
+        if amp_span > 0 and not fl.span_ok(amp_span, *(fl.size_of(ctemplate(m)) for m in members[ra] + members[rb])):
+            row["result"] = "size"
             out.append(row)
             continue
         g = fcg.refractory_gate(res[group_rows(ra)], res[group_rows(rb)], dur, refrac, thr=refrac_thr,
@@ -280,11 +286,12 @@ def _median(W, rows, seed, cap):
 
 
 def join_chunk(ids, rows, tmpl, W, res, dur, refrac, *, cos=0.97, wx=(14, 10, 6), thr=0.3, min_exp=5.0,
-               seed=0, cap=800, chunk=0):
+               amp_span=0.0, seed=0, cap=800, chunk=0):
     """The clusters of ONE chunk that are one cell: the most alike pair first, at a windowed cosine of at least
-    `cos`, unless the refractory gate refuses the two trains; the joined cluster's median is taken again before it is
+    `cos`, unless the sizes of the joined cluster's members would differ by more than the factor `amp_span` (0 = any) or
+    the refractory gate refuses the two trains; the joined cluster's median is taken again before it is
     compared again.  Returns ([{chunk, members, rows, T}], report rows)."""
-    G = {i: dict(chunk=chunk, members=[c], rows=rows[c], T=tmpl[c]) for i, c in enumerate(ids)}
+    G = {i: dict(chunk=chunk, members=[c], rows=rows[c], T=tmpl[c], span=fl.size_of(tmpl[c])) for i, c in enumerate(ids)}
     ver = dict.fromkeys(G, 0)
     heap, out = [], []
 
@@ -304,6 +311,10 @@ def join_chunk(ids, rows, tmpl, W, res, dur, refrac, *, cos=0.97, wx=(14, 10, 6)
         s, i, j, vi, vj = heapq.heappop(heap)
         if i not in G or j not in G or ver[i] != vi or ver[j] != vj:
             continue
+        if not fl.span_ok(amp_span, G[i]["span"], G[j]["span"]):
+            out.append(dict(step="chunk", chunk=chunk, a=min(G[i]["members"]), b=min(G[j]["members"]), shared=0, share=0.0,
+                            cos=-s, refrac="", refrac_ratio=float("nan"), result="size"))
+            continue
         g = fcg.refractory_gate(res[G[i]["rows"]], res[G[j]["rows"]], dur, refrac, thr=thr, min_exp=min_exp)
         out.append(dict(step="chunk", chunk=chunk, a=min(G[i]["members"]), b=min(G[j]["members"]), shared=0, share=0.0,
                         cos=-s, refrac=g["verdict"], refrac_ratio=g["ratio"],
@@ -313,6 +324,7 @@ def join_chunk(ids, rows, tmpl, W, res, dur, refrac, *, cos=0.97, wx=(14, 10, 6)
         gone = G.pop(j)
         G[i]["members"] = sorted(G[i]["members"] + gone["members"])
         G[i]["rows"] = np.sort(np.concatenate([G[i]["rows"], gone["rows"]]))
+        G[i]["span"] = fl.size_span(G[i]["span"], gone["span"])
         G[i]["T"] = _median(W, G[i]["rows"], seed, cap)
         ver[i] += 1
         offer(i, list(G))
@@ -328,7 +340,7 @@ def _mutual(M):
 
 
 def link_chunks(pieces, spans, res, refrac, *, cos=0.85, min_shared=20, sure=0.1, cos_alone=0.97, gap_cos=0.97,
-                wx=(14, 10, 6), thr=0.3, min_exp=5.0):
+                wx=(14, 10, 6), thr=0.3, min_exp=5.0, amp_span=0.0):
     """Link the pieces of neighbouring chunks (join_chunk's, every chunk's in one list), each to at most ONE before and
     one after it, so a chain never holds two pieces of a chunk:
       shared  mutual best by the spikes both hold (>= min_shared, cosine >= cos).  The refractory gate, on the
@@ -338,6 +350,8 @@ def link_chunks(pieces, spans, res, refrac, *, cos=0.85, min_shared=20, sure=0.1
       alone   what is left, mutual best by cosine >= cos_alone, the gate asked (0 = off);
       gap     a piece that ends in chunk k and one that begins in k + 2, both with nothing in k + 1 -- or, after a
               silence of whole chunks, in the first chunk that has spikes again: mutual best at >= gap_cos (0 = off).
+    No link joins two pieces whose medians differ in size by more than the factor `amp_span` (0 = any); it is asked of
+    neighbours, not of the chain, whose cell may drift away from the shank over hours.
     The checks come before the best is picked, so a refused best leaves the next one its chance.  Returns (chains
     [lists of piece numbers, in time], report rows)."""
     by = {}
@@ -355,7 +369,12 @@ def link_chunks(pieces, spans, res, refrac, *, cos=0.85, min_shared=20, sure=0.1
         row["result"] = "linked"
 
     def cosines(A, B):
-        return fl.wcos_cross(np.array([pieces[i]["T"] for i in A]), np.array([pieces[j]["T"] for j in B]), *wx)
+        """The cosines, -1 where the sizes are too far apart."""
+        C = fl.wcos_cross(np.array([pieces[i]["T"] for i in A]), np.array([pieces[j]["T"] for j in B]), *wx)
+        if amp_span > 0:
+            ok = [[fl.span_ok(amp_span, fl.size_of(pieces[i]["T"]), fl.size_of(pieces[j]["T"])) for j in B] for i in A]
+            C = np.where(ok, C, -1.0)
+        return C
 
     none = dict(verdict="", ratio=float("nan"))
     for k in range(len(spans) - 1):
@@ -424,7 +443,7 @@ def link_chunks(pieces, spans, res, refrac, *, cos=0.85, min_shared=20, sure=0.1
 
 def merge_chunks(clu, W, res, sr, peak, spans, groups, above, kinds, *, join_cos=0.97, link_cos=0.85, link_shared=20,
                  link_sure=0.1, alone_cos=0.97, gap_cos=0.97, window_ms=0.3, shift=6, refrac_ms=2.0, refrac_thr=0.3,
-                 refrac_min_exp=5.0, seed=0, cap=800):
+                 refrac_min_exp=5.0, amp_span=0.0, seed=0, cap=800):
     """The chunks of a sort joined: join_chunk in every chunk, then link_chunks (module docstring).  W: the
     windows the medians are taken on.  Returns (groups [sorted member lists, every cluster], report rows)."""
     clu = np.asarray(clu, np.int64)
@@ -438,11 +457,12 @@ def merge_chunks(clu, W, res, sr, peak, spans, groups, above, kinds, *, join_cos
         ids = sorted(c for c in rows if chunk[c] == k)
         if ids:
             p, r = join_chunk(ids, rows, tmpl, W, res, float(spans[k][1] - spans[k][0]), refrac, cos=join_cos, wx=wx,
-                              thr=refrac_thr, min_exp=refrac_min_exp, seed=seed, cap=cap, chunk=k)
+                              thr=refrac_thr, min_exp=refrac_min_exp, amp_span=amp_span, seed=seed, cap=cap, chunk=k)
             pieces += p
             rep += r
     chains, r = link_chunks(pieces, spans, res, refrac, cos=link_cos, min_shared=link_shared, sure=link_sure,
-                            cos_alone=alone_cos, gap_cos=gap_cos, wx=wx, thr=refrac_thr, min_exp=refrac_min_exp)
+                            cos_alone=alone_cos, gap_cos=gap_cos, wx=wx, thr=refrac_thr, min_exp=refrac_min_exp,
+                            amp_span=amp_span)
     out = [sorted(c for i in ch for c in pieces[i]["members"]) for ch in chains]
     out += [[int(c)] for c in np.unique(clu[_skip_labels(clu)])]
     return sorted(out), rep + r
@@ -510,6 +530,9 @@ def build_parser(gcfg=None):
     ap.add_argument("--refrac-ms", type=float, default=2.0, help="refractory: period, ms")
     ap.add_argument("--refrac-thr", type=float, default=0.3, help="refractory: largest observed/expected ratio")
     ap.add_argument("--refrac-min-exp", type=float, default=5.0, help="refractory: fewest expected coincidences to judge")
+    ap.add_argument("--amp-span", type=float, default=0.0,
+                    help="size: largest over smallest median peak-to-peak among the clusters joined, inside a chunk over the "
+                         "whole group, across chunks for the two pieces linked (0 = no limit)")
     ap.add_argument("--chunks", default="join", choices=("join", "votes"),
                     help="a record of several time chunks: join = inside each chunk, then link one to one; "
                          "votes = every candidate pair, as without chunks")
@@ -606,13 +629,14 @@ def main(argv=None):
                                  link_cos=a.link_cos, link_shared=a.link_shared, link_sure=a.link_sure,
                                  alone_cos=a.alone_cos, gap_cos=a.gap_cos, window_ms=a.window_ms, shift=a.shift,
                                  refrac_ms=a.refrac_ms, refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp,
-                                 seed=a.seed)
+                                 amp_span=a.amp_span, seed=a.seed)
         done = {s: sum(r["step"] == s and r["result"] in ("joined", "linked") for r in rows)
                 for s in ("chunk", "shared", "alone", "gap")}
         log(f"[overlap] {os.path.basename(cp)}: {len(clu):,} spikes in {len(spans)} time chunks (.{meta.get('stage', '?')}), "
             f"compared on the {'raw' if mp is None else m} windows | joined inside a chunk {done['chunk']}, linked to the "
             f"next chunk by shared spikes {done['shared']}, by shape alone {done['alone']}, across an empty chunk "
-            f"{done['gap']} | refused by the refractory gate {sum(r['result'] == 'refractory' for r in rows)} | "
+            f"{done['gap']} | refused by the refractory gate {sum(r['result'] == 'refractory' for r in rows)}, by size inside a chunk "
+            f"{sum(r['result'] == 'size' for r in rows)} | "
             f"{int((np.unique(clu) > 1).sum())} clusters -> {sum(g[0] > 1 for g in grp)}")
     else:
         pos = None
@@ -638,14 +662,15 @@ def main(argv=None):
             f"(>= {a.min_votes} votes, >= {a.min_frac:g} of the smaller)")
         grp, rows = merge(clu, cands, W, res, float(sr), int(peak), pos=pos, max_um=a.max_um, unplaced=a.unplaced,
                           cos=a.cos, window_ms=a.window_ms, shift=a.shift, refrac_ms=a.refrac_ms,
-                          refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp, seed=a.seed, log=log)
+                          refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp,
+                          amp_span=a.amp_span, seed=a.seed, log=log)
         why = {}
         for r in rows:
             k = "merged" if r["result"].startswith("merged") else r["result"]
             why[k] = why.get(k, 0) + 1
         multi = [g for g in grp if len(g) > 1]
         log(f"[overlap] {why.get('merged', 0)} merges: {len(multi)} groups of {sum(len(g) for g in multi)} clusters | "
-            f"stopped by place {why.get('place', 0)}, shape {why.get('shape', 0)}, refractory {why.get('refractory', 0)}")
+            f"stopped by place {why.get('place', 0)}, shape {why.get('shape', 0)}, size {why.get('size', 0)}, refractory {why.get('refractory', 0)}")
     new = fas.relabel(clu, grp)
     pc, ppth = trio[1], trio[2]
     old_clc = np.asarray(nio.read_clu_file(pc)[1], np.int64) if os.path.exists(pc) and os.path.exists(ppth) else None

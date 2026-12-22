@@ -34,7 +34,9 @@ it found:
                mixture on the features (about one component per --k-per spikes); the components
                are joined greedily, best pair first, while their templates' windowed cosine
                (Klusters' Hamming correlation window, fiber_lib.wcos) is >= --x-open, their norms
-               differ by no more than --amp-ratio and the join does not add more than --isi-merge
+               differ by no more than --amp-ratio, the components of the joined cluster by no more
+               than --amp-span (0 = no limit; it holds for the attachments and the locked merges below
+               too) and the join does not add more than --isi-merge
                of refractory violations.  Each component is a LEAF of the merge history.
                CLEAN (--clean 1), between the over-split and the joins: a component of at least
                --clean-min-n spikes whose quality value (fiber_corecut.residual_variance on the
@@ -155,6 +157,8 @@ OPTIONS = (
     ("gmm_fit_cap", int, 20000, "most spikes a band's mixture is fitted on"),
     ("x_open", float, 0.97, "windowed cosine to join components and to attach to an open label"),
     ("amp_ratio", float, 1.3, "largest template-norm ratio of an open join"),
+    ("amp_span", float, 0.0, "largest over smallest peak-to-peak among the components of one unit, however it "
+                             "was put together: joins, attachments, locked merges (0 = no limit)"),
     ("isi_merge", float, 0.001, "refractory violations a join may add"),
     ("x_locked", "floats", (0.98, 0.98, 0.97),
      "windowed cosine to attach to a locked unit, per band; the last value for later bands"),
@@ -218,7 +222,7 @@ OPTIONS = (
                                "band below that holds spikes the band above had labeled, with its spikes "
                                "(<base>.cluster_overlap.<method>.<elec>.<out>.npz)"),
 )
-SORT_KEYS = ("bands", "overlap", "k_per", "k_min", "k_max", "gmm_fit_cap", "x_open", "amp_ratio", "isi_merge",
+SORT_KEYS = ("bands", "overlap", "k_per", "k_min", "k_max", "gmm_fit_cap", "x_open", "amp_ratio", "amp_span", "isi_merge",
              "x_locked", "lock_n", "lock_rv", "lock_isi", "lock_energy_q", "lock_iso", "last_band", "assign_chi2",
              "assign_margin", "refrac_ms", "window_ms", "shift", "seed", "clean", "clean_q", "clean_min_n",
              "realign", "realign_topch", "realign_maxlag", "realign_max_n")
@@ -421,6 +425,9 @@ class History:
 
 
 # ── the sort ─────────────────────────────────────────────────────────────────────────────────────────
+NO_SPAN = (float("inf"), 0.0)                        # the size range of nothing: any other joined to it is itself
+
+
 class BandSorter:
     """The band-by-band sort, one method per step (see the module docstring).  The state -- labels, locks,
     each spike's leaf, the units, the history -- is on the object, so each step can be run and tested
@@ -468,6 +475,7 @@ class BandSorter:
         self.units, self.unode = {}, {}
         self.nxt = 2
         self.report = []
+        self.gspan = {}                                # per joined cluster (join_open): its components' sizes
         self.overlap = []                              # the band overlaps' evidence (record_overlap)
 
     # ── pieces ──
@@ -479,9 +487,19 @@ class BandSorter:
         na, nb = np.linalg.norm(a), np.linalg.norm(b)
         return max(na, nb) / max(min(na, nb), 1e-9) <= self.p["amp_ratio"]
 
+    def size(self, rows, T=None):
+        """Span of one component: its median's peak-to-peak twice, or nothing under 20 spikes (their median is noise)."""
+        if not self.p["amp_span"] > 0 or len(rows) < 20:
+            return NO_SPAN
+        return fl.size_of(template(self.W, rows, np.random.default_rng(0)) if T is None else T)
+
+    def span_ok(self, a, b):
+        """Would the components of the two keep within --amp-span?  a, b: (smallest, largest) peak-to-peak."""
+        return fl.span_ok(self.p["amp_span"], a, b)
+
     def new_unit(self, band, locked):
         u = self.nxt; self.nxt += 1
-        self.units[u] = dict(locked=bool(locked), band=band)
+        self.units[u] = dict(locked=bool(locked), band=band, span=NO_SPAN)
         self.unode[u] = self.H.add("unit", band, label=u, how="lock" if locked else "open", locked=int(bool(locked)))
         return u
 
@@ -608,8 +626,11 @@ class BandSorter:
         """CLUSTER, second half: join components best pair first (cosine, norm ratio, ISI)."""
         p, res, refrac, rng, W = self.p, self.res, self.refrac, self.rng, self.W
         groups, ids = list(groups), list(ids)
+        spans = None
         while len(groups) > 1:
             Tm = np.stack([template(W, g, rng) for g in groups])
+            if spans is None:                            # the components' own sizes, before any join
+                spans = [self.size(g, t) for g, t in zip(groups, Tm)]
             S = fl.wcos_matrix(Tm, *self.wx)
             np.fill_diagonal(S, -1)
             iu, ju = np.triu_indices(len(groups), 1)
@@ -618,7 +639,7 @@ class BandSorter:
                 i, j = int(iu[k]), int(ju[k])
                 if S[i, j] < p["x_open"]:
                     break
-                if not self.norm_ok(Tm[i], Tm[j]):
+                if not self.norm_ok(Tm[i], Tm[j]) or not self.span_ok(spans[i], spans[j]):
                     continue
                 m = np.sort(np.concatenate([groups[i], groups[j]]))
                 worse = max(isi_violations(res[groups[i]], refrac), isi_violations(res[groups[j]], refrac))
@@ -626,12 +647,15 @@ class BandSorter:
                     continue
                 node = self.H.add("merge", band, how="open-open", wcos=round(float(S[i, j]), 4))
                 self.H.set(ids[i], parent=node); self.H.set(ids[j], parent=node)
-                groups[i], ids[i] = m, node
-                groups.pop(j); ids.pop(j)
+                groups[i], ids[i], spans[i] = m, node, fl.size_span(spans[i], spans[j])
+                groups.pop(j); ids.pop(j); spans.pop(j)
                 done = True
                 break
             if not done:
                 break
+        if spans is None:
+            spans = [self.size(g) for g in groups]
+        self.gspan = dict(zip(ids, spans))
         return groups, ids
 
     def attach(self, groups, gids, band, pool, Fz, rec):
@@ -648,19 +672,20 @@ class BandSorter:
         for i_ in sorted(range(len(groups)), key=lambda i_: -len(groups[i_])):
             g, gid = groups[i_], gids[i_]
             tg = template(W, g, rng)
-            target, how, wc = None, "", None
+            target, how, wc, span = None, "", None, self.gspan.get(gid, NO_SPAN)
             if lk:
                 s = fl.wcos_row(tg, TL, *self.wx)
                 for j in np.argsort(-s):
                     if s[j] < thr_l:
                         break
-                    if not self.veto(g, unit_rows[lk[j]]):
+                    if self.span_ok(span, units[lk[j]]["span"]) and not self.veto(g, unit_rows[lk[j]]):
                         target, how, wc = lk[j], "xcorr", round(float(s[j]), 4)
                         break
             fresh = g[lab[g] == 0]                   # what a lock would take: the higher band's label stands
             # the lock test judges those spikes, among the pool less the cluster's spikes labeled above
             if target is None and len(fresh) >= p["lock_n"] and self.lock_ok(fresh, np.setdiff1d(pool, g[lab[g] > 0]), Fz):
                 target = self.new_unit(band, True)
+                units[target]["span"] = span
                 self.record_overlap(g, band, gid, target, "lock")
                 self.H.set(gid, parent=self.unode[target], how="lock")
                 lab[fresh] = target; locked[fresh] = True; self.leaf[fresh] = self.cnode[fresh]
@@ -675,7 +700,8 @@ class BandSorter:
                 for j in np.argsort(-s):
                     if s[j] < p["x_open"]:
                         break
-                    if self.norm_ok(tg, TO[j]) and not self.veto(g, unit_rows[op[j]]):
+                    if self.norm_ok(tg, TO[j]) and self.span_ok(span, units[op[j]]["span"]) \
+                            and not self.veto(g, unit_rows[op[j]]):
                         target, how, wc = op[j], "open", round(float(s[j]), 4)
                         break
             if target is None:
@@ -684,6 +710,7 @@ class BandSorter:
                 rec["open_new"] += 1
             else:
                 rec["to_locked" if how == "xcorr" else "to_open"] += 1
+            units[target]["span"] = fl.size_span(span, units[target]["span"])
             self.record_overlap(g, band, gid, target, how)
             sel = g[lab[g] == 0]                     # the higher band's label stands
             lab[sel] = target; self.leaf[sel] = self.cnode[sel]
@@ -711,6 +738,8 @@ class BandSorter:
                 i, j = int(iu[k]), int(ju[k])
                 if S[i, j] < thr:
                     break
+                if not self.span_ok(self.units[lk[i]]["span"], self.units[lk[j]]["span"]):
+                    continue
                 if fcg.refractory_gate(np.sort(res[rows[lk[i]]]), np.sort(res[rows[lk[j]]]), self.dur, self.refrac,
                                        thr=p["refrac_thr"], min_exp=p["refrac_min_exp"])["verdict"] != "veto":
                     hit = (lk[i], lk[j], float(S[i, j]))
@@ -721,6 +750,7 @@ class BandSorter:
             keep, gone = (ua, ub) if len(rows[ua]) >= len(rows[ub]) else (ub, ua)
             lab[rows[gone]] = keep
             self.H.set(self.unode[gone], parent=self.unode[keep], how="lock-merge", wcos=round(sc, 4), merged_band=band)
+            self.units[keep]["span"] = fl.size_span(self.units[keep]["span"], self.units[gone]["span"])
             del self.units[gone]
             nj += 1
 
@@ -737,7 +767,7 @@ class BandSorter:
         rows_of = groups_of(lab, self.units)
         ref = {u: r[above[r]] for u, r in rows_of.items() if above[r].sum() >= 100}
         us = list(ref)
-        out = dict(assigned=0, assign_candidates=0, assign_sets_vetoed=0, assign_spikes_vetoed=0)
+        out = dict(assigned=0, assign_candidates=0, assign_sets_vetoed=0, assign_sets_too_small=0, assign_spikes_vetoed=0)
         if len(rows) == 0 or len(us) < 1:
             return out
         LL = np.empty((len(rows), len(us))); D2 = np.empty_like(LL)
@@ -762,6 +792,9 @@ class BandSorter:
                 continue
             keep = refractory_thin(res[r], LL[np.searchsorted(rows, r), k], res[ur], self.refrac)
             out["assign_spikes_vetoed"] += int((~keep).sum())
+            if keep.any() and not self.span_ok(self.size(r[keep]), self.units[u]["span"]):
+                out["assign_sets_too_small"] += 1        # the Gaussian of a cell's weakest spikes took another cell's
+                continue
             if keep.any():
                 node = self.H.add("leaf", len(self.edges), parent=self.unode[u], how="assign")
                 lab[r[keep]] = u; self.leaf[r[keep]] = node

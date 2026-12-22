@@ -42,6 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
 from fiber_kit import fiber_cluster as fc         # noqa: E402
+from fiber_kit import fiber_lib as fl             # noqa: E402
 from fiber_kit import neuro_io as nio             # noqa: E402
 
 SR, NS, NC, PEAK = 32552.0, 32, 8, 12
@@ -194,6 +195,37 @@ def main():
     for u, r in ((s2.new_unit(1, True), c2[::2]), (s2.new_unit(1, True), c2[1::2])):
         s2.lab[r] = u; s2.locked[r] = True
     check("NEGATIVE CONTROL: merge_locked at a cosine no pair reaches joins nothing", s2.merge_locked(1, 1.01) == 0)
+
+    # one shape at three sizes: the cosine sees one cell
+    big = [k * W[c2] / np.linalg.norm(W[c2], axis=(1, 2))[:, None, None] * 3000 for k in (1.0, 1.25, 2.6)]
+    Wa = np.concatenate(big).astype(np.float32)
+    Ta = np.sort(np.random.default_rng(9).choice(int(SR * 6000), len(Wa), replace=False))
+    m_ = len(c2)
+    parts = [np.arange(k * m_, (k + 1) * m_) for k in range(3)]
+
+    def lock_two(span):
+        sa = fc.BandSorter(Wa, fc.pca_features(Wa, 3), Ta, SR, PEAK, lock_iso=20, amp_span=span)
+        us = [sa.new_unit(1, True) for _ in parts]
+        for u, r_ in zip(us, parts):
+            sa.lab[r_] = u; sa.locked[r_] = True
+            sa.units[u]["span"] = fl.size_of(np.median(Wa[r_], 0))
+        sa.merge_locked(1, 0.98)
+        return [int(sa.lab[r_][0]) for r_ in parts]
+    a_, b_, c_ = lock_two(1.75)
+    check("--amp-span: locked units of one shape join within the factor, not beyond it", a_ == b_ != c_)
+    check("NEGATIVE CONTROL: --amp-span 0 joins all three", len(set(lock_two(0.0))) == 1)
+
+    def attach_to(span):
+        sa = fc.BandSorter(Wa, fc.pca_features(Wa, 3), Ta, SR, PEAK, lock_iso=1e9, amp_span=span)
+        u = sa.new_unit(1, True)
+        sa.lab[parts[2]] = u; sa.locked[parts[2]] = True
+        sa.units[u]["span"] = fl.size_of(np.median(Wa[parts[2]], 0))
+        gid = sa.H.add("leaf", 2)
+        g_, i_ = sa.join_open([parts[0]], [gid], 2)
+        sa.attach(g_, i_, 2, np.arange(len(Wa)), sa.F, dict.fromkeys(("locked_new", "open_new", "to_locked", "to_open"), 0))
+        return sa.lab[parts[0]][0] == u
+    check("--amp-span: a cluster 2.6 x smaller does not attach to the locked unit", not attach_to(1.75))
+    check("NEGATIVE CONTROL: --amp-span 0 attaches it", attach_to(0.0))
 
     s3 = sorter()
     uo = s3.new_unit(1, False)

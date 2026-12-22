@@ -10,6 +10,7 @@ is in two fragments; one A fragment also carries A' spikes as contamination.
   * --rvu-knn (with --rvu-thr, the absolute non-uniformity that catches a fragment that is ALREADY
     mixed, which a rise test cannot see): the waveform knn split moves the A' contamination out of the A fragment into an A'
     cluster, so both units come out pure;
+  * --amp-span 1.3: the clusters of one group may not differ more in size (NEGATIVE CONTROL: 2 stops nothing);
   * all gates off: the output is identical to the call without the new arguments.
 """
 import os, sys
@@ -81,6 +82,11 @@ def main():
     outg, stg = run(spk, ids, res, PK, giqr_thr=0.15)
     check(stg["gain_vetoes"] > 0 and np.unique(outg).size >= 2,
           f"--giqr-thr 0.15: gain-IQR veto keeps A and A' apart ({stg['gain_vetoes']} vetoes)")
+    outs, sts = run(spk, ids, res, PK, amp_span=1.3)
+    check(sts["size_vetoes"] > 0 and purity(outs, unit)[1] > w0 and set(outs[np.isin(ids, (2, 3))]).isdisjoint(outs[ids > 3]),
+          f"--amp-span 1.3: a group may not span more in size; A' stays out of A ({sts['size_vetoes']} vetoes)")
+    outs, sts = run(spk, ids, res, PK, amp_span=2.0)
+    check(sts["size_vetoes"] == 0 and np.array_equal(outs, out0), "NEGATIVE CONTROL: --amp-span 2 (they differ 1.5x) stops nothing")
     outk, stk = run(spk, ids, res, PK, rvu_thr=0.5, rvu_rise=0.05, rvu_knn=1)
     mk, wk = purity(outk, unit)
     check(stk["knn_splits"] >= 1 and stk["knn_moved"] > 0, f"--rvu-knn: knn split ran and moved spikes "

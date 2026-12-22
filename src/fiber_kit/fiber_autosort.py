@@ -52,11 +52,13 @@ import numpy as np
 try:
     from . import config as cfgmod
     from . import fiber_ccg as fcg
+    from . import fiber_lib as fl
     from . import neuro_io as nio
     from . import session_yaml as sy
 except ImportError:                                       # pragma: no cover
     import config as cfgmod
     import fiber_ccg as fcg
+    import fiber_lib as fl
     import neuro_io as nio
     import session_yaml as sy
 
@@ -67,6 +69,7 @@ _KNOBS = {
     "FK_AUTOSORT_HALF_WIN": ("half_win", int), "FK_AUTOSORT_MAX_SHIFT": ("max_shift", float),
     "FK_AUTOSORT_PRUNE_K": ("prune_k", float), "FK_AUTOSORT_THR": ("thr", float),
     "FK_AUTOSORT_MIN_RATIO": ("min_ratio", float), "FK_AUTOSORT_VETO_K": ("veto_k", float),
+    "FK_AUTOSORT_AMP_SPAN": ("amp_span", float),
     "FK_AUTOSORT_VETO_FRAC": ("veto_frac", float), "FK_AUTOSORT_MAX_SPIKES": ("max_spikes", int),
     "FK_AUTOSORT_SKIP": ("skip", str), "FK_AUTOSORT_JOBS": ("jobs", int), "FK_AUTOSORT_SEED": ("seed", int),
     "FK_AUTOSORT_REFRAC_MS": ("refrac_ms", float), "FK_AUTOSORT_REFRAC_THR": ("refrac_thr", float),
@@ -307,7 +310,7 @@ def _first_pass(tasks, spk, jobs, shifts, centre, half, amp, prune_k, xp, log):
 def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, top_ch=3, half=8, max_shift=2.0,
              shift_step=0.25, amp=(0.8, 1.25), prune_k=3.0, thr=0.12, min_ratio=0.75, veto_k=4.0, veto_frac=0.25,
              max_spikes=3000, skip=(0, 1), seed=0, jobs=1, gpu=False, drift=None, times=None, refrac=0,
-             refrac_thr=0.3, refrac_min_exp=5.0, log=None):
+             refrac_thr=0.3, refrac_min_exp=5.0, amp_span=0.0, log=None):
     """Group the clusters of `clu` (spk (n, nsamp, nchan) rows in the same order).  Returns
     dict(groups=[sorted member lists], merges=[(rel, ratio, a members, b members)], refused=[the same and the
     refractory ratio], units, vetoed pairs).
@@ -315,6 +318,8 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
     CuPy (backend.xp()).  Neither changes the result beyond floating-point rounding.  drift: (um per spike,
     the sites' coordinates along the shank) -- every spike is brought back to the cells' average place
     (drift_correct) before it is realigned, so fragments of one cell from different times compare as one.
+    amp_span: largest over smallest trough among a group's clusters (0 = any); min_ratio compares two medians, which a
+    growing group carries along.
     times, refrac (samples): the refractory veto on the groups' spike times (0 or no times: none)."""
     log = log or (lambda m: None)
     if drift is not None:
@@ -392,7 +397,8 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
         a_, b_ = np.minimum(i, js), np.maximum(i, js)
         REL[a_, b_] = rel
         RAT[a_, b_] = ratio
-        OK[a_, b_] = (ratio >= min_ratio) & ~veto & (rel < thr)
+        sp = np.array([fl.span_ok(amp_span, *((depth[m],) * 2 for m in g.members + h.members)) for h in hs], bool)
+        OK[a_, b_] = (ratio >= min_ratio) & sp & ~veto & (rel < thr)
         return int(veto.sum())
     for i in range(N - 1):
         vetoed += fill(i, np.arange(i + 1, N))
@@ -513,6 +519,8 @@ def main(argv=None):
                     help="spikes beyond median + k x 1.4826 MAD of the realignment residual are left out of the median (0 = none)")
     ap.add_argument("--thr", type=float, default=0.12, help="largest relative difference of two medians that merge")
     ap.add_argument("--min-ratio", type=float, default=0.75, help="smallest trough ratio of two medians that merge")
+    ap.add_argument("--amp-span", type=float, default=0.0,
+                    help="largest over smallest trough among all the clusters of a group (0 = no limit)")
     ap.add_argument("--veto-k", type=float, default=4.0,
                     help="a channel outside the comparison vetoes a merge above this many standard errors (0 = no veto)")
     ap.add_argument("--veto-frac", type=float, default=0.25,
@@ -625,7 +633,7 @@ def main(argv=None):
         f"{os.path.basename(rs.path)}")
     r = autosort(clu, spk, min_n=a.min_n, max_depth=a.max_depth, channels=chans, top_ch=a.top_ch, half=a.half_win,
                  max_shift=a.max_shift, shift_step=a.shift_step, amp=(a.amp_lo, a.amp_hi), prune_k=a.prune_k,
-                 thr=a.thr, min_ratio=a.min_ratio, veto_k=a.veto_k, veto_frac=a.veto_frac, max_spikes=a.max_spikes,
+                 thr=a.thr, min_ratio=a.min_ratio, amp_span=a.amp_span, veto_k=a.veto_k, veto_frac=a.veto_frac, max_spikes=a.max_spikes,
                  skip=skip, seed=a.seed, jobs=a.jobs, gpu=a.gpu, drift=drift, times=res, refrac=refrac,
                  refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp, log=log)
     multi = [g for g in r["groups"] if len(g) > 1]

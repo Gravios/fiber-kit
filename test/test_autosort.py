@@ -138,10 +138,24 @@ def drift_checks():
     check("drift_correct with no drift returns the spikes", np.allclose(X, W[:5]))
 
 
+def span_checks():
+    """One shape at five sizes, each 1.2 x the last: min_ratio 0.75 lets every step pass."""
+    rng = np.random.default_rng(8)
+    clu = np.repeat(np.arange(2, 7), 150)
+    W = np.array([500 * 1.2 ** (c - 2) * np.outer(shape(), np.linspace(1, 0.2, NC)) + rng.normal(0, 12, (NS, NC)) for c in clu])
+    kw = dict(thr=0.2, veto_k=0)
+    g0 = [g for g in fa.autosort(clu, W, **kw)["groups"] if len(g) > 1]
+    g1 = fa.autosort(clu, W, **kw, amp_span=1.3)["groups"]
+    check("amp_span 1.3: no group's clusters lie further apart in size", all(1.2 ** (max(g) - min(g)) <= 1.31 for g in g1)
+          and any(len(g) > 1 for g in g1), g1)
+    check("NEGATIVE CONTROL: without it the steps chain past 1.3", any(1.2 ** (max(g) - min(g)) > 1.4 for g in g0), g0)
+
+
 def main():
     rng = np.random.default_rng(3)
     spk, clu, cell = session(rng)
     print("autosort()")
+    span_checks()
     r = fa.autosort(clu, spk)
     kinds, first = cells_of(r["groups"], clu, cell)
     for u in "ABC":

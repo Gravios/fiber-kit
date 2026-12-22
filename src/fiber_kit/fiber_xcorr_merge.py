@@ -54,6 +54,8 @@ _LP = "\u25b8 fiber-xcorr-merge"
 _KNOBS = {
     "FK_XCM_COS_THR": ("cos_thr", float, 0.99),
     "FK_XCM_SHIFT": ("shift", int, 6),
+    # largest over smallest template peak-to-peak among the clusters of one group; 0 = no limit (the cosine is blind to size)
+    "FK_XCM_AMP_SPAN": ("amp_span", float, 0.0),
     # 0.87.6: the cosine is taken under Klusters' Hamming correlation window, +- this many ms around the
     # peak, the other template's window cut at peak + shift from its own samples (fiber_lib.wcos_*: no
     # wrap-round).  0 = the full-window cosine with np.roll's circular shift, as before 0.87.6.
@@ -220,7 +222,7 @@ def agglomerate(spk, ids, idx0, times0, duration, *, cos_thr, shift, refrac, ref
                 refrac_min_exp, censor, cap, ref_sample, rng, cx_scale=0.0, band_thr=0.0,
                 off_thr=0.0, off_amp_frac=0.3, align="peak", align_min_score=0.10, giqr_thr=0.0, giqr_rise=0.0, rvu_thr=0.0, rvu_rise=0.0, rvu_win=12,
                 rvu_knn=0, res=None, knn_k=10, knn_vote=0.6, knn_refs=8, knn_fold=0.9, knn_max=20000, min_n=15,
-                next_id=None, stats=None, wx=None):
+                next_id=None, stats=None, wx=None, amp_span=0.0):
     """Confidence-ordered roll-cosine agglomeration with realign-after-merge + refractory veto.
     If cx_scale>0 the required cosine is raised for LOW-complexity (shift-insensitive) pairs, whose
     high roll-shift cosine is weak evidence.  Returns (mapping id->group id, n_merge, n_veto).
@@ -258,7 +260,8 @@ def agglomerate(spk, ids, idx0, times0, duration, *, cos_thr, shift, refrac, ref
     parent = list(range(m)); alive = np.zeros(m, bool); alive[:m0] = True; used = m0
     idx = [idx0[k].copy() for k in range(m0)] + [np.zeros(0, np.int64)] * (m - m0)
     tt = [times0[k] for k in range(m0)] + [np.zeros(0)] * (m - m0)
-    vetoed = set(); n_merge = n_veto = 0
+    vetoed = set(); n_merge = n_veto = n_size = 0
+    span = [fl.size_of(T[k]) for k in range(m0)] + [None] * (m - m0)   # of a group's own clusters
     knn_tried = set(); n_knn = n_knn_moved = n_knn_new = n_knn_fold_veto = 0
 
     def _refresh(k):
@@ -359,6 +362,10 @@ def agglomerate(spk, ids, idx0, times0, duration, *, cos_thr, shift, refrac, ref
                 C[i, j] = C[j, i] = -np.inf; continue
         if (i, j) in vetoed:
             C[i, j] = C[j, i] = -np.inf; continue
+        if amp_span > 0:                                   # the cosine is blind to size
+            si, sj = (span[x] or fl.size_of(T[x]) for x in (i, j))
+            if not fl.span_ok(amp_span, si, sj):
+                C[i, j] = C[j, i] = -np.inf; n_size += 1; continue
         if refrac > 0 and cg.refractory_gate(tt[i], tt[j], duration, refrac, thr=refrac_thr,
                                               min_exp=refrac_min_exp, censor=censor)["verdict"] == "veto":
             vetoed.add((i, j)); C[i, j] = C[j, i] = -np.inf; n_veto += 1; continue
@@ -381,6 +388,7 @@ def agglomerate(spk, ids, idx0, times0, duration, *, cos_thr, shift, refrac, ref
                 if _knn_split(i, j):
                     continue
             C[i, j] = C[j, i] = -np.inf; n_rveto += 1; continue   # some channel's residual variance peaks with the spike
+        span[i] = fl.size_span(*(span[x] or fl.size_of(T[x]) for x in (i, j)))
         idx[i] = ij
         T[i], SD[i], GI[i], RV[i] = Tm, SDm, Gm, RVm
         tt[i] = np.sort(np.concatenate([tt[i], tt[j]]))
@@ -397,7 +405,7 @@ def agglomerate(spk, ids, idx0, times0, duration, *, cos_thr, shift, refrac, ref
             x = parent[x]
         return x
     if stats is not None:
-        stats["gain_vetoes"] = n_gveto; stats["rvu_vetoes"] = n_rveto
+        stats["gain_vetoes"] = n_gveto; stats["rvu_vetoes"] = n_rveto; stats["size_vetoes"] = n_size
         stats.update(knn_splits=n_knn, knn_moved=n_knn_moved, knn_new=n_knn_new, knn_fold_vetoes=n_knn_fold_veto)
         stats["members"] = {sid[k]: idx[k] for k in range(used) if parent[k] == k and idx[k].size}
     return {ids[k]: ids[root(k)] for k in range(m0)}, n_merge, n_veto
@@ -607,7 +615,7 @@ def main():
                                                rvu_thr=a.rvu_thr, rvu_rise=a.rvu_rise, rvu_win=a.rvu_win,
                                                rvu_knn=a.rvu_knn, res=res, knn_k=a.rvu_knn_k, knn_vote=a.rvu_knn_vote,
                                                knn_refs=a.rvu_knn_refs, knn_fold=a.rvu_knn_fold, knn_max=a.rvu_knn_max, min_n=a.min_n,
-                                               next_id=_fch.next_free_id(clu), stats=_st)
+                                               next_id=_fch.next_free_id(clu), stats=_st, amp_span=a.amp_span)
     new = clu.copy().astype(np.int64)
     knn_moved = _st.get("knn_moved", 0) > 0
     if knn_moved:                                          # per-spike moves: rebuild from the final members
@@ -620,6 +628,7 @@ def main():
     _real = lambda x: x[(x > 1) & ~_fch.is_reserved(x)]   # noqa: E731
     n_in = len(np.unique(_real(clu))); n_out = len(np.unique(_real(new)))
     print(f"{_LP} · merged {n_in - n_out} clusters ({n_in} -> {n_out}); merges {n_merge}, refractory vetoes {n_veto}"
+          + (f", size vetoes {_st.get('size_vetoes', 0)}" if a.amp_span > 0 else "")
           + (f", gain-IQR vetoes {_st.get('gain_vetoes', 0)}" if (a.giqr_thr > 0 or a.giqr_rise > 0) else "")
           + (f", residual-variance vetoes {_st.get('rvu_vetoes', 0)}" if (a.rvu_thr > 0 or a.rvu_rise > 0) else "")
           + (f"; knn splits {_st.get('knn_splits', 0)}: {_st.get('knn_moved', 0)} spikes moved, "

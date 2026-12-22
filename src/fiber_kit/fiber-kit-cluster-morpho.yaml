@@ -77,6 +77,9 @@ FK_CLUSTER_GMM_FIT_CAP:  20000    # 20000.  Most spikes a band's mixture is fitt
 FK_CLUSTER_X_OPEN:       0.97     # 0.97 | 0.94-0.98.  Windowed cosine (Hamming +-WINDOW_MS) to join components and to
                                   #   attach to an open label.  0.94 joined different cells on g8 (ARI 0.70 vs 0.72).
 FK_CLUSTER_AMP_RATIO:    1.3      # 1.3 | 1.3-1.5.  Largest template-norm ratio of an open join (the cosine is blind to it).
+FK_CLUSTER_AMP_SPAN:     1.75     # 1.75 | 0 = no limit, 1.75-2.  Largest over smallest peak-to-peak among the components of one unit,
+                                  #   however it was put together (joins, attachments to a locked unit, locked merges, the last band's
+                                  #   assignment).  The cosine is blind to size: units 2.4 x smaller joined a locked one (g6 0312).
 FK_CLUSTER_ISI_MERGE:    0.001    # 0.001.  Refractory violations a join may add.
 FK_CLUSTER_X_LOCKED:     0.98,0.98,0.97   # per band; the last value for later bands.  Cosine to attach to a locked unit.
                                   #   Same-cell band tails vs their top-band template: 0.983-0.998 in band 2,
@@ -144,6 +147,8 @@ FK_AUTOSORT_THR:         0.12     # 0.12 | 0.08-0.20.  Largest relative differen
                                   #   the curator's pairs at precision 1.00 / recall 0.49; 0.66 at 0.16, 0.79 at 0.20.
 FK_AUTOSORT_MIN_RATIO:   0.75     # 0.75 | 0.6.  Smallest trough ratio of two medians that merge (0.6 lets burst or
                                   #   drifted pieces of two thirds the amplitude join).
+FK_AUTOSORT_AMP_SPAN:    1.75     # 1.75 | 0 = no limit.  Largest over smallest trough among all the clusters of a group (MIN_RATIO compares
+                                  #   two medians, and several such steps can chain).
 FK_AUTOSORT_VETO_K:      4        # 4 | 0 = off.  A channel outside the comparison vetoes above this many standard errors.
 FK_AUTOSORT_REFRAC_MS:   2.0      # 2.0 | 0 = off (ms).  Two groups that fire this close as often as chance are two cells: no merge.
 FK_AUTOSORT_MAX_DEPTH:   0        # 0 = every cluster | ADC units.  Clusters with a deeper median trough stay as they are.
@@ -159,6 +164,8 @@ FK_OVERLAP_REMOVE:       1        # 1 | 0.  Delete the record once fc_cluster_lo
                                   #   to run the step again, run fiber-cluster again).
 FK_OVERLAP_MISSING:      error    # error | skip.  No record: stop, or copy fc_cluster_lowmix to the output.
 FK_OVERLAP_CHUNKS:       join     # join | votes.  The chunks: inside each, then one to one | every voted pair (before 0.165.0).
+FK_OVERLAP_AMP_SPAN:     2        # 2 | 0 = no limit.  Largest over smallest median peak-to-peak among the clusters of one cell in a chunk, and
+                                  #   of two pieces linked across chunks: the cosine is blind to size.
 FK_OVERLAP_JOIN_COS:     0.97     # 0.97 | 0.95-0.98.  Cosine to join two clusters of one chunk (stderiv windows).
 FK_OVERLAP_LINK_COS:     0.85     # 0.85 | 0.85-0.9.  Cosine to link two pieces of neighbouring chunks that share spikes.
 FK_OVERLAP_ALONE_COS:    0.97     # 0.97 | 0 = off.  Cosine to link two pieces without shared spikes.
@@ -172,6 +179,7 @@ FK_OVERLAP_POSITIONS_MISSING: skip # skip | error.  This plan fits no positions 
 
 # fiber-xcorr-merge (fiber-kit-exp.yaml has every FK_XCM_* knob with its comment; the others keep their defaults)
 FK_XCM_COS_THR:          0.99     # 0.99.  Klusters' roll-shift cosine of the realigned templates; the near-identical only.
+FK_XCM_AMP_SPAN:         1.75     # 1.75 | 0 = no limit.  Largest over smallest peak-to-peak among the clusters of one group.
 FK_XCM_MIN_N:            40       # 40.  Smallest cluster compared.
 
 # fiber-pursue (fiber-kit-exp.yaml has every FK_PURSUE_* knob with its comment; the others keep their defaults)

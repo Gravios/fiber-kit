@@ -83,6 +83,9 @@ FK_CLUSTER_GMM_FIT_CAP:  20000    # 20000.  Most spikes a band's mixture is fitt
 FK_CLUSTER_X_OPEN:       0.97     # 0.97 | 0.94-0.98.  Windowed cosine (Hamming +-WINDOW_MS) to join components and to
                                   #   attach to an open label.  0.94 joined different cells on g8 (ARI 0.70 vs 0.72).
 FK_CLUSTER_AMP_RATIO:    1.3      # 1.3 | 1.3-1.5.  Largest template-norm ratio of an open join (the cosine is blind to it).
+FK_CLUSTER_AMP_SPAN:     0        # 0 = no limit | 1.75-2.  Largest over smallest peak-to-peak among the components of one unit,
+                                  #   however it was put together (joins, attachments to a locked unit, locked merges, the last band's
+                                  #   assignment).  The cosine is blind to size: units 2.4 x smaller joined a locked one (g6 0312).
 FK_CLUSTER_ISI_MERGE:    0.001    # 0.001.  Refractory violations a join may add.
 FK_CLUSTER_X_LOCKED:     0.98,0.98,0.97   # per band; the last value for later bands.  Cosine to attach to a locked unit.
                                   #   Same-cell band tails vs their top-band template: 0.983-0.998 in band 2,

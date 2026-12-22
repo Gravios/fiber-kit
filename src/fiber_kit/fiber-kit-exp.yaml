@@ -1295,6 +1295,8 @@ FK_XCM_COS_THR:          0.96     # 0.99 | 0.93-0.999.  Min roll-shift cosine to
                                   #   +14pp completeness over the linker alone, purity -0.3pp; the CCG veto and
                                   #   band co-gate carry the precision).  Below 0.975 purity starts paying.
 FK_XCM_SHIFT:            6        # 6 | 2-6 (samples; 4 before 0.87.6).  +/- shift of the template cosine (Klusters xcorr).
+FK_XCM_AMP_SPAN:         0        # 0 = no limit | 1.75-2.  Largest over smallest peak-to-peak among the clusters of one
+                                  #   group: the cosine is blind to size, and small steps can chain.  The cluster-morpho profile sets it.
 FK_XCM_WINDOW_MS:        0.3      # 0.3 | 0 (ms).  Since 0.87.6 the cosine is taken under Klusters' Hamming correlation window,
                                   #   +- this around the peak, the other template's window cut at peak + shift from its own
                                   #   samples (no wrap-round).  0 = the full-window cosine with a circular np.roll shift, as
@@ -1631,6 +1633,8 @@ FK_AUTOSORT_PRUNE_K:     3.0      # 3.0 | 0 = none (--prune-k).  Spikes beyond m
 FK_AUTOSORT_THR:         0.12     # 0.12 | 0.12-0.20 (--thr).  Largest relative difference of two medians that merge
                                   #   (recall 0.49 / 0.66 / 0.79 at 0.12 / 0.16 / 0.20).
 FK_AUTOSORT_MIN_RATIO:   0.75     # 0.75 (--min-ratio).  Smallest trough ratio of two medians that merge.
+FK_AUTOSORT_AMP_SPAN:    0        # 0 = no limit | 1.75-2 (--amp-span).  Largest over smallest trough among all the clusters of
+                                  #   a group; MIN_RATIO compares two medians, and several such steps can chain.
 FK_AUTOSORT_VETO_K:      4.0      # 4.0 | 0 = no veto (--veto-k).  A channel outside the comparison vetoes a merge
                                   #   above this many standard errors ...
 FK_AUTOSORT_VETO_FRAC:   0.25     # 0.25 (--veto-frac).  ... and above this fraction of the larger trough.
@@ -1662,6 +1666,8 @@ FK_OVERLAP_CHUNKS:       join     # join | votes (--chunks).  A record of severa
                                   #   cell inside each chunk, then link chunk to chunk one to one; votes = every
                                   #   candidate pair under the gates below, as without chunks.
 FK_OVERLAP_WAVE:         method   # method | raw (--wave).  Chunks: the windows compared, the method's .spk or the raw ones.
+FK_OVERLAP_AMP_SPAN:     0        # 0 = no limit | 2 (--amp-span).  Largest over smallest median peak-to-peak among the clusters joined:
+                                  #   inside a chunk over the whole group, across chunks for the two pieces linked.
 FK_OVERLAP_JOIN_COS:     0.97     # 0.97 | 0.95-0.98 (--join-cos).  Chunks: cosine to join two clusters of one chunk.
 FK_OVERLAP_LINK_COS:     0.85     # 0.85 | 0.85-0.9 (--link-cos).  Chunks: cosine to link two pieces that share spikes.
 FK_OVERLAP_LINK_SHARED:  20       # 20 (--link-shared).  Chunks: fewest shared spikes of such a link.
@@ -2114,6 +2120,9 @@ FK_CLUSTER_GMM_FIT_CAP:  20000    # 20000.  Most spikes a band's mixture is fitt
 FK_CLUSTER_X_OPEN:       0.97     # 0.97 | 0.94-0.98.  Windowed cosine (Hamming +-WINDOW_MS) to join components and to
                                   #   attach to an open label.  0.94 joined different cells on g8 (ARI 0.70 vs 0.72).
 FK_CLUSTER_AMP_RATIO:    1.3      # 1.3 | 1.3-1.5.  Largest template-norm ratio of an open join (the cosine is blind to it).
+FK_CLUSTER_AMP_SPAN:     0        # 0 = no limit | 1.75-2.  Largest over smallest peak-to-peak among the components of one unit,
+                                  #   however it was put together (joins, attachments to a locked unit, locked merges, the last band's
+                                  #   assignment).  The cosine is blind to size: units 2.4 x smaller joined a locked one (g6 0312).
 FK_CLUSTER_ISI_MERGE:    0.001    # 0.001.  Refractory violations a join may add.
 FK_CLUSTER_X_LOCKED:     0.98,0.98,0.97   # per band; the last value for later bands.  Cosine to attach to a locked unit.
                                   #   Same-cell band tails vs their top-band template: 0.983-0.998 in band 2,
