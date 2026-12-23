@@ -515,7 +515,8 @@ fiber-morpho clu --base <session>-e --group 7 --variant stderiv --tag fc_cluster
   moves each atom to its nearest place.  Places are numbered from 2 along the shank.
 - A fit worse than `--place-max-rmse` (0.06) places nothing: those atoms of one cluster stay
   together as a cluster of their own, after the places -- nothing is put in the noise cluster
-  and nothing unplaced is merged.  Clusters 0 and 1 of the sort stay 0 and 1.
+  and nothing unplaced is merged.  Clusters 0 and 1 of the sort stay 0 and 1, and the
+  reserved clusters (16777116-16777215) keep their ids.
 - The `.clc` of both is the sort's; the `.clp` maps each atom to its new cluster.  The
   intersection only splits: each of its clusters lies in one cluster of the sort and in one of
   `.morpho`.

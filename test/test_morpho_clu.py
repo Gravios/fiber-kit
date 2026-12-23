@@ -102,6 +102,18 @@ def main():
         check(a2(r, 41) == a2(r, 11), "--place-amp-tol 5: cluster 5 joins the place")
         r = mcl.build(clu, clc, mcl.read_cpos(cpos), max_rmse=1.0)
         check(a2(r, 31) != a2(r, 32) and r["n_unfit"] == 0, "--place-max-rmse 1: the poor atom is placed, the tiny one takes its cluster's row")
+        # a reserved cluster (collided spikes that fit no unit) is no unit: its id stays; atoms 51, 52 are new
+        for rid, kept in ((16777215, True), (9, False)):
+            c2 = np.r_[clu, np.full(60, rid)]; k2 = np.r_[clc, np.full(40, 51), np.full(20, 52)]
+            r = mcl.build(c2, k2, mcl.read_cpos(cpos))
+            new = [set(np.unique(r[k][-60:]).tolist()) for k in ("morpho", "inter")]
+            same = np.array_equal(r["morpho"][:-60], res["morpho"]) and np.array_equal(r["inter"][:-60], res["inter"])
+            if kept:
+                check(new == [{rid}, {rid}] and same and len(r["places"]) == len(res["places"]) and
+                      len(r["cells"]) == len(res["cells"]), "a reserved cluster keeps its id in both sorts and is in no table")
+            else:
+                check(new[0] != {rid} and len(r["places"]) == len(res["places"]) + 1,
+                      "NEGATIVE CONTROL: under id 9 the same spikes are an unplaced cluster")
         # errors
         bad = os.path.join(tmp, "bad.tsv")
         with open(bad, "w") as fh:

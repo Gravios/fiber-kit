@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.178.1] — the sorts by place keep the reserved clusters
+
+### Fixed
+- `fiber-morpho-localize`: in the sorts `.morpho` and `.morpho-<stage>` a reserved cluster (collided spikes that fit no
+  unit, chunks not run) became an ordinary cluster. It keeps its id now, as clusters 0 and 1 do.
+
+### Tests
+- test_morpho_clu.py. NEGATIVE CONTROL: the same spikes under an ordinary id become an unplaced cluster.
+
 ## [0.178.0] — fiber-cluster sets collided spikes aside
 
 ### Added

@@ -22,7 +22,8 @@ Rules
   * Places are grouped greedily, largest atom first: an atom joins the nearest group whose
     spike-weighted center is within --tol um and whose size (amp_ratio) is within the factor
     --amp-tol, else it starts a group.  One pass then moves each atom to its nearest group.
-  * Clusters 0 and 1 of the sort stay 0 and 1.  Places are numbered from 2 along the shank.
+  * Clusters 0 and 1 of the sort stay 0 and 1, and the reserved clusters (fiber_chunks: chunks not run,
+    collided spikes that fit no unit) keep their ids: none is a unit.  Places are numbered from 2 along the shank.
 
 The intersection splits a cluster whose atoms sit in two places and merges nothing; .morpho
 merges what sits in one place.  Neither is a ground truth: a place is as sharp as the fits
@@ -36,9 +37,10 @@ import sys
 import numpy as np
 
 try:
-    from . import neuro_io as nio
+    from . import neuro_io as nio, fiber_chunks as fch
 except ImportError:                                   # pragma: no cover - script use
     import neuro_io as nio
+    import fiber_chunks as fch
 
 UNFIT = "unfit"
 
@@ -140,7 +142,7 @@ def build(clu, clc, rows, tol=15.0, amp_tol=1.5, max_rmse=0.06):
     n_norow = 0
     for j, k in enumerate(uk):
         c, a = int(k // (int(clc.max()) + 2)), int(k % (int(clc.max()) + 2)) - 1
-        if c < 2:
+        if c < 2 or fch.is_reserved(c):
             continue
         r = by_atom.get(a) if (a in by_atom and by_atom[a]["cluster"] == c) else by_clu.get(c)
         if r is None:
@@ -160,15 +162,16 @@ def build(clu, clc, rows, tol=15.0, amp_tol=1.5, max_rmse=0.06):
     for i in sorted((i for i in range(len(units)) if not fit[i]), key=lambda i: units[i]["cluster"]):
         place[i] = unfit_id.setdefault(units[i]["cluster"], 2 + len(groups) + len(unfit_id))
     # per spike
+    asis = (clu < 2) | fch.is_reserved(clu)
     upk = unit_of_key[inv]
     morpho = np.where(upk >= 0, place[np.maximum(upk, 0)] if len(units) else 0, clu).astype(np.int64)
-    morpho[clu < 2] = clu[clu < 2]
+    morpho[asis] = clu[asis]
     pair = {}
     cell = np.zeros(len(units), np.int64)
     for i in sorted(range(len(units)), key=lambda i: (units[i]["cluster"], not fit[i], place[i])):
         cell[i] = pair.setdefault((units[i]["cluster"], int(place[i])), 2 + len(pair))
     inter = np.where(upk >= 0, cell[np.maximum(upk, 0)] if len(units) else 0, clu).astype(np.int64)
-    inter[clu < 2] = clu[clu < 2]
+    inter[asis] = clu[asis]
     places = []
     for g in order:
         m = [good[i] for i in groups[g]["members"]]
@@ -223,7 +226,7 @@ def summary(res, stage, tol, amp_tol, max_rmse):
     ce = res["cells"]
     pl = [p for p in res["places"] if p["kind"] == "place"]
     uf = [p for p in res["places"] if p["kind"] == UNFIT]
-    n = int((res["morpho"] >= 2).sum())
+    n = int(((res["morpho"] >= 2) & ~fch.is_reserved(res["morpho"])).sum())
     out = [f"places: {len(pl)} from {len({c['cluster'] for c in ce})} clusters of {stage} "
            f"(atoms within {tol:g} um and a factor {amp_tol:g} in size are one place)"]
     if uf:
