@@ -491,6 +491,8 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_AUTOSORT_MIN_RATIO` | `0.75` | `0.75` | — | 0.75 (--min-ratio).  Smallest trough ratio of two medians that merge. |
 | `FK_AUTOSORT_AMP_SPAN` | `0` | `0` | — | 0 = no limit \| 1.75-2 (--amp-span).  Largest over smallest trough among all the clusters of a group; MIN_RATIO compares two medians, and several such steps can chain. |
 | `FK_AUTOSORT_SPREAD` | `0` | `0` | — | 0 = no limit \| 1.2-1.3 (--spread).  Largest interquartile range of two groups' spikes together over the larger of their own, within SPREAD_MIN minutes; groups that never fire together pass. |
+| `FK_AUTOSORT_SPREAD_RAW` | `0` | `0` | — | 0 = no limit \| 1.4-1.7 (--spread-raw).  The same limit in the raw windows; a merge must pass both. |
+| `FK_AUTOSORT_SPREAD_ALIGNED` | `0` | `0` | — | 0 \| 1 (--spread-aligned).  SPREAD, SPREAD_RAW: every spike realigned to its group's median first. |
 | `FK_AUTOSORT_SPREAD_MIN` | `20` | `20` | — | 20 (min) (--spread-min).  Longer stretches let the drift widen a cell and refuse right merges. |
 | `FK_AUTOSORT_SPREAD_BEFORE` | `6` | `6` | — | 6 (samples) (--spread-before).  SPREAD: the samples compared before the peak ... |
 | `FK_AUTOSORT_SPREAD_AFTER` | `8` | `8` | — | 8 (samples) (--spread-after).  ... and after it, all channels; at most what a shift of +-4 leaves of the window (32 samples, peak 14: 10 and 13).  13 changed nothing on g6 0312. |
@@ -504,6 +506,8 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_AUTOSORT_JOBS` | `1` | `1` | — | 1 \| 0 = one per core (--jobs).  Processes for the first realignment pass. |
 | `FK_AUTOSORT_SEED` | `0` | `0` | — | 0 (--seed). |
 | `FK_AUTOSORT_DRIFT` | `""` | `""` | — | "" \| path \| tag (--drift).  Correct every spike for the shank's drift first: a fiber-morpho drift table, or the tag of the sort it was measured on. |
+| `FK_AUTOSORT_LEVELS` | `0` | `0` | — | 0 = off \| 0.1 (0..1) (--levels).  Before the merges, split a cluster that holds two cells, mostly two energy levels, at a valley at least this deep.  Only with DRIFT and DRIFT_BY places. |
+| `FK_AUTOSORT_LEVELS_MIN` | `300` | `300` | — | 300 (--levels-min).  Smallest cluster tried. |
 | `FK_AUTOSORT_DRIFT_BY` | `places` | `places` | — | places \| sites (--drift-by).  How a spike is brought back: each site scaled by what its cell's fixed place predicts for the shift (morpho-moves file of fiber-morpho-drift), or interpolated between the sites. |
 | `FK_AUTOSORT_DRIFT_MISSING` | `error` | `error` | — | error \| skip (--drift-missing).  A DRIFT table that is not there stops the stage, or the stage runs without it. |
 | `FK_OVERLAP_FROM` | `fc_cluster` | `fc_cluster` | — | fc_cluster \| tag \| path (--overlap-from).  The fiber-cluster stage whose record is read (<base>.cluster_overlap.<method>.<g>.<tag>.npz). |

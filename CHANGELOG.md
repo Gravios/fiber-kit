@@ -4,6 +4,24 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.180.0] — two energy levels taken apart, the spread in both spaces
+
+### Added
+- `fiber-autosort --levels` (`FK_AUTOSORT_LEVELS`, `_LEVELS_MIN`): before the merges, a cluster that holds two cells of one
+  shape at two energy levels is split (`fiber_levels`). Needs the spikes brought back to one place (`--drift-by places`).
+- `fiber-autosort --spread-raw` (`FK_AUTOSORT_SPREAD_RAW`): the interquartile limit in the raw windows as well as the
+  method's; `--spread-aligned` (`FK_AUTOSORT_SPREAD_ALIGNED`): on spikes realigned first.
+
+### Changed
+- The `cluster-morpho` profile uses them: LEVELS 0.1, SPREAD 1.4 (was 1.2), SPREAD_RAW 1.5, SPREAD_ALIGNED 1.
+
+### Measured
+- g6 0312 -e against the ns2 sort, autosort on the joined sort, 3 seeds: F1 0.608 to 0.610 (0.597 before). Spikes under
+  another unit's cluster 32,350 to 34,983 (33,733 before), 57 to 58 clusters (55). A small gain, on one session.
+
+### Tests
+- test_levels.py. NEGATIVE CONTROLS: one level, a drifting cell not brought back, the old children, no raw limit.
+
 ## [0.179.0] — the drift from cells at fixed places
 
 ### Added

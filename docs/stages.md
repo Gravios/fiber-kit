@@ -2312,6 +2312,19 @@ On g7 0316, interpolated: 226 merges instead of 212, ARI against the old curatio
 flipped, 0.758.  The `cluster-morpho` profile measures the drift on its joined sort, fc_cluster_lowmix_overlap
 (0.161.0; on fc_cluster before, when that sort was not in time chunks), and passes it here.
 
+**Two energy levels in one cluster** (0.180.0): `--levels 0.1` takes such a cluster apart before the merges.  Its
+spikes less their median waveform are projected on their 3 largest components, two gaussians are fitted, and the
+cluster is cut at the bottom of the valley between them when the valley is at least that deep; the parts are tried
+again, 3 deep.  Only clusters brought back to one place (`--drift`, `--drift-by places`) are tried: as recorded, a cell
+that drifts looks like two (g6 0312 -e: its largest unit was cut in two).  The parts go through the merges like any
+other cluster.  The report lists them as `split`.
+
+**The spread in both spaces** (0.180.0): `--spread-raw` asks the limit of `--spread` in the raw windows too, and a merge
+must pass both; `--spread-aligned 1` realigns every spike to its own group's median first.  On 284 pairs of clean
+clusters (g6 0312 -e), at limits that refuse a tenth of the right pairs, the method's windows refuse 50 % of the wrong
+ones, the raw ones 70 %, both aligned 75 %.  F1 against the ns2 sort, 3 seeds: 0.609 with the split and both limits
+(1.4, 1.5), 0.597 before; the split alone 0.603, the limits alone 0.586 (one seed each).
+
 **As a plan step** (0.139.0): `{stage: fiber-autosort, name: autosort, in: fc_cluster_lowmix, out:
 fc_cluster_lowmix_autosort}` -- the last step of the `cluster` profile.  `FK_AUTOSORT_<FLAG>` (THR, MIN_RATIO,
 VETO_K, VETO_FRAC, REFRAC_MS, REFRAC_THR, REFRAC_MIN_EXP, MAX_DEPTH, TOP_CH, CHANNELS, MIN_N, HALF_WIN, MAX_SHIFT, PRUNE_K, MAX_SPIKES, SKIP, JOBS, SEED)
@@ -2352,6 +2365,8 @@ Positional: `base`, `elec`
 | `--min-ratio` | `0.75` | smallest trough ratio of two medians that merge [FK_AUTOSORT_MIN_RATIO; default 0.75] |
 | `--amp-span` | `0.0` | largest over smallest trough among all the clusters of a group (0 = no limit) [FK_AUTOSORT_AMP_SPAN; default 0.0] |
 | `--spread` | `0.0` | largest interquartile range of two groups' spikes together over the larger of their own, within --spread-min minutes (0 = no limit) [FK_AUTOSORT_SPREAD; default 0.0] |
+| `--spread-raw` | `0.0` | the same limit as --spread on the raw (standard) windows; a merge must pass both (0 = off). The raw windows tell neighbouring cells apart that the spatial derivative makes alike [FK_AUTOSORT_SPREAD_RAW; default 0.0] |
+| `--spread-aligned` | `0` | --spread, --spread-raw: 1 = every spike realigned to its own group's median first (sub-sample) [FK_AUTOSORT_SPREAD_ALIGNED; default 0] |
 | `--spread-min` | `20.0` | --spread: minutes of a stretch; drift widens a cell over longer ones [FK_AUTOSORT_SPREAD_MIN; default 20.0] |
 | `--spread-before` | `6` | --spread: samples compared before the peak [FK_AUTOSORT_SPREAD_BEFORE; default 6] |
 | `--spread-after` | `8` | --spread: samples compared after the peak [FK_AUTOSORT_SPREAD_AFTER; default 8] |
@@ -2366,6 +2381,8 @@ Positional: `base`, `elec`
 | `--jobs` (`-j`) | `1` | processes for the first pass, one realignment per cluster (0 = one per core). The merges that follow are sequential; the result does not depend on it [FK_AUTOSORT_JOBS; default 1] |
 | `--drift` | `""` | correct every spike for the shank's drift first: a fiber-morpho drift table (a path), or the tag of the sort it was measured on (<base>.morpho-drift.<method>.<g>.<tag>.tsv); '' = none [FK_AUTOSORT_DRIFT; default ''] |
 | `--drift-by` | `places` | --drift: places = each site's amplitude scaled by what the cell's fixed place predicts for the shift (the morpho-moves file beside the table; no site is mixed with another); sites = interpolated between the sites along the shank [FK_AUTOSORT_DRIFT_BY; default 'places'] — choices: `places`, `sites` |
+| `--levels` | `0.0` | before the merges, split a cluster that holds two cells (two energy levels, mostly): two gaussians on the 3 components of its spikes less its median, cut when the valley between them is at least this deep (0..1; 0 = off). Only with --drift and --drift-by places [FK_AUTOSORT_LEVELS; default 0.0] |
+| `--levels-min` | `300` | --levels: smallest cluster tried [FK_AUTOSORT_LEVELS_MIN; default 300] |
 | `--drift-missing` | `error` | a --drift table that is not there stops the stage, or the stage runs without it [FK_AUTOSORT_DRIFT_MISSING; default 'error'] — choices: `error`, `skip` |
 | `--gpu` | flag (off) | realign on the GPU (CuPy, the [gpu] extra; FIBER_KIT_GPU as for the other stages); the CPU without a device |
 ### `fiber-place-collided`

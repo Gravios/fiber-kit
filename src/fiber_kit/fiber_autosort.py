@@ -53,7 +53,7 @@ try:
     from . import config as cfgmod
     from . import fiber_ccg as fcg
     from . import fiber_chunks as fch
-    from . import morpho_places as mpl
+    from . import morpho_places as mpl, fiber_levels as flv
     from . import fiber_lib as fl
     from . import fiber_spread as fsp
     from . import neuro_io as nio
@@ -63,6 +63,7 @@ except ImportError:                                       # pragma: no cover
     import fiber_ccg as fcg
     import fiber_chunks as fch
     import morpho_places as mpl
+    import fiber_levels as flv
     import fiber_lib as fl
     import fiber_spread as fsp
     import neuro_io as nio
@@ -76,7 +77,8 @@ _KNOBS = {
     "FK_AUTOSORT_PRUNE_K": ("prune_k", float), "FK_AUTOSORT_THR": ("thr", float),
     "FK_AUTOSORT_MIN_RATIO": ("min_ratio", float), "FK_AUTOSORT_VETO_K": ("veto_k", float),
     "FK_AUTOSORT_AMP_SPAN": ("amp_span", float),
-    "FK_AUTOSORT_SPREAD": ("spread", float), "FK_AUTOSORT_SPREAD_MIN": ("spread_min", float),
+    "FK_AUTOSORT_SPREAD": ("spread", float), "FK_AUTOSORT_SPREAD_RAW": ("spread_raw", float),
+    "FK_AUTOSORT_SPREAD_ALIGNED": ("spread_aligned", int), "FK_AUTOSORT_SPREAD_MIN": ("spread_min", float),
     "FK_AUTOSORT_SPREAD_BEFORE": ("spread_before", int), "FK_AUTOSORT_SPREAD_AFTER": ("spread_after", int),
     "FK_AUTOSORT_VETO_FRAC": ("veto_frac", float), "FK_AUTOSORT_MAX_SPIKES": ("max_spikes", int),
     "FK_AUTOSORT_SKIP": ("skip", str), "FK_AUTOSORT_JOBS": ("jobs", int), "FK_AUTOSORT_SEED": ("seed", int),
@@ -84,6 +86,7 @@ _KNOBS = {
     "FK_AUTOSORT_REFRAC_MIN_EXP": ("refrac_min_exp", float),
     "FK_AUTOSORT_DRIFT": ("drift", str), "FK_AUTOSORT_DRIFT_MISSING": ("drift_missing", str),
     "FK_AUTOSORT_DRIFT_BY": ("drift_by", str),
+    "FK_AUTOSORT_LEVELS": ("levels", float), "FK_AUTOSORT_LEVELS_MIN": ("levels_min", int),
 }
 
 
@@ -345,7 +348,7 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
              shift_step=0.25, amp=(0.8, 1.25), prune_k=3.0, thr=0.12, min_ratio=0.75, veto_k=4.0, veto_frac=0.25,
              max_spikes=3000, skip=(0, 1), seed=0, jobs=1, gpu=False, drift=None, times=None, refrac=0,
              refrac_thr=0.3, refrac_min_exp=5.0, amp_span=0.0, spread=0.0, spread_spk=None, peak=None,
-             stretch=0, spread_win=(fsp.BEFORE, fsp.AFTER), log=None):
+             stretch=0, spread_win=(fsp.BEFORE, fsp.AFTER), spread_raw=0.0, spread_aligned=False, log=None):
     """Group the clusters of `clu` (spk (n, nsamp, nchan) rows in the same order).  Returns
     dict(groups=[sorted member lists], merges=[(rel, ratio, a members, b members)], refused=[the same and the
     refractory ratio], units, vetoed pairs).
@@ -357,9 +360,11 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
     growing group carries along.
     spread: largest interquartile range of two groups' spikes together over the larger of their own, on the windows
     spread_spk (default spk) with the spike at sample `peak`, within stretches of `stretch` samples (fiber_spread; 0 = any;
-    groups that never fire in one stretch pass).  Needs times.
+    groups that never fire in one stretch pass).  Needs times.  spread_raw: the same limit on the raw windows (spk as
+    given, without the drift correction); a pair must pass both.  spread_aligned: every spike realigned first.
     times, refrac (samples): the refractory veto on the groups' spike times (0 or no times: none)."""
     log = log or (lambda m: None)
+    raw = spk
     if drift is not None:
         spk = PlaceView(spk, *drift) if len(drift) == 3 else DriftView(spk, *drift)
     xp = np
@@ -445,7 +450,7 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
     alive = np.ones(N, bool)
     merges, refused, wider = [], [], []
     judge = times is not None and refrac > 0
-    wide = spread > 0 and times is not None and peak is not None and stretch > 0
+    wide = (spread > 0 or spread_raw > 0) and times is not None and peak is not None and stretch > 0
     if judge or wide:
         times = np.asarray(times, np.int64)
         dur = int(times.max() - times.min()) + 1
@@ -466,8 +471,9 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
                 continue
         if wide:
             ra, rb = (np.sort(np.concatenate([rows_of[m] for m in g.members])) for g in (gx, gy))
-            if fsp.stretch_spread(spk if spread_spk is None else spread_spk, times, ra, rb, peak, stretch,
-                                  before=spread_win[0], after=spread_win[1]) > spread:
+            if any(lim > 0 and fsp.stretch_spread(w, times, ra, rb, peak, stretch, before=spread_win[0],
+                                                  after=spread_win[1], aligned=spread_aligned) > lim
+                   for w, lim in ((raw, spread_raw), (raw if spread_spk is None else spread_spk, spread))):
                 wider.append((sorted(gx.members), sorted(gy.members)))
                 OK[x, y] = False
                 continue
@@ -520,12 +526,14 @@ def hierarchy(clu, new, clc=None):
     return clc, clp
 
 
-def write_report(path, res, clu):
+def write_report(path, res, clu, parts=()):
     ids, cnt = np.unique(clu, return_counts=True)
     n = dict(zip(ids.tolist(), cnt.tolist()))
     with open(path, "w") as fh:
         fh.write("# fiber-autosort: groups of clusters whose median waveforms agree, and the merges in order\n")
         fh.write("kind\tcluster\tmembers\tspikes\trel_diff\tamp_ratio\trefrac_ratio\n")
+        for c, n1, c2, n2 in parts:                          # before the merges: a cluster of two levels taken apart
+            fh.write(f"split\t{c}\t{c}+{c2}\t{n1}+{n2}\t\t\t\n")
         for g in res["groups"]:
             if len(g) > 1:
                 fh.write(f"group\t{g[0]}\t{','.join(map(str, g))}\t{sum(n.get(m, 0) for m in g)}\t\t\t\n")
@@ -573,6 +581,11 @@ def main(argv=None):
     ap.add_argument("--spread", type=float, default=0.0,
                     help="largest interquartile range of two groups' spikes together over the larger of their own, within "
                          "--spread-min minutes (0 = no limit)")
+    ap.add_argument("--spread-raw", type=float, default=0.0, dest="spread_raw",
+                    help="the same limit as --spread on the raw (standard) windows; a merge must pass both (0 = off). The "
+                         "raw windows tell neighbouring cells apart that the spatial derivative makes alike")
+    ap.add_argument("--spread-aligned", type=int, default=0, dest="spread_aligned",
+                    help="--spread, --spread-raw: 1 = every spike realigned to its own group's median first (sub-sample)")
     ap.add_argument("--spread-min", type=float, default=20.0,
                     help="--spread: minutes of a stretch; drift widens a cell over longer ones")
     ap.add_argument("--spread-before", type=int, default=fsp.BEFORE, help="--spread: samples compared before the peak")
@@ -600,6 +613,11 @@ def main(argv=None):
                     help="--drift: places = each site's amplitude scaled by what the cell's fixed place predicts for the shift "
                          "(the morpho-moves file beside the table; no site is mixed with another); sites = interpolated "
                          "between the sites along the shank")
+    ap.add_argument("--levels", type=float, default=0.0,
+                    help="before the merges, split a cluster that holds two cells (two energy levels, mostly): two gaussians on "
+                         "the 3 components of its spikes less its median, cut when the valley between them is at least this "
+                         "deep (0..1; 0 = off).  Only with --drift and --drift-by places")
+    ap.add_argument("--levels-min", type=int, default=300, dest="levels_min", help="--levels: smallest cluster tried")
     ap.add_argument("--drift-missing", default="error", choices=("error", "skip"),
                     help="a --drift table that is not there stops the stage, or the stage runs without it")
     ap.add_argument("--gpu", action="store_true",
@@ -650,7 +668,7 @@ def main(argv=None):
     if len(spk) != len(clu):
         raise SystemExit(f"fiber-autosort: .clu {len(clu):,} and {os.path.basename(rs.path)} {len(spk):,} rows: not one sort")
     res, sr = None, info.get("sr")
-    if a.refrac_ms > 0 or a.drift or a.spread > 0:
+    if a.refrac_ms > 0 or a.drift or a.spread > 0 or a.spread_raw > 0:
         rr = nio.resolve_any(a.base, "res", a.elec, preferred=m)
         if rr is not None and rr.found and sr:
             res = np.asarray(nio.read_res_file(rr.path), np.int64)
@@ -712,9 +730,9 @@ def main(argv=None):
     log(f"[autosort] {os.path.basename(cp)}: {len(clu):,} spikes, {len(np.unique(clu))} clusters; "
         f"{os.path.basename(rs.path)}")
     sw = None
-    if a.spread > 0 and (res is None or info.get("peak") is None):
+    if (a.spread > 0 or a.spread_raw > 0) and (res is None or info.get("peak") is None):
         if not a.final_clu:
-            raise SystemExit("fiber-autosort: --spread needs the .res, the sampling rate and the peak sample (the session's "
+            raise SystemExit("fiber-autosort: --spread and --spread-raw need the .res, the sampling rate and the peak sample (the session's "
                              "yaml); --spread 0 merges without it")
         log("[autosort] WARNING: no .res or peak sample in the sub-session: merging without the spread limit")
     elif a.spread > 0:
@@ -722,13 +740,26 @@ def main(argv=None):
         sw = spk if mp is None else nio.open_spk_file(mp, spk.shape[1], nchan)
         if len(sw) != len(clu):
             raise SystemExit(f"fiber-autosort: {os.path.basename(mp)} holds {len(sw):,} spikes, the sort {len(clu):,}")
+    whole, parts = clu, []
+    if a.levels > 0:
+        if drift is None or len(drift) != 3:
+            log("[autosort] --levels needs the spikes brought back to one place (--drift with --drift-by places): no cluster is split")
+        elif info.get("peak") is None:
+            raise SystemExit("fiber-autosort: --levels needs the peak sample (the session's yaml)")
+        else:
+            clu, parts = flv.split_levels(clu, PlaceView(spk, *drift), int(info["peak"]), skip=skip, usable=drift[1] >= 0,
+                                          depth=a.levels, min_n=a.levels_min, seed=a.seed)
+            log(f"[autosort] {len(parts)} clusters of two levels split: " + ", ".join(f"{c} -> {n1:,} + {n2:,} ({c2})"
+                                                                              for c, n1, c2, n2 in parts[:12])
+                + (" ..." if len(parts) > 12 else ""))
     r = autosort(clu, spk, min_n=a.min_n, max_depth=a.max_depth, channels=chans, top_ch=a.top_ch, half=a.half_win,
                  max_shift=a.max_shift, shift_step=a.shift_step, amp=(a.amp_lo, a.amp_hi), prune_k=a.prune_k,
                  thr=a.thr, min_ratio=a.min_ratio, amp_span=a.amp_span, veto_k=a.veto_k, veto_frac=a.veto_frac,
                  max_spikes=a.max_spikes, skip=skip, seed=a.seed, jobs=a.jobs, gpu=a.gpu, drift=drift, times=res, refrac=refrac,
                  refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp, spread=a.spread, spread_spk=sw,
                  peak=info.get("peak"), stretch=int(a.spread_min * 60 * float(sr or 0)),
-                 spread_win=(a.spread_before, a.spread_after), log=log)
+                 spread_win=(a.spread_before, a.spread_after),
+                 spread_raw=a.spread_raw, spread_aligned=bool(a.spread_aligned), log=log)
     multi = [g for g in r["groups"] if len(g) > 1]
     log(f"[autosort] {len(r['merges'])} merges: {len(multi)} groups of {sum(len(g) for g in multi)} clusters; "
         f"{len(r['refused'])} refused by the refractory period, {len(r['wider'])} by spread")
@@ -737,7 +768,7 @@ def main(argv=None):
         ids = sorted(np.unique(new).tolist())
         lab = np.searchsorted(ids, new) + 2                        # Klusters makes a cluster of every id; 0/1 not used
         nio.write_clu_file(a.final_clu, lab)
-        origin = np.searchsorted(sorted(np.unique(clu).tolist()), clu) + 20000
+        origin = flv.split_children(np.searchsorted(sorted(np.unique(whole).tolist()), whole) + 20000, whole, clu)
         clc, clp = hierarchy(clu, lab, origin)
         if ".clu." in os.path.basename(a.final_clu):
             d, b = os.path.split(a.final_clu)
@@ -751,11 +782,13 @@ def main(argv=None):
     old_clc = np.asarray(nio.read_clu_file(pc)[1], np.int64) if os.path.exists(pc) and os.path.exists(pp) else None
     if old_clc is not None and len(old_clc) != len(clu):
         old_clc = None
+    if old_clc is not None:
+        old_clc = flv.split_children(old_clc, whole, clu)
     clc, clp = hierarchy(clu, new, old_clc)
     path = nio.write_clu(a.base, a.elec, new, variant=m, tag=out)
     nio.write_clu_file(nio.session_path(a.base, "clc", a.elec, variant=m, tag=out), clc)
     nio.write_clu_file(nio.session_path(a.base, "clp", a.elec, variant=m, tag=out), clp)
-    rep = write_report(nio.session_path(a.base, "autosort", a.elec, variant=m, tag=out) + ".tsv", r, clu)
+    rep = write_report(nio.session_path(a.base, "autosort", a.elec, variant=m, tag=out) + ".tsv", r, clu, parts)
     log(f"[autosort] wrote {os.path.basename(path)} (+ .clc/.clp: "
         f"{'the sort children kept' if old_clc is not None else 'a child per original cluster'}) and {os.path.basename(rep)}")
     return 0
