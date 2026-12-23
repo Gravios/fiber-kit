@@ -2303,10 +2303,12 @@ with no hierarchy, one child per original cluster; the `.clp`; and `<base>.autos
 refused, with its ratio).
 
 **Drift** (0.140.0): `--drift <tag>` (or a path) reads the `fiber-morpho-drift` table of the sort at `<tag>`
-(`FK_AUTOSORT_DRIFT`), and every spike is brought back to the cells' average place first -- each site takes
-the value the spike had d um further along the shank, interpolated between the sites -- so fragments of one
-cell from different times compare as one.  A missing table stops the stage unless `--drift-missing skip`.
-On g7 0316: 226 merges instead of 212, ARI against the old curation 0.855 vs 0.847; the drift's sign
+(`FK_AUTOSORT_DRIFT`), and every spike is brought back to the cells' average place first -- each site is
+scaled by what the cell's one fixed place predicts for the shank's shift (the `.morpho-moves` file beside the
+table, `--drift-by places`, 0.179.0; `sites` = the value d um further along the shank, interpolated between the
+sites, as before) -- so fragments of one cell from different times compare as one.  A table of an earlier version
+has no such file: run `fiber-morpho-drift` again.  A missing table stops the stage unless `--drift-missing skip`.
+On g7 0316, interpolated: 226 merges instead of 212, ARI against the old curation 0.855 vs 0.847; the drift's sign
 flipped, 0.758.  The `cluster-morpho` profile measures the drift on its joined sort, fc_cluster_lowmix_overlap
 (0.161.0; on fc_cluster before, when that sort was not in time chunks), and passes it here.
 
@@ -2363,6 +2365,7 @@ Positional: `base`, `elec`
 | `--seed` | `0` | None [FK_AUTOSORT_SEED; default 0] |
 | `--jobs` (`-j`) | `1` | processes for the first pass, one realignment per cluster (0 = one per core). The merges that follow are sequential; the result does not depend on it [FK_AUTOSORT_JOBS; default 1] |
 | `--drift` | `""` | correct every spike for the shank's drift first: a fiber-morpho drift table (a path), or the tag of the sort it was measured on (<base>.morpho-drift.<method>.<g>.<tag>.tsv); '' = none [FK_AUTOSORT_DRIFT; default ''] |
+| `--drift-by` | `places` | --drift: places = each site's amplitude scaled by what the cell's fixed place predicts for the shift (the morpho-moves file beside the table; no site is mixed with another); sites = interpolated between the sites along the shank [FK_AUTOSORT_DRIFT_BY; default 'places'] — choices: `places`, `sites` |
 | `--drift-missing` | `error` | a --drift table that is not there stops the stage, or the stage runs without it [FK_AUTOSORT_DRIFT_MISSING; default 'error'] — choices: `error`, `skip` |
 | `--gpu` | flag (off) | realign on the GPU (CuPy, the [gpu] extra; FIBER_KIT_GPU as for the other stages); the CPU without a device |
 ### `fiber-place-collided`
@@ -3863,7 +3866,8 @@ The shank's drift along its axis, from the units `fiber-morpho-localize` placed 
 `fiber-morpho drift` (docs/morphology.md has the method).  Reads the sort at `--in`, its fk-cpos file, the
 raw .spk, the .res and the simulated cells (the pyramidal package, kept in `<root>.morpho-src.<g>.pyr.npz`);
 writes `<base>.morpho-drift.<method>.<g>.<out>.tsv`, with the sites' coordinates along the shank in a `#` line
-for `fiber-autosort --drift`.  No .clu.  `FK_MORPHO_MISSING: skip` writes nothing without the package or the
+for `fiber-autosort --drift`, and `<base>.morpho-moves.<method>.<g>.<out>.npz`, every cluster's amplitudes at every
+shift from its fixed place fitted to all times (0.179.0, docs/morphology.md).  No .clu.  `FK_MORPHO_MISSING: skip` writes nothing without the package or the
 fk-cpos file.  On g7 0316 (38 placed units): −2.8 … +4.4 um; `fiber-autosort` with it made 226 merges
 instead of 212 on 421 clusters and agreed better with the old curation (ARI 0.855 vs 0.847; the sign flipped,
 0.758).
@@ -3888,6 +3892,7 @@ Positional: `base`, `elec`
 | `--min-spikes` | `20` | spikes of a unit a time window needs to use it [FK_MORPHO_DRIFT_MIN_SPIKES; default 20] |
 | `--scales` | `30,60,120,300,900` | window lengths, s; the shortest is the bin [FK_MORPHO_DRIFT_SCALES; default 30,60,120,300,900] |
 | `--range` | `40.0` | largest shift tried, um [FK_MORPHO_DRIFT_RANGE; default 40.0] |
+| `--refit` | `12` | rounds of fitting each unit's fixed place to all times and the drift to the places; 0 = the places localize fitted to the mean profile, no morpho-moves file [FK_MORPHO_DRIFT_REFIT; default 12] |
 ### `fiber-pursue`
 
 The spikes the detector missed, found with each cluster's own median waveform (0.162.0): Klusters' Template

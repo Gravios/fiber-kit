@@ -4,6 +4,29 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.179.0] — the drift from cells at fixed places
+
+### Added
+- `fiber-morpho-drift --refit` (`FK_MORPHO_DRIFT_REFIT`, 12 rounds; 0 = off): each unit's one place -- depth, distance from
+  the shank, offset across it -- is fitted to its amplitudes at all times, not to the session's mean profile alone, and the
+  drift to those places, in turn (`morpho_places`). Writes `.morpho-moves.<method>.<g>.<tag>.npz` beside the drift table:
+  for every cluster, each site's amplitude at every shift over the one at the mean place.
+- `fiber-autosort --drift-by places|sites` (`FK_AUTOSORT_DRIFT_BY`).
+
+### Changed
+- `fiber-autosort --drift` scales each site by its cell's place (`places`) instead of interpolating between the sites
+  (`sites`), which mixes channels that see the cell from different distances. A drift table written before has no
+  `.morpho-moves` file: run `fiber-morpho-drift` again; until then the `cluster-morpho` profile sorts without the drift.
+
+### Measured
+- g6 0312 -e against the ns2 sort, autosort on the joined sort, 3 seeds: F1 0.597 (places), 0.577 (sites), 0.584 (no
+  drift); drift reversed 0.585. The adjusted Rand index does not tell them apart (0.726 to 0.731). (`sites` and the
+  reversed control with the trace of 8 rounds; `places` gives 0.597 with 8 and with 12.)
+
+### Tests
+- test_morpho_places.py, test_autosort.py. NEGATIVE CONTROLS: shifts shuffled, the drift reversed, a moves file of another
+  sort, none at all.
+
 ## [0.178.1] — the sorts by place keep the reserved clusters
 
 ### Fixed

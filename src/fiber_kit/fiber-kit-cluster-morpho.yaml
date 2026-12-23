@@ -166,8 +166,9 @@ FK_AUTOSORT_REFRAC_MS:   2.0      # 2.0 | 0 = off (ms).  Two groups that fire th
 FK_AUTOSORT_MAX_DEPTH:   0        # 0 = every cluster | ADC units.  Clusters with a deeper median trough stay as they are.
 FK_AUTOSORT_JOBS:        0        # 0 = one process per core for the first realignment | 1.
 FK_AUTOSORT_DRIFT:       fc_cluster_lowmix_overlap # The drift table fiber-morpho-drift measured on the joined sort: every spike is brought
-                                  #   back to the cells' average place before the medians are compared (g7 0316: 226 vs 212
-                                  #   merges, GT ARI 0.855 vs 0.847; the sign flipped, 0.758).
+                                  #   back to the cells' average place before the medians are compared.
+FK_AUTOSORT_DRIFT_BY:    places   # places | sites.  Each site scaled by what the cell's fixed place predicts for the shift (g6 0312 -e, F1
+                                  #   against the ns2 sort: 0.597; without the drift 0.584) | interpolated between the sites (0.577).
 FK_AUTOSORT_DRIFT_MISSING: skip   # skip | error.  No table (no package, too few placed units): sort without the drift.
 
 # fiber-overlap-merge (docs/stages.md has every flag; FK_OVERLAP_<FLAG> sets its default)
@@ -259,3 +260,5 @@ FK_MORPHO_DRIFT_MAX_RMSE: 0.07    # 0.07.  Units whose localize fit is worse are
 FK_MORPHO_DRIFT_MIN_UNIT_SPIKES: 400 # 400.  A unit needs this many spikes to be used.
 FK_MORPHO_DRIFT_SCALES:  "30,60,120,300,900" # Window lengths, s, combined by least squares; the shortest is the bin.
 FK_MORPHO_DRIFT_RANGE:   40       # Largest shift tried, um.
+FK_MORPHO_DRIFT_REFIT:   12       # 12 (--refit).  Rounds of fitting each unit's fixed place to all times and the drift to the places, until it stays;
+                                  #   0 = the places localize fitted to the mean profile, and no morpho-moves file.

@@ -504,6 +504,7 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_AUTOSORT_JOBS` | `1` | `1` | — | 1 \| 0 = one per core (--jobs).  Processes for the first realignment pass. |
 | `FK_AUTOSORT_SEED` | `0` | `0` | — | 0 (--seed). |
 | `FK_AUTOSORT_DRIFT` | `""` | `""` | — | "" \| path \| tag (--drift).  Correct every spike for the shank's drift first: a fiber-morpho drift table, or the tag of the sort it was measured on. |
+| `FK_AUTOSORT_DRIFT_BY` | `places` | `places` | — | places \| sites (--drift-by).  How a spike is brought back: each site scaled by what its cell's fixed place predicts for the shift (morpho-moves file of fiber-morpho-drift), or interpolated between the sites. |
 | `FK_AUTOSORT_DRIFT_MISSING` | `error` | `error` | — | error \| skip (--drift-missing).  A DRIFT table that is not there stops the stage, or the stage runs without it. |
 | `FK_OVERLAP_FROM` | `fc_cluster` | `fc_cluster` | — | fc_cluster \| tag \| path (--overlap-from).  The fiber-cluster stage whose record is read (<base>.cluster_overlap.<method>.<g>.<tag>.npz). |
 | `FK_OVERLAP_MISSING` | `error` | `error` | — | error \| skip (--overlap-missing).  No record: stop, or copy the input to the output. |
@@ -821,6 +822,7 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_MORPHO_DRIFT_MIN_SPIKES` | `20` | `20` | — | 20 (--min-spikes).  Spikes of a unit a time window needs to use it. |
 | `FK_MORPHO_DRIFT_SCALES` | `30,60,120,300,900` | `30,60,120,300,900` | — | (--scales).  Window lengths, s; the shortest is the bin. |
 | `FK_MORPHO_DRIFT_RANGE` | `40.0` | `40.0` | — | 40 (--range).  Largest shift tried, um. |
+| `FK_MORPHO_DRIFT_REFIT` | `12` | `12` | — | 12 (--refit).  Rounds of fitting each unit's fixed place to all times and the drift to the places, until it stays; 0 = the places localize fitted to the mean profile, and no morpho-moves file. |
 
 ## Legacy names
 

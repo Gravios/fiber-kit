@@ -44,6 +44,7 @@ try:
     from . import morpho_pack as mpk
     from . import session_yaml as sy
     from . import morpho_package as mpkg
+    from . import morpho_places as mpl
     from . import morpho_clu as mcl
     from . import config as cfgmod
     from . import npz_safe, fiber_chunks as fch
@@ -62,6 +63,7 @@ except ImportError:
     import morpho_pack as mpk
     import session_yaml as sy
     import morpho_package as mpkg
+    import morpho_places as mpl
     import morpho_clu as mcl
     import config as cfgmod
     import npz_safe, fiber_chunks as fch
@@ -1897,7 +1899,12 @@ def cmd_drift(args):
     T = float(res.max()) / args.sr
     scales = tuple(float(v) for v in args.scales.split(","))
     try:
-        x, sd, q, cnt, noise = mdr.run(units, T, dgrid, scales, args.min_spikes)
+        if args.refit > 0:
+            grid = mpl.build_grid(src, xy, lo=args.lo, hi=args.hi, jobs=args.jobs)
+            print(f"drift: places from all times: {len(grid.entries)} x {len(grid.depths)} places of {len(src)} cells")
+            x, sd, q, cnt, noise = mdr.refit(units, grid, spk, T, dgrid, scales, args.min_spikes, args.refit)
+        else:
+            x, sd, q, cnt, noise = mdr.run(units, T, dgrid, scales, args.min_spikes)
     except mdr.DriftError as e:
         raise SystemExit(f"fiber-morpho drift: {e}") from None
     out = args.out or nio.session_path(args.base, "morpho-drift", args.group, variant=args.variant, tag=args.tag) + ".tsv"
@@ -1910,6 +1917,29 @@ def cmd_drift(args):
             "shift: + = the cells sit further from the first site than on average",
             mdr.SITES_HEAD + ",".join(f"{v:.3f}" for v in xy[:, 1])]
     mdr.write_table(out, x, sd, cnt, min(scales), head)
+    mv = mpl.moves_path(out)
+    if os.path.exists(mv):                                # an earlier table's
+        os.remove(mv)
+    if args.refit > 0:                                    # every cluster's own amplitudes at every shift, for fiber-autosort
+        edges = np.append(np.arange(0.0, T, 300.0), T + 1.0)
+        mid = 0.5 * (edges[:-1] + np.minimum(edges[1:], T))
+        d = x[np.minimum((mid // min(scales)).astype(int), len(x) - 1)]
+        ids, cn = np.unique(clu, return_counts=True)
+        o = np.argsort(clu, kind="stable")
+        at = np.searchsorted(clu[o], ids)
+        fits = {}
+        for c, k, i in zip(ids.tolist(), cn.tolist(), at.tolist()):
+            if c < 2 or fch.is_reserved(c) or k < 30:
+                continue
+            r = np.sort(o[i:i + k])
+            amp, n = mpl.amplitudes(spk, r, res[r] / args.sr, edges, min_n=15 if k >= 400 else 5)
+            if (n > 0).any():
+                f = mpl.fit_place(grid, amp, n, d)
+                if f.misfit <= args.max_misfit:
+                    fits[c] = f
+        if fits:
+            mpl.write_moves(mv, fits, dict(zip(ids.tolist(), cn.tolist())))
+            print(f"drift: {len(fits)} clusters with a fixed place -> {mv}")
     print(f"drift: {x.min():+.1f}..{x.max():+.1f} um about the mean; posterior sd median {np.median(sd):.2f} um; "
           f"step variance {q:.3g} um^2 per {min(scales):g} s")
     print(f"wrote {out}")
@@ -2309,6 +2339,11 @@ def main(argv=None):
                     help="spikes of a unit a window needs to use it")
     dr.add_argument("--scales", default="30,60,120,300,900", help="window lengths, s; the shortest is the bin")
     dr.add_argument("--range", type=float, default=40.0, help="largest shift tried, um")
+    dr.add_argument("--refit", type=int, default=12,
+                    help="rounds of fitting each unit's fixed place to all times and the drift to the places (0 = the places "
+                         "localize fitted to the mean profile, no morpho-moves file)")
+    dr.add_argument("--max-misfit", type=float, default=0.25, dest="max_misfit",
+                    help="--refit: a cluster whose mean profile no place fits better gets no morpho-moves entry")
     dr.add_argument("--dstep", type=float, default=1.0, help="shift step, um")
     dr.add_argument("--out", default=None, help="the table (default <base>.morpho-drift.<variant>.<g>.<tag>.tsv)")
     dr.set_defaults(func=cmd_drift)

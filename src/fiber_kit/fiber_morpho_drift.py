@@ -12,6 +12,9 @@ Writes  <base>.morpho-drift.<method>.<g>.<out>.tsv   the drift per bin (um, + = 
                                                      the first site), its sd, the units per bin, and the
                                                      sites' coordinates along the shank (fiber-autosort's
                                                      --drift reads it).
+        <base>.morpho-moves.<method>.<g>.<out>.npz   per cluster, each site's amplitude at every shift over the
+                                                     one at the mean place, from the cell's one fixed place fitted to
+                                                     all times (morpho_places; FK_MORPHO_DRIFT_REFIT)
 No .clu is written.  <out> defaults to <in>.  FK_MORPHO_MISSING: skip writes nothing when the package or the
 fk-cpos file is not there, so a profile goes on without the drift.
 """
@@ -33,6 +36,8 @@ KNOBS = {
     "FK_MORPHO_DRIFT_MIN_SPIKES": ("min_spikes", int, 20, "spikes of a unit a time window needs to use it"),
     "FK_MORPHO_DRIFT_SCALES": ("scales", str, "30,60,120,300,900", "window lengths, s; the shortest is the bin"),
     "FK_MORPHO_DRIFT_RANGE": ("range", float, 40.0, "largest shift tried, um"),
+    "FK_MORPHO_DRIFT_REFIT": ("refit", int, 12, "rounds of fitting each unit's fixed place to all times and the drift to the "
+                              "places; 0 = the places localize fitted to the mean profile, no morpho-moves file"),
 }
 
 
@@ -65,7 +70,7 @@ def main(argv=None):
     cmd = ["drift", "--base", a.base, "--group", str(a.elec), "--variant", a.clu_method, "--tag", a.clu_stage,
            "--cpos", cpos, "--jobs", str(a.jobs), "--max-rmse", f"{a.max_rmse:g}",
            "--min-unit-spikes", str(a.min_unit_spikes), "--min-spikes", str(a.min_spikes), "--scales", a.scales,
-           "--range", f"{a.range:g}", "--out", out]
+           "--range", f"{a.range:g}", "--refit", str(a.refit), "--out", out]
     if a.apical != "file":
         cmd += ["--apical", a.apical]
     if not os.path.exists(nm["cache"] + ".pyr.npz"):          # the cells localize had: simulated once, kept

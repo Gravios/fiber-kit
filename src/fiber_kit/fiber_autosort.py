@@ -53,6 +53,7 @@ try:
     from . import config as cfgmod
     from . import fiber_ccg as fcg
     from . import fiber_chunks as fch
+    from . import morpho_places as mpl
     from . import fiber_lib as fl
     from . import fiber_spread as fsp
     from . import neuro_io as nio
@@ -61,6 +62,7 @@ except ImportError:                                       # pragma: no cover
     import config as cfgmod
     import fiber_ccg as fcg
     import fiber_chunks as fch
+    import morpho_places as mpl
     import fiber_lib as fl
     import fiber_spread as fsp
     import neuro_io as nio
@@ -81,6 +83,7 @@ _KNOBS = {
     "FK_AUTOSORT_REFRAC_MS": ("refrac_ms", float), "FK_AUTOSORT_REFRAC_THR": ("refrac_thr", float),
     "FK_AUTOSORT_REFRAC_MIN_EXP": ("refrac_min_exp", float),
     "FK_AUTOSORT_DRIFT": ("drift", str), "FK_AUTOSORT_DRIFT_MISSING": ("drift_missing", str),
+    "FK_AUTOSORT_DRIFT_BY": ("drift_by", str),
 }
 
 
@@ -254,6 +257,30 @@ class DriftView:
         return drift_correct(self.base[rows], self.dz[rows], self.y)
 
 
+class PlaceView:
+    """The .spk rows, each site scaled to what the spike's cell gives it at the shank's mean place (morpho_places): a
+    site is scaled by its own ratio, no site is mixed with another.  at: per row the index into log_ratio, -1 = as it is."""
+
+    def __init__(self, spk, dz, at, log_ratio):
+        self.base, self.dz, self.at, self.lr = spk, np.asarray(dz, float), np.asarray(at), np.asarray(log_ratio, float)
+        self.shape = spk.shape
+        self.filename = getattr(spk, "filename", None)
+        self.offset = getattr(spk, "offset", 0)
+
+    def __len__(self):
+        return len(self.base)
+
+    def __getitem__(self, rows):
+        W = np.asarray(self.base[rows], np.float64)
+        at = self.at[rows]
+        f = np.clip((self.dz[rows] - mpl.SHIFTS[0]) / (mpl.SHIFTS[1] - mpl.SHIFTS[0]), 0, len(mpl.SHIFTS) - 1)
+        i = np.minimum(f.astype(int), len(mpl.SHIFTS) - 2)
+        w = (f - i)[:, None]
+        g = np.exp(-(self.lr[at, i] * (1 - w) + self.lr[at, i + 1] * w))
+        g[at < 0] = 1.0
+        return W * g[:, None, :]
+
+
 def drift_per_spike(table_path, times_s):
     """(drift per spike in um, the sites' coordinates) from a fiber-morpho drift table."""
     try:
@@ -278,11 +305,11 @@ def _realign_cluster(rows, spk, shifts, centre, half, amp, prune_k, xp=np):
 _WORKER = {}
 
 
-def _pool_init(path, shape, threads, dz=None, y=None):
+def _pool_init(path, shape, threads, view=None):
     for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ[v] = str(threads)
     mm = np.memmap(path, np.int16, "r", shape=shape)
-    _WORKER["spk"] = DriftView(mm, dz, y) if dz is not None else mm
+    _WORKER["spk"] = view[0](mm, *view[1:]) if view else mm
 
 
 def _pool_task(args):
@@ -306,9 +333,10 @@ def _first_pass(tasks, spk, jobs, shifts, centre, half, amp, prune_k, xp, log):
     shape = tuple(int(v) for v in spk.shape)
     if getattr(spk, "offset", 0):
         return {c: _realign_cluster(r, spk, shifts, centre, half, amp, prune_k) for c, r in tasks}
-    dv = spk if isinstance(spk, DriftView) else None
+    view = (DriftView, spk.dz, spk.y) if isinstance(spk, DriftView) else \
+        (PlaceView, spk.dz, spk.at, spk.lr) if isinstance(spk, PlaceView) else None
     with ProcessPoolExecutor(max_workers=n, mp_context=mp.get_context("spawn"), initializer=_pool_init,
-                             initargs=(str(path), shape, threads, dv.dz if dv else None, dv.y if dv else None)) as ex:
+                             initargs=(str(path), shape, threads, view)) as ex:
         args = [(c, r, shifts, centre, half, amp, prune_k) for c, r in tasks]
         return {c: (rr, X) for c, rr, X in ex.map(_pool_task, args, chunksize=max(1, len(args) // (4 * n)))}
 
@@ -324,7 +352,7 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
     jobs: processes for the first pass (one realignment per cluster; 0 = one per core); gpu: realign on
     CuPy (backend.xp()).  Neither changes the result beyond floating-point rounding.  drift: (um per spike,
     the sites' coordinates along the shank) -- every spike is brought back to the cells' average place
-    (drift_correct) before it is realigned, so fragments of one cell from different times compare as one.
+    (drift_correct; with (um, row -> cell, log ratios) of morpho_places instead, PlaceView) before it is realigned, so fragments of one cell from different times compare as one.
     amp_span: largest over smallest trough among a group's clusters (0 = any); min_ratio compares two medians, which a
     growing group carries along.
     spread: largest interquartile range of two groups' spikes together over the larger of their own, on the windows
@@ -333,7 +361,7 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
     times, refrac (samples): the refractory veto on the groups' spike times (0 or no times: none)."""
     log = log or (lambda m: None)
     if drift is not None:
-        spk = DriftView(spk, drift[0], drift[1])
+        spk = PlaceView(spk, *drift) if len(drift) == 3 else DriftView(spk, *drift)
     xp = np
     if gpu:
         from . import backend as be
@@ -568,6 +596,10 @@ def main(argv=None):
     ap.add_argument("--drift", default="",
                     help="correct every spike for the shank's drift first: a fiber-morpho drift table (a path), or the "
                          "tag of the sort it was measured on (<base>.morpho-drift.<method>.<g>.<tag>.tsv); '' = none")
+    ap.add_argument("--drift-by", default="places", choices=("places", "sites"),
+                    help="--drift: places = each site's amplitude scaled by what the cell's fixed place predicts for the shift "
+                         "(the morpho-moves file beside the table; no site is mixed with another); sites = interpolated "
+                         "between the sites along the shank")
     ap.add_argument("--drift-missing", default="error", choices=("error", "skip"),
                     help="a --drift table that is not there stops the stage, or the stage runs without it")
     ap.add_argument("--gpu", action="store_true",
@@ -652,9 +684,27 @@ def main(argv=None):
                 raise SystemExit(f"fiber-autosort: {e}") from None
             if len(y) != nchan:
                 raise SystemExit(f"fiber-autosort: the drift table has {len(y)} sites, the group {nchan} channels")
-            drift = (dz, y)
-            log(f"[autosort] drift {os.path.basename(dp)}: {dz.min():+.1f}..{dz.max():+.1f} um; spikes brought back "
-                "to the cells' average place")
+            how = "interpolated between the sites"
+            if a.drift_by == "sites":
+                drift = (dz, y)
+            else:
+                mv = mpl.moves_path(dp)
+                why = "is not there"
+                if os.path.exists(mv):
+                    try:
+                        at, lr = mpl.read_moves(mv, clu)
+                        drift = (dz, at, lr)
+                        how = f"each site scaled as its cell's place says ({len(lr)} clusters, {np.mean(at >= 0):.1%} of the spikes)"
+                    except ValueError as e:
+                        why = f"is not of this sort ({e})"
+                if drift is None:
+                    m_ = f"{os.path.basename(mv)} {why} (fiber-morpho-drift with FK_MORPHO_DRIFT_REFIT writes it; --drift-by sites)"
+                    if a.drift_missing != "skip":
+                        raise SystemExit(f"fiber-autosort: {m_}")
+                    log(f"[autosort] {m_}: sorting without the drift (--drift-missing skip)")
+            if drift is not None:
+                log(f"[autosort] drift {os.path.basename(dp)}: {dz.min():+.1f}..{dz.max():+.1f} um; spikes brought back "
+                    f"to the cells' average place, {how}")
     chans = [int(v) - 1 for v in a.channels.split(",") if v.strip()] if a.channels else None
     if chans and not all(0 <= c < nchan for c in chans):
         ap.error(f"--channels must be within 1..{nchan}")

@@ -348,7 +348,8 @@ CATALOG = {
         _p("max-rmse", "float", 0.07, "units whose localize fit is worse are not used"),
         _p("min-unit-spikes", "int", 400, "a unit needs this many spikes to be used"),
         _p("scales", "str", "30,60,120,300,900", "window lengths, s; the shortest is the bin"),
-        _p("range", "float", 40.0, "largest shift tried, um")]),
+        _p("range", "float", 40.0, "largest shift tried, um"),
+        _p("refit", "int", 12, "rounds of fitting the units' fixed places to all times; 0 = off")]),
 }
 STAGES = list(CATALOG)
 

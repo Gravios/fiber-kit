@@ -131,6 +131,7 @@ table serves every base of a session.
 | `.morpho-cells.<method>.<g>.<stage>.tsv` | `fiber-morpho-pack` (the cells of the first packing) | — | TSV |
 | `.morpho-clu.<method>.<g>.<stage>.tsv` | `fiber-morpho clu` (places, unplaced clusters, cells) | — | TSV |
 | `.morpho-drift.<method>.<g>.<stage>.tsv` | `fiber-morpho-drift` | `fiber-autosort --drift`, `fiber-collide` | below |
+| `.morpho-moves.<method>.<g>.<stage>.npz` | `fiber-morpho-drift` | `fiber-autosort --drift` | per cluster of that sort, each site's log amplitude at every shift over the one at the mean place, from its fixed place fitted to all times; its spike count, misfit and place (0.179.0) |
 
 The drift table: `#` header lines, among them the sites along the shank
 (`morpho_drift.SITES_HEAD`, read by `read_sites`), then `t_start_s t_end_s shift_um ...`; + = the

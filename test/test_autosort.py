@@ -247,7 +247,20 @@ def main():
                         ["test", mdr.SITES_HEAD + ",".join(str(v) for v in np.arange(NC) * 20.0)])
         p = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_autosort", b, "1", "--in", "cur", "--out", "dz",
                             "--drift", "cur"], capture_output=True, text=True, env=env)
-        check("--drift <tag>: a table of zero drift gives the same .clu",
+        check("NEGATIVE CONTROL: a table without its morpho-moves file stops the stage (--drift-by places)",
+              p.returncode != 0 and "morpho-moves" in p.stderr, p.stderr[-400:])
+        from fiber_kit import morpho_places as mpl
+        c_, n_ = np.unique(clu[clu > 1], return_counts=True)
+        mpl.write_moves(mpl.moves_path(tp), {int(c): mpl.PlaceFit(np.ones((len(mpl.SHIFTS), NC)) * 0.0, 0.0, (0, 0, 0, 0, 0))
+                                             for c in c_}, dict(zip(c_.tolist(), n_.tolist())))
+        p = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_autosort", b, "1", "--in", "cur", "--out", "dzp",
+                            "--drift", "cur", "--jobs", "2"], capture_output=True, text=True, env=env)
+        check("with it, no change of the amplitudes gives the same .clu (two processes)",
+              p.returncode == 0 and "its cell's place" in p.stderr
+              and np.array_equal(np.asarray(nio.read_clu_file(q("clu", "dzp"))[1]), new), p.stderr[-400:])
+        p = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_autosort", b, "1", "--in", "cur", "--out", "dz",
+                            "--drift", "cur", "--drift-by", "sites"], capture_output=True, text=True, env=env)
+        check("--drift <tag> --drift-by sites: a table of zero drift gives the same .clu",
               p.returncode == 0 and "drift" in p.stderr
               and np.array_equal(np.asarray(nio.read_clu_file(q("clu", "dz"))[1]), new), p.stderr[-400:])
         p = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_autosort", b, "1", "--in", "cur", "--out", "dz2",

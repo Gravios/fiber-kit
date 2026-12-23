@@ -68,6 +68,7 @@ class Unit:
         self.spk = spk
         self.dM = np.asarray(dM, float)
         self.all = profile(np.asarray(spk[self.rows], np.float64).mean(0))
+        self.seen = {}                                # (scale, window) -> profile: dM changes from round to round, these do not
 
     def window_profile(self, sel):
         return profile(np.asarray(self.spk[np.sort(self.rows[sel])], np.float64).mean(0))
@@ -89,7 +90,12 @@ def fit_scale(units, scale, T, dgrid, min_spikes=20, only=None, times=None):
             sel = order[bounds[k]:bounds[k + 1]]
             if len(sel) < min_spikes:
                 continue
-            o = u.window_profile(sel) - u.all
+            if times is None:
+                if (scale, k) not in u.seen:
+                    u.seen[scale, k] = u.window_profile(sel)
+                o = u.seen[scale, k] - u.all
+            else:
+                o = u.window_profile(sel) - u.all
             cost[k] += ((o[None, :] - u.dM) ** 2).sum(1)
             cnt[k] += 1
     d = np.asarray(dgrid, float)[np.argmin(cost, 1)]
@@ -209,6 +215,46 @@ def shift_at(table, t):
     t0, t1, x, _ = table
     k = np.clip(np.searchsorted(t1, np.asarray(t, float), side="right"), 0, len(x) - 1)
     return x[k]
+
+
+def refit(units, grid, spk, T, dgrid, scales=SCALES, min_spikes=20, rounds=12, log=print):
+    """The drift and the units' places in turn, until the drift stays: the places from all times (morpho_places.fit_place),
+    the drift from what they predict.  The first round starts from the units' own dM.  Returns run()'s result; the units'
+    dM is then what the last places predict."""
+    try:
+        from . import morpho_places as mpl
+    except ImportError:                                   # pragma: no cover
+        import morpho_places as mpl
+    edges = np.append(np.arange(0.0, T, 300.0), T + 1.0)
+    A = [mpl.amplitudes(spk, u.rows, u.t, edges, min_n=15) for u in units]
+    dgrid = np.asarray(dgrid, float)
+    slow = tuple(s for s in scales if s >= 300.0) or scales
+    b0 = float(min(scales))
+
+    def at(x, b, t):
+        return x[np.minimum((np.asarray(t) // b).astype(int), len(x) - 1)]
+    x, *_ = run(units, T, dgrid, slow, min_spikes)
+    b = float(min(slow))
+    for r in range(int(rounds)):
+        mid = 0.5 * (edges[:-1] + np.minimum(edges[1:], T))
+        for u, (amp, n) in zip(units, A):
+            if not (n > 0).any():
+                continue
+            f = mpl.fit_place(grid, amp, n, at(x, b, mid))
+            m = np.average(amp[n > 0], axis=0, weights=n[n > 0]) / np.average(mpl.ratio_at(f.log_ratio, at(x, b, mid[n > 0])),
+                                                                              axis=0, weights=n[n > 0])
+            P = m[None] * mpl.ratio_at(f.log_ratio, dgrid)         # the unit's own amplitudes, changed as its place says
+            ref = (m[None] * mpl.ratio_at(f.log_ratio, at(x, b, mid[n > 0])) * n[n > 0][:, None]).sum(0) / n.sum()
+            u.dM = P / P.max(1, keepdims=True) - ref / ref.max()
+        y, *_ = run(units, T, dgrid, slow, min_spikes)
+        step = float(np.sqrt(np.mean((y - x) ** 2)))
+        x = y
+        log(f"  round {r + 1}: {x.min():+.1f}..{x.max():+.1f} um, changed by {step:.2f} um rms")
+        if step < 0.25:
+            break
+    out = run(units, T, dgrid, scales, min_spikes)
+    assert len(out[0]) == int(np.ceil(T / b0))
+    return out
 
 
 def run(units, T, dgrid, scales=SCALES, min_spikes=20, q=None):

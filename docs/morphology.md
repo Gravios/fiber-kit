@@ -569,8 +569,27 @@ fiber-morpho drift --base <session>-e --group 7 --variant stderiv --tag fc_clust
 On g7 0316 (the 39-unit reference sort, 12 units used): −5.5 … +5.7 um about the mean over 80 min,
 posterior sd 0.8 um; spikes shuffled in time give a flat trace (sd 0.2 um); a planted drift (20 um
 ramp, 6 um step, 3 um oscillation of 4 min) came back with an rms error of 0.94 um against 1.16 um for
-the best single scale.  The places come from a sort of the drifting recording; depth only (distance
-from the probe is not fitted); a sudden jump is spread over a few bins.
+the best single scale.  The places come from a sort of the drifting recording; a sudden jump is spread over a few bins.
+
+### One fixed place, fitted to all times (0.179.0)
+
+The shank moves along its own axis and the cells stay where they are.  One profile says little of a cell's distance
+from the shank and its offset across it; the way each site's amplitude changes while the cell passes says much more.
+So `--refit` (12 rounds, or until the trace stays; 0 = off) alternates: each unit's place fitted to its mean profile AND
+its amplitudes in every 5-minute bin, then the drift from what those places predict.  Then every cluster with 30 spikes
+gets a place, and `.morpho-moves.<method>.<g>.<tag>.npz` holds how each site's amplitude depends on the shift.
+`fiber-autosort --drift` scales each spike's sites by it (`--drift-by places`, the default).  Nothing is interpolated
+between sites: on a staggered or uneven shank neighbours do not see the same cell at the same distance.  Only simulated
+amplitudes are used, not simulated waveforms.
+
+g6 0312 -e (6 h, a drift of about 39 um), the 28 units of the ns2 sort, each predicted from the others' drift at times left
+out of its fit: the fixed place explains 66 % of the change of the amplitudes, the place of the mean profile 39 %,
+interpolation between the sites none; with the times shuffled, none.  `fiber-autosort` on the joined sort, F1 against the
+ns2 sort (3 seeds, spread 0.002): 0.597; without the drift 0.584; interpolated 0.577; with the drift reversed 0.585.
+
+The trace's shape is well determined, its scale in um less so: a cell further away under a larger shift looks much alike
+(40 % too large in the synthetic test).  The correction does not mind, since places and shifts are fitted together; do not
+use the um as a measurement.
 
 ## A packed volume (`fiber-morpho pack`)
 
