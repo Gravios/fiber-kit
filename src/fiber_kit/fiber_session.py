@@ -2747,8 +2747,8 @@ def main():
         beyond = [k for k in chunks_sel if k >= nchunks]
         det("chunks", _fch.describe(chunks_sel, a.chunk_min) + (f"; {beyond} beyond the last chunk ({nchunks - 1})"
                                                                if beyond else ""))
-        if nchunks > _fch.RESERVED_N:
-            raise SystemExit(f"fiber-session: --chunks: the session has {nchunks} chunks but only {_fch.RESERVED_N} reserved "
+        if nchunks > _fch.CHUNK_N:
+            raise SystemExit(f"fiber-session: --chunks: the session has {nchunks} chunks but only {_fch.CHUNK_N} reserved "
                              "clusters exist; use a longer --chunk-min")
     tasks = []; ncore_of = {}; sparse = []     # sparse: chunks too small to sort (their spikes take the neighbors' clusters)
     for c in range(nchunks):

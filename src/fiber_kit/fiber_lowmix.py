@@ -43,11 +43,12 @@ import numpy as np
 from numpy.polynomial import legendre as _leg
 
 try:
-    from . import neuro_io as nio, session_yaml as sy, config as cfgmod
+    from . import neuro_io as nio, session_yaml as sy, config as cfgmod, fiber_chunks as fch
 except ImportError:                                    # run as a script
     import neuro_io as nio
     import session_yaml as sy
     import config as cfgmod
+    import fiber_chunks as fch
 
 RESERVE = (0, 1)
 
@@ -364,7 +365,7 @@ def main(argv=None):
     Wh = whitener(noise_flat)
     log(f"[lowmix] noise: {len(noise)} spike-free snippets, whitened dims {Wh.shape[1]}")
 
-    units, cnt = np.unique(clu[clu > max(RESERVE)], return_counts=True)
+    units, cnt = np.unique(clu[(clu > max(RESERVE)) & ~fch.is_reserved(clu)], return_counts=True)
     tmpl, ptp, spans = {}, {}, {}
     for u, n in zip(units, cnt):
         if n < min(a.template_min_n, a.min_n):
@@ -387,7 +388,7 @@ def main(argv=None):
     log(f"[lowmix] examining {len(pick)} unit(s) (amp quantile {a.amp_quantile:g}, min-n {a.min_n}); "
         f"{len(tmpl)} match templates")
 
-    new = clu.copy(); nxt = int(clu.max()) + 1; moves = []; rows = []
+    new = clu.copy(); nxt = fch.next_free_id(clu); moves = []; rows = []
     for u in pick:
         iu = np.flatnonzero(clu == u)
         W = prep(spk[iu], P)

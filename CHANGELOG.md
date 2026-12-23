@@ -4,6 +4,18 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.176.0] — the reserved clusters are no units anywhere
+
+### Changed
+- `fiber-autosort`, `fiber-lowmix`, `fiber-collide`, `fiber-morpho localize` and `pack` leave the reserved clusters
+  (16777116-16777215) alone, as the other stages did. They took one for a unit and would have merged, split or placed it.
+- `fiber-autosort` gives a reserved cluster's child a small id when it makes a hierarchy; the `.clp` has an entry per id.
+- The last reserved id, 16777215 (R99 in Klusters), is no chunk's any more: it is for collided spikes. `FK_CHUNKS` runs can
+  leave out chunks 0-98.
+
+### Tests
+- test_reserved_clusters.py. NEGATIVE CONTROLS: under an ordinary id the same rows are merged and are a unit.
+
 ## [0.175.0] — the samples the spread limit compares are a setting
 
 ### Added

@@ -9,7 +9,9 @@ prints them (1-based) minus one.
 RESERVED CLUSTER IDS.  The top 100 ids Klusters can represent exactly are reserved:
 
     RESERVED_LO = 16,777,116  ..  RESERVED_HI = 16,777,215      (2**24 - 100 .. 2**24 - 1)
-    chunk k (not computed)  ->  cluster RESERVED_LO + k          (k = 0..99)
+    chunk k (not computed)  ->  cluster RESERVED_LO + k          (k = 0..98)
+    collided spikes         ->  cluster RESERVED_HI              (fiber-cluster --collided, until
+                                fiber-place-collided gives them to their units; R99 in Klusters)
 
 Klusters passes cluster ids through a float in places (klustersdoc_edit.cpp), which is exact only up to
 2**24, so a block at the int32 top would be rounded together.  Every id allocator skips the block:
@@ -35,6 +37,8 @@ except ImportError:                      # run as a script from src/fiber_kit
 RESERVED_N = 100
 RESERVED_HI = 2 ** 24 - 1                         # 16,777,215: the highest id a float32 holds exactly
 RESERVED_LO = RESERVED_HI - RESERVED_N + 1        # 16,777,116
+COLLIDED = RESERVED_HI                            # fiber-cluster's collided spikes, until they are placed
+CHUNK_N = RESERVED_N - 1                          # the chunks that have a reserved cluster: 0..98
 DEFAULT_CHUNK_MIN = 12.0
 SUPPORTED_STAGES = ("fiber-flag-artifacts", "fiber-session", "fiber-xcorr-merge", "fiber-residual-merge",
                     "fiber-realign", "fiber-rdr")
@@ -43,8 +47,8 @@ SUPPORTED_STAGES = ("fiber-flag-artifacts", "fiber-session", "fiber-xcorr-merge"
 def reserved_id(k):
     """The reserved cluster of chunk k (0-based)."""
     k = np.asarray(k)
-    if np.any((k < 0) | (k >= RESERVED_N)):
-        raise ValueError(f"chunk index outside 0..{RESERVED_N - 1}: only {RESERVED_N} chunks have a reserved cluster "
+    if np.any((k < 0) | (k >= CHUNK_N)):
+        raise ValueError(f"chunk index outside 0..{CHUNK_N - 1}: only {CHUNK_N} chunks have a reserved cluster "
                          "(use a longer FK_SESSION_CHUNK_MIN)")
     return RESERVED_LO + k
 
@@ -230,9 +234,9 @@ def shield(session, elec, variant, in_tag, out_tag, state_path, chunks, chunk_mi
     lab = np.asarray(lab, np.int64)
     ci = chunk_index(res, cfg["sr"], chunk_min)
     off = is_reserved(lab) | ~np.isin(ci, np.asarray(chunks, np.int64))
-    rid = np.where(off, np.where(is_reserved(lab), lab, RESERVED_LO + np.minimum(ci, RESERVED_N - 1)), 0)
-    if np.any(off & (ci >= RESERVED_N)):
-        raise SystemExit(f"chunk shield: chunk {int(ci.max())} has no reserved cluster (only {RESERVED_N}); "
+    rid = np.where(off, np.where(is_reserved(lab), lab, RESERVED_LO + np.minimum(ci, CHUNK_N - 1)), 0)
+    if np.any(off & (ci >= CHUNK_N)):
+        raise SystemExit(f"chunk shield: chunk {int(ci.max())} has no reserved cluster (only {CHUNK_N}); "
                          "use a longer FK_SESSION_CHUNK_MIN")
     backups = []
     for k in ("clu", "clc", "clp"):

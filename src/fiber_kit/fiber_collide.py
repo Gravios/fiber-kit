@@ -38,9 +38,9 @@ import sys
 import numpy as np
 
 try:
-    from . import neuro_io as nio, fiber_decollide as fdc, morpho_drift as mdr
+    from . import neuro_io as nio, fiber_decollide as fdc, morpho_drift as mdr, fiber_chunks as fch
 except ImportError:                                   # pragma: no cover - script use
-    import neuro_io as nio, fiber_decollide as fdc, morpho_drift as mdr
+    import neuro_io as nio, fiber_decollide as fdc, morpho_drift as mdr, fiber_chunks as fch
 
 
 def _shifted(T, shifts):
@@ -147,7 +147,8 @@ def collide(times, clu, spk, *, sr=32552.0, lag=10, own_shift=2, b_min=0.6, b_ma
     null_gain, threshold (per unit), accepted."""
     log = log or (lambda m: None)
     clu = np.asarray(clu); times = np.asarray(times, float)
-    units = [int(u) for u in np.unique(clu) if int(u) not in set(skip) and int((clu == u).sum()) >= min_unit]
+    units = [int(u) for u in np.unique(clu) if int(u) not in set(skip) and not fch.is_reserved(u)
+             and int((clu == u).sum()) >= min_unit]
     if len(units) < 2:
         raise ValueError("fewer than two units with --min-unit spikes: nothing can collide")
     T = float(times.max()) + 1e-9

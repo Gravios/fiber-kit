@@ -52,6 +52,7 @@ import numpy as np
 try:
     from . import config as cfgmod
     from . import fiber_ccg as fcg
+    from . import fiber_chunks as fch
     from . import fiber_lib as fl
     from . import fiber_spread as fsp
     from . import neuro_io as nio
@@ -59,6 +60,7 @@ try:
 except ImportError:                                       # pragma: no cover
     import config as cfgmod
     import fiber_ccg as fcg
+    import fiber_chunks as fch
     import fiber_lib as fl
     import fiber_spread as fsp
     import neuro_io as nio
@@ -341,7 +343,7 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
     rng = np.random.default_rng(seed)
     clu = np.asarray(clu)
     ids, cnt = np.unique(clu, return_counts=True)
-    cand = [int(c) for c, k in zip(ids, cnt) if k >= min_n and int(c) not in set(skip)]
+    cand = [int(c) for c, k in zip(ids, cnt) if k >= min_n and int(c) not in set(skip) and not fch.is_reserved(c)]
     if units is not None:
         cand = [c for c in cand if c in set(units)]
     if len(cand) < 2:
@@ -475,6 +477,9 @@ def hierarchy(clu, new, clc=None):
     if clc is None:
         clc = np.where(clu == new, clu + 10000, clu + 20000)
         clc[clu <= 1] = clu[clu <= 1]
+        nxt = int(clc[~fch.is_reserved(clu)].max(initial=0)) + 1
+        for c in np.unique(clu[fch.is_reserved(clu)]):   # the .clp has an entry per child id up to the largest
+            clc[clu == c] = nxt; nxt += 1
     clc = np.asarray(clc, np.int64)
     a2f = {}
     for a_, f in zip(clc, new):

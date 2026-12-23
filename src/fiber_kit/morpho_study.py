@@ -46,7 +46,7 @@ try:
     from . import morpho_package as mpkg
     from . import morpho_clu as mcl
     from . import config as cfgmod
-    from . import npz_safe
+    from . import npz_safe, fiber_chunks as fch
 except ImportError:
     import morpho_geom as mg, morpho_cable as mc, morpho_eap as me
     import morpho_input as mi, morpho_archetype as ma
@@ -64,7 +64,7 @@ except ImportError:
     import morpho_package as mpkg
     import morpho_clu as mcl
     import config as cfgmod
-    import npz_safe
+    import npz_safe, fiber_chunks as fch
 try:
     from .usage import UsageError
 except ImportError:                                   # run as a script
@@ -1189,7 +1189,7 @@ def cmd_localize(args):
     tmin = s.res.astype(np.float64) / sr / 60.0
     rows = []
     arows = []
-    sizes = s.sizes()
+    sizes = {k: v for k, v in s.sizes().items() if not fch.is_reserved(k)}   # not sorted: no unit to place
     # With --amp-fit the clusters are fitted TOGETHER first: the one scale between the
     # model's microvolts and the file's units is theirs jointly, and every fit after
     # that (atoms, split halves) is made on it.
@@ -1505,7 +1505,7 @@ def _seed_inputs(args, nchan):
         raise SystemExit(f"fiber-morpho pack: {rs.path} holds {len(spk)} spikes, the clu {len(clu)}")
     waves = {}
     for c in np.unique(clu):
-        if c < 2:
+        if c < 2 or fch.is_reserved(c):
             continue
         i = np.flatnonzero(clu == c)
         if len(i) < args.seed_min_spikes:
