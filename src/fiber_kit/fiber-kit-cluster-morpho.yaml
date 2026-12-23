@@ -25,11 +25,14 @@
 #                               whose medians agree, every spike brought back to the cells' average place first
 #                               -> fc_cluster_lowmix_overlap_autosort.
 #    6. fiber-xcorr-merge       Klusters' roll-shift cosine of the realigned templates, the refractory veto: the
-#                               near-identical clusters left (FK_XCM_COS_THR 0.99) -> fc_cluster_final,
-#                               THE PROFILE'S SORT.
-#    7. fiber-morpho-localize   on fc_cluster_final: the positions of the final units and its sort by place.
-#    8. fiber-morpho-pack       on fc_cluster_final: the cells the final sort is missing.
-#    9. fiber-pursue            on fc_cluster_final: the spikes the detector missed.  In every time chunk each unit's
+#                               near-identical clusters left (FK_XCM_COS_THR 0.99) -> fc_cluster_merged.
+#    7. fiber-place-collided    the collided spikes step 1 set aside (FK_CLUSTER_COLLIDED 1), which no template, spread or
+#                               merge so far was made with: each fitted as a unit plus a partner at a lag and given to
+#                               the unit; those that fit none stay in the reserved cluster (R99 in Klusters)
+#                               -> fc_cluster_final, THE PROFILE'S SORT.
+#    8. fiber-morpho-localize   on fc_cluster_final: the positions of the final units and its sort by place.
+#    9. fiber-morpho-pack       on fc_cluster_final: the cells the final sort is missing.
+#   10. fiber-pursue            on fc_cluster_final: the spikes the detector missed.  In every time chunk each unit's
 #                               median waveform there is searched in the .fil, with a cut-off per unit tested on the
 #                               data -> fc_cluster_final_pursue, the stage to curate.  It holds only the rows it adds (the
 #                               group's .res/.spk/.fet stay as they are; each unit's new spikes are one child), and no
@@ -55,7 +58,8 @@ pipeline:
   - {stage: fiber-morpho-localize, name: morpho, in: fc_cluster_lowmix_overlap}
   - {stage: fiber-morpho-drift, name: drift, in: fc_cluster_lowmix_overlap}
   - {stage: fiber-autosort, name: autosort, in: fc_cluster_lowmix_overlap, out: fc_cluster_lowmix_overlap_autosort}
-  - {stage: fiber-xcorr-merge, name: xcorr, in: fc_cluster_lowmix_overlap_autosort, out: fc_cluster_final}
+  - {stage: fiber-xcorr-merge, name: xcorr, in: fc_cluster_lowmix_overlap_autosort, out: fc_cluster_merged}
+  - {stage: fiber-place-collided, name: place, in: fc_cluster_merged, out: fc_cluster_final}
   - {stage: fiber-morpho-localize, name: morpho_final, in: fc_cluster_final}
   - {stage: fiber-morpho-pack, name: pack, in: fc_cluster_final}
   - {stage: fiber-pursue, name: pursue, in: fc_cluster_final, out: fc_cluster_final_pursue}
@@ -121,6 +125,13 @@ FK_CLUSTER_REALIGN_MAXLAG: 3      # 3 (samples).  Realign: largest shift.
 FK_CLUSTER_ZERO_RUN:     8        # 8 | 0 = off.  Before the sort: a spike with a channel at or near zero for this many
                                   #   samples in a row is an artifact -- out of the sort, into cluster 0.
 FK_CLUSTER_ZERO_EPS:     0.05     # 0.05 | 0 = exactly zero.  A sample is near zero at this fraction of the channel noise.
+FK_CLUSTER_COLLIDED:     1        # 1 | 0 = off.  Before the sort: a spike with a second spike in its window (a trough 5
+                                  #   samples or more from the peak that the 40 spikes most like it at the peak do not
+                                  #   have) is out of the sort, in the reserved cluster 16777215 (R99 in Klusters) until
+                                  #   fiber-place-collided gives it to its unit.  Without that step it stays there.
+FK_CLUSTER_COLLIDED_THR: 9.4      # 9.4.  The smallest such trough, noise SD (from the windows' first differences): 5 % of
+                                  #   the clean spikes of g6 0312 are above it, and 82-92 % of planted collisions.
+FK_CLUSTER_COLLIDED_MIN: 20       # 20.  Minutes of the stretch the look-alikes are taken from.
 FK_CLUSTER_CLEAN:        1        # 1 | 0.  Clean each band's messy components before the joins: one core cut, one
                                   #   residual-outlier strip; the spikes taken out are components of their own.
 FK_CLUSTER_CLEAN_Q:      0.52     # 0.52.  A component is messy at this quality value or above (on the method .spk).

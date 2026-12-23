@@ -25,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, HERE)
 
+from fiber_kit import fiber_chunks as fch          # noqa: E402
 from fiber_kit import fiber_cluster as fc          # noqa: E402
 from fiber_kit import neuro_io as nio              # noqa: E402
 
@@ -100,7 +101,8 @@ def stage():
         clc = np.asarray(nio.read_clu_file(f"{base}.clc.standard.1.ch")[1], np.int64)
         clp = np.asarray(nio.read_clu_file(f"{base}.clp.standard.1.ch")[1], np.int64)
         core = [(ts >= c0) & (ts < c1) for _, _, c0, c1 in sp]
-        ids = [set(np.unique(lab[m & (lab >= 2)]).tolist()) for m in core]
+        coll = lab == fch.COLLIDED
+        ids = [set(np.unique(lab[m & (lab >= 2) & ~coll]).tolist()) for m in core]
         check(f"{len(sp)} chunks, each with clusters of its own (no id in two chunks' cores)",
               len(sp) == 3 and all(not (ids[i] & ids[j]) for i in range(3) for j in range(i + 1, 3)))
         check("the .clp names the cluster of every spike's child", bool(np.all(clp[clc - 1] == lab)))

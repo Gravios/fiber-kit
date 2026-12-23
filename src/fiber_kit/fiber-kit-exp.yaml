@@ -2184,6 +2184,13 @@ FK_CLUSTER_REALIGN_MAXLAG: 3      # 3 (samples).  Realign: largest shift.
 FK_CLUSTER_ZERO_RUN:     8        # 8 | 0 = off.  Before the sort: a spike with a channel at or near zero for this many
                                   #   samples in a row is an artifact -- out of the sort, into cluster 0.
 FK_CLUSTER_ZERO_EPS:     0.05     # 0.05 | 0 = exactly zero.  A sample is near zero at this fraction of the channel noise.
+FK_CLUSTER_COLLIDED:     1        # 1 | 0 = off.  Before the sort: a spike with a second spike in its window (a trough 5
+                                  #   samples or more from the peak that the 40 spikes most like it at the peak do not
+                                  #   have) is out of the sort, in the reserved cluster 16777215 (R99 in Klusters) until
+                                  #   fiber-place-collided gives it to its unit.  Without that step it stays there.
+FK_CLUSTER_COLLIDED_THR: 9.4      # 9.4.  The smallest such trough, noise SD (from the windows' first differences): 5 % of
+                                  #   the clean spikes of g6 0312 are above it, and 82-92 % of planted collisions.
+FK_CLUSTER_COLLIDED_MIN: 20       # 20.  Minutes of the stretch the look-alikes are taken from.
 FK_CLUSTER_CLEAN:        1        # 1 | 0.  Clean each band's messy components before the joins: one core cut, one
                                   #   residual-outlier strip; the spikes taken out are components of their own.
 FK_CLUSTER_CLEAN_Q:      0.52     # 0.52.  A component is messy at this quality value or above (on the method .spk).

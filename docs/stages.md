@@ -956,6 +956,18 @@ id).  Measurements on 0316 group 8 against its curated ground truth are in CHANG
 claude/fiber-cluster-proto-2026-12-07.  Not chunk-aware: fiber-pipeline refuses it while `FK_CHUNKS` is set.  The
 same seed on another machine or scikit-learn version can give other clusters.
 
+**Collided spikes set aside (`--collided 1`, the default since 0.178.0).**  Two spikes within a window of each
+other are one detection, and the row holds the sum of both.  Before the sort each spike is compared with the 40
+spikes of the same 20 minutes (`--collided-min`) that are most like it in the 7 samples about the peak: their
+median window is what it should look like further out.  A trough left over 5 samples or more from the peak,
+deeper than `--collided-thr` on any channel, marks a second spike.  A second trough alone would not do: some
+cells have a late trough of their own.  The marked spikes are in no band, no template and no overlap record.
+They end in the reserved cluster 16777215 (R99 in Klusters), which every later stage leaves alone, so they stay
+out of all medians, spreads and merges; [`fiber-place-collided`](#fiber-place-collided) gives them to their
+units at the end.  Without that step they stay in the reserved cluster.  A second spike less than 5 samples
+away is not seen.  On g6 0312 -e, with planted collisions, 82 % are found at a lag of 4-6 samples and 92 % at
+7-13, with 5 % of clean spikes marked; 17 % of the group's 1.35 M spikes are marked.
+
 **Artifacts out first, and a clean-up before the joins (0.111.0).**  Before the sort, a spike with a
 channel at or near zero for `--zero-run` samples in a row (`--zero-eps` x the channel noise; the rule of
 `fiber-autoclean`) is taken out: it is in no band, no template and no CNN training set, and ends in cluster
@@ -1111,6 +1123,9 @@ Positional: `base`, `elec`
 | `--realign-maxlag` | `3` | realign: largest shift, samples (FK_CLUSTER_REALIGN_MAXLAG; default 3) |
 | `--zero-run` | `8` | before the sort, a spike with a channel at or near zero for this many samples in a row is an artifact: out of the sort, into cluster 0 (0 = off) (FK_CLUSTER_ZERO_RUN; default 8) |
 | `--zero-eps` | `0.05` | a sample is near zero when its magnitude is at most this fraction of the channel noise (0 = exactly zero) (FK_CLUSTER_ZERO_EPS; default 0.05) |
+| `--collided` | `1` | 1 = before the sort, a spike with a second spike in its window (a trough 5 samples or more from the peak that the spikes like it at the peak do not have, fiber_collided) is set aside: out of the sort, into the reserved cluster 16777215, for fiber-place-collided (0 = off) (FK_CLUSTER_COLLIDED; default 1) |
+| `--collided-thr` | `9.4` | collided: smallest such trough, in noise SD (of the windows' first differences) (FK_CLUSTER_COLLIDED_THR; default 9.4) |
+| `--collided-min` | `20.0` | collided: minutes of the stretch the look-alikes are taken from (FK_CLUSTER_COLLIDED_MIN; default 20) |
 | `--clean` | `1` | 1 = clean each band's messy components before they are joined: one core cut, one residual-outlier strip, the spikes taken out as components of their own (0 = off) (FK_CLUSTER_CLEAN; default 1) |
 | `--clean-q` | `0.52` | a component is messy at this quality value or above, on the method .spk (FK_CLUSTER_CLEAN_Q; default 0.52) |
 | `--clean-min-n` | `100` | smallest component that is cleaned (FK_CLUSTER_CLEAN_MIN_N; default 100) |

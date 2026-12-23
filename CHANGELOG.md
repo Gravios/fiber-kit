@@ -4,6 +4,28 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.178.0] — fiber-cluster sets collided spikes aside
+
+### Added
+- `fiber-cluster --collided 1` (`FK_CLUSTER_COLLIDED`, on by default; `--collided-thr` 9.4, `--collided-min` 20): before the
+  sort, the spikes with a second spike in their window go to the reserved cluster 16777215 (R99 in Klusters). They are in no
+  template, spread or merge of the sort or of any later stage. 0 = as before.
+
+### Changed
+- The `cluster-morpho` and `cluster` profiles end their sort with `fiber-place-collided`: in `cluster-morpho`
+  `fiber-xcorr-merge` writes `fc_cluster_merged` and the placed sort is `fc_cluster_final`; in `cluster` the last stage is
+  `fc_cluster_lowmix_autosort_placed`. A config written before keeps its own plan, and with this version its collided spikes
+  stay in the reserved cluster: write it again (`fk set config --profile cluster-morpho`), or set `FK_CLUSTER_COLLIDED: 0`.
+
+### Measured
+- g6 0312 -e, whole group, against the ns2 sort (one run each; the profile without lowmix, drift and morphology): 233,267
+  spikes (17.2 %) set aside, 225,345 placed at the end. Smaller units: collided spikes in the right unit 60.4 % -> 65.3 %;
+  misplaced spikes 38,600 -> 37,170; mean best F1 0.608 -> 0.623 (a seed changes it by about 0.01); ARI over all units
+  0.899 -> 0.893, without the three interneurons 0.773 -> 0.775. Clusters 245 -> 128, clusters of two units or more 19 -> 21.
+
+### Tests
+- test_cluster.py (NEGATIVE CONTROL: `--collided 0` sets none aside), test_cluster_chunks.py, test_profiles.py.
+
 ## [0.177.0] — fiber-place-collided: collided spikes given to their units
 
 ### Added

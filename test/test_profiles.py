@@ -246,14 +246,14 @@ def main():
         import yaml as _yaml
         pl = _yaml.safe_load(ic.profile_text("cluster")[2])["pipeline"]
         chain = [(st["stage"], st.get("in"), st["out"]) for st in pl if "out" in st]
-        check(all(chain[i][1] == chain[i - 1][2] for i in range(1, len(chain))) and chain[-1][2] == "fc_cluster_lowmix_autosort"
-              and len(chain) == 5,
+        check(all(chain[i][1] == chain[i - 1][2] for i in range(1, len(chain))) and chain[-1][2] == "fc_cluster_lowmix_autosort_placed"
+              and chain[-1][0] == "fiber-place-collided" and len(chain) == 6,
               f"the cluster profile's sorting stages are chained, each on the one before; the last out is "
-              f"fc_cluster_lowmix_autosort ({chain})")
+              f"fc_cluster_lowmix_autosort_placed ({chain})")
         r = fk("run", "6", "--profile", "cluster-morpho", "--dry-run", cwd=tmp)
         o = r.stdout
         order = ["fiber-cluster", "fiber-autoclean", "fiber-sparse", "fiber-lowmix",
-                 "fiber-overlap-merge", "fiber-morpho-localize", "fiber-morpho-drift", "fiber-autosort", "fiber-xcorr-merge", "fiber-morpho-pack",
+                 "fiber-overlap-merge", "fiber-morpho-localize", "fiber-morpho-drift", "fiber-autosort", "fiber-xcorr-merge", "fiber-place-collided", "fiber-morpho-pack",
                  "fiber-pursue"]
         pos = [o.find(x) for x in order]
         check(r.returncode == 0 and all(p >= 0 for p in pos) and pos == sorted(pos)
@@ -278,9 +278,13 @@ def main():
         check(cm["FK_CLUSTER_BANDS"] == 6 and _yaml.safe_load(ic.profile_text("cluster")[2])["FK_CLUSTER_BANDS"] == 4,
               "the cluster-morpho profile sorts in 6 energy bands (the cluster profile stays at 4)")
         check(all(chain_cm[i][1] == chain_cm[i - 1][2] for i in range(1, len(chain_cm)))
-              and [a_ for a_, _, _ in chain_cm][-4:] == ["fiber-overlap-merge", "fiber-autosort", "fiber-xcorr-merge", "fiber-pursue"]
+              and [a_ for a_, _, _ in chain_cm][-5:] == ["fiber-overlap-merge", "fiber-autosort", "fiber-xcorr-merge",
+                                                          "fiber-place-collided", "fiber-pursue"]
               and chain_cm[-2][2] == "fc_cluster_final",
-              f"the cluster-morpho profile finishes with three merges, each on the one before, into fc_cluster_final ({chain_cm})")
+              f"the cluster-morpho profile finishes with three merges, each on the one before, and then "
+              f"places the collided spikes, into fc_cluster_final ({chain_cm})")
+        check(cm["FK_CLUSTER_COLLIDED"] == 1 and _yaml.safe_load(ic.profile_text("cluster")[2])["FK_CLUSTER_COLLIDED"] == 1,
+              "both profiles set the collided spikes aside before the sort")
         check(cmp_[-1] == ("fiber-pursue", "fc_cluster_final", "fc_cluster_final_pursue")
               and "fc_cluster_final_pursue" not in [i_ for _, i_, _ in cmp_]
               and (cm["FK_PURSUE_CHUNK_MIN"], cm["FK_PURSUE_CHUNK_OVERLAP_MIN"], cm["FK_PURSUE_JOBS"])

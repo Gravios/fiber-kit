@@ -10,6 +10,10 @@ it found:
   0. ARTIFACTS before the sort, a spike with a channel at or near zero (magnitude <= --zero-eps x
                the channel's noise) for --zero-run samples in a row is taken out: it is in no band,
                no template and no training set, and ends in cluster 0 (fiber_autoclean.artifact_rows).
+  C. COLLIDED  (--collided 1) a spike with a second spike in its window is set aside the same way: a
+               trough 5 samples or more from the peak that the 40 spikes most like it about the peak do
+               not have (fiber_collided).  It ends in the reserved cluster 16777215, which every later
+               stage leaves alone; fiber-place-collided gives it to its unit once the units are final.
   H. HYBRID    (--hybrid 1, when the session has the stderiv .spk and the .pca of the standard and
                the stderivex space) the mixture runs on features of BOTH spaces: the standard
                features of the raw windows and the stderivex features of the stderiv windows, as
@@ -121,6 +125,8 @@ try:
     from . import config as cfgmod
     from . import fiber_autoclean as fac
     from . import fiber_ccg as fcg
+    from . import fiber_chunks as fch
+    from . import fiber_collided as fcd
     from . import fiber_corecut as fcc
     from . import fiber_lib as fl
     from . import fiber_pca as fpca
@@ -131,6 +137,8 @@ except ImportError:
     import config as cfgmod
     import fiber_autoclean as fac
     import fiber_ccg as fcg
+    import fiber_chunks as fch
+    import fiber_collided as fcd
     import fiber_corecut as fcc
     import fiber_lib as fl
     import fiber_pca as fpca
@@ -201,6 +209,11 @@ OPTIONS = (
                          "is an artifact: out of the sort, into cluster 0 (0 = off)"),
     ("zero_eps", float, 0.05, "a sample is near zero when its magnitude is at most this fraction of the channel "
                               "noise (0 = exactly zero)"),
+    ("collided", int, 1, "1 = before the sort, a spike with a second spike in its window (a trough 5 samples or more from "
+                         "the peak that the spikes like it at the peak do not have, fiber_collided) is set aside: out of "
+                         "the sort, into the reserved cluster 16777215, for fiber-place-collided (0 = off)"),
+    ("collided_thr", float, fcd.THR, "collided: smallest such trough, in noise SD (of the windows' first differences)"),
+    ("collided_min", float, 20.0, "collided: minutes of the stretch the look-alikes are taken from"),
     ("clean", int, 1, "1 = clean each band's messy components before they are joined: one core cut, one "
                       "residual-outlier strip, the spikes taken out as components of their own (0 = off)"),
     ("clean_q", float, 0.52, "a component is messy at this quality value or above, on the method .spk"),
@@ -1185,6 +1198,8 @@ def hierarchy(lab, leaf, noise_id=1):
     art = (lab == 0) & (leaf < 0)                     # the artifacts: one child of cluster 0, the last id
     if art.any():
         clc[art] = int(clc.max()) + 1
+    for c in np.unique(lab[fch.is_reserved(lab)]):    # the collided spikes: one child of the reserved cluster
+        clc[lab == c] = int(clc.max()) + 1
     clp = np.zeros(int(clc.max()), np.int64)
     clp[0] = noise_id
     for a, r in groups_of(clc).items():
@@ -1313,6 +1328,14 @@ def main(argv=None):
         art, _ = fac.artifact_rows(W, zero_run=a.zero_run, zero_eps=a.zero_eps)
         log(f"[cluster] artifacts: {int(art.sum()):,} spikes with a channel at or near zero (<= {a.zero_eps:g} x "
             f"noise) for >= {a.zero_run} samples: out of the sort, into cluster 0")
+    coll = np.zeros(n, bool)
+    if a.collided:
+        coll, _ = fcd.collided_rows(W, res, sr, peak, thr=a.collided_thr, minutes=a.collided_min, exclude=art,
+                                    seed=a.seed, log=log)
+        log(f"[cluster] collided: {int(coll.sum()):,} spikes ({coll.mean() if n else 0:.1%}) with a second trough beyond their "
+            f"look-alikes' (> {a.collided_thr:g} SD): out of the sort, into the reserved cluster {fch.COLLIDED} for "
+            "fiber-place-collided")
+    apart = art | coll
     Wq = None
     if a.clean or a.hybrid:
         mpath, _ = nio.method_spk_path(base, a.elec, a.clu_method)
@@ -1343,7 +1366,7 @@ def main(argv=None):
                 sel = hyb.sel = np.arange(nstd)
                 score = np.ones(len(hyb.names))
             else:
-                sel, score = hyb.select(W, Wq, np.flatnonzero(~art), a.hybrid_n, seed=a.seed)
+                sel, score = hyb.select(W, Wq, np.flatnonzero(~apart), a.hybrid_n, seed=a.seed)
             F = hyb.all_features(W, Wq)
         except ValueError as e:
             raise SystemExit(f"fiber-cluster: hybrid: {e}") from None
@@ -1387,6 +1410,8 @@ def main(argv=None):
         (a.dump_min_n >= 0 and a.lock_n >= 1, "--dump-min-n >= 0 and --lock-n >= 1"),
         (a.zero_run >= 0 and a.zero_eps >= 0 and a.clean_min_n >= 1 and a.clean in (0, 1),
          "--zero-run and --zero-eps >= 0, --clean-min-n >= 1, --clean 0 or 1"),
+        (a.collided in (0, 1) and a.collided_thr > 0 and a.collided_min > 0,
+         "--collided 0 or 1, --collided-thr and --collided-min above 0"),
         (a.hybrid in (0, 1) and a.hybrid_n >= 2 and a.realign_topch >= 0 and a.realign_maxlag >= 1,
          "--hybrid 0 or 1, --hybrid-n >= 2, --realign-topch >= 0, --realign-maxlag >= 1"),
         (a.realign_max_n == 0 or a.realign_max_n >= 20, "--realign-max-n 0 (no limit) or >= 20")) if not ok]
@@ -1431,12 +1456,12 @@ def main(argv=None):
             if pool is not None:
                 hs = None if hyb is None else (hyb.b_std, hyb.b_ex, hyb.sel)
                 futs.append((rows, pool.submit(_job_target(), (np.asarray(take(W)), take(F), take(res), sr, peak, a, kw,
-                                                               [a.seed, k], take(art),
+                                                               [a.seed, k], take(apart),
                                                                None if Wq is None else np.asarray(Wq[rows]), hs,
                                                                threads))))
                 continue
             try:
-                out = sort_chunk(take(W) if many else W, take(F), take(res), sr, peak, a, kw, crng, exclude=take(art),
+                out = sort_chunk(take(W) if many else W, take(F), take(res), sr, peak, a, kw, crng, exclude=take(apart),
                                  Wq=None if Wq is None else (Wq[rows] if many else Wq), hybrid=hyb, log=log)
             except ValueError as e:
                 raise SystemExit(f"fiber-cluster: {e}") from None
@@ -1450,6 +1475,7 @@ def main(argv=None):
         if pool is not None:
             pool.shutdown(cancel_futures=True)
     lab, leaf, locked, H, units, ovr, edges = assemble(n, res, spans, parts)
+    lab[coll] = fch.COLLIDED
     out = dict(units=units, overlap=ovr, bands=edges if many else edges[0])
     path = nio.write_clu(base, a.elec, lab, variant=a.clu_method, tag=a.out_tag)
     hpaths = [nio.session_path(base, k, a.elec, variant=a.clu_method, tag=a.out_tag) for k in ("clc", "clp")]
@@ -1479,7 +1505,7 @@ def main(argv=None):
         os.remove(op)
         log(f"[cluster] removed {os.path.basename(op)}: the earlier run's band overlaps, not this .clu's")
     nlock = sum(1 for u in out["units"].values() if u["locked"])
-    ncl = len(set(lab[lab > 1].tolist()))
+    ncl = len(np.unique(lab[(lab > 1) & ~fch.is_reserved(lab)]))
     log(f"[cluster] wrote {os.path.basename(path)}: {ncl} clusters ({nlock} locked, {int(locked.sum()):,} locked "
         f"spikes), {int((lab == 1).sum()):,} spikes in the noise cluster"
         + (" + .clc/.clp" if a.hierarchy else "") + f"; history {os.path.basename(tp)}")

@@ -18,7 +18,7 @@ the package:
     rounds  fiber-kit-rounds.yaml  the cleaning-rounds profile: fiber-rounds alone (round 2's spikes given to
                                  round 1's curated units, FK_ROUNDS_DO=assign; both rounds merged, =merge)
     cluster  fiber-kit-cluster.yaml  the energy-band profile: fiber-cluster, then fiber-autoclean, fiber-sparse,
-                                 fiber-lowmix and fiber-autosort (a sort with no input clu, in overlapping log-energy
+                                 fiber-lowmix, fiber-autosort and fiber-place-collided (a sort with no input clu, in overlapping log-energy
                                  bands from the top down, the whole group at once; then the swallowed sparse units, the
                                  low-amplitude mixtures, and the small fragments grouped by their medians; fiber-lowmix
                                  needs the .fil)
@@ -27,7 +27,8 @@ the package:
                                  per chunk), its band and chunk overlaps kept to the end (a temporary record),
                                  and a finish of three merges -- fiber-overlap-merge (joins the chunks one to
                                  one), fiber-autosort (with the drift measured on the joined sort),
-                                 fiber-xcorr-merge -- into fc_cluster_final, localized and packed;
+                                 fiber-xcorr-merge; then fiber-place-collided gives the collided spikes the
+                                 sort set aside to their units -- fc_cluster_final, localized and packed;
                                  then fiber-pursue adds the spikes the detector missed (fc_cluster_final_pursue)
     morpho  fiber-kit-morpho.yaml  the morphology profile: fiber-morpho-localize, then fiber-morpho-pack, on a
                                  finished sort (where the cells sit, from packages of reconstructions held to

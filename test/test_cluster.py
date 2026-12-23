@@ -41,6 +41,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
+from fiber_kit import fiber_chunks as fch         # noqa: E402
 from fiber_kit import fiber_cluster as fc         # noqa: E402
 from fiber_kit import fiber_lib as fl             # noqa: E402
 from fiber_kit import neuro_io as nio             # noqa: E402
@@ -278,7 +279,14 @@ def main():
             rows = [dict(zip(hdr, ln.rstrip("\n").split("\t"))) for ln in fh]
         check("the tree table has its columns", hdr == fc.TREE_COLS)
         atoms = {int(x["atom"]) for x in rows if x["kind"] == "leaf" and int(x["n"]) > 0}
-        check("the tree's leaves with spikes are the .clc's children", atoms == set(np.unique(clc[clc > 1]).tolist()))
+        check("the tree's leaves with spikes are the .clc's children",
+              atoms == set(np.unique(clc[(clc > 1) & (lab != fch.COLLIDED)]).tolist()))
+        coll = lab == fch.COLLIDED
+        check("--collided (the default): spikes with a second spike are in the reserved cluster, one child of it",
+              0 < coll.mean() < 0.3 and len(np.unique(clc[coll])) == 1 and "collided:" in r.stderr)
+        r0 = run("--collided", "0", tag="nocoll")
+        lab0 = np.asarray(nio.read_clu_file(f"{base}.clu.standard.1.nocoll", n_spikes=n)[1], np.int64)
+        check("NEGATIVE CONTROL: --collided 0 sets none aside", r0.returncode == 0 and not (lab0 == fch.COLLIDED).any())
         bs = best_share(lab, G)
         for u, (c, comp, pur) in bs.items():
             print(f"      unit {u}: {comp:.1%} in cluster {c}, which is {pur:.1%} unit {u}")
