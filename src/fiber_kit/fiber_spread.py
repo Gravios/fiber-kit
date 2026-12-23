@@ -73,6 +73,13 @@ def _aligned(A, B, lo, hi):
     return A[:, SHIFT:n - SHIFT], np.einsum("ij,njc->nic", K[k], B)
 
 
+def too_wide(windows, a, b, peak, *, before=BEFORE, after=AFTER, aligned=False):
+    """True when spikes a and b together are wider than the limit in any of the windows [(W, limit)] (limit 0 = not asked;
+    a set too small to judge passes)."""
+    return any(lim > 0 and union_spread(W, a, b, peak, before=before, after=after, aligned=aligned) > lim
+               for W, lim in windows)
+
+
 def stretch_spread(W, res, a, b, peak, stretch, *, cap=200, min_n=25, most=3, before=BEFORE,
                    after=AFTER, aligned=False):
     """union_spread within the stretches of `stretch` samples in which both sets have at least min_n spikes, the mean of

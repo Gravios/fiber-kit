@@ -11,7 +11,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
-from fiber_kit import fiber_autosort as fa, fiber_chunks as fch, fiber_levels as flv, fiber_spread as fsp   # noqa: E402
+from fiber_kit import fiber_autosort as fa, fiber_chunks as fch, fiber_cluster as fc, fiber_levels as flv, \
+    fiber_overlap_merge as om, fiber_spread as fsp                                                      # noqa: E402
 
 fails = 0
 T = np.arange(32)
@@ -92,6 +93,31 @@ def main():
     g0 = fa.autosort(cl, R, spread_raw=0.0, **kw)
     check("--spread-raw refuses two cells alike in the method's windows", len(g1["groups"]) == 2 and len(g1["wider"]) == 1)
     check("NEGATIVE CONTROL: without it they merge", len(g0["groups"]) == 1)
+    print("fiber-overlap-merge: both spaces, inside a chunk and across two")
+    rows = {2: np.flatnonzero(cl == 2), 3: np.flatnonzero(cl == 3)}
+    tm = {c: np.median(der[r], 0) for c, r in rows.items()}
+    kw = dict(wx=(14, 10, 6), spread=1.4, raw=R, spread_aligned=True)
+    inside = lambda lim: len(om.join_chunk([2, 3], rows, tm, der, t, float(t.max()), 65, spread_raw=lim, **kw)[0])   # noqa: E731
+    pc = [dict(chunk=k, members=[c], rows=rows[c], T=tm[c]) for k, c in enumerate((2, 3))]
+    whole = [(0, int(t.max()) + 1, 0, 1)] * 2                    # both pieces in the shared minutes
+    across = lambda lim: len(om.link_chunks(pc, whole, t, 65, W=der, spread_raw=lim, **kw)[0])                       # noqa: E731
+    check("--spread-raw refuses the pair in both passes", inside(1.4) == 2 and across(1.4) == 2)
+    check("NEGATIVE CONTROL: without it both join them", inside(0.0) == 1 and across(0.0) == 1)
+
+    print("fiber-cluster --levels: the split units and the tree")
+    W = np.concatenate([spikes(rng, 700, 600), spikes(rng, 400, 950), spikes(rng, 600, 700)])
+    lab = np.repeat([2, 2, 3], [700, 400, 600]); H = fc.History()
+    un = {u: H.add("unit", 0, label=u) for u in (2, 3)}
+    lf = [H.add("leaf", 0, parent=un[2]), H.add("leaf", 0, parent=un[2]), H.add("leaf", 0, parent=un[3])]
+    leaf = np.where(lab == 3, lf[2], np.where(np.arange(len(lab)) % 2, lf[0], lf[1]))
+    out = dict(lab=lab.copy(), leaf=leaf.copy(), history=H, units={2: dict(locked=True), 3: dict(locked=False)}, unode=dict(un))
+    parts = fc.split_units(W, out, 14, 0.1)
+    clc, clp = fc.hierarchy(out["lab"], out["leaf"])             # raises when a child lies in two clusters
+    check("the unit of two levels is two units, the other as it was", len(parts) == 1 and np.all(out["lab"][lab == 3] == 3)
+          and set(out["units"]) == {2, 3, 4} and np.array_equal(clp[clc - 1], out["lab"]))
+    tr = {r["id"]: r for r in fc.tree_rows(H, out["lab"], out["leaf"])}
+    check("its leaves hang under it in the tree, every spike counted once",
+          tr[out["unode"][4]]["n"] == int((out["lab"] == 4).sum()) and sum(r["n"] for r in tr.values() if r["kind"] == "unit") == len(lab))
     print("test_levels:", "PASS" if not fails else f"{fails} FAILED")
     return 1 if fails else 0
 

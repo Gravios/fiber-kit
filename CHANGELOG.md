@@ -4,6 +4,25 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.181.0] — two energy levels taken apart inside a chunk
+
+### Added
+- `fiber-cluster --levels` (`FK_CLUSTER_LEVELS`): last in each chunk, a unit that holds two cells, mostly two energy levels
+  of one shape, is split (`fiber_levels`), where a unit spans one chunk's minutes and the drift is small.
+- `fiber-overlap-merge --spread-raw`, `--spread-aligned` (`FK_OVERLAP_SPREAD_RAW`, `_ALIGNED`): the interquartile limit in
+  the raw windows as well as the method's, on spikes realigned first.
+
+### Changed
+- The `cluster-morpho` profile uses them: FK_CLUSTER_LEVELS 0.1, FK_OVERLAP_SPREAD_RAW 1.4, FK_OVERLAP_SPREAD_ALIGNED 1.
+
+### Measured
+- g6 0312 -e against the ns2 sort. Spikes under another unit's cluster: 23,914 after fiber-cluster (26,574 before; the same
+  cuts at random 26,498), 27,316 after the join (31,096). After fiber-autosort (3 seeds) F1 0.613 to 0.615, 0.608 to 0.610
+  before: small. The limit alone does not help: 0.596 (2 seeds); the join made no wrong join between clean clusters.
+
+### Tests
+- test_levels.py. NEGATIVE CONTROLS: without the raw limit the pair is joined, inside a chunk and across two.
+
 ## [0.180.0] — two energy levels taken apart, the spread in both spaces
 
 ### Added

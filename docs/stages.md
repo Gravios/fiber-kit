@@ -956,6 +956,12 @@ id).  Measurements on 0316 group 8 against its curated ground truth are in CHANG
 claude/fiber-cluster-proto-2026-12-07.  Not chunk-aware: fiber-pipeline refuses it while `FK_CHUNKS` is set.  The
 same seed on another machine or scikit-learn version can give other clusters.
 
+**Units that hold two cells (`--levels 0.1`, 0.181.0; on in the `cluster-morpho` profile).**  Last in each chunk, a unit
+whose spikes less their median waveform fall in two groups on their 3 largest components -- mostly two energy levels of
+one shape -- is cut at the valley between them (`fiber_levels`, as in [`fiber-autosort --levels`](#fiber-autosort)).
+Here a unit spans one chunk's minutes, so the drift is small.  The second part is a unit of its own, with leaves of its
+own in the tree (`levels`).  For a sort of the whole group at once leave it off: a cell that drifts looks like two.
+
 **Collided spikes set aside (`--collided 1`, the default since 0.178.0).**  Two spikes within a window of each
 other are one detection, and the row holds the sum of both.  Before the sort each spike is compared with the 40
 spikes of the same 20 minutes (`--collided-min`) that are most like it in the 7 samples about the peak: their
@@ -1132,6 +1138,7 @@ Positional: `base`, `elec`
 | `--reassign` | `none` | cnn: a window CNN trained on the clusters gives noise-cluster spikes back (needs fiber-kit[cnn]) (FK_CLUSTER_REASSIGN; default none) — choices: `none`, `cnn` |
 | `--reassign-p` | `0.9` | CNN probability to reassign (FK_CLUSTER_REASSIGN_P; default 0.9) |
 | `--reassign-core` | `1.0` | train the CNN on each cluster's core: this fraction of its spikes closest to its template (1 = every spike, up to 1500 at random) (FK_CLUSTER_REASSIGN_CORE; default 1) |
+| `--levels` | `0.0` | last, split a unit that holds two cells, mostly two energy levels: two gaussians on the 3 components of its spikes less their median, cut when the valley between them is at least this deep (0..1; 0 = off). For time chunks: over hours a drifting cell looks like two (FK_CLUSTER_LEVELS; default 0) |
 | `--seed` | `0` | random seed (FK_CLUSTER_SEED; default 0) |
 | `--chunk-min` | `0.0` | sort the group in time chunks of this many minutes, each alone (0 = the whole group at once); neighbouring chunks share --chunk-overlap-min, and the clusters stay each chunk's own: fiber-overlap-merge links them from the record (--overlap-record 1) (FK_CLUSTER_CHUNK_MIN; default 0) |
 | `--chunk-overlap-min` | `10.0` | minutes two neighbouring chunks share (sorted in both; each spike's label comes from the chunk whose half of the overlap it lies in) (FK_CLUSTER_CHUNK_OVERLAP_MIN; default 10) |
@@ -2439,6 +2446,8 @@ record of several chunks (`--chunks join`, the default since 0.165.0) the votes 
    the two sides' spikes together are wider than `--spread` times either side's own (interquartile range per sample and
    channel, the mean of the five largest ratios, equal numbers of both): two cells side by side are wider than either.
    Compared are the `--spread-before` (6) samples before the peak to the `--spread-after` (8) after it, on every channel.
+   `--spread-raw` asks the same in the raw windows, and `--spread-aligned 1` realigns every spike first (0.181.0); in both
+   passes a merge must keep every limit.
 2. **From one chunk to the next** each piece gets at most one partner before and one after it, in three passes:
    mutual best by shared spikes (at least `--link-shared`, cosine at least `--link-cos`); of what is left, mutual best by
    cosine at least `--alone-cos`; and at `--gap-cos` across one chunk where the cell has nothing,
@@ -2525,6 +2534,8 @@ Positional: `base`, `elec`
 | `--refrac-min-exp` | `5.0` | refractory: fewest expected coincidences to judge [FK_OVERLAP_REFRAC_MIN_EXP; default 5.0] |
 | `--amp-span` | `0.0` | size: largest over smallest median peak-to-peak among the clusters joined, inside a chunk over the whole group, across chunks for the two pieces linked (0 = no limit) [FK_OVERLAP_AMP_SPAN; default 0.0] |
 | `--spread` | `0.0` | chunks: largest interquartile range of the two sides' spikes together over the larger of their own, inside the chunk or the shared minutes (0 = no limit) [FK_OVERLAP_SPREAD; default 0.0] |
+| `--spread-raw` | `0.0` | chunks: the same limit as --spread in the raw (standard) windows; a merge must pass both (0 = off) [FK_OVERLAP_SPREAD_RAW; default 0.0] |
+| `--spread-aligned` | `0` | --spread, --spread-raw: 1 = every spike realigned to its own side's median first (sub-sample) [FK_OVERLAP_SPREAD_ALIGNED; default 0] |
 | `--spread-before` | `6` | --spread: samples compared before the peak [FK_OVERLAP_SPREAD_BEFORE; default 6] |
 | `--spread-after` | `8` | --spread: samples compared after the peak [FK_OVERLAP_SPREAD_AFTER; default 8] |
 | `--chunks` | `join` | a record of several time chunks: join = inside each chunk, then link one to one; votes = every candidate pair, as without chunks [FK_OVERLAP_CHUNKS; default 'join'] — choices: `join`, `votes` |

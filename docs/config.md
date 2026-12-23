@@ -517,6 +517,8 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_OVERLAP_WAVE` | `method` | `method` | — | method \| raw (--wave).  Chunks: the windows compared, the method's .spk or the raw ones. |
 | `FK_OVERLAP_AMP_SPAN` | `0` | `0` | — | 0 = no limit \| 2 (--amp-span).  Largest over smallest median peak-to-peak among the clusters joined: inside a chunk over the whole group, across chunks for the two pieces linked. |
 | `FK_OVERLAP_SPREAD` | `0` | `0` | — | 0 = no limit \| 1.2-1.3 (--spread).  Chunks: largest interquartile range of the two sides' spikes together over the larger of their own, inside the chunk or the shared minutes.  The cluster-morpho profile sets 1.25. |
+| `FK_OVERLAP_SPREAD_RAW` | `0` | `0` | — | 0 = no limit \| 1.4 (--spread-raw).  The same limit in the raw windows; a merge must pass both. |
+| `FK_OVERLAP_SPREAD_ALIGNED` | `0` | `0` | — | 0 \| 1 (--spread-aligned).  SPREAD, SPREAD_RAW: every spike realigned to its own side's median first. |
 | `FK_OVERLAP_SPREAD_BEFORE` | `6` | `6` | — | 6 (samples) (--spread-before).  SPREAD: the samples compared before the peak ... |
 | `FK_OVERLAP_SPREAD_AFTER` | `8` | `8` | — | 8 (samples) (--spread-after).  ... and after it, all channels; at most what a shift of +-4 leaves of the window (32 samples, peak 14: 10 and 13). |
 | `FK_OVERLAP_JOIN_COS` | `0.97` | `0.97` | — | 0.97 \| 0.95-0.98 (--join-cos).  Chunks: cosine to join two clusters of one chunk. |
@@ -752,6 +754,7 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_CLUSTER_REASSIGN` | `none` | `none` | — | none \| cnn.  cnn: a window CNN on the kept clusters gives noise-cluster spikes back (fiber-kit[cnn]); its effect on g8 was inside the seed spread. |
 | `FK_CLUSTER_REASSIGN_P` | `0.9` | `0.9` | — | 0.9.  CNN probability to reassign. |
 | `FK_CLUSTER_REASSIGN_CORE` | `1.0` | `1.0` | — | 1.0 \| 0.5.  Train the CNN on each cluster's core (this fraction nearest its template). |
+| `FK_CLUSTER_LEVELS` | `0` | `0` | — | 0 = off \| 0.1 (0..1) (--levels).  Last, split a unit that holds two cells, mostly two energy levels, at a valley at least this deep (3 components of the spikes less their median).  For time chunks: over hours a drifting cell looks like two. |
 | `FK_CLUSTER_SEED` | `0` | `0` | — | 0. |
 | `FK_CLUSTER_CHUNK_MIN` | `0` | `0` | — | 0 \| 30 (min).  Sort in time chunks of this many minutes, each alone; the clusters stay each chunk's own and fiber-overlap-merge joins them from the record (OVERLAP_RECORD 1).  0 = the whole group at once.  The cluster-morpho profile: 30. |
 | `FK_CLUSTER_CHUNK_OVERLAP_MIN` | `10.0` | `10.0` | — | 10 (min).  Minutes two neighbouring chunks share (sorted in both). |

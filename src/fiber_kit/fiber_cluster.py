@@ -223,6 +223,9 @@ OPTIONS = (
     ("reassign_p", float, 0.9, "CNN probability to reassign"),
     ("reassign_core", float, 1.0, "train the CNN on each cluster's core: this fraction of its spikes closest to "
                                   "its template (1 = every spike, up to 1500 at random)"),
+    ("levels", float, 0.0, "last, split a unit that holds two cells, mostly two energy levels: two gaussians on the 3 components "
+                           "of its spikes less their median, cut when the valley between them is at least this deep "
+                           "(0..1; 0 = off).  For time chunks: over hours a drifting cell looks like two"),
     ("seed", int, 0, "random seed"),
     ("chunk_min", float, 0.0, "sort the group in time chunks of this many minutes, each alone (0 = the whole group "
                               "at once); neighbouring chunks share --chunk-overlap-min, and the clusters stay each "
@@ -988,8 +991,34 @@ def sort_chunk(W, F, res, sr, peak, a, kw, rng, *, exclude=None, Wq=None, hybrid
     if a.reassign == "cnn":
         reassign_cnn(Wr, lab, leaf, H, out["unode"], edge_noise_sd(Wr, rng), p_min=a.reassign_p, seed=a.seed,
                      core=a.reassign_core, log=log)
+    if getattr(a, "levels", 0) > 0:
+        split_units(Wr, out, int(peak), float(a.levels), seed=a.seed, log=log)
     out["W"] = None                          # the caller has no use for the chunk's copy
     return out
+
+
+def split_units(W, out, peak, depth, *, min_n=200, min_part=40, seed=0, log=None):
+    """The finished units that hold two cells, mostly two energy levels, taken apart (fiber_levels) -- here, where a unit
+    spans one chunk's minutes and the drift is small.  In place on sort_chunk's dict: a second part is a new unit with
+    leaves of its own.  Returns the splits [(unit, spikes kept, new unit, its spikes)]."""
+    try:
+        from . import fiber_levels as flv
+    except ImportError:                                  # pragma: no cover - script use
+        import fiber_levels as flv
+    lab, leaf, H = out["lab"], out["leaf"], out["history"]
+    new, parts = flv.split_levels(lab, W, peak, depth=depth, min_n=min_n, min_part=min_part, seed=seed)
+    for u, _n, v, _m in parts:
+        out["units"][v] = dict(out["units"].get(u, {}))
+        out["unode"][v] = H.add("unit", None, label=int(v), how="levels")
+    moved = np.flatnonzero(new != lab)
+    for v, r in groups_of(new[moved]).items():
+        r = moved[r]
+        for _lf, q in groups_of(leaf[r]).items():        # a leaf lies under one unit: the moved spikes get their own
+            leaf[r[q]] = H.add("leaf", None, parent=out["unode"][v], how="levels")
+    lab[:] = new
+    if log:
+        log(f"[cluster] levels: {len(parts)} units that hold two cells split ({len(moved):,} spikes into new units)")
+    return parts
 
 
 def _chunk_job(args):
@@ -1404,6 +1433,7 @@ def main(argv=None):
         (len(xl) > 0, "--x-locked needs at least one value"),
         (0.0 <= a.lock_energy_q <= 1.0, f"--lock-energy-q {a.lock_energy_q:g} is not a quantile (0-1)"),
         (0.0 <= a.dump_coh < 1.0, f"--dump-coh {a.dump_coh:g}: a cosine below 1 (0 = off)"),
+        (0.0 <= a.levels < 1.0, f"--levels {a.levels:g}: a depth below 1 (0 = off)"),
         (0.0 < a.reassign_core <= 1.0, f"--reassign-core {a.reassign_core:g}: a fraction above 0, at most 1"),
         (0.0 < a.reassign_p <= 1.0, f"--reassign-p {a.reassign_p:g}: a probability above 0"),
         (a.k_per >= 1 and 1 <= a.k_min <= a.k_max, "--k-per >= 1 and 1 <= --k-min <= --k-max"),

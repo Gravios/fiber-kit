@@ -98,6 +98,7 @@ _KNOBS = {
     "FK_OVERLAP_COS": ("cos", float), "FK_OVERLAP_REFRAC_MS": ("refrac_ms", float),
     "FK_OVERLAP_REFRAC_THR": ("refrac_thr", float), "FK_OVERLAP_REFRAC_MIN_EXP": ("refrac_min_exp", float),
     "FK_OVERLAP_AMP_SPAN": ("amp_span", float), "FK_OVERLAP_SPREAD": ("spread", float),
+    "FK_OVERLAP_SPREAD_RAW": ("spread_raw", float), "FK_OVERLAP_SPREAD_ALIGNED": ("spread_aligned", int),
     "FK_OVERLAP_SPREAD_BEFORE": ("spread_before", int), "FK_OVERLAP_SPREAD_AFTER": ("spread_after", int),
     "FK_OVERLAP_CHUNKS": ("chunks", str), "FK_OVERLAP_WAVE": ("wave", str),
     "FK_OVERLAP_JOIN_COS": ("join_cos", float), "FK_OVERLAP_LINK_COS": ("link_cos", float),
@@ -289,10 +290,12 @@ def _median(W, rows, seed, cap):
 
 
 def join_chunk(ids, rows, tmpl, W, res, dur, refrac, *, cos=0.97, wx=(14, 10, 6), thr=0.3, min_exp=5.0,
-               amp_span=0.0, spread=0.0, spread_win=(fsp.BEFORE, fsp.AFTER), seed=0, cap=800, chunk=0):
+               amp_span=0.0, spread=0.0, spread_win=(fsp.BEFORE, fsp.AFTER), spread_raw=0.0, raw=None,
+               spread_aligned=False, seed=0, cap=800, chunk=0):
     """The clusters of ONE chunk that are one cell: the most alike pair first, at a windowed cosine of at least
     `cos`, unless the sizes of the joined cluster's members would differ by more than the factor `amp_span` (0 = any), their
-    spikes together are wider than `spread` times either side's own (fiber_spread; 0 = any), or the refractory gate
+    spikes together are wider than `spread` times either side's own (fiber_spread; 0 = any) -- or than `spread_raw` times in
+    the windows `raw`, every spike realigned first with `spread_aligned` --, or the refractory gate
     refuses the two trains; the joined cluster's median is taken again before it is
     compared again.  Returns ([{chunk, members, rows, T}], report rows)."""
     G = {i: dict(chunk=chunk, members=[c], rows=rows[c], T=tmpl[c], span=fl.size_of(tmpl[c])) for i, c in enumerate(ids)}
@@ -319,8 +322,8 @@ def join_chunk(ids, rows, tmpl, W, res, dur, refrac, *, cos=0.97, wx=(14, 10, 6)
             out.append(dict(step="chunk", chunk=chunk, a=min(G[i]["members"]), b=min(G[j]["members"]), shared=0, share=0.0,
                             cos=-s, refrac="", refrac_ratio=float("nan"), result="size"))
             continue
-        if spread > 0 and fsp.union_spread(W, G[i]["rows"], G[j]["rows"], wx[0], before=spread_win[0],
-                                          after=spread_win[1]) > spread:
+        if fsp.too_wide(((W, spread), (raw, spread_raw)), G[i]["rows"], G[j]["rows"], wx[0], before=spread_win[0],
+                        after=spread_win[1], aligned=spread_aligned):
             out.append(dict(step="chunk", chunk=chunk, a=min(G[i]["members"]), b=min(G[j]["members"]), shared=0, share=0.0,
                             cos=-s, refrac="", refrac_ratio=float("nan"), result="spread"))
             continue
@@ -350,7 +353,7 @@ def _mutual(M):
 
 def link_chunks(pieces, spans, res, refrac, *, cos=0.85, min_shared=20, sure=0.1, cos_alone=0.97, gap_cos=0.97,
                 wx=(14, 10, 6), thr=0.3, min_exp=5.0, amp_span=0.0, W=None, spread=0.0,
-                spread_win=(fsp.BEFORE, fsp.AFTER)):
+                spread_win=(fsp.BEFORE, fsp.AFTER), spread_raw=0.0, raw=None, spread_aligned=False):
     """Link the pieces of neighbouring chunks (join_chunk's, every chunk's in one list), each to at most ONE before and
     one after it, so a chain never holds two pieces of a chunk:
       shared  mutual best by the spikes both hold (>= min_shared, cosine >= cos).  The refractory gate, on the
@@ -363,7 +366,7 @@ def link_chunks(pieces, spans, res, refrac, *, cos=0.85, min_shared=20, sure=0.1
     No link joins two pieces whose medians differ in size by more than the factor `amp_span` (0 = any); it is asked of
     neighbours, not of the chain, whose cell may drift away from the shank over hours.
     Nor does one whose spikes in the shared minutes (windows W) are together wider than `spread` times either side's own
-    (0 = any; pieces with too few spikes there pass).
+    (0 = any; pieces with too few spikes there pass), nor `spread_raw` times in the windows `raw` (join_chunk).
     The checks come before the best is picked, so a refused best leaves the next one its chance.  Returns (chains
     [lists of piece numbers, in time], report rows)."""
     by = {}
@@ -416,7 +419,8 @@ def link_chunks(pieces, spans, res, refrac, *, cos=0.85, min_shared=20, sure=0.1
             if g["verdict"] == "veto" and not (by_shared and share >= sure):
                 row["result"] = "refractory"
                 continue
-            if spread > 0 and fsp.union_spread(W, ra, rb, wx[0], before=spread_win[0], after=spread_win[1]) > spread:
+            if fsp.too_wide(((W, spread), (raw, spread_raw)), ra, rb, wx[0], before=spread_win[0], after=spread_win[1],
+                            aligned=spread_aligned):
                 row["result"] = "spread"
                 continue
             if by_shared:
@@ -458,9 +462,10 @@ def link_chunks(pieces, spans, res, refrac, *, cos=0.85, min_shared=20, sure=0.1
 
 def merge_chunks(clu, W, res, sr, peak, spans, groups, above, kinds, *, join_cos=0.97, link_cos=0.85, link_shared=20,
                  link_sure=0.1, alone_cos=0.97, gap_cos=0.97, window_ms=0.3, shift=6, refrac_ms=2.0, refrac_thr=0.3,
-                 refrac_min_exp=5.0, amp_span=0.0, spread=0.0, spread_win=(fsp.BEFORE, fsp.AFTER), seed=0, cap=800):
+                 refrac_min_exp=5.0, amp_span=0.0, spread=0.0, spread_win=(fsp.BEFORE, fsp.AFTER), spread_raw=0.0, raw=None,
+                 spread_aligned=False, seed=0, cap=800):
     """The chunks of a sort joined: join_chunk in every chunk, then link_chunks (module docstring).  W: the
-    windows the medians are taken on.  Returns (groups [sorted member lists, every cluster], report rows)."""
+    windows the medians are taken on; raw: the raw ones, for spread_raw.  Returns (groups [sorted member lists, every cluster], report rows)."""
     clu = np.asarray(clu, np.int64)
     res = np.asarray(res, np.int64)
     wx = (int(peak), max(1, int(round(float(window_ms) * float(sr) / 1000.0))), int(shift))
@@ -472,13 +477,15 @@ def merge_chunks(clu, W, res, sr, peak, spans, groups, above, kinds, *, join_cos
         ids = sorted(c for c in rows if chunk[c] == k)
         if ids:
             p, r = join_chunk(ids, rows, tmpl, W, res, float(spans[k][1] - spans[k][0]), refrac, cos=join_cos, wx=wx,
-                              thr=refrac_thr, min_exp=refrac_min_exp, amp_span=amp_span, spread=spread, spread_win=spread_win, seed=seed, cap=cap,
+                              thr=refrac_thr, min_exp=refrac_min_exp, amp_span=amp_span, spread=spread, spread_win=spread_win,
+                              spread_raw=spread_raw, raw=raw, spread_aligned=spread_aligned, seed=seed, cap=cap,
                               chunk=k)
             pieces += p
             rep += r
     chains, r = link_chunks(pieces, spans, res, refrac, cos=link_cos, min_shared=link_shared, sure=link_sure,
                             cos_alone=alone_cos, gap_cos=gap_cos, wx=wx, thr=refrac_thr, min_exp=refrac_min_exp,
-                            amp_span=amp_span, W=W, spread=spread, spread_win=spread_win)
+                            amp_span=amp_span, W=W, spread=spread, spread_win=spread_win, spread_raw=spread_raw, raw=raw,
+                            spread_aligned=spread_aligned)
     out = [sorted(c for i in ch for c in pieces[i]["members"]) for ch in chains]
     out += [[int(c)] for c in np.unique(clu[_skip_labels(clu)])]
     return sorted(out), rep + r
@@ -552,6 +559,10 @@ def build_parser(gcfg=None):
     ap.add_argument("--spread", type=float, default=0.0,
                     help="chunks: largest interquartile range of the two sides' spikes together over the larger of their "
                          "own, inside the chunk or the shared minutes (0 = no limit)")
+    ap.add_argument("--spread-raw", type=float, default=0.0, dest="spread_raw",
+                    help="chunks: the same limit as --spread in the raw (standard) windows; a merge must pass both (0 = off)")
+    ap.add_argument("--spread-aligned", type=int, default=0, dest="spread_aligned",
+                    help="--spread, --spread-raw: 1 = every spike realigned to its own side's median first (sub-sample)")
     ap.add_argument("--spread-before", type=int, default=fsp.BEFORE, help="--spread: samples compared before the peak")
     ap.add_argument("--spread-after", type=int, default=fsp.AFTER, help="--spread: samples compared after the peak")
     ap.add_argument("--chunks", default="join", choices=("join", "votes"),
@@ -594,7 +605,7 @@ def main(argv=None):
                            (all(-1 <= c <= 1 for c in (a.join_cos, a.link_cos, a.alone_cos, a.gap_cos)),
                             "--join-cos, --link-cos, --alone-cos and --gap-cos from -1 to 1"),
                            (a.link_shared >= 1 and a.link_sure >= 0, "--link-shared >= 1, --link-sure >= 0"),
-                           (a.spread >= 0 and a.amp_span >= 0, "--spread and --amp-span >= 0"),
+                           (a.spread >= 0 and a.spread_raw >= 0 and a.amp_span >= 0, "--spread, --spread-raw and --amp-span >= 0"),
                            (a.spread_before >= 1 and a.spread_after >= 1, "--spread-before and --spread-after >= 1"))
            if not ok]
     if bad:
@@ -653,6 +664,7 @@ def main(argv=None):
                                  alone_cos=a.alone_cos, gap_cos=a.gap_cos, window_ms=a.window_ms, shift=a.shift,
                                  refrac_ms=a.refrac_ms, refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp,
                                  amp_span=a.amp_span, spread=a.spread, spread_win=(a.spread_before, a.spread_after),
+                                 spread_raw=a.spread_raw, raw=W, spread_aligned=bool(a.spread_aligned),
                                  seed=a.seed)
         done = {s: sum(r["step"] == s and r["result"] in ("joined", "linked") for r in rows)
                 for s in ("chunk", "shared", "alone", "gap")}
