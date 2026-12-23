@@ -2350,6 +2350,37 @@ Positional: `base`, `elec`
 | `--drift` | `""` | correct every spike for the shank's drift first: a fiber-morpho drift table (a path), or the tag of the sort it was measured on (<base>.morpho-drift.<method>.<g>.<tag>.tsv); '' = none [FK_AUTOSORT_DRIFT; default ''] |
 | `--drift-missing` | `error` | a --drift table that is not there stops the stage, or the stage runs without it [FK_AUTOSORT_DRIFT_MISSING; default 'error'] — choices: `error`, `skip` |
 | `--gpu` | flag (off) | realign on the GPU (CuPy, the [gpu] extra; FIBER_KIT_GPU as for the other stages); the CPU without a device |
+### `fiber-place-collided`
+
+The collided spikes [`fiber-cluster --collided 1`](#fiber-cluster) set aside in the reserved cluster 16777215,
+given to their units (0.177.0).  It runs when the units are final, after the merges.
+
+Each spike is fitted, in the raw windows, as two units: one at the peak (the `--own-top` closest about the peak are
+tried, shifted by up to `--own-shift`) and one at a lag of 4 samples or more, or none.  The pair that leaves the
+least over the window is the spike's.  Templates are local: the median of a unit's `--local-n` spikes nearest in
+time, for the units with at least `--min-local` spikes within `--within-min` minutes.
+
+The spike goes to the unit at its peak when, the partner taken off, it fits that unit there as well as the unit's own
+spikes do: its rest is at most their `--accept-q` quantile.  The others stay in the reserved cluster.
+
+Writes the `.clu`, the `.clc`/`.clp` (a unit's placed spikes are one new child of it, so they can be looked at and
+taken out together) and `.place_collided.<method>.<g>.<out>.tsv`.  A sort without collided spikes is copied.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from |
+| `--clu-stage` (`--in`) | `fc_cluster` | the sort: <base>.clu.<method>.<g>.<stage> |
+| `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_placed) |
+| `--min-unit` | `50` | smallest cluster that is a unit [FK_PLACE_COLLIDED_MIN_UNIT; default 50] |
+| `--min-local` | `20` | fewest spikes of a unit near the time for it to be tried [FK_PLACE_COLLIDED_MIN_LOCAL; default 20] |
+| `--within-min` | `10.0` | how near, minutes each side [FK_PLACE_COLLIDED_WITHIN_MIN; default 10.0] |
+| `--local-n` | `300` | spikes per local template, the nearest in time [FK_PLACE_COLLIDED_LOCAL_N; default 300] |
+| `--own-top` | `8` | units tried as the spike at the peak [FK_PLACE_COLLIDED_OWN_TOP; default 8] |
+| `--own-shift` | `1` | largest shift of that unit's template, samples [FK_PLACE_COLLIDED_OWN_SHIFT; default 1] |
+| `--accept-q` | `0.99` | placed when its rest about the peak is within this quantile of the unit's own spikes (1 = all but those worse than the worst) [FK_PLACE_COLLIDED_ACCEPT_Q; default 0.99] |
+| `--seed` | `0` |  |
 ### `fiber-overlap-merge`
 
 The clusters fiber-cluster's lower bands kept together, merged (0.158.0).  It reads the band-overlap record

@@ -4,6 +4,23 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.177.0] — fiber-place-collided: collided spikes given to their units
+
+### Added
+- `fiber_collided`: which spikes have a second spike in their window, told without a sort. Each spike is compared with the
+  40 most like it in the 7 samples about the peak; a trough beyond theirs, 5 samples or more from the peak, is a second spike.
+- `fiber-place-collided` (`.<in>_placed`): the spikes of the reserved cluster 16777215 fitted as a unit at the peak plus a
+  partner at a lag, against local templates, and given to the unit when they fit it about the peak as its own spikes do.
+  The others stay. A unit's placed spikes are one child of it. Knobs `FK_PLACE_COLLIDED_*`.
+
+### Measured
+- g6 0312 -e, planted collisions, 5 % of clean spikes marked: found at a lag of 4-6 samples 82 %, 7-13 samples 92 %; a second
+  trough alone finds 21 % and 57 %, and marks 82 % of the spikes of a cell with a late trough of its own.
+
+### Tests
+- test_place_collided.py. NEGATIVE CONTROLS: a second trough alone marks the cell with a late trough; without the partner the
+  fit is worse; spikes of a cell that is no unit stay; a sort without collided spikes is copied.
+
 ## [0.176.0] — the reserved clusters are no units anywhere
 
 ### Changed

@@ -533,6 +533,13 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_OVERLAP_REFRAC_MS` | `2.0` | `2.0` | — | 2.0 (--refrac-ms).  Refractory: period. |
 | `FK_OVERLAP_REFRAC_THR` | `0.3` | `0.3` | — | 0.3 (--refrac-thr).  Refractory: largest observed / expected coincidences. |
 | `FK_OVERLAP_REFRAC_MIN_EXP` | `5.0` | `5.0` | — | 5.0 (--refrac-min-exp).  Refractory: fewest expected coincidences to judge. |
+| `FK_PLACE_COLLIDED_MIN_UNIT` | `50` | `50` | — | 50 (--min-unit).  Smallest cluster that is a unit. |
+| `FK_PLACE_COLLIDED_MIN_LOCAL` | `20` | `20` | — | 20 (--min-local).  Fewest spikes of a unit near the time for it to be tried. |
+| `FK_PLACE_COLLIDED_WITHIN_MIN` | `10` | `10` | — | 10 (--within-min).  How near, minutes each side. |
+| `FK_PLACE_COLLIDED_LOCAL_N` | `300` | `300` | — | 300 (--local-n).  Spikes per local template, the nearest in time. |
+| `FK_PLACE_COLLIDED_OWN_TOP` | `8` | `8` | — | 8 (--own-top).  Units tried as the spike at the peak. |
+| `FK_PLACE_COLLIDED_OWN_SHIFT` | `1` | `1` | — | 1 (--own-shift).  Largest shift of that unit's template, samples. |
+| `FK_PLACE_COLLIDED_ACCEPT_Q` | `0.99` | `0.99` | — | 0.99 (--accept-q).  Placed when its rest about the peak is within this quantile of the unit's own spikes; the others stay in the reserved cluster. |
 | `FK_PURSUE_SIGNAL` | `""` | `""` | — | "" \| path (--signal).  The continuous filtered file; "" = <base>.fil. |
 | `FK_PURSUE_SIGNAL_MISSING` | `error` | `error` | — | error \| skip (--signal-missing).  No such file: stop, or write nothing. |
 | `FK_PURSUE_CHUNK_MIN` | `30` | `30` | — | 30 \| 0 = the whole recording (--chunk-min).  Time chunks: a template is a chunk's median. |

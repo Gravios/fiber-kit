@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.176.0"
+FK_RUNNER_VERSION="0.177.0"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -428,7 +428,7 @@ STAGES=(fiber-session fiber-realign fiber-refine fiber-peel fiber-cpos fiber-int
 CURATED_STAGES=(fiber-refit)                  # post-curation; recognized + plannable, but not part of `all`
 PRE_STAGES=(fiber-flag-artifacts fiber-flag-collisions)              # preprocessing; runs BEFORE fiber-session, plannable, not in `all`
 ALT_STAGES=(fiber-backbone-link fiber-anchor-link fiber-xcorr-merge fiber-residual-merge fiber-psame-merge fiber-cluster fiber-stochastic)              # alternative linker (fiber-session fragments); plannable, not in `all`
-POST_STAGES=(fiber-consensus fiber-lowmix fiber-rdr fiber-manifold fiber-polish fiber-polish-pca fiber-unmix fiber-cnn fiber-rounds fiber-clean fiber-autoclean fiber-sparse fiber-autosort fiber-overlap-merge fiber-recluster fiber-morpho-localize fiber-morpho-pack fiber-morpho-drift fiber-pursue)   # post-sort review / refinement: runs AFTER the plan's final stage; plannable, not in `all`
+POST_STAGES=(fiber-consensus fiber-lowmix fiber-rdr fiber-manifold fiber-polish fiber-polish-pca fiber-unmix fiber-cnn fiber-rounds fiber-clean fiber-autoclean fiber-sparse fiber-autosort fiber-overlap-merge fiber-place-collided fiber-recluster fiber-morpho-localize fiber-morpho-pack fiber-morpho-drift fiber-pursue)   # post-sort review / refinement: runs AFTER the plan's final stage; plannable, not in `all`
 KNOWN_STAGES=("${STAGES[@]}" "${CURATED_STAGES[@]}" "${ALT_STAGES[@]}" "${PRE_STAGES[@]}" "${POST_STAGES[@]}")
 
 # The stage lists above are compared with fiber_kit/stages.py (the one table: name, module, group,
@@ -1016,6 +1016,16 @@ fiber_overlap_merge() {   # fiber-cluster's time chunks joined (or the clusters 
         "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
 }
 
+fiber_place_collided() {   # the collided spikes fiber-cluster set aside, given to their units -> .<in>_placed
+    # Reads the clu at STEP_IN (+ .clc/.clp), the .res and the RAW .spk.standard; writes the .clu/.clc/.clp and the
+    # .place_collided.<method>.<elec>.<out>.tsv report.  Runs when the units are final.
+    _hdr "fiber-place-collided  (.${STEP_IN:-fc_cluster} -> .${STEP_OUT:-${STEP_IN:-fc_cluster}_placed} + .clc/.clp)"
+    _run fiber-place-collided "$SESS" "$ELEC" \
+        --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-fc_cluster}" \
+        --out-tag "${STEP_OUT:-${STEP_IN:-fc_cluster}_placed}" \
+        "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
+}
+
 fiber_pursue() {   # the spikes the detector missed, by each cluster's median waveform -> .<in>_pursue (added rows)
     # Reads the clu at STEP_IN (+ .clc/.clp), the group's .res and the continuous .fil (FK_PURSUE_SIGNAL).  Writes an
     # ADDED-ROWS stage: .clu/.clc/.clp of all rows, .addrows.<g>.<out> and a delta beside each of the group's .res,
@@ -1277,6 +1287,7 @@ run_stage_direct() {
         fiber-sparse)     fiber_sparse     "${ov[@]}" ;;
         fiber-autosort)   fiber_autosort   "${ov[@]}" ;;
         fiber-overlap-merge) fiber_overlap_merge "${ov[@]}" ;;
+        fiber-place-collided) fiber_place_collided "${ov[@]}" ;;
         fiber-pursue)     fiber_pursue     "${ov[@]}" ;;
         fiber-recluster)  fiber_recluster  "${ov[@]}" ;;
         fiber-morpho-localize) fiber_morpho_localize "${ov[@]}" ;;
@@ -1325,6 +1336,7 @@ run_plan_stage_direct() {
         fiber-sparse)     fiber_sparse     ;;
         fiber-autosort)   fiber_autosort   ;;
         fiber-overlap-merge) fiber_overlap_merge ;;
+        fiber-place-collided) fiber_place_collided ;;
         fiber-pursue)     fiber_pursue     ;;
         fiber-recluster)  fiber_recluster  ;;
         fiber-morpho-localize) fiber_morpho_localize ;;

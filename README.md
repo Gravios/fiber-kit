@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.176.0-orange)
+![version](https://img.shields.io/badge/version-0.177.0-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -494,6 +494,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-collide` | The collisions inside kept clusters: every spike of every unit fitted as its unit (local median template and the unit's own modes of variation) plus another unit at a lag of up to ±10 samples; accepted against a null (the residual played backwards). Writes a stage with the `.eap` naming the partner at its lag, the `.spkc` with it subtracted, and a table with found vs independent-firing counts per pair. Uses the drift table when there is one. |
 | `fiber-morpho-drift` | The shank's drift along its axis from the units `fiber-morpho-localize` placed, as a plan stage (`.morpho-drift.<method>.<g>.<in>.tsv`, with the sites for `fiber-autosort --drift`). |
 | `fiber-autosort` | Group the small fragments of a sort whose median waveforms agree where the spike is: each realigned to its own median (sub-sample shifts) and pruned, merged greedily while the relative difference stays under `--thr`; a channel outside the comparison that differs vetoes a merge. Stage `<in>_autosort` (+ `.clc/.clp`), or a Klusters plugin (`fiber-autosort.yaml`) on the selected clusters, which come back as children of their groups. |
+| `fiber-place-collided` | Give the collided spikes that `fiber-cluster` set aside before its sort (reserved cluster 16777215) to their units, once those are final: each spike fitted as a unit plus a partner at a lag. |
 | `fiber-overlap-merge` | Join fiber-cluster's time chunks: the clusters of one cell inside each chunk, then chunk to chunk one to one by the spikes both hold. Without chunks, merge the clusters its lower bands kept together: its band-overlap record (`fiber-cluster --overlap-record 1`) gives each pair of final clusters that one cluster of a band below held votes; the pairs are merged, best supported first, where they sit at one place (fiber-morpho-localize), have one shape and no refractory conflict. In the `cluster-morpho` profile. |
 | `fiber-pursue` | The spikes the detector missed: in every time chunk each cluster's median waveform is the template of a search of the `.fil`. Each cluster gets a cut-off of its own, the lowest correlation at which reversed templates still find next to nothing and the refractory period stays empty; a match near another row (a collision) is left out. Writes `<in>_pursue`, an added-rows stage that Klusters opens: only the new rows are stored, the group's `.res/.spk/.fet` stay as they are, and each cluster's new spikes are one child. The last step of the `cluster-morpho` profile. |
 | `fiber-unmix` | Explain the noise cluster's and the doubtful clusters' spikes on the `.fil` as kept units and their sums: one unit, a collision of two, a neighbor's flank, a unit plus a remainder, or nothing known. Kept spikes are a mask; writes a flat `.clu`, a manifest and the `.eap` membership (synthetic recordings only so far). |

@@ -116,6 +116,9 @@ STAGES = (
           "fiber-cluster's time chunks joined (inside each, then one to one by the spikes both hold); without chunks, "
           "the clusters its lower bands kept together merged where they sit at one place, have one shape and no "
           "refractory conflict -> .<in>_overlap (+ .clc/.clp)"),
+    Stage("fiber-place-collided", "fiber_place_collided", "post",
+          "the collided spikes fiber-cluster set aside (reserved cluster 16777215) given to their units, each fitted as "
+          "a unit plus a partner at a lag; those that fit no unit stay -> .<in>_placed (+ .clc/.clp)"),
     Stage("fiber-recluster", "fiber_recluster", "post",
           "Klusters' Recluster Against References per cluster, in rounds: pooled with random overlapping good "
           "clusters (unchanged by the sort), the new clusters checked by a windowed waveform xcorr and folded -> .<in>_recluster"),
@@ -159,6 +162,7 @@ for _n in ("fiber-peel", "fiber-cpos", "fiber-intrachunk", "fiber-link", "fiber-
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-stage", "--method": "--clu-method"}
 for _n in ("fiber-consensus", "fiber-lowmix", "fiber-manifold", "fiber-polish", "fiber-polish-pca", "fiber-unmix",
            "fiber-cnn", "fiber-clean", "fiber-autoclean", "fiber-sparse", "fiber-autosort", "fiber-overlap-merge",
+           "fiber-place-collided",
            "fiber-recluster",
            "fiber-morpho-localize", "fiber-morpho-pack", "fiber-morpho-drift", "fiber-pursue"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-tag", "--method": "--clu-method"}
