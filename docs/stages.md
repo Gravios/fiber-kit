@@ -2266,7 +2266,8 @@ over its own energy, the larger of the two ways -- is under `--thr` and their tr
 `--min-ratio`; with `--amp-span` above 0 the troughs of all the clusters of a group must also lie within that factor,
 as several steps that each pass `--min-ratio` can chain.  With `--spread` above 0 the two groups' spikes together may
 not be wider (interquartile range) than that many times either one's own, compared within `--spread-min` minutes, as the
-drift widens a cell over longer stretches; groups that never fire in one stretch pass.  The comparison is on the `--top-ch` deepest channels of the larger median, or on
+drift widens a cell over longer stretches; groups that never fire in one stretch pass.
+The samples compared are `--spread-before` (6) before the peak to `--spread-after` (8) after it.  The comparison is on the `--top-ch` deepest channels of the larger median, or on
 `--channels`.  The other channels can veto: when the two medians differ there by more than `--veto-k`
 standard errors of a median difference and by more than `--veto-frac` of the larger trough, they are two
 cells alike only where the spike is largest.  A measure scaled by the noise of a median is not used: it
@@ -2335,6 +2336,8 @@ Positional: `base`, `elec`
 | `--amp-span` | `0.0` | largest over smallest trough among all the clusters of a group (0 = no limit) [FK_AUTOSORT_AMP_SPAN; default 0.0] |
 | `--spread` | `0.0` | largest interquartile range of two groups' spikes together over the larger of their own, within --spread-min minutes (0 = no limit) [FK_AUTOSORT_SPREAD; default 0.0] |
 | `--spread-min` | `20.0` | --spread: minutes of a stretch; drift widens a cell over longer ones [FK_AUTOSORT_SPREAD_MIN; default 20.0] |
+| `--spread-before` | `6` | --spread: samples compared before the peak [FK_AUTOSORT_SPREAD_BEFORE; default 6] |
+| `--spread-after` | `8` | --spread: samples compared after the peak [FK_AUTOSORT_SPREAD_AFTER; default 8] |
 | `--veto-k` | `4.0` | a channel outside the comparison vetoes a merge above this many standard errors (0 = no veto) [FK_AUTOSORT_VETO_K; default 4.0] |
 | `--veto-frac` | `0.25` | ... and above this fraction of the larger trough [FK_AUTOSORT_VETO_FRAC; default 0.25] |
 | `--refrac-ms` | `2.0` | refractory veto: period, ms, on the .res of the sort (0 = no veto) [FK_AUTOSORT_REFRAC_MS; default 2.0] |
@@ -2369,6 +2372,7 @@ record of several chunks (`--chunks join`, the default since 0.165.0) the votes 
    clusters of the joined group would differ in size by more than `--amp-span` (peak-to-peak; the cosine is blind to it), or
    the two sides' spikes together are wider than `--spread` times either side's own (interquartile range per sample and
    channel, the mean of the five largest ratios, equal numbers of both): two cells side by side are wider than either.
+   Compared are the `--spread-before` (6) samples before the peak to the `--spread-after` (8) after it, on every channel.
 2. **From one chunk to the next** each piece gets at most one partner before and one after it, in three passes:
    mutual best by shared spikes (at least `--link-shared`, cosine at least `--link-cos`); of what is left, mutual best by
    cosine at least `--alone-cos`; and at `--gap-cos` across one chunk where the cell has nothing,
@@ -2455,6 +2459,8 @@ Positional: `base`, `elec`
 | `--refrac-min-exp` | `5.0` | refractory: fewest expected coincidences to judge [FK_OVERLAP_REFRAC_MIN_EXP; default 5.0] |
 | `--amp-span` | `0.0` | size: largest over smallest median peak-to-peak among the clusters joined, inside a chunk over the whole group, across chunks for the two pieces linked (0 = no limit) [FK_OVERLAP_AMP_SPAN; default 0.0] |
 | `--spread` | `0.0` | chunks: largest interquartile range of the two sides' spikes together over the larger of their own, inside the chunk or the shared minutes (0 = no limit) [FK_OVERLAP_SPREAD; default 0.0] |
+| `--spread-before` | `6` | --spread: samples compared before the peak [FK_OVERLAP_SPREAD_BEFORE; default 6] |
+| `--spread-after` | `8` | --spread: samples compared after the peak [FK_OVERLAP_SPREAD_AFTER; default 8] |
 | `--chunks` | `join` | a record of several time chunks: join = inside each chunk, then link one to one; votes = every candidate pair, as without chunks [FK_OVERLAP_CHUNKS; default 'join'] — choices: `join`, `votes` |
 | `--wave` | `method` | chunks: the windows compared, the method's .spk (raw when there is none) or the raw ones [FK_OVERLAP_WAVE; default 'method'] — choices: `method`, `raw` |
 | `--join-cos` | `0.97` | chunks: cosine to join two clusters of one chunk [FK_OVERLAP_JOIN_COS; default 0.97] |

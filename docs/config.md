@@ -492,6 +492,8 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_AUTOSORT_AMP_SPAN` | `0` | `0` | — | 0 = no limit \| 1.75-2 (--amp-span).  Largest over smallest trough among all the clusters of a group; MIN_RATIO compares two medians, and several such steps can chain. |
 | `FK_AUTOSORT_SPREAD` | `0` | `0` | — | 0 = no limit \| 1.2-1.3 (--spread).  Largest interquartile range of two groups' spikes together over the larger of their own, within SPREAD_MIN minutes; groups that never fire together pass. |
 | `FK_AUTOSORT_SPREAD_MIN` | `20` | `20` | — | 20 (min) (--spread-min).  Longer stretches let the drift widen a cell and refuse right merges. |
+| `FK_AUTOSORT_SPREAD_BEFORE` | `6` | `6` | — | 6 (samples) (--spread-before).  SPREAD: the samples compared before the peak ... |
+| `FK_AUTOSORT_SPREAD_AFTER` | `8` | `8` | — | 8 (samples) (--spread-after).  ... and after it, all channels; at most what a shift of +-4 leaves of the window (32 samples, peak 14: 10 and 13).  13 changed nothing on g6 0312. |
 | `FK_AUTOSORT_VETO_K` | `4.0` | `4.0` | — | 4.0 \| 0 = no veto (--veto-k).  A channel outside the comparison vetoes a merge above this many standard errors ... |
 | `FK_AUTOSORT_VETO_FRAC` | `0.25` | `0.25` | — | 0.25 (--veto-frac).  ... and above this fraction of the larger trough. |
 | `FK_AUTOSORT_REFRAC_MS` | `2.0` | `2.0` | — | 2.0 \| 0 = no veto (--refrac-ms).  Two groups whose spikes fall this close (ms) as often as chance are two cells: no merge, however alike the medians (0.164.0). |
@@ -510,6 +512,8 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_OVERLAP_WAVE` | `method` | `method` | — | method \| raw (--wave).  Chunks: the windows compared, the method's .spk or the raw ones. |
 | `FK_OVERLAP_AMP_SPAN` | `0` | `0` | — | 0 = no limit \| 2 (--amp-span).  Largest over smallest median peak-to-peak among the clusters joined: inside a chunk over the whole group, across chunks for the two pieces linked. |
 | `FK_OVERLAP_SPREAD` | `0` | `0` | — | 0 = no limit \| 1.2-1.3 (--spread).  Chunks: largest interquartile range of the two sides' spikes together over the larger of their own, inside the chunk or the shared minutes.  The cluster-morpho profile sets 1.25. |
+| `FK_OVERLAP_SPREAD_BEFORE` | `6` | `6` | — | 6 (samples) (--spread-before).  SPREAD: the samples compared before the peak ... |
+| `FK_OVERLAP_SPREAD_AFTER` | `8` | `8` | — | 8 (samples) (--spread-after).  ... and after it, all channels; at most what a shift of +-4 leaves of the window (32 samples, peak 14: 10 and 13). |
 | `FK_OVERLAP_JOIN_COS` | `0.97` | `0.97` | — | 0.97 \| 0.95-0.98 (--join-cos).  Chunks: cosine to join two clusters of one chunk. |
 | `FK_OVERLAP_LINK_COS` | `0.85` | `0.85` | — | 0.85 \| 0.85-0.9 (--link-cos).  Chunks: cosine to link two pieces that share spikes. |
 | `FK_OVERLAP_LINK_SHARED` | `20` | `20` | — | 20 (--link-shared).  Chunks: fewest shared spikes of such a link. |

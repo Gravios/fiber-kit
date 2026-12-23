@@ -4,6 +4,21 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.175.0] — the samples the spread limit compares are a setting
+
+### Added
+- `--spread-before` / `--spread-after` of `fiber-overlap-merge` and `fiber-autosort` (`FK_OVERLAP_SPREAD_BEFORE`, `_AFTER`,
+  `FK_AUTOSORT_SPREAD_BEFORE`, `_AFTER`): the samples about the peak that `--spread` compares, 6 and 8 as before.
+
+### Measured
+- g6 0312 -e, fiber-autosort at `--spread` 1.2, against the ns2 sort: mean best F1 0.613 with 6 / 8, 0.612 with 8 / 13, 0.613
+  with 4 / 13; spikes in another unit's cluster 34,698, 35,075 and 34,694. A window that reaches the late peak of the wide
+  cells gives nothing there, so the default stays.
+
+### Tests
+- test_spread.py: two cells that differ only 12 samples after the peak are parted with the long window (NEGATIVE CONTROL:
+  joined with the default one), in union_spread, autosort and join_chunk.
+
 ## [0.174.0] — cluster-morpho runs fiber-autosort again
 
 ### Changed

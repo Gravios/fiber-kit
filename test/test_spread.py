@@ -3,6 +3,7 @@
 Two cells of one shape and size whose spikes differ on one channel by several times the cell's own spread:
   * union_spread is near 1 for two halves of a cell, well above for the two cells, nan with too few spikes, and does not
     depend on which side is larger or on a shift of whole samples between the two;
+  * a difference after the compared samples is not seen, and is with a longer window (union_spread, autosort, join_chunk);
   * a cell that drifts over the hours looks as wide as two when its early and late spikes are pooled (NEGATIVE CONTROL:
     union_spread of them), and stretch_spread, which only compares spikes of the same minutes, says it is one; nan when
     the two never fire in one stretch;
@@ -27,9 +28,10 @@ def check(name, cond, detail=""):
     fails += not cond
 
 
-def cell(rng, n, small=0.0, size=600.0, shift=0):
+def cell(rng, n, small=0.0, size=600.0, shift=0, late=0.0):
     s = np.arange(NS) - PEAK - shift
     w = -np.exp(-0.5 * (s / 1.5) ** 2) + 0.35 * np.exp(-0.5 * ((s - 5) / 2.5) ** 2)
+    w = w + late * np.exp(-0.5 * ((s - 12) / 1.2) ** 2)
     prof = np.array([1.0, 0.8, 0.5, 0.3 + small, 0.1, 0.05, 0.05, 0.05])
     size = np.broadcast_to(size, n) * rng.normal(1, 0.05, n)
     return size[:, None, None] * np.outer(w, prof)[None] + rng.normal(0, 15, (n, NS, NC))
@@ -45,6 +47,11 @@ def main():
     check("a larger side does not hide a smaller one", fsp.union_spread(W, np.r_[a, a2], b[:60], PEAK) > 1.6)
     check("a shift of whole samples is taken out", fsp.union_spread(W, a, a3, PEAK) < 1.25)
     check("too few spikes: nan", np.isnan(fsp.union_spread(W, a, b[:10], PEAK)))
+
+    # two cells that differ only 12 samples after the peak: past the default window, inside a longer one
+    Wl = np.concatenate([cell(rng, n), cell(rng, n, late=0.25)]).astype(np.int16)
+    near, far = (fsp.union_spread(Wl, a, a2, PEAK, before=6, after=x) for x in (8, 13))
+    check("the window: a difference after it is not seen (NEGATIVE CONTROL), a longer one sees it", near < 1.25 < 1.6 < far, (near, far))
 
     # one drifting cell: size 400 -> 900 over six stretches, its two fragments drawn unevenly in time
     st = SR * 60 * 20
@@ -86,6 +93,13 @@ def main():
         return sorted(tuple(x) for x in r["groups"]), r["wider"]
     g, w = sort(spread=1.3)
     check("autosort: the halves joined, the other cell apart", g == [(2, 3), (4,)] and len(w) > 0, g)
+    la = np.repeat([2, 3], n)
+    got = [len(fa.autosort(la, Wl, thr=0.5, veto_k=0, times=t[:2 * n], peak=PEAK, stretch=st, spread=1.4, spread_win=x)["groups"])
+           for x in ((6, 8), (6, 13))]
+    pl = [om.join_chunk([2, 3], {2: a, 3: a2}, {2: np.median(Wl[a], 0), 3: np.median(Wl[a2], 0)}, Wl, t, float(SR * 3600), 40,
+                        cos=0.9, wx=(PEAK, 10, 6), spread=1.4, spread_win=x)[0] for x in ((6, 8), (6, 13))]
+    check("autosort and join_chunk take the window: one group with the short one, two with the long", got == [1, 2]
+          and [len(x) for x in pl] == [1, 2], (got, [len(x) for x in pl]))
     check("NEGATIVE CONTROL: without the limit autosort joins all three", sort()[0] == [(2, 3, 4)], sort()[0])
     later = t[:3 * n] + np.where(clu == 4, SR * 3600 * 5, 0)
     check("groups that never fire in one stretch are not judged by it", sort(times=later, spread=1.3)[0] == [(2, 3, 4)])

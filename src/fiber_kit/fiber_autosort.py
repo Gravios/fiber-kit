@@ -73,6 +73,7 @@ _KNOBS = {
     "FK_AUTOSORT_MIN_RATIO": ("min_ratio", float), "FK_AUTOSORT_VETO_K": ("veto_k", float),
     "FK_AUTOSORT_AMP_SPAN": ("amp_span", float),
     "FK_AUTOSORT_SPREAD": ("spread", float), "FK_AUTOSORT_SPREAD_MIN": ("spread_min", float),
+    "FK_AUTOSORT_SPREAD_BEFORE": ("spread_before", int), "FK_AUTOSORT_SPREAD_AFTER": ("spread_after", int),
     "FK_AUTOSORT_VETO_FRAC": ("veto_frac", float), "FK_AUTOSORT_MAX_SPIKES": ("max_spikes", int),
     "FK_AUTOSORT_SKIP": ("skip", str), "FK_AUTOSORT_JOBS": ("jobs", int), "FK_AUTOSORT_SEED": ("seed", int),
     "FK_AUTOSORT_REFRAC_MS": ("refrac_ms", float), "FK_AUTOSORT_REFRAC_THR": ("refrac_thr", float),
@@ -314,7 +315,7 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
              shift_step=0.25, amp=(0.8, 1.25), prune_k=3.0, thr=0.12, min_ratio=0.75, veto_k=4.0, veto_frac=0.25,
              max_spikes=3000, skip=(0, 1), seed=0, jobs=1, gpu=False, drift=None, times=None, refrac=0,
              refrac_thr=0.3, refrac_min_exp=5.0, amp_span=0.0, spread=0.0, spread_spk=None, peak=None,
-             stretch=0, log=None):
+             stretch=0, spread_win=(fsp.BEFORE, fsp.AFTER), log=None):
     """Group the clusters of `clu` (spk (n, nsamp, nchan) rows in the same order).  Returns
     dict(groups=[sorted member lists], merges=[(rel, ratio, a members, b members)], refused=[the same and the
     refractory ratio], units, vetoed pairs).
@@ -435,7 +436,8 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
                 continue
         if wide:
             ra, rb = (np.sort(np.concatenate([rows_of[m] for m in g.members])) for g in (gx, gy))
-            if fsp.stretch_spread(spk if spread_spk is None else spread_spk, times, ra, rb, peak, stretch) > spread:
+            if fsp.stretch_spread(spk if spread_spk is None else spread_spk, times, ra, rb, peak, stretch,
+                                  before=spread_win[0], after=spread_win[1]) > spread:
                 wider.append((sorted(gx.members), sorted(gy.members)))
                 OK[x, y] = False
                 continue
@@ -540,6 +542,8 @@ def main(argv=None):
                          "--spread-min minutes (0 = no limit)")
     ap.add_argument("--spread-min", type=float, default=20.0,
                     help="--spread: minutes of a stretch; drift widens a cell over longer ones")
+    ap.add_argument("--spread-before", type=int, default=fsp.BEFORE, help="--spread: samples compared before the peak")
+    ap.add_argument("--spread-after", type=int, default=fsp.AFTER, help="--spread: samples compared after the peak")
     ap.add_argument("--veto-k", type=float, default=4.0,
                     help="a channel outside the comparison vetoes a merge above this many standard errors (0 = no veto)")
     ap.add_argument("--veto-frac", type=float, default=0.25,
@@ -584,7 +588,8 @@ def main(argv=None):
                            (a.max_spikes >= 20, "--max-spikes >= 20"),
                            (a.refrac_ms >= 0 and a.refrac_thr >= 0 and a.refrac_min_exp > 0,
                             "--refrac-ms and --refrac-thr >= 0, --refrac-min-exp > 0"), (a.jobs >= 0, "--jobs >= 0"),
-                           (a.spread >= 0 and a.spread_min > 0, "--spread >= 0, --spread-min > 0")) if not ok]
+                           (a.spread >= 0 and a.spread_min > 0, "--spread >= 0, --spread-min > 0"),
+                           (a.spread_before >= 1 and a.spread_after >= 1, "--spread-before and --spread-after >= 1")) if not ok]
     if bad:
         raise SystemExit("fiber-autosort: " + "; ".join(bad))
     m = a.clu_method
@@ -667,7 +672,8 @@ def main(argv=None):
                  thr=a.thr, min_ratio=a.min_ratio, amp_span=a.amp_span, veto_k=a.veto_k, veto_frac=a.veto_frac,
                  max_spikes=a.max_spikes, skip=skip, seed=a.seed, jobs=a.jobs, gpu=a.gpu, drift=drift, times=res, refrac=refrac,
                  refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp, spread=a.spread, spread_spk=sw,
-                 peak=info.get("peak"), stretch=int(a.spread_min * 60 * float(sr or 0)), log=log)
+                 peak=info.get("peak"), stretch=int(a.spread_min * 60 * float(sr or 0)),
+                 spread_win=(a.spread_before, a.spread_after), log=log)
     multi = [g for g in r["groups"] if len(g) > 1]
     log(f"[autosort] {len(r['merges'])} merges: {len(multi)} groups of {sum(len(g) for g in multi)} clusters; "
         f"{len(r['refused'])} refused by the refractory period, {len(r['wider'])} by spread")
