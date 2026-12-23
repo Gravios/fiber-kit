@@ -4,6 +4,18 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.182.1] — the over-split of a full band
+
+### Changed
+- The `cluster-morpho` profile: FK_CLUSTER_K_MAX 120 (was 60). A 30-minute chunk's top band reached the cap, at 400 spikes
+  per component where FK_CLUSTER_K_PER asks for 250.
+
+### Measured
+- g6 0312 -e. 77 % of the spikes that fiber-cluster puts with another unit of the ns2 sort are together in one component of
+  the first over-split already. Distance of a spike to its cluster's local median over the noise variance, after
+  fiber-autosort: 1.925 at 92 clusters (1.937 at 89 with 60); with the interquartile limits 1.932 at 77 (1.957 at 75).
+  F1 against the ns2 sort 0.614 (0.597). fiber-cluster takes longer: the mixture's time grows with its components.
+
 ## [0.182.0] — one median waveform for both
 
 ### Added
