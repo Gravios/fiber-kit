@@ -2332,6 +2332,17 @@ clusters (g6 0312 -e), at limits that refuse a tenth of the right pairs, the met
 ones, the raw ones 70 %, both aligned 75 %.  F1 against the ns2 sort, 3 seeds: 0.609 with the split and both limits
 (1.4, 1.5), 0.597 before; the split alone 0.603, the limits alone 0.586 (one seed each).
 
+**One median for both** (0.182.0): `--residual 0.4` refuses a merge when a shared median waveform would fit the two
+groups' spikes worse than each group's own median does -- on any channel of the raw windows, by more than that many
+noise variances.  The medians are taken on half the spikes and judged on the other half, so two medians are not better
+just for being two.  Asked within `--spread-min` minutes, as the drift moves the median; it needs no reference sort.
+On in the `cluster-morpho` profile, in place of the interquartile limits.
+
+g6 0312 -e, 43,787 spikes without the three large interneurons, the same ones in every sort, each against the median of
+its own cluster in the same 10 minutes (that spike left out), mean over 8 channels in noise variances (1 = the noise
+alone): 1.937 at 89 clusters of 100 spikes or more with 0.4, 1.950 at 77 with 0.75, 1.957 at 75 with the interquartile
+limits (paired differences beyond their 95 % intervals); the ns2 sort 2.087 at 35.
+
 **As a plan step** (0.139.0): `{stage: fiber-autosort, name: autosort, in: fc_cluster_lowmix, out:
 fc_cluster_lowmix_autosort}` -- the last step of the `cluster` profile.  `FK_AUTOSORT_<FLAG>` (THR, MIN_RATIO,
 VETO_K, VETO_FRAC, REFRAC_MS, REFRAC_THR, REFRAC_MIN_EXP, MAX_DEPTH, TOP_CH, CHANNELS, MIN_N, HALF_WIN, MAX_SHIFT, PRUNE_K, MAX_SPIKES, SKIP, JOBS, SEED)
@@ -2372,6 +2383,7 @@ Positional: `base`, `elec`
 | `--min-ratio` | `0.75` | smallest trough ratio of two medians that merge [FK_AUTOSORT_MIN_RATIO; default 0.75] |
 | `--amp-span` | `0.0` | largest over smallest trough among all the clusters of a group (0 = no limit) [FK_AUTOSORT_AMP_SPAN; default 0.0] |
 | `--spread` | `0.0` | largest interquartile range of two groups' spikes together over the larger of their own, within --spread-min minutes (0 = no limit) [FK_AUTOSORT_SPREAD; default 0.0] |
+| `--residual` | `0.0` | the most one median waveform may fit the spikes of two groups worse than each group's own does, on any channel of the raw windows, in noise variances, within --spread-min minutes (0 = no limit) [FK_AUTOSORT_RESIDUAL; default 0.0] |
 | `--spread-raw` | `0.0` | the same limit as --spread on the raw (standard) windows; a merge must pass both (0 = off). The raw windows tell neighbouring cells apart that the spatial derivative makes alike [FK_AUTOSORT_SPREAD_RAW; default 0.0] |
 | `--spread-aligned` | `0` | --spread, --spread-raw: 1 = every spike realigned to its own group's median first (sub-sample) [FK_AUTOSORT_SPREAD_ALIGNED; default 0] |
 | `--spread-min` | `20.0` | --spread: minutes of a stretch; drift widens a cell over longer ones [FK_AUTOSORT_SPREAD_MIN; default 20.0] |

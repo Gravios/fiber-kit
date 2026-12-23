@@ -93,6 +93,17 @@ def main():
     g0 = fa.autosort(cl, R, spread_raw=0.0, **kw)
     check("--spread-raw refuses two cells alike in the method's windows", len(g1["groups"]) == 2 and len(g1["wider"]) == 1)
     check("NEGATIVE CONTROL: without it they merge", len(g0["groups"]) == 1)
+    print("the residual around one median waveform")
+    nz = fsp.edge_noise(R)
+    check("edge_noise: the noise that was put in (25)", np.allclose(np.sqrt(nz), 25, rtol=0.1), str(np.sqrt(nz)))
+    x, y = np.flatnonzero(cl == 2), np.flatnonzero(cl == 3)
+    d2, d1 = fsp.joint_residual(R, x, y, 14, nz), fsp.joint_residual(R, x[::2], x[1::2], 14, nz)
+    check(f"two cells: worst on the channel where they differ most ({d2.round(2)})", int(d2.argmax()) in (4, 5) and d2.max() > 1)
+    check(f"NEGATIVE CONTROL: two halves of one cell gain nothing from two medians ({d1.max():.2f})", d1.max() < 0.25)
+    kr = dict(times=t, peak=14, stretch=32552 * 1200, veto_k=0, top_ch=3)
+    check("--residual refuses them; NEGATIVE CONTROL: without it they merge",
+          len(fa.autosort(cl, R, residual=1.0, **kr)["groups"]) == 2 and len(fa.autosort(cl, R, **kr)["groups"]) == 1)
+
     print("fiber-overlap-merge: both spaces, inside a chunk and across two")
     rows = {2: np.flatnonzero(cl == 2), 3: np.flatnonzero(cl == 3)}
     tm = {c: np.median(der[r], 0) for c, r in rows.items()}

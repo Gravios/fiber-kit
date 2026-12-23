@@ -4,6 +4,24 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.182.0] — one median waveform for both
+
+### Added
+- `fiber-autosort --residual` (`FK_AUTOSORT_RESIDUAL`): a merge is refused when a shared median waveform would fit the two
+  groups' spikes worse than each group's own median, on any channel of the raw windows, by more than this many noise
+  variances (`fiber_spread.stretch_residual`; medians and residuals on different spikes).
+
+### Changed
+- The `cluster-morpho` profile uses it, 0.4, in place of the interquartile limits (SPREAD, SPREAD_RAW 0).
+
+### Measured
+- g6 0312 -e, the mean squared distance of a spike to its cluster's local median over the noise variance, 8 channels:
+  1.937 at 89 clusters (0.4), 1.957 at 75 (interquartile limits). No reference sort in it. F1 against the ns2 sort 0.596
+  and 0.613: the ns2 sort, 2.087 at 35 clusters, keeps together what this keeps apart.
+
+### Tests
+- test_levels.py. NEGATIVE CONTROLS: two halves of one cell, no limit.
+
 ## [0.181.1] — a chunk with nothing to split
 
 ### Fixed

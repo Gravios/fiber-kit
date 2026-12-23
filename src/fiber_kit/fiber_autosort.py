@@ -77,7 +77,7 @@ _KNOBS = {
     "FK_AUTOSORT_PRUNE_K": ("prune_k", float), "FK_AUTOSORT_THR": ("thr", float),
     "FK_AUTOSORT_MIN_RATIO": ("min_ratio", float), "FK_AUTOSORT_VETO_K": ("veto_k", float),
     "FK_AUTOSORT_AMP_SPAN": ("amp_span", float),
-    "FK_AUTOSORT_SPREAD": ("spread", float), "FK_AUTOSORT_SPREAD_RAW": ("spread_raw", float),
+    "FK_AUTOSORT_SPREAD": ("spread", float), "FK_AUTOSORT_SPREAD_RAW": ("spread_raw", float), "FK_AUTOSORT_RESIDUAL": ("residual", float),
     "FK_AUTOSORT_SPREAD_ALIGNED": ("spread_aligned", int), "FK_AUTOSORT_SPREAD_MIN": ("spread_min", float),
     "FK_AUTOSORT_SPREAD_BEFORE": ("spread_before", int), "FK_AUTOSORT_SPREAD_AFTER": ("spread_after", int),
     "FK_AUTOSORT_VETO_FRAC": ("veto_frac", float), "FK_AUTOSORT_MAX_SPIKES": ("max_spikes", int),
@@ -348,7 +348,8 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
              shift_step=0.25, amp=(0.8, 1.25), prune_k=3.0, thr=0.12, min_ratio=0.75, veto_k=4.0, veto_frac=0.25,
              max_spikes=3000, skip=(0, 1), seed=0, jobs=1, gpu=False, drift=None, times=None, refrac=0,
              refrac_thr=0.3, refrac_min_exp=5.0, amp_span=0.0, spread=0.0, spread_spk=None, peak=None,
-             stretch=0, spread_win=(fsp.BEFORE, fsp.AFTER), spread_raw=0.0, spread_aligned=False, log=None):
+             stretch=0, spread_win=(fsp.BEFORE, fsp.AFTER), spread_raw=0.0, spread_aligned=False,
+             residual=0.0, log=None):
     """Group the clusters of `clu` (spk (n, nsamp, nchan) rows in the same order).  Returns
     dict(groups=[sorted member lists], merges=[(rel, ratio, a members, b members)], refused=[the same and the
     refractory ratio], units, vetoed pairs).
@@ -362,6 +363,8 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
     spread_spk (default spk) with the spike at sample `peak`, within stretches of `stretch` samples (fiber_spread; 0 = any;
     groups that never fire in one stretch pass).  Needs times.  spread_raw: the same limit on the raw windows (spk as
     given, without the drift correction); a pair must pass both.  spread_aligned: every spike realigned first.
+    residual: the most a shared median waveform may fit the two groups' spikes worse than their own two, on any channel of
+    the raw windows, in noise variances (fiber_spread.stretch_residual; 0 = any), within the same stretches.
     times, refrac (samples): the refractory veto on the groups' spike times (0 or no times: none)."""
     log = log or (lambda m: None)
     raw = spk
@@ -450,7 +453,8 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
     alive = np.ones(N, bool)
     merges, refused, wider = [], [], []
     judge = times is not None and refrac > 0
-    wide = (spread > 0 or spread_raw > 0) and times is not None and peak is not None and stretch > 0
+    noise = fsp.edge_noise(raw) if residual > 0 else None
+    wide = (spread > 0 or spread_raw > 0 or residual > 0) and times is not None and peak is not None and stretch > 0
     if judge or wide:
         times = np.asarray(times, np.int64)
         dur = int(times.max() - times.min()) + 1
@@ -473,7 +477,9 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
             ra, rb = (np.sort(np.concatenate([rows_of[m] for m in g.members])) for g in (gx, gy))
             if any(lim > 0 and fsp.stretch_spread(w, times, ra, rb, peak, stretch, before=spread_win[0],
                                                   after=spread_win[1], aligned=spread_aligned) > lim
-                   for w, lim in ((raw, spread_raw), (raw if spread_spk is None else spread_spk, spread))):
+                   for w, lim in ((raw, spread_raw), (raw if spread_spk is None else spread_spk, spread))) \
+                    or residual > 0 and fsp.stretch_residual(raw, times, ra, rb, peak, stretch, noise, before=spread_win[0],
+                                                             after=spread_win[1]) > residual:
                 wider.append((sorted(gx.members), sorted(gy.members)))
                 OK[x, y] = False
                 continue
@@ -581,6 +587,9 @@ def main(argv=None):
     ap.add_argument("--spread", type=float, default=0.0,
                     help="largest interquartile range of two groups' spikes together over the larger of their own, within "
                          "--spread-min minutes (0 = no limit)")
+    ap.add_argument("--residual", type=float, default=0.0,
+                    help="the most one median waveform may fit the spikes of two groups worse than each group's own does, on any "
+                         "channel of the raw windows, in noise variances, within --spread-min minutes (0 = no limit)")
     ap.add_argument("--spread-raw", type=float, default=0.0, dest="spread_raw",
                     help="the same limit as --spread on the raw (standard) windows; a merge must pass both (0 = off). The "
                          "raw windows tell neighbouring cells apart that the spatial derivative makes alike")
@@ -668,7 +677,7 @@ def main(argv=None):
     if len(spk) != len(clu):
         raise SystemExit(f"fiber-autosort: .clu {len(clu):,} and {os.path.basename(rs.path)} {len(spk):,} rows: not one sort")
     res, sr = None, info.get("sr")
-    if a.refrac_ms > 0 or a.drift or a.spread > 0 or a.spread_raw > 0:
+    if a.refrac_ms > 0 or a.drift or a.spread > 0 or a.spread_raw > 0 or a.residual > 0:
         rr = nio.resolve_any(a.base, "res", a.elec, preferred=m)
         if rr is not None and rr.found and sr:
             res = np.asarray(nio.read_res_file(rr.path), np.int64)
@@ -730,9 +739,9 @@ def main(argv=None):
     log(f"[autosort] {os.path.basename(cp)}: {len(clu):,} spikes, {len(np.unique(clu))} clusters; "
         f"{os.path.basename(rs.path)}")
     sw = None
-    if (a.spread > 0 or a.spread_raw > 0) and (res is None or info.get("peak") is None):
+    if (a.spread > 0 or a.spread_raw > 0 or a.residual > 0) and (res is None or info.get("peak") is None):
         if not a.final_clu:
-            raise SystemExit("fiber-autosort: --spread and --spread-raw need the .res, the sampling rate and the peak sample (the session's "
+            raise SystemExit("fiber-autosort: --spread, --spread-raw and --residual need the .res, the sampling rate and the peak sample (the session's "
                              "yaml); --spread 0 merges without it")
         log("[autosort] WARNING: no .res or peak sample in the sub-session: merging without the spread limit")
     elif a.spread > 0:
@@ -759,10 +768,11 @@ def main(argv=None):
                  refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp, spread=a.spread, spread_spk=sw,
                  peak=info.get("peak"), stretch=int(a.spread_min * 60 * float(sr or 0)),
                  spread_win=(a.spread_before, a.spread_after),
-                 spread_raw=a.spread_raw, spread_aligned=bool(a.spread_aligned), log=log)
+                 spread_raw=a.spread_raw, spread_aligned=bool(a.spread_aligned),
+                 residual=a.residual, log=log)
     multi = [g for g in r["groups"] if len(g) > 1]
     log(f"[autosort] {len(r['merges'])} merges: {len(multi)} groups of {sum(len(g) for g in multi)} clusters; "
-        f"{len(r['refused'])} refused by the refractory period, {len(r['wider'])} by spread")
+        f"{len(r['refused'])} refused by the refractory period, {len(r['wider'])} by spread or residual")
     new = relabel(clu, r["groups"])
     if a.final_clu:
         ids = sorted(np.unique(new).tolist())

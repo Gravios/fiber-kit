@@ -165,10 +165,11 @@ FK_AUTOSORT_AMP_SPAN:    1.75     # 1.75 | 0 = no limit.  Largest over smallest 
                                   #   two medians, and several such steps can chain).
 FK_AUTOSORT_LEVELS:      0.1      # 0.1 | 0 = off (0..1).  First take apart the clusters that hold two cells, mostly two energy levels: two gaussians
                                   #   on the spikes less their median, cut at a valley at least this deep.  Needs the drift table.
-FK_AUTOSORT_SPREAD:      1.4      # 1.4 | 0 = no limit, 1.2-1.7.  FK_OVERLAP_SPREAD's test within 20 minutes; groups that never fire together
-                                  #   pass.  1.2 before LEVELS (g6 0312 -e: with both limits F1 0.609, 0.597 as before).
-FK_AUTOSORT_SPREAD_RAW:  1.5      # 1.5 | 0 = off.  The same limit in the raw windows; a merge must pass both.
-FK_AUTOSORT_SPREAD_ALIGNED: 1     # 1 | 0.  SPREAD, SPREAD_RAW: every spike realigned to its group's median first.
+FK_AUTOSORT_RESIDUAL:    0.4      # 0.4 | 0 = no limit, 0.2-0.75.  The most one median waveform may fit two groups' spikes worse than each group's
+                                  #   own does, on any channel of the raw windows, in noise variances, within 20 minutes; groups that never
+                                  #   fire together pass.  Lower = more clusters, each closer to its median.
+FK_AUTOSORT_SPREAD:      0        # 0 = no limit | 1.2-1.7.  The interquartile limit this replaced (1.4, with SPREAD_RAW 1.5 and
+                                  #   SPREAD_ALIGNED 1): at one number of clusters it left the spikes further from their medians.
 FK_AUTOSORT_VETO_K:      4        # 4 | 0 = off.  A channel outside the comparison vetoes above this many standard errors.
 FK_AUTOSORT_REFRAC_MS:   2.0      # 2.0 | 0 = off (ms).  Two groups that fire this close as often as chance are two cells: no merge.
 FK_AUTOSORT_MAX_DEPTH:   0        # 0 = every cluster | ADC units.  Clusters with a deeper median trough stay as they are.

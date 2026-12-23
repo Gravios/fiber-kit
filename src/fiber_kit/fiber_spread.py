@@ -73,6 +73,67 @@ def _aligned(A, B, lo, hi):
     return A[:, SHIFT:n - SHIFT], np.einsum("ij,njc->nic", K[k], B)
 
 
+def edge_noise(W, cap=40000, seed=0):
+    """Noise variance per channel, from the interquartile range of the windows' first 4 and last 3 samples."""
+    r = np.arange(len(W)) if len(W) <= cap else np.sort(np.random.default_rng(seed).choice(len(W), cap, replace=False))
+    X = np.asarray(W[r], np.float32)
+    e = np.concatenate([X[:, :4], X[:, -3:]], 1)
+    q = np.percentile(e.reshape(-1, X.shape[2]), [25, 75], axis=0)
+    return np.maximum(((q[1] - q[0]) / 1.349) ** 2, 1e-9)
+
+
+def joint_residual(W, a, b, peak, noise, *, cap=200, before=BEFORE, after=AFTER):
+    """Per channel, how much further the spikes of a and b lie from ONE median waveform than from their own two: the mean
+    square over the samples about the peak, over the channel's noise variance (edge_noise).  0 = one median serves both.
+    Equal numbers of each, every spike at its best shift (+-1.5, half samples).  The medians are taken on half the spikes
+    and the residuals on the other half: on the same spikes two medians always fit better than one."""
+    from .fiber_autosort import shifted                              # which imports this module
+    n = min(len(a), len(b), cap)
+    X = np.asarray(W[np.concatenate([_draw(np.asarray(a, np.int64), n, 0), _draw(np.asarray(b, np.int64), n, 1)])], np.float64)
+    ns, half = X.shape[1], (before + after) // 2
+    centre = int(np.clip(peak - before + half, half, ns - 1 - half))
+    X = shifted(X, np.arange(-1.5, 1.51, 0.5), centre, half)
+    k0 = X.shape[0] // 2
+
+    def best(ix, m):
+        D = (X[:, ix] - m) ** 2
+        return D, D.sum((2, 3)).argmin(0)
+
+    def med(ix):
+        m = np.median(X[k0, ix], 0)
+        for _ in range(2):
+            m = np.median(X[best(ix, m)[1], ix], 0)
+        return m
+
+    def far(ix, m):
+        D, k = best(ix, m)
+        return D[k, np.arange(len(ix))].mean((0, 1)) / noise
+    fit = [np.arange(s, s + n, 2) for s in (0, n)]
+    out = [np.arange(s + 1, s + n, 2) for s in (0, n)]
+    one = med(np.concatenate(fit))
+    return sum(far(o, one) - far(o, med(f)) for f, o in zip(fit, out)) / 2
+
+
+def _stretches(res, a, b, stretch, min_n, most):
+    """[(a's, b's spikes)] in the `most` best filled stretches in which both have at least min_n."""
+    a, b = np.asarray(a, np.int64), np.asarray(b, np.int64)
+    if not len(a) or not len(b):
+        return []
+    t0 = min(res[a].min(), res[b].min())
+    ka, kb = (res[a] - t0) // int(stretch), (res[b] - t0) // int(stretch)
+    n = int(max(ka.max(), kb.max())) + 1
+    m = np.minimum(np.bincount(ka, minlength=n), np.bincount(kb, minlength=n))
+    return [(a[ka == k], b[kb == k]) for k in np.argsort(-m, kind="stable")[:most] if m[k] >= min_n]
+
+
+def stretch_residual(W, res, a, b, peak, stretch, noise, *, cap=200, min_n=25, most=3, before=BEFORE, after=AFTER):
+    """joint_residual on the worst channel, the mean over the stretches of stretch_spread; nan when there is none."""
+    P = _stretches(res, a, b, stretch, min_n, most)
+    if not P:
+        return float("nan")
+    return float(np.mean([joint_residual(W, x, y, peak, noise, cap=cap, before=before, after=after) for x, y in P], 0).max())
+
+
 def too_wide(windows, a, b, peak, *, before=BEFORE, after=AFTER, aligned=False):
     """True when spikes a and b together are wider than the limit in any of the windows [(W, limit)] (limit 0 = not asked;
     a set too small to judge passes)."""
@@ -84,15 +145,8 @@ def stretch_spread(W, res, a, b, peak, stretch, *, cap=200, min_n=25, most=3, be
                    after=AFTER, aligned=False):
     """union_spread within the stretches of `stretch` samples in which both sets have at least min_n spikes, the mean of
     the `most` best filled; nan when there is none."""
-    a, b = np.asarray(a, np.int64), np.asarray(b, np.int64)
-    if not len(a) or not len(b):
+    P = _stretches(res, a, b, stretch, min_n, most)
+    if not P:
         return float("nan")
-    t0 = min(res[a].min(), res[b].min())
-    ka, kb = (res[a] - t0) // int(stretch), (res[b] - t0) // int(stretch)
-    n = int(max(ka.max(), kb.max())) + 1
-    m = np.minimum(np.bincount(ka, minlength=n), np.bincount(kb, minlength=n))
-    ks = [k for k in np.argsort(-m, kind="stable")[:most] if m[k] >= min_n]
-    if not ks:
-        return float("nan")
-    return float(np.mean([union_spread(W, a[ka == k], b[kb == k], peak, cap=cap, min_n=min_n, before=before,
-                                       after=after, aligned=aligned) for k in ks]))
+    return float(np.mean([union_spread(W, x, y, peak, cap=cap, min_n=min_n, before=before,
+                                       after=after, aligned=aligned) for x, y in P]))

@@ -491,6 +491,7 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_AUTOSORT_MIN_RATIO` | `0.75` | `0.75` | — | 0.75 (--min-ratio).  Smallest trough ratio of two medians that merge. |
 | `FK_AUTOSORT_AMP_SPAN` | `0` | `0` | — | 0 = no limit \| 1.75-2 (--amp-span).  Largest over smallest trough among all the clusters of a group; MIN_RATIO compares two medians, and several such steps can chain. |
 | `FK_AUTOSORT_SPREAD` | `0` | `0` | — | 0 = no limit \| 1.2-1.3 (--spread).  Largest interquartile range of two groups' spikes together over the larger of their own, within SPREAD_MIN minutes; groups that never fire together pass. |
+| `FK_AUTOSORT_RESIDUAL` | `0` | `0` | — | 0 = no limit \| 0.2-0.75 (--residual).  The most one median waveform may fit two groups' spikes worse than each group's own does, on any channel of the raw windows, in noise variances, within SPREAD_MIN. |
 | `FK_AUTOSORT_SPREAD_RAW` | `0` | `0` | — | 0 = no limit \| 1.4-1.7 (--spread-raw).  The same limit in the raw windows; a merge must pass both. |
 | `FK_AUTOSORT_SPREAD_ALIGNED` | `0` | `0` | — | 0 \| 1 (--spread-aligned).  SPREAD, SPREAD_RAW: every spike realigned to its group's median first. |
 | `FK_AUTOSORT_SPREAD_MIN` | `20` | `20` | — | 20 (min) (--spread-min).  Longer stretches let the drift widen a cell and refuse right merges. |
