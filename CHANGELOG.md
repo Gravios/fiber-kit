@@ -4,6 +4,14 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.181.1] — a chunk with nothing to split
+
+### Fixed
+- `fiber-cluster --levels` stopped with an IndexError in a chunk where no unit holds two cells (0.181.0).
+
+### Tests
+- test_levels.py: such a chunk is left as it is; it fails on 0.181.0.
+
 ## [0.181.0] — two energy levels taken apart inside a chunk
 
 ### Added

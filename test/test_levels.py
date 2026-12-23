@@ -115,6 +115,9 @@ def main():
     clc, clp = fc.hierarchy(out["lab"], out["leaf"])             # raises when a child lies in two clusters
     check("the unit of two levels is two units, the other as it was", len(parts) == 1 and np.all(out["lab"][lab == 3] == 3)
           and set(out["units"]) == {2, 3, 4} and np.array_equal(clp[clc - 1], out["lab"]))
+    nn, before = len(H.nodes), out["lab"].copy()
+    check("a chunk with nothing to split is left as it is", fc.split_units(W, out, 14, 0.1) == []
+          and np.array_equal(out["lab"], before) and len(H.nodes) == nn)
     tr = {r["id"]: r for r in fc.tree_rows(H, out["lab"], out["leaf"])}
     check("its leaves hang under it in the tree, every spike counted once",
           tr[out["unode"][4]]["n"] == int((out["lab"] == 4).sum()) and sum(r["n"] for r in tr.values() if r["kind"] == "unit") == len(lab))

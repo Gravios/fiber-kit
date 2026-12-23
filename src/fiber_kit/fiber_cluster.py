@@ -1011,7 +1011,7 @@ def split_units(W, out, peak, depth, *, min_n=200, min_part=40, seed=0, log=None
         out["units"][v] = dict(out["units"].get(u, {}))
         out["unode"][v] = H.add("unit", None, label=int(v), how="levels")
     moved = np.flatnonzero(new != lab)
-    for v, r in groups_of(new[moved]).items():
+    for v, r in (groups_of(new[moved]) if len(moved) else {}).items():
         r = moved[r]
         for _lf, q in groups_of(leaf[r]).items():        # a leaf lies under one unit: the moved spikes get their own
             leaf[r[q]] = H.add("leaf", None, parent=out["unode"][v], how="levels")
