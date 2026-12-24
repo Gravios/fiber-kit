@@ -16,12 +16,14 @@ BEFORE, AFTER, NPC = 6, 8, 3                              # samples about the pe
 MIN_N, MIN_PART = 50, 20                                  # smallest component cut, smallest piece
 
 
-def about_median(W, rows, peak):
-    """(n, nsamp', nchan) windows of the rows about the peak, each at its best shift (+-1.5) to their median; the median."""
+def about_median(W, rows, peak, baseline=None):
+    """(n, nsamp', nchan) windows of the rows about the peak, each at its best shift (+-1.5) to their median; the median.
+    baseline: the samples at a window's start whose mean is subtracted first (fiber_autosort.shifted; None = its default, 0 = none)."""
     from .fiber_autosort import shifted                              # which imports much of the kit
     X = np.asarray(W[rows], np.float64)
     ns, half = X.shape[1], (BEFORE + AFTER) // 2
-    X = shifted(X, np.arange(-1.5, 1.51, 0.5), int(np.clip(peak - BEFORE + half, half, ns - 1 - half)), half)
+    X = shifted(X, np.arange(-1.5, 1.51, 0.5), int(np.clip(peak - BEFORE + half, half, ns - 1 - half)), half,
+                baseline=baseline)
     m = np.median(X[X.shape[0] // 2], 0)
     for _ in range(2):
         Y = X[((X - m) ** 2).sum((2, 3)).argmin(0), np.arange(len(rows))]
@@ -43,14 +45,14 @@ def cut(Y, m, noise, seed=0):
     return GaussianMixture(2, random_state=seed, n_init=2, reg_covar=1e-3).fit(F).predict(F) == 1
 
 
-def tighten(W, comps, peak, limit, noise, *, min_n=MIN_N, min_part=MIN_PART, seed=0):
+def tighten(W, comps, peak, limit, noise, *, min_n=MIN_N, min_part=MIN_PART, seed=0, baseline=None):
     """The components (rows arrays) with every one wider than `limit` on any channel cut until it is not; a component
     under min_n spikes, or whose cut leaves under min_part, stays.  Rows stay sorted."""
     out, todo = [], list(comps)[::-1]
     while todo:
         r = todo.pop()
         if len(r) >= min_n:
-            Y, m = about_median(W, r, peak)
+            Y, m = about_median(W, r, peak, baseline=baseline)
             if band_width(Y, noise).max() > limit:
                 s = cut(Y, m, noise, seed)
                 if min(s.sum(), (~s).sum()) >= min_part:

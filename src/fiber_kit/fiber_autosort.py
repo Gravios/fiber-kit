@@ -21,6 +21,14 @@ merge, and says nothing where fewer than --refrac-min-exp pairs are expected.  W
 others' vetoes: on g6 0312 it joined four pairs fiber-overlap-merge had just refused, and one group of 57,342
 spikes held several cells with clean refractory periods of their own.
 
+The SPIKES limit a merge too (--residual, 0.182.0): the most one median waveform may fit the spikes of both
+groups worse than each group's own does, on any channel, in noise variances, within --spread-min minutes
+(fiber_spread.stretch_residual).  --baseline (0.185.0) is the number of samples at a window's start whose mean
+is subtracted before any spike is compared, in the realignment and in the limits: 3 as before, 0 for windows
+cut from the filtered signal.  There that mean is noise put on every sample, and the part of the spike those
+samples hold moves the window with the spike's size: on g6 0312 -e the two halves by size of one unit cost one
+median 0.79 with it and 0.23 without (two look-alike units 1.22 and 0.79 at the 10th percentile).
+
 Measured on g7 0316 `-e` (a lowmix sort, the 168 clusters of >= 10 spikes in the amplitude range of
 four units the curator then built by hand from 20 of them): pairs of those 20 are grouped with
 precision 1.00 / recall 0.49 at --thr 0.12 (0.66 at 0.16, 0.79 at 0.20), joining 11 / 27 / 53 other
@@ -78,6 +86,7 @@ _KNOBS = {
     "FK_AUTOSORT_MIN_RATIO": ("min_ratio", float), "FK_AUTOSORT_VETO_K": ("veto_k", float),
     "FK_AUTOSORT_AMP_SPAN": ("amp_span", float),
     "FK_AUTOSORT_SPREAD": ("spread", float), "FK_AUTOSORT_SPREAD_RAW": ("spread_raw", float), "FK_AUTOSORT_RESIDUAL": ("residual", float),
+    "FK_AUTOSORT_BASELINE": ("baseline", int),
     "FK_AUTOSORT_SPREAD_ALIGNED": ("spread_aligned", int), "FK_AUTOSORT_SPREAD_MIN": ("spread_min", float),
     "FK_AUTOSORT_SPREAD_BEFORE": ("spread_before", int), "FK_AUTOSORT_SPREAD_AFTER": ("spread_after", int),
     "FK_AUTOSORT_VETO_FRAC": ("veto_frac", float), "FK_AUTOSORT_MAX_SPIKES": ("max_spikes", int),
@@ -108,12 +117,22 @@ def shift_matrix(ns, shifts, lo, hi):
     return _KCACHE[key]
 
 
-def shifted(W, shifts, centre, half, xp=np):
+BASELINE = 3                                      # samples at a window's start whose mean shifted() subtracts by default
+
+
+def shifted(W, shifts, centre, half, xp=np, baseline=None):
     """W (n, nsamp, nchan) -> (nshift, n, 2*half+1, nchan): each spike moved by every shift (samples,
-    sub-sample by the Fourier shift on the mirror-padded window), the baseline (the window's first 3
-    samples) subtracted, cut to center +- half.  xp: numpy, or CuPy for the GPU (backend.xp())."""
+    sub-sample by the Fourier shift on the mirror-padded window), the baseline (the mean of the window's
+    first `baseline` samples; None = BASELINE, 0 = none) subtracted, cut to center +- half.  xp: numpy, or
+    CuPy for the GPU (backend.xp()).
+    The baseline is for windows that carry an offset.  In windows cut from the high-passed signal the first
+    samples are background like the rest (it is not slow against 1 ms), so their mean is noise put on every
+    sample, and the part of the spike they hold moves the window with the spike's size: on g6 0312 -e
+    spike-free windows have 0.77 of the edge noise's variance before it and 1.6 after (0.185.0)."""
+    b = BASELINE if baseline is None else int(baseline)
     W = xp.asarray(np.asarray(W), dtype=xp.float64)
-    W = W - W[:, :3].mean(1, keepdims=True)
+    if b > 0:
+        W = W - W[:, :b].mean(1, keepdims=True)
     K = xp.asarray(shift_matrix(W.shape[1], shifts, centre - half, centre + half + 1))
     nk, L, ns = K.shape
     n, _, C = W.shape
@@ -299,8 +318,8 @@ def drift_per_spike(table_path, times_s):
     return mdr.shift_at(mdr.read_table(table_path), times_s), y
 
 
-def _realign_cluster(rows, spk, shifts, centre, half, amp, prune_k, xp=np):
-    X, res = realign(shifted(spk[rows], shifts, centre, half, xp=xp), amp, xp=xp)
+def _realign_cluster(rows, spk, shifts, centre, half, amp, prune_k, xp=np, baseline=None):
+    X, res = realign(shifted(spk[rows], shifts, centre, half, xp=xp, baseline=baseline), amp, xp=xp)
     keep = prune(res, prune_k)
     return rows[keep], X[keep]
 
@@ -316,11 +335,11 @@ def _pool_init(path, shape, threads, view=None):
 
 
 def _pool_task(args):
-    c, rows, shifts, centre, half, amp, prune_k = args
-    return (c,) + _realign_cluster(rows, _WORKER["spk"], shifts, centre, half, amp, prune_k)
+    c, rows, shifts, centre, half, amp, prune_k, baseline = args
+    return (c,) + _realign_cluster(rows, _WORKER["spk"], shifts, centre, half, amp, prune_k, baseline=baseline)
 
 
-def _first_pass(tasks, spk, jobs, shifts, centre, half, amp, prune_k, xp, log):
+def _first_pass(tasks, spk, jobs, shifts, centre, half, amp, prune_k, xp, log, baseline=None):
     """{cluster: (kept rows, aligned spikes)} for every cluster, in this process or in `jobs` spawned
     workers (each opens the .spk itself).  Workers run when jobs != 1, the .spk is a file, and the GPU
     is not in use (CUDA does not cross processes); the result does not depend on jobs."""
@@ -328,19 +347,19 @@ def _first_pass(tasks, spk, jobs, shifts, centre, half, amp, prune_k, xp, log):
     n = min(len(tasks), ncpu if jobs <= 0 else jobs)
     path = getattr(spk, "filename", None)
     if n <= 1 or path is None or xp is not np or len(tasks) < 8:
-        return {c: _realign_cluster(r, spk, shifts, centre, half, amp, prune_k, xp=xp) for c, r in tasks}
+        return {c: _realign_cluster(r, spk, shifts, centre, half, amp, prune_k, xp=xp, baseline=baseline) for c, r in tasks}
     import multiprocessing as mp
     from concurrent.futures import ProcessPoolExecutor
     threads = max(1, ncpu // n)
     log(f"[autosort] first pass: {len(tasks)} clusters on {n} processes ({threads} BLAS threads each)")
     shape = tuple(int(v) for v in spk.shape)
     if getattr(spk, "offset", 0):
-        return {c: _realign_cluster(r, spk, shifts, centre, half, amp, prune_k) for c, r in tasks}
+        return {c: _realign_cluster(r, spk, shifts, centre, half, amp, prune_k, baseline=baseline) for c, r in tasks}
     view = (DriftView, spk.dz, spk.y) if isinstance(spk, DriftView) else \
         (PlaceView, spk.dz, spk.at, spk.lr) if isinstance(spk, PlaceView) else None
     with ProcessPoolExecutor(max_workers=n, mp_context=mp.get_context("spawn"), initializer=_pool_init,
                              initargs=(str(path), shape, threads, view)) as ex:
-        args = [(c, r, shifts, centre, half, amp, prune_k) for c, r in tasks]
+        args = [(c, r, shifts, centre, half, amp, prune_k, baseline) for c, r in tasks]
         return {c: (rr, X) for c, rr, X in ex.map(_pool_task, args, chunksize=max(1, len(args) // (4 * n)))}
 
 
@@ -349,7 +368,7 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
              max_spikes=3000, skip=(0, 1), seed=0, jobs=1, gpu=False, drift=None, times=None, refrac=0,
              refrac_thr=0.3, refrac_min_exp=5.0, amp_span=0.0, spread=0.0, spread_spk=None, peak=None,
              stretch=0, spread_win=(fsp.BEFORE, fsp.AFTER), spread_raw=0.0, spread_aligned=False,
-             residual=0.0, log=None):
+             residual=0.0, baseline=None, log=None):
     """Group the clusters of `clu` (spk (n, nsamp, nchan) rows in the same order).  Returns
     dict(groups=[sorted member lists], merges=[(rel, ratio, a members, b members)], refused=[the same and the
     refractory ratio], units, vetoed pairs).
@@ -365,6 +384,8 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
     given, without the drift correction); a pair must pass both.  spread_aligned: every spike realigned first.
     residual: the most a shared median waveform may fit the two groups' spikes worse than their own two, on any channel of
     the raw windows, in noise variances (fiber_spread.stretch_residual; 0 = any), within the same stretches.
+    baseline: the samples at a window's start whose mean is subtracted before any spike is compared (shifted(); None =
+    BASELINE, 0 = none), in the realignment, the spread and the residual alike.
     times, refrac (samples): the refractory veto on the groups' spike times (0 or no times: none)."""
     log = log or (lambda m: None)
     raw = spk
@@ -396,7 +417,8 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
         m = np.median(np.asarray(spk[sample(rows_of[c])[:500]], np.float64), 0)
         tr.append(int(np.abs(m).max(1).argmax()))
     centre = int(np.clip(np.median(tr), half + 1, ns - half - 2))
-    first = _first_pass([(c, sample(rows_of[c])) for c in cand], spk, jobs, shifts, centre, half, amp, prune_k, xp, log)
+    first = _first_pass([(c, sample(rows_of[c])) for c in cand], spk, jobs, shifts, centre, half, amp, prune_k, xp, log,
+                        baseline=baseline)
     groups, sse = {}, []
     for c in cand:
         r, X = first[c]
@@ -476,15 +498,15 @@ def autosort(clu, spk, *, units=None, min_n=10, max_depth=0.0, channels=None, to
         if wide:
             ra, rb = (np.sort(np.concatenate([rows_of[m] for m in g.members])) for g in (gx, gy))
             if any(lim > 0 and fsp.stretch_spread(w, times, ra, rb, peak, stretch, before=spread_win[0],
-                                                  after=spread_win[1], aligned=spread_aligned) > lim
+                                                  after=spread_win[1], aligned=spread_aligned, baseline=baseline) > lim
                    for w, lim in ((raw, spread_raw), (raw if spread_spk is None else spread_spk, spread))) \
                     or residual > 0 and fsp.stretch_residual(raw, times, ra, rb, peak, stretch, noise, before=spread_win[0],
-                                                             after=spread_win[1]) > residual:
+                                                             after=spread_win[1], baseline=baseline) > residual:
                 wider.append((sorted(gx.members), sorted(gy.members)))
                 OK[x, y] = False
                 continue
         r = sample(np.concatenate([rows_of[m] for m in gx.members + gy.members]))
-        rr, X = _realign_cluster(r, spk, shifts, centre, half, amp, prune_k, xp=xp)
+        rr, X = _realign_cluster(r, spk, shifts, centre, half, amp, prune_k, xp=xp, baseline=baseline)
         g = Group(gx.members + gy.members, rr, X, gx.n + gy.n, shifts)
         merges.append((rel, float(RAT[x, y]), sorted(gx.members), sorted(gy.members)))
         del groups[keys[y]]
@@ -590,6 +612,10 @@ def main(argv=None):
     ap.add_argument("--residual", type=float, default=0.0,
                     help="the most one median waveform may fit the spikes of two groups worse than each group's own does, on any "
                          "channel of the raw windows, in noise variances, within --spread-min minutes (0 = no limit)")
+    ap.add_argument("--baseline", type=int, default=BASELINE,
+                    help="samples at a window's start whose mean is subtracted before spikes are compared, in the "
+                         "realignment, --spread and --residual (0 = none: for windows cut from the filtered signal, "
+                         "where that mean is noise put on every sample)")
     ap.add_argument("--spread-raw", type=float, default=0.0, dest="spread_raw",
                     help="the same limit as --spread on the raw (standard) windows; a merge must pass both (0 = off). The "
                          "raw windows tell neighbouring cells apart that the spatial derivative makes alike")
@@ -646,6 +672,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     log = lambda m: print(m, file=sys.stderr, flush=True)       # noqa: E731
     bad = [m for ok, m in ((a.min_n >= 2, "--min-n >= 2"), (a.half_win >= 2, "--half-win >= 2"),
+                           (0 <= a.baseline <= 8, "--baseline 0 (none) to 8 samples"),
                            (a.max_shift >= 0 and a.shift_step > 0, "--max-shift >= 0, --shift-step > 0"),
                            (0 < a.amp_lo <= 1 <= a.amp_hi, "--amp-lo <= 1 <= --amp-hi"), (a.thr > 0, "--thr > 0"),
                            (0 <= a.min_ratio <= 1, "0 <= --min-ratio <= 1"), (a.top_ch >= 1, "--top-ch >= 1"),
@@ -769,7 +796,7 @@ def main(argv=None):
                  peak=info.get("peak"), stretch=int(a.spread_min * 60 * float(sr or 0)),
                  spread_win=(a.spread_before, a.spread_after),
                  spread_raw=a.spread_raw, spread_aligned=bool(a.spread_aligned),
-                 residual=a.residual, log=log)
+                 residual=a.residual, baseline=a.baseline, log=log)
     multi = [g for g in r["groups"] if len(g) > 1]
     log(f"[autosort] {len(r['merges'])} merges: {len(multi)} groups of {sum(len(g) for g in multi)} clusters; "
         f"{len(r['refused'])} refused by the refractory period, {len(r['wider'])} by spread or residual")

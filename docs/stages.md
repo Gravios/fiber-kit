@@ -1111,6 +1111,7 @@ Positional: `base`, `elec`
 | `--k-min` | `8` | fewest components per band (FK_CLUSTER_K_MIN; default 8) |
 | `--k-max` | `60` | most components per band (FK_CLUSTER_K_MAX; default 60) |
 | `--band-width` | `0.0` | cut every component of the over-split until its spikes' band about the median -- the robust variance over the noise's -- is within this on every channel (fiber_tight; 1 = the noise alone, 0 = off) (FK_CLUSTER_BAND_WIDTH; default 0) |
+| `--baseline` | `3` | --band-width: samples at a window's start whose mean is subtracted before the band is measured (0 = none: for windows cut from the filtered signal, where that mean is noise put on every sample; the band of the noise alone is then about half as wide) (FK_CLUSTER_BASELINE; default 3) |
 | `--gmm-fit-cap` | `20000` | most spikes a band's mixture is fitted on (FK_CLUSTER_GMM_FIT_CAP; default 20000) |
 | `--x-open` | `0.97` | windowed cosine to join components and to attach to an open label (FK_CLUSTER_X_OPEN; default 0.97) |
 | `--amp-ratio` | `1.3` | largest template-norm ratio of an open join (FK_CLUSTER_AMP_RATIO; default 1.3) |
@@ -2394,6 +2395,7 @@ Positional: `base`, `elec`
 | `--amp-span` | `0.0` | largest over smallest trough among all the clusters of a group (0 = no limit) [FK_AUTOSORT_AMP_SPAN; default 0.0] |
 | `--spread` | `0.0` | largest interquartile range of two groups' spikes together over the larger of their own, within --spread-min minutes (0 = no limit) [FK_AUTOSORT_SPREAD; default 0.0] |
 | `--residual` | `0.0` | the most one median waveform may fit the spikes of two groups worse than each group's own does, on any channel of the raw windows, in noise variances, within --spread-min minutes (0 = no limit) [FK_AUTOSORT_RESIDUAL; default 0.0] |
+| `--baseline` | `3` | samples at a window's start whose mean is subtracted before spikes are compared, in the realignment, --spread and --residual (0 = none: for windows cut from the filtered signal, where that mean is noise put on every sample) [FK_AUTOSORT_BASELINE; default 3] |
 | `--spread-raw` | `0.0` | the same limit as --spread on the raw (standard) windows; a merge must pass both (0 = off). The raw windows tell neighbouring cells apart that the spatial derivative makes alike [FK_AUTOSORT_SPREAD_RAW; default 0.0] |
 | `--spread-aligned` | `0` | --spread, --spread-raw: 1 = every spike realigned to its own group's median first (sub-sample) [FK_AUTOSORT_SPREAD_ALIGNED; default 0] |
 | `--spread-min` | `20.0` | --spread: minutes of a stretch; drift widens a cell over longer ones [FK_AUTOSORT_SPREAD_MIN; default 20.0] |
@@ -2558,6 +2560,7 @@ Positional: `base`, `elec`
 | `--spread` | `0.0` | chunks: largest interquartile range of the two sides' spikes together over the larger of their own, inside the chunk or the shared minutes (0 = no limit) [FK_OVERLAP_SPREAD; default 0.0] |
 | `--spread-raw` | `0.0` | chunks: the same limit as --spread in the raw (standard) windows; a merge must pass both (0 = off) [FK_OVERLAP_SPREAD_RAW; default 0.0] |
 | `--spread-aligned` | `0` | --spread, --spread-raw: 1 = every spike realigned to its own side's median first (sub-sample) [FK_OVERLAP_SPREAD_ALIGNED; default 0] |
+| `--baseline` | `3` | --spread-aligned: samples at a window's start whose mean is subtracted before the spikes are realigned (0 = none: for windows cut from the filtered signal) [FK_OVERLAP_BASELINE; default 3] |
 | `--spread-before` | `6` | --spread: samples compared before the peak [FK_OVERLAP_SPREAD_BEFORE; default 6] |
 | `--spread-after` | `8` | --spread: samples compared after the peak [FK_OVERLAP_SPREAD_AFTER; default 8] |
 | `--chunks` | `join` | a record of several time chunks: join = inside each chunk, then link one to one; votes = every candidate pair, as without chunks [FK_OVERLAP_CHUNKS; default 'join'] — choices: `join`, `votes` |

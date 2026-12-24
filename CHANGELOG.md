@@ -4,6 +4,30 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.185.0] — the alignment's baseline is a setting
+
+### Added
+- `--baseline` in `fiber-cluster`, `fiber-autosort` and `fiber-overlap-merge` (`FK_CLUSTER_BASELINE`, `FK_AUTOSORT_BASELINE`,
+  `FK_OVERLAP_BASELINE`; 3 as before): the samples at a window's start whose mean is subtracted before spikes are compared
+  (`fiber_autosort.shifted(baseline=)`), in the tight cut's band, in fiber-autosort's realignment, spread and residual limit,
+  and in fiber-overlap-merge's aligned spread.  0 = none, for windows cut from the filtered signal.  No profile sets it:
+  every sort is as before.
+
+### Measured
+- g6 0312 -e, two 30-min chunks.  The background next to spikes (spike-free windows 3.4-11 ms from a spike) has 0.65-0.87 of
+  the edge noise's variance per channel.  It is not slow against a 1-ms window (autocorrelation 0.84, 0.49, 0.21 at lags of
+  1, 2, 3 samples), so the mean of 3 samples is noise put on every sample: the same windows have 1.6 after it.
+- The band of spike-free windows: 1.45 with the baseline, 0.68 without; of whole ns2 units 2.75 and 1.60 (a unit's spikes
+  of one chunk wider than 2.0: 97 % and 38 %).  One median for both, the two halves by size of one unit: 0.79 and 0.23 in
+  the median (the part of the spike in the first 3 samples moves the window with the spike's size); two look-alike units,
+  10th percentile: 1.22 and 0.79.
+
+### Tests
+- test_baseline.py. NEGATIVE CONTROLS: the default still subtracts the mean of the first 3 samples; with it the band of
+  one clean cell is wider and a limit it passes without the baseline cuts it; one cell at two sizes costs one median more,
+  and fiber-overlap-merge refuses it at a limit it passes without; the default gives other aligned spikes than 0 in
+  fiber-autosort's spawned workers.
+
 ## [0.184.0] — the cluster-gates profile
 
 ### Added

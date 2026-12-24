@@ -110,6 +110,14 @@ at once, joined the same way: 37 at 0.983).  On 2 cores 319 s one chunk after th
 122 s for the whole group: each chunk costs nearly what a short group does, so the time comes back from
 many cores (--jobs 0: a process per chunk, each with cores / workers BLAS threads; the .clu is the same).
 
+TIGHT FIRST CLUSTERS (--band-width, 0.183.0): right after the over-split every component is cut until its
+spikes' band about their median -- the interquartile range as a variance, over the channel's noise -- is
+within the limit on every channel (fiber_tight).  --baseline (0.185.0) is the number of samples at a window's
+start whose mean is subtracted before that band is measured: 3 as before, 0 for windows cut from the filtered
+signal.  There the first samples are background like the rest, so their mean is noise put on every sample:
+on g6 0312 -e the band of spike-free windows is 1.45 with it and 0.68 without, of whole units 2.75 and 1.60,
+and --band-width needs about half its value.
+
 Not FK_CHUNKS-aware (those are the reserved-cluster chunk runs): fiber-pipeline refuses it while FK_CHUNKS
 is set.
 """
@@ -168,6 +176,9 @@ OPTIONS = (
     ("band_width", float, 0.0, "cut every component of the over-split until its spikes' band about the median -- the robust "
                                "variance over the noise's -- is within this on every channel (fiber_tight; 1 = the noise "
                                "alone, 0 = off)"),
+    ("baseline", int, 3, "--band-width: samples at a window's start whose mean is subtracted before the band is measured "
+                         "(0 = none: for windows cut from the filtered signal, where that mean is noise put on every "
+                         "sample; the band of the noise alone is then about half as wide)"),
     ("gmm_fit_cap", int, 20000, "most spikes a band's mixture is fitted on"),
     ("x_open", float, 0.97, "windowed cosine to join components and to attach to an open label"),
     ("amp_ratio", float, 1.3, "largest template-norm ratio of an open join"),
@@ -244,7 +255,7 @@ OPTIONS = (
                                "band below that holds spikes the band above had labeled, with its spikes "
                                "(<base>.cluster_overlap.<method>.<elec>.<out>.npz)"),
 )
-SORT_KEYS = ("bands", "overlap", "k_per", "k_min", "k_max", "band_width", "gmm_fit_cap", "x_open", "amp_ratio", "amp_span", "isi_merge",
+SORT_KEYS = ("bands", "overlap", "k_per", "k_min", "k_max", "band_width", "baseline", "gmm_fit_cap", "x_open", "amp_ratio", "amp_span", "isi_merge",
              "x_locked", "lock_n", "lock_rv", "lock_isi", "lock_energy_q", "lock_iso", "last_band", "assign_chi2",
              "assign_margin", "refrac_ms", "window_ms", "shift", "seed", "clean", "clean_q", "clean_min_n",
              "realign", "realign_topch", "realign_maxlag", "realign_max_n")
@@ -618,7 +629,8 @@ class BandSorter:
             return comps, [], Fz
         if p["band_width"] > 0:
             n0 = len(comps)
-            comps = ft.tighten(self.W, comps, self.wx[0], p["band_width"], self.noise(), seed=int(p["seed"]))
+            comps = ft.tighten(self.W, comps, self.wx[0], p["band_width"], self.noise(), seed=int(p["seed"]),
+                               baseline=int(p["baseline"]))
             self.log(f"[cluster] band {band}: {n0} components, {len(comps)} once every channel's band is within "
                      f"{p['band_width']:g} noise variances")
         ids = [self.H.add("leaf", band) for _ in comps]
@@ -1451,7 +1463,9 @@ def main(argv=None):
         (len(xl) > 0, "--x-locked needs at least one value"),
         (0.0 <= a.lock_energy_q <= 1.0, f"--lock-energy-q {a.lock_energy_q:g} is not a quantile (0-1)"),
         (0.0 <= a.dump_coh < 1.0, f"--dump-coh {a.dump_coh:g}: a cosine below 1 (0 = off)"),
-        (a.band_width == 0 or a.band_width > 1, f"--band-width {a.band_width:g}: above 1, the noise alone (0 = off)"),
+        (a.band_width == 0 or a.band_width > (1 if a.baseline > 0 else 0.5),
+         f"--band-width {a.band_width:g}: above 1, the noise alone (above 0.5 with --baseline 0; 0 = off)"),
+        (0 <= a.baseline <= 8, f"--baseline {a.baseline}: 0 (none) to 8 samples"),
         (0.0 <= a.levels < 1.0, f"--levels {a.levels:g}: a depth below 1 (0 = off)"),
         (0.0 < a.reassign_core <= 1.0, f"--reassign-core {a.reassign_core:g}: a fraction above 0, at most 1"),
         (0.0 < a.reassign_p <= 1.0, f"--reassign-p {a.reassign_p:g}: a probability above 0"),

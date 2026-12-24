@@ -492,6 +492,7 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_AUTOSORT_AMP_SPAN` | `0` | `0` | — | 0 = no limit \| 1.75-2 (--amp-span).  Largest over smallest trough among all the clusters of a group; MIN_RATIO compares two medians, and several such steps can chain. |
 | `FK_AUTOSORT_SPREAD` | `0` | `0` | — | 0 = no limit \| 1.2-1.3 (--spread).  Largest interquartile range of two groups' spikes together over the larger of their own, within SPREAD_MIN minutes; groups that never fire together pass. |
 | `FK_AUTOSORT_RESIDUAL` | `0` | `0` | — | 0 = no limit \| 0.2-0.75 (--residual).  The most one median waveform may fit two groups' spikes worse than each group's own does, on any channel of the raw windows, in noise variances, within SPREAD_MIN. |
+| `FK_AUTOSORT_BASELINE` | `3` | `3` | — | 3 \| 0 = none (--baseline).  Samples at a window's start whose mean is subtracted before spikes are compared (the realignment, SPREAD, RESIDUAL).  0 for windows cut from the filtered signal: there that mean is noise put on every sample, and RESIDUAL counts a cell's sizes as shape (g6 0312 -e: one unit's halves by size 0.79 with it, 0.23 without).  The limits then need new values. |
 | `FK_AUTOSORT_SPREAD_RAW` | `0` | `0` | — | 0 = no limit \| 1.4-1.7 (--spread-raw).  The same limit in the raw windows; a merge must pass both. |
 | `FK_AUTOSORT_SPREAD_ALIGNED` | `0` | `0` | — | 0 \| 1 (--spread-aligned).  SPREAD, SPREAD_RAW: every spike realigned to its group's median first. |
 | `FK_AUTOSORT_SPREAD_MIN` | `20` | `20` | — | 20 (min) (--spread-min).  Longer stretches let the drift widen a cell and refuse right merges. |
@@ -520,6 +521,7 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_OVERLAP_SPREAD` | `0` | `0` | — | 0 = no limit \| 1.2-1.3 (--spread).  Chunks: largest interquartile range of the two sides' spikes together over the larger of their own, inside the chunk or the shared minutes.  The cluster-morpho profile sets 1.25. |
 | `FK_OVERLAP_SPREAD_RAW` | `0` | `0` | — | 0 = no limit \| 1.4 (--spread-raw).  The same limit in the raw windows; a merge must pass both. |
 | `FK_OVERLAP_SPREAD_ALIGNED` | `0` | `0` | — | 0 \| 1 (--spread-aligned).  SPREAD, SPREAD_RAW: every spike realigned to its own side's median first. |
+| `FK_OVERLAP_BASELINE` | `3` | `3` | — | 3 \| 0 = none (--baseline).  SPREAD_ALIGNED: samples at a window's start whose mean is subtracted before the spikes are realigned.  As FK_AUTOSORT_BASELINE; set the two and FK_CLUSTER_BASELINE alike. |
 | `FK_OVERLAP_SPREAD_BEFORE` | `6` | `6` | — | 6 (samples) (--spread-before).  SPREAD: the samples compared before the peak ... |
 | `FK_OVERLAP_SPREAD_AFTER` | `8` | `8` | — | 8 (samples) (--spread-after).  ... and after it, all channels; at most what a shift of +-4 leaves of the window (32 samples, peak 14: 10 and 13). |
 | `FK_OVERLAP_JOIN_COS` | `0.97` | `0.97` | — | 0.97 \| 0.95-0.98 (--join-cos).  Chunks: cosine to join two clusters of one chunk. |
@@ -719,6 +721,7 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_CLUSTER_K_MIN` | `8` | `8` | — | 8.  Fewest components per band. |
 | `FK_CLUSTER_K_MAX` | `60` | `60` | — | 60.  Most components per band. |
 | `FK_CLUSTER_BAND_WIDTH` | `0` | `0` | — | 0 = off \| 2.0-3.0 (--band-width).  Then every component is cut until its spikes' band about the median is within this many noise variances on every channel (robust; 1 = the noise alone).  Lower = tighter first clusters, more to join. |
+| `FK_CLUSTER_BASELINE` | `3` | `3` | — | 3 \| 0 = none (--baseline).  BAND_WIDTH: samples at a window's start whose mean is subtracted before the band is measured.  0 for windows cut from the filtered signal: that mean is noise put on every sample (g6 0312 -e: the band of spike-free windows 1.45 with it, 0.68 without; of whole units 2.75 and 1.60), so BAND_WIDTH then needs about half its value. |
 | `FK_CLUSTER_GMM_FIT_CAP` | `20000` | `20000` | — | 20000.  Most spikes a band's mixture is fitted on (all are assigned). |
 | `FK_CLUSTER_X_OPEN` | `0.97` | `0.97` | — | 0.97 \| 0.94-0.98.  Windowed cosine (Hamming +-WINDOW_MS) to join components and to attach to an open label.  0.94 joined different cells on g8 (ARI 0.70 vs 0.72). |
 | `FK_CLUSTER_AMP_RATIO` | `1.3` | `1.3` | — | 1.3 \| 1.3-1.5.  Largest template-norm ratio of an open join (the cosine is blind to it). |
