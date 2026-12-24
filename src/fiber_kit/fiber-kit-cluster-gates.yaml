@@ -1,0 +1,274 @@
+# ============================================================================
+#  fiber-kit-cluster-gates.yaml  —  the `cluster-morpho` stages with EACH GATE USED ONCE: what cuts does not veto a join.
+#
+#  The stages and their order are cluster-morpho's (fiber-kit-cluster-morpho.yaml has the walk through them).
+#  Made from an audit of that profile on g6 0312 -e (two 30-min chunks sharing 10; 0.183.0): every gate
+#  on pairs of clusters whose truth is known, every stage on one scorecard, the ns2 sort as a guide only.
+#
+#  WHAT EACH STAGE IS FOR, in the order they run:
+#    CUT    fiber-cluster (FK_CLUSTER_BAND_WIDTH: tight first clusters; the collided spikes set aside),
+#           fiber-autoclean, fiber-sparse, fiber-lowmix.  The spread of spikes about a median is measured here.
+#    JOIN   fiber-overlap-merge (the spikes two clusters both hold, inside a chunk and from chunk to chunk),
+#           fiber-autosort (two medians, each free in size; one median for both as the limit),
+#           fiber-xcorr-merge (the near-identical at a shift).
+#    PLACE  fiber-place-collided, fiber-pursue: single spikes to finished units.
+#
+#  WHAT DIFFERS FROM cluster-morpho (every other knob is the same; the comment at each says what was measured):
+#    FK_CLUSTER_LEVELS  0     (0.1)        no cut at a valley between two sizes inside a chunk: it cut single
+#    FK_AUTOSORT_LEVELS 0     (0.1)        cells by size, and the pieces misled the joins that followed.
+#    FK_OVERLAP_SPREAD  0     (1.25)       the interquartile limits on a join inside a chunk: the cosine before
+#    FK_OVERLAP_SPREAD_RAW 0  (1.4)        them had left them only pieces of one cell to refuse.
+#    FK_AUTOSORT_THR    0.04  (0.12)       large units need a smaller relative difference.
+#  On that session, against cluster-morpho: 79 clusters of 40 spikes or more for 86; an ns2 unit in 1.9
+#  clusters for 2.4; the spikes with another ns2 unit 10.0 % for 10.1 %; no join of two ns2 units (one
+#  before); 6 pairs of clusters that look like one cell left (cosine >= 0.9, a clean correlogram centre) for 13.
+#  The price: the residual about the cluster median, 2.00 noise variances for 1.98 (1.66 for both with each
+#  spike free in size).  ONE SESSION, ONE SEED: cluster-morpho stays the reference until more sessions agree.
+#
+#  WITHOUT A MORPHOLOGY PACKAGE (FK_MORPHO_PYR beside the session file) the morphology steps write nothing
+#  (FK_MORPHO_MISSING: skip) and fiber-autosort sorts without the drift (FK_AUTOSORT_DRIFT_MISSING: skip).  fiber-lowmix and fiber-pursue
+#  NEED THE CONTINUOUS .fil (FK_LOWMIX_SIGNAL, FK_PURSUE_SIGNAL).
+#
+#  fiber-kit-cluster.yaml has the comments on the sort's knobs, fiber-kit-morpho.yaml on the morphology's.
+#  FK_CHUNKS must stay empty: those are the reserved-cluster chunk runs, another thing; this profile's time chunks
+#  are fiber-cluster's own (FK_CLUSTER_CHUNK_MIN) and are joined by fiber-overlap-merge.
+#  PRECEDENCE (highest first):  CLI flag  >  exported FK_* env var  >  THIS FILE  >  built-in default
+# ============================================================================
+pipeline:
+  - {stage: fiber-cluster, name: cluster, out: fc_cluster}
+  - {stage: fiber-autoclean, name: autoclean, in: fc_cluster, out: fc_cluster_autoclean}
+  - {stage: fiber-sparse, name: sparse, in: fc_cluster_autoclean, out: fc_cluster_sparse}
+  - {stage: fiber-lowmix, name: lowmix, in: fc_cluster_sparse, out: fc_cluster_lowmix}
+  - {stage: fiber-overlap-merge, name: overlap, in: fc_cluster_lowmix, out: fc_cluster_lowmix_overlap}
+  - {stage: fiber-morpho-localize, name: morpho, in: fc_cluster_lowmix_overlap}
+  - {stage: fiber-morpho-drift, name: drift, in: fc_cluster_lowmix_overlap}
+  - {stage: fiber-autosort, name: autosort, in: fc_cluster_lowmix_overlap, out: fc_cluster_lowmix_overlap_autosort}
+  - {stage: fiber-xcorr-merge, name: xcorr, in: fc_cluster_lowmix_overlap_autosort, out: fc_cluster_merged}
+  - {stage: fiber-place-collided, name: place, in: fc_cluster_merged, out: fc_cluster_final}
+  - {stage: fiber-morpho-localize, name: morpho_final, in: fc_cluster_final}
+  - {stage: fiber-morpho-pack, name: pack, in: fc_cluster_final}
+  - {stage: fiber-pursue, name: pursue, in: fc_cluster_final, out: fc_cluster_final_pursue}
+
+FK_AUTO_TUNE:            off      # off | on | report (fiber-kit-exp.yaml has the full comment)
+FK_CHUNKS:               ""       # must stay empty: fiber-cluster sorts the whole group at once
+
+FK_CLUSTER_BANDS:        6        # 6 | 4.  Energy bands.  On g6 0312, where one interneuron holds 58 % of the unit spikes of
+                                  #   4 bands' top one, 6 sorted better inside the chunks (mean F1 per unit 0.66 vs 0.63 on
+                                  #   six of them, two seeds each) in 1.8 x the time; after the finish the two were
+                                  #   level (one run each).  4 where time counts.
+FK_CLUSTER_OVERLAP:      0.5      # 0.5 | 0-0.75.  Share of a band's width it has in common with the next (6 at 0.5:
+                                  #   the top 29 %, each next one 14 % lower; 4 at 0.5: 0.6-1, 0.4-0.8, 0.2-0.6, 0-0.4).
+FK_CLUSTER_K_PER:        250      # 250 | 150-500.  Spikes per mixture component (the over-split).  400 joined fewer
+                                  #   leaves on g8; 250 and the 0.97 cosine below scored best.
+FK_CLUSTER_K_MIN:        8        # 8.  Fewest components per band.
+FK_CLUSTER_K_MAX:        60       # 60.  Most components per band; BAND_WIDTH cuts the wide ones further.
+FK_CLUSTER_BAND_WIDTH:   2.0      # 2.0 | 0 = off, 2.0-3.0.  Every component is then cut until its spikes' band about the median is within this many
+                                  #   noise variances on every channel (robust; 1 = the noise alone), so the first clusters are tight and the
+                                  #   joins decide what belongs together.
+FK_CLUSTER_GMM_FIT_CAP:  20000    # 20000.  Most spikes a band's mixture is fitted on (all are assigned).
+FK_CLUSTER_X_OPEN:       0.97     # 0.97 | 0.94-0.98.  Windowed cosine (Hamming +-WINDOW_MS) to join components and to
+                                  #   attach to an open label.  0.94 joined different cells on g8 (ARI 0.70 vs 0.72).
+FK_CLUSTER_AMP_RATIO:    1.3      # 1.3 | 1.3-1.5.  Largest template-norm ratio of an open join (the cosine is blind to it).
+FK_CLUSTER_AMP_SPAN:     1.75     # 1.75 | 0 = no limit, 1.75-2.  Largest over smallest peak-to-peak among the components of one unit,
+                                  #   however it was put together (joins, attachments to a locked unit, locked merges, the last band's
+                                  #   assignment).  The cosine is blind to size: units 2.4 x smaller joined a locked one (g6 0312).
+FK_CLUSTER_ISI_MERGE:    0.001    # 0.001.  Refractory violations a join may add.
+FK_CLUSTER_X_LOCKED:     0.98,0.98,0.97   # per band; the last value for later bands.  Cosine to attach to a locked unit.
+                                  #   Same-cell band tails vs their top-band template: 0.983-0.998 in band 2,
+                                  #   0.970-0.995 in band 3 (g8).
+FK_CLUSTER_LOCK_N:       50       # 50.  Lock: fewest spikes it takes.
+FK_CLUSTER_LOCK_RV:      1.5      # 1.5 | 1.2-1.5.  Lock: largest per-channel residual variance over the edge noise.
+                                  #   1.2 alone let 0.79-pure mixtures lock in bands 2-3 (they read 1.0-1.15).
+FK_CLUSTER_LOCK_ISI:     0.005    # 0.005.  Lock: most refractory violations (2 ms).
+FK_CLUSTER_LOCK_ENERGY_Q: 0.35    # 0.35.  Lock: the cluster's median log energy at or above this quantile of the
+                                  #   group's (logE 7.6 on g8).
+FK_CLUSTER_LOCK_ISO:     70.0     # 70 | 50-100.  Lock: isolation distance in the band's standardized features, per 24
+                                  #   features (the cut is LOCK_ISO x d / 24).  With it the locked units were
+                                  #   0.97-0.99 pure on g8, 0.79 without.
+FK_CLUSTER_LAST_BAND:    assign   # assign | cluster.  The last band only joins existing labels, or is sorted like the others.
+FK_CLUSTER_ASSIGN_CHI2:  0.99     # 0.99.  Last band: chi-square quantile a spike's Mahalanobis distance must be inside.
+FK_CLUSTER_ASSIGN_MARGIN: 2.0     # 2.0 (nats).  Last band: log-likelihood margin over the runner-up.
+FK_CLUSTER_REFRAC_MS:    2.0      # 2.0.  Refractory period of every veto and ISI count.
+FK_CLUSTER_WINDOW_MS:    0.3      # 0.3.  Half-width of the cosine's Hamming window (Klusters' xcorr window).
+FK_CLUSTER_SHIFT:        6        # 6 (samples).  Cosine shift.
+FK_CLUSTER_DUMP_COH:     0.6      # 0.6 | 0 = off.  Unlocked leaves whose spikes' median cosine to the leaf template is
+                                  #   below this go to the noise cluster -- the last band's assigned sets included
+                                  #   (the dump is that band's quality gate).  Purer, fewer clusters for ~0.01 ARI.
+FK_CLUSTER_DUMP_MIN_N:   20       # 20 | 0.  With the dump on, unlocked leaves under this many spikes go too.
+FK_CLUSTER_HYBRID:       1        # 1 | 0.  The mixture on hybrid features: standard features of the raw windows and
+                                  #   stderivex features of the stderiv windows (the session's .pca); needs the stderiv
+                                  #   .spk and both .pca, else the stage says so and sorts on the .fet as before.
+FK_CLUSTER_HYBRID_SPACE: standard # standard | both.  Hybrid: the mixture's features -- the standard features alone
+                                  #   (projected from the realigned raw windows), or the best of standard + stderivex.
+FK_CLUSTER_HYBRID_N:     24       # 24.  Hybrid: features kept, those with the highest median residual variance.
+FK_CLUSTER_REALIGN:      postop   # postop | low | all | off.  Hybrid: realign clusters and project the features again.
+                                  #   postop: after every operation (over-split and clean, join, attach, assign) the
+                                  #   clusters it made or changed are realigned whole, in the stderiv windows.
+                                  #   low / all: before a band is sorted -- the last band in raw (low), the others in
+                                  #   stderiv too (all).
+FK_CLUSTER_REALIGN_MAX_N: 0       # 0 = no limit.  postop: a cluster above this many spikes is left as it is (Klusters' 64000 is
+                                  #   for the GUI's speed).
+FK_CLUSTER_REALIGN_TOPCH: 2       # 2 | 0 = all.  Realign: channels that vote.
+FK_CLUSTER_REALIGN_MAXLAG: 3      # 3 (samples).  Realign: largest shift.
+FK_CLUSTER_ZERO_RUN:     8        # 8 | 0 = off.  Before the sort: a spike with a channel at or near zero for this many
+                                  #   samples in a row is an artifact -- out of the sort, into cluster 0.
+FK_CLUSTER_ZERO_EPS:     0.05     # 0.05 | 0 = exactly zero.  A sample is near zero at this fraction of the channel noise.
+FK_CLUSTER_COLLIDED:     1        # 1 | 0 = off.  Before the sort: a spike with a second spike in its window (a trough 5
+                                  #   samples or more from the peak that the 40 spikes most like it at the peak do not
+                                  #   have) is out of the sort, in the reserved cluster 16777215 (R99 in Klusters) until
+                                  #   fiber-place-collided gives it to its unit.  Without that step it stays there.
+FK_CLUSTER_COLLIDED_THR: 9.4      # 9.4.  The smallest such trough, noise SD (from the windows' first differences): 5 % of
+                                  #   the clean spikes of g6 0312 are above it, and 82-92 % of planted collisions.
+FK_CLUSTER_COLLIDED_MIN: 20       # 20.  Minutes of the stretch the look-alikes are taken from.
+FK_CLUSTER_CLEAN:        1        # 1 | 0.  Clean each band's messy components before the joins: one core cut, one
+                                  #   residual-outlier strip; the spikes taken out are components of their own.
+FK_CLUSTER_CLEAN_Q:      0.52     # 0.52.  A component is messy at this quality value or above (on the method .spk).
+FK_CLUSTER_CLEAN_MIN_N:  100      # 100.  Smallest component that is cleaned.
+FK_CLUSTER_REASSIGN:     cnn      # cnn | none.  cnn: a window CNN on the kept clusters gives noise-cluster spikes back
+                                  #   (needs fiber-kit[cnn]).  ON in this profile; the stage's own default is none.
+FK_CLUSTER_REASSIGN_P:   0.9      # 0.9.  CNN probability to reassign.
+FK_CLUSTER_REASSIGN_CORE: 1.0     # 1.0 | 0.5.  Train the CNN on each cluster's core (this fraction nearest its template).
+FK_CLUSTER_LEVELS:       0        # 0 = off | 0.1 (0..1; cluster-morpho: 0.1).  No cut of a unit at a valley between two sizes.  On g6 0312 -e
+                                  #   the cut left the spikes with another ns2 unit as they were (9.6 % with and without) and the units in
+                                  #   more pieces (3.0 clusters per ns2 unit for 2.8); after the joins, without it: 1.8 clusters per ns2
+                                  #   unit for 2.0 and 2 clusters of two ns2 units for 4, as many spikes with another unit (8.6 %).
+                                  #   A cell's bursts are two sizes: see FK_AUTOSORT_LEVELS.
+FK_CLUSTER_SEED:         0        # 0.
+FK_CLUSTER_CHUNK_MIN:    30       # 30 | 0 = the whole group (min).  Time chunks, each sorted alone (6 h: 18 chunks).
+FK_CLUSTER_CHUNK_OVERLAP_MIN: 10  # 10 (min).  Minutes two neighbouring chunks share; fiber-overlap-merge joins them there.
+FK_CLUSTER_JOBS:         0        # 0 = a process per chunk, up to one per core | 1 = one chunk after the other.  Each
+                                  #   holds its chunk's waveforms (g7 0316, 30 min: 1.4 GB).
+FK_CLUSTER_OVERLAP_RECORD: 1      # 1 | 0.  Keep the band overlaps' evidence for fiber-overlap-merge (step 3), a
+                                  #   temporary <base>.cluster_overlap.<method>.<g>.fc_cluster.npz.
+
+# fiber-lowmix (fiber-kit-klusters.yaml has every FK_LOWMIX_* knob with its comment; the others keep their defaults)
+FK_LOWMIX_SIGNAL:        ""       # "" = <session>.fil | path.  The continuous filtered int16 file; the stage needs it.
+FK_LOWMIX_AMP_QUANTILE:  0.3333   # 0.3333 | 0.2-1.  Units at/below this ptp quantile are examined (1 = all units).
+FK_LOWMIX_NOVEL:         noise    # noise | keep.  noise = novel groups to cluster 1, each a reviewable .clc child.
+
+# fiber-autosort (docs/stages.md has every flag; FK_AUTOSORT_<FLAG> sets its default)
+FK_AUTOSORT_THR:         0.04     # 0.04 | 0.03-0.12 (cluster-morpho: 0.12).  Largest relative difference of two medians that merge.  The
+                                  #   measure is relative, so large units need a smaller value: on g6 0312 -e, of 50 pairs of look-alike ns2
+                                  #   units (cosine >= 0.9), the comparison passes 7 at 0.12 and none at 0.05; in the sort, with RESIDUAL
+                                  #   0.4, the same 14 joins of pieces of one unit at 0.12 and at 0.04, 56 joins the ns2 sort cannot judge
+                                  #   for 36, one of them with a filled correlogram centre for none.  g7 0316 (smaller units): the
+                                  #   curator's pairs at precision 1.00 / recall 0.49 at 0.12.
+FK_AUTOSORT_MIN_RATIO:   0.75     # 0.75 | 0.6.  Smallest trough ratio of two medians that merge (0.6 lets burst or
+                                  #   drifted pieces of two thirds the amplitude join).
+FK_AUTOSORT_AMP_SPAN:    1.75     # 1.75 | 0 = no limit.  Largest over smallest trough among all the clusters of a group (MIN_RATIO compares
+                                  #   two medians, and several such steps can chain).
+FK_AUTOSORT_LEVELS:      0        # 0 = off | 0.1 (0..1; cluster-morpho: 0.1).  No cut at a valley between two sizes before the merges (see
+                                  #   FK_CLUSTER_LEVELS).  Of the 6 clusters it would cut on g6 0312 -e, three have the correlogram of
+                                  #   one cell between the two sizes (a clean centre; in two the smaller spikes follow the larger, as
+                                  #   in a burst), none that of two cells.
+FK_AUTOSORT_RESIDUAL:    0.4      # 0.4 | 0 = no limit, 0.2-0.75.  The most one median waveform may fit two groups' spikes worse than each group's
+                                  #   own does, on any channel of the raw windows, in noise variances, within 20 minutes; groups that never
+                                  #   fire together pass.  Lower = more clusters, each closer to its median.
+FK_AUTOSORT_SPREAD:      0        # 0 = no limit | 1.2-1.7.  The interquartile limit this replaced (1.4, with SPREAD_RAW 1.5 and
+                                  #   SPREAD_ALIGNED 1): at one number of clusters it left the spikes further from their medians.
+FK_AUTOSORT_VETO_K:      4        # 4 | 0 = off.  A channel outside the comparison vetoes above this many standard errors.
+FK_AUTOSORT_REFRAC_MS:   2.0      # 2.0 | 0 = off (ms).  Two groups that fire this close as often as chance are two cells: no merge.
+FK_AUTOSORT_MAX_DEPTH:   0        # 0 = every cluster | ADC units.  Clusters with a deeper median trough stay as they are.
+FK_AUTOSORT_JOBS:        0        # 0 = one process per core for the first realignment | 1.
+FK_AUTOSORT_DRIFT:       fc_cluster_lowmix_overlap # The drift table fiber-morpho-drift measured on the joined sort: every spike is brought
+                                  #   back to the cells' average place before the medians are compared.
+FK_AUTOSORT_DRIFT_BY:    places   # places | sites.  Each site scaled by what the cell's fixed place predicts for the shift (g6 0312 -e, F1
+                                  #   against the ns2 sort: 0.597; without the drift 0.584) | interpolated between the sites (0.577).
+FK_AUTOSORT_DRIFT_MISSING: skip   # skip | error.  No table (no package, too few placed units): sort without the drift.
+
+# fiber-overlap-merge (docs/stages.md has every flag; FK_OVERLAP_<FLAG> sets its default)
+FK_OVERLAP_FROM:         fc_cluster # The stage whose record (band and chunk overlaps) is read: step 1's.
+FK_OVERLAP_REMOVE:       1        # 1 | 0.  Delete the record once fc_cluster_lowmix_overlap is written (a temporary file;
+                                  #   to run the step again, run fiber-cluster again).
+FK_OVERLAP_MISSING:      error    # error | skip.  No record: stop, or copy fc_cluster_lowmix to the output.
+FK_OVERLAP_CHUNKS:       join     # join | votes.  The chunks: inside each, then one to one | every voted pair (before 0.165.0).
+FK_OVERLAP_AMP_SPAN:     2        # 2 | 0 = no limit.  Largest over smallest median peak-to-peak among the clusters of one cell in a chunk, and
+                                  #   of two pieces linked across chunks: the cosine is blind to size.
+FK_OVERLAP_SPREAD:       0        # 0 = no limit | 1.2-1.3 (cluster-morpho: 1.25).  The interquartile range of two sides' spikes together
+                                  #   over the larger of their own.  On g6 0312 -e the join's cosine (0.97, stderiv windows) passes none of
+                                  #   50 pairs of look-alike ns2 units, so the limit had only pieces of one cell left to refuse: without
+                                  #   it 7 more joins inside the chunks, 27 more pairs of pieces of the two fast interneurons in one
+                                  #   cluster and 1 of another unit, none of two units.
+FK_OVERLAP_SPREAD_RAW:   0        # 0 = no limit | 1.4 (cluster-morpho: 1.4).  The same limit in the raw windows.
+FK_OVERLAP_SPREAD_ALIGNED: 1       # 1 | 0.  SPREAD, SPREAD_RAW: every spike realigned to its own side's median first.
+FK_OVERLAP_JOIN_COS:     0.97     # 0.97 | 0.95-0.98.  Cosine to join two clusters of one chunk (stderiv windows).
+FK_OVERLAP_LINK_COS:     0.85     # 0.85 | 0.85-0.9.  Cosine to link two pieces of neighbouring chunks that share spikes.
+FK_OVERLAP_ALONE_COS:    0.97     # 0.97 | 0 = off.  Cosine to link two pieces without shared spikes.
+FK_OVERLAP_GAP_COS:      0.97     # 0.97 | 0 = off.  Cosine to link across one chunk in which the cell has nothing.
+#   A recording of one chunk (<= FK_CLUSTER_CHUNK_MIN) is merged by the bands' votes instead:
+FK_OVERLAP_MIN_VOTES:    20       # 20.  Candidate: fewest votes (spikes of the smaller of the two in one cluster of a band
+                                  #   below, summed over those clusters).
+FK_OVERLAP_MIN_FRAC:     0.05     # 0.05.  Candidate: votes over the smaller cluster's spikes.
+FK_OVERLAP_COS:          0.95     # 0.95.  Shape: smallest windowed cosine of the two medians.
+FK_OVERLAP_POSITIONS_MISSING: skip # skip | error.  This plan fits no positions before the merge, so it has no place gate.
+
+# fiber-xcorr-merge (fiber-kit-exp.yaml has every FK_XCM_* knob with its comment; the others keep their defaults)
+FK_XCM_COS_THR:          0.99     # 0.99.  Klusters' roll-shift cosine of the realigned templates; the near-identical only.
+FK_XCM_AMP_SPAN:         1.75     # 1.75 | 0 = no limit.  Largest over smallest peak-to-peak among the clusters of one group.
+FK_XCM_MIN_N:            40       # 40.  Smallest cluster compared.
+
+# fiber-pursue (fiber-kit-exp.yaml has every FK_PURSUE_* knob with its comment; the others keep their defaults)
+FK_PURSUE_SIGNAL:        ""       # "" = <session>.fil | path.  The continuous filtered int16 file; the stage needs it.
+FK_PURSUE_CHUNK_MIN:     30       # 30 (min).  Time chunks, as the sort's: a template is a unit's median in one chunk.
+FK_PURSUE_CHUNK_OVERLAP_MIN: 10   # 10 (min).  Minutes two neighboring chunks share.
+FK_PURSUE_JOBS:          0        # 0 = a process per chunk, up to one per core.
+FK_PURSUE_BLIND_CORR:    0.8      # 0.8 | 0.7.  Lowest correlation where there are too few spikes for the refractory test;
+                                  #   0.7 finds more of the small units' spikes.
+
+FK_MORPHO_MISSING:       skip     # error | skip.  skip: no morphology package (or no positions for pack) -> the
+                                  #   morpho steps write nothing and the sort goes on.
+
+# morphology (fiber-kit-morpho.yaml has the comments)
+FK_MORPHO_PYR:           morph_pyr_est # The pyramidal package: a directory with its morphologies.tsv (relative to the session's directory).
+FK_MORPHO_PYR_CONTRACT:  ca1-pyramidal # The contract that package is held to.
+FK_MORPHO_CONTRACT_MODE: strict   # Strict | warn | off: a broken contract stops the stage, warns, or is not checked.
+FK_MORPHO_APICAL:        tip      # Tip | surface | file: the apical dendrites point towards the probe tip (dorsal CA1 from above), towards
+                                  #   the top site (neocortex), or as FIBER_PROBE_FLIP_Y leaves the probe file.
+FK_MORPHO_JOBS:          -1       # Worker processes for simulating the cells (-1 = all cores).
+FK_MORPHO_LINEAGE:       ""       # The cleaning codes of the recording the sort was made on, as the ndm pipeline names it: e = <session>-e
+                                  #   (EMG removed), es1 = <session>-es1 (and the round-1 units subtracted); empty = the session as given.
+FK_MORPHO_STEP:          5        # Grid step along the shank and away from it, um.
+FK_MORPHO_DEPTH_MIN:     -60      # Soma depth from the first site, low end (um; negative = beyond the first site, away from where the
+                                  #   apical dendrites point).
+FK_MORPHO_DEPTH_MAX:     200      # Soma depth, high end (um).
+FK_MORPHO_LAT_MIN:       5        # Distance from the probe face, low end (um).
+FK_MORPHO_LAT_MAX:       100      # Distance from the probe face, high end (um).
+FK_MORPHO_X_MIN:         -40      # Offset across the shank from the first site, low end (um).
+FK_MORPHO_X_MAX:         80       # Offset across the shank, high end (um).
+FK_MORPHO_X_STEP:        10       # Step of that offset (um).
+FK_MORPHO_ROTATIONS:     "0,90,180,270" # Angles about the apical axis tried (degrees).
+FK_MORPHO_AMP_FIT:       1        # 1 = fit the size of each unit with its shape, on one scale for the group; 0 = the normalized profile
+                                  #   alone.
+FK_MORPHO_AMP_TOL:       1.5      # Amp-fit: a size off by this factor weighs as much as ....
+FK_MORPHO_AMP_RMSE_TOL:  0.03     # Amp-fit: ... a shape error of this RMSE.
+FK_MORPHO_MIN_SPIKES:    150      # Smallest cluster localized.
+FK_MORPHO_ATOMS:         1        # 1 = the .clc children are localized too; 0 = clusters only.
+FK_MORPHO_AUDIT:         1        # 1 = write the audit table of the fits.
+FK_MORPHO_CLU:           1        # 1 = also write the sort by place, <base>.clu.<method>.<g>.morpho, and its intersection with the
+                                  #   sort, .morpho-<stage> (each with .clc/.clp).
+FK_MORPHO_CLU_TOL:       15       # Atoms fitted within this distance are one place (um).
+FK_MORPHO_CLU_AMP_TOL:   1.5      # ... when their size agrees within this factor.
+FK_MORPHO_CLU_REALIGN:   1        # 1 = realign the .morpho clusters that joined clusters of the sort, as Klusters does after
+                                  #   a merge (hann window +-12, largest shift +-8, 5 passes, whatever their size): fiber-realign
+                                  #   --only-clusters writes .res/.spk/.fet beside .morpho under its tag, so Klusters opens
+                                  #   .morpho on them; 0 = no realign.
+FK_MORPHO_CLU_MAX_RMSE:  0.06     # A fit worse than this places nothing: the atom stays with its cluster's other unplaced atoms.
+FK_MORPHO_INTER:         morph    # The interneuron package (a directory with its morphologies.tsv); empty = pyramidal cells only.
+FK_MORPHO_INTER_CONTRACT: ca1-interneurons # The contract that package is held to.
+FK_MORPHO_PACK_SEEDED:   1        # 1 = the sorted units are put at the places fiber-morpho-localize fitted and the rest is packed around
+                                  #   them; 0 = a random volume (needs FK_MORPHO_PACK_MATCH).
+FK_MORPHO_PACK_LAYER:    ca1-pyramidale # Density, thickness and rates of the pyramidal layer.
+FK_MORPHO_PACK_RADIUS:   200      # Radius of the packed cylinder around the shank, um.
+FK_MORPHO_PACK_SEEDS:    6        # Random packings.
+FK_MORPHO_PACK_K_REF:    10       # Seeded: every cell at or above this many noise sds is taken as sorted.
+FK_MORPHO_PACK_ACTIVE:   0.15     # Share of the pyramidal cells firing at any one moment.
+FK_MORPHO_PACK_EVER:     1        # Share of the pyramidal cells that fire at all in the session (not seeded; seeded, the share is found).
+FK_MORPHO_PACK_INTER_DENSITY: 10000 # Interneuron somata per mm3 (assumed).
+FK_MORPHO_PACK_MATCH:    ""       # Not seeded: N@K, the noise is set so that N cells reach K sds.
+
+FK_MORPHO_DRIFT_MAX_RMSE: 0.07    # 0.07.  Units whose localize fit is worse are not used for the drift.
+FK_MORPHO_DRIFT_MIN_UNIT_SPIKES: 400 # 400.  A unit needs this many spikes to be used.
+FK_MORPHO_DRIFT_SCALES:  "30,60,120,300,900" # Window lengths, s, combined by least squares; the shortest is the bin.
+FK_MORPHO_DRIFT_RANGE:   40       # Largest shift tried, um.
+FK_MORPHO_DRIFT_REFIT:   12       # 12 (--refit).  Rounds of fitting each unit's fixed place to all times and the drift to the places, until it stays;
+                                  #   0 = the places localize fitted to the mean profile, and no morpho-moves file.

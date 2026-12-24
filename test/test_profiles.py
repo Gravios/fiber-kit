@@ -119,9 +119,9 @@ def main():
         r = fk("list", "profiles", "extra", cwd=tmp)
         check(r.returncode != 0 and "no further arguments" in (r.stderr + r.stdout), "fk list profiles takes no further arguments")
         r = fk("list", "profiles", "--names", cwd=tmp)
-        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold", "rounds", "cluster", "cluster-morpho", "morpho"], f"fk list profiles --names ({r.stdout.split()})")
+        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold", "rounds", "cluster", "cluster-morpho", "cluster-gates", "morpho"], f"fk list profiles --names ({r.stdout.split()})")
         r = fk("list", "config", "--names", cwd=tmp)
-        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold", "rounds", "cluster", "cluster-morpho", "morpho"], f"fk list config --names ({r.stdout.split()})")
+        check(r.stdout.split() == ["base", "exp", "best", "klusters", "klusters-manifold", "rounds", "cluster", "cluster-morpho", "cluster-gates", "morpho"], f"fk list config --names ({r.stdout.split()})")
         r = fk("set", "config", "--profile", "best.yaml", cwd=tmp)
         same = os.path.exists(os.path.join(tmp, "fiber-kit.yaml")) and \
             read(os.path.join(tmp, "fiber-kit.yaml")) == read(os.path.join(PKG, "fiber-kit-best.yaml"))
@@ -301,6 +301,28 @@ def main():
         check(ccl["FK_CLUSTER_OVERLAP_RECORD"] == 0 and "fiber-overlap-merge" not in [st["stage"] for st in ccl["pipeline"]]
               and "FK_CLUSTER_CHUNK_MIN" not in ccl,
               "NEGATIVE CONTROL: the cluster profile records nothing, sorts the whole group and has no overlap merge")
+        # cluster-gates: cluster-morpho's stages and knobs, five gates changed
+        cg = _yaml.safe_load(ic.profile_text("cluster-gates")[2])
+        diff = {k: (cm.get(k), cg.get(k)) for k in sorted(set(cm) | set(cg)) if cm.get(k) != cg.get(k)}
+        check(cg["pipeline"] == cm["pipeline"]
+              and diff == {"FK_AUTOSORT_LEVELS": (0.1, 0), "FK_AUTOSORT_THR": (0.12, 0.04), "FK_CLUSTER_LEVELS": (0.1, 0),
+                           "FK_OVERLAP_SPREAD": (1.25, 0), "FK_OVERLAP_SPREAD_RAW": (1.4, 0)},
+              f"the cluster-gates profile is cluster-morpho's plan with five gates changed: no cut at a valley between two "
+              f"sizes (fiber-cluster, fiber-autosort), no interquartile limit in fiber-overlap-merge, fiber-autosort's "
+              f"threshold 0.04 ({diff})")
+        check(cg["FK_AUTOSORT_RESIDUAL"] == 0.4 and cg["FK_CLUSTER_BAND_WIDTH"] == 2.0 and cg["FK_OVERLAP_JOIN_COS"] == 0.97
+              and cm["FK_CLUSTER_LEVELS"] == 0.1 and cm["FK_OVERLAP_SPREAD"] == 1.25 and cm["FK_AUTOSORT_THR"] == 0.12,
+              "the cluster-gates profile keeps the tight first clusters, the residual limit of fiber-autosort and the join's "
+              "cosine (NEGATIVE CONTROL: cluster-morpho keeps its levels, its spread limit and its threshold)")
+        r = fk("run", "6", "--profile", "cluster-gates", "--dry-run", cwd=tmp)
+        pos = [r.stdout.find(x) for x in order]
+        check(r.returncode == 0 and all(p >= 0 for p in pos) and pos == sorted(pos)
+              and r.stdout.count("fiber-morpho-localize") >= 2,
+              "fk run --profile cluster-gates: the steps of cluster-morpho, in its order")
+        head = ic.profile_text("cluster-gates")[2].splitlines()[1]
+        check(ic.describe(ic.profile_text("cluster-gates")[2]).startswith("the `cluster-morpho` stages")
+              and head != ic.profile_text("cluster-morpho")[2].splitlines()[1],
+              "fk list profiles describes cluster-gates by its own header line (NEGATIVE CONTROL: not cluster-morpho's)")
         extra = [(st["stage"], st.get("in")) for st in pl if "out" not in st]
         check(extra == [("fiber-morpho-localize", "fc_cluster"), ("fiber-morpho-pack", "fc_cluster")]
               and [st["stage"] for st in pl].index("fiber-morpho-localize") == 1,

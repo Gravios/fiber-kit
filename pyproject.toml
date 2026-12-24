@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fiber-kit"
-version = "0.183.0"
+version = "0.184.0"
 description = "Drift-stable 'fiber' reorganization of spike sorts (neurosuite-3)"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -144,7 +144,7 @@ ndm_fiber-kit = "fiber_kit.ndm_fiber_kit:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-fiber_kit = ["WORKFLOW.md", "fiber-kit.yaml", "fiber-kit-exp.yaml", "fiber-kit-best.yaml", "fiber-kit-klusters.yaml", "fiber-kit-klusters-manifold.yaml", "fiber-kit-rounds.yaml", "fiber-kit-cluster.yaml", "fiber-kit-cluster-morpho.yaml", "fiber-kit-morpho.yaml", "hippocampal_pathways.tsv", "klusters/*.yaml"]
+fiber_kit = ["WORKFLOW.md", "fiber-kit.yaml", "fiber-kit-exp.yaml", "fiber-kit-best.yaml", "fiber-kit-klusters.yaml", "fiber-kit-klusters-manifold.yaml", "fiber-kit-rounds.yaml", "fiber-kit-cluster.yaml", "fiber-kit-cluster-morpho.yaml", "fiber-kit-cluster-gates.yaml", "fiber-kit-morpho.yaml", "hippocampal_pathways.tsv", "klusters/*.yaml"]
 
 [tool.ruff]
 line-length = 110

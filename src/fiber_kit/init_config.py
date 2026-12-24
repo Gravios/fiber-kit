@@ -30,6 +30,10 @@ the package:
                                  fiber-xcorr-merge; then fiber-place-collided gives the collided spikes the
                                  sort set aside to their units -- fc_cluster_final, localized and packed;
                                  then fiber-pursue adds the spikes the detector missed (fc_cluster_final_pursue)
+    cluster-gates  fiber-kit-cluster-gates.yaml  cluster-morpho's stages with each gate used once: no cut at a
+                                 valley between two sizes (a cell's bursts are two sizes), no interquartile limit
+                                 on the joins inside a chunk, a smaller relative difference for fiber-autosort's
+                                 merges (large units); measured on g6 0312 -e, one session
     morpho  fiber-kit-morpho.yaml  the morphology profile: fiber-morpho-localize, then fiber-morpho-pack, on a
                                  finished sort (where the cells sit, from packages of reconstructions held to
                                  their contracts, and how many cells are missing at each noise level; no .clu)
@@ -65,10 +69,12 @@ ROUNDS_TEMPLATE = "fiber-kit-rounds.yaml"
 CLUSTER_TEMPLATE = "fiber-kit-cluster.yaml"
 MORPHO_TEMPLATE = "fiber-kit-morpho.yaml"
 CLUSTER_MORPHO_TEMPLATE = "fiber-kit-cluster-morpho.yaml"
+CLUSTER_GATES_TEMPLATE = "fiber-kit-cluster-gates.yaml"
 PROFILES = {"base": TEMPLATE, "exp": EXP_TEMPLATE, "best": BEST_TEMPLATE,
             "klusters": KLUSTERS_TEMPLATE, "klusters-manifold": KLUSTERS_MANIFOLD_TEMPLATE,
             "rounds": ROUNDS_TEMPLATE, "cluster": CLUSTER_TEMPLATE,
-            "cluster-morpho": CLUSTER_MORPHO_TEMPLATE, "morpho": MORPHO_TEMPLATE}   # short name -> packaged file
+            "cluster-morpho": CLUSTER_MORPHO_TEMPLATE, "cluster-gates": CLUSTER_GATES_TEMPLATE,
+            "morpho": MORPHO_TEMPLATE}   # short name -> packaged file
 TARGET = "fiber-kit.yaml"                                                      # what a session folder reads
 
 

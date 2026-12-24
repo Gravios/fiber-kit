@@ -13,7 +13,7 @@ Run:        ndm_fiber-kit <session>.yaml [<group>] [stages...]
             session yaml programs[ndm_fiber-kit] entry, a pipeline node's own values first
             ($NDM_NODE_PARAMS, ndm plugin protocol 2).  <session> may be a signal base
             (rat01-es1: the recording with round 1's units subtracted).
-Config:     profile (cluster-morpho | cluster | morpho | rounds | base | exp | best | klusters | klusters-manifold |
+Config:     profile (cluster-gates | cluster-morpho | cluster | morpho | rounds | base | exp | best | klusters | klusters-manifold |
             a path; `fk list profiles`): the session's fiber-kit config is written from that profile, with profileOverrides (FK_SESSION_RKK_DIMS=9; FK_AUTO_TUNE=off) applied, as profileFile (default
             fiber-kit.yaml beside the session file) and the run reads it ($FK_CONFIG).  profileUpdate:
             auto (default) rewrites it when the profile, the overrides or the fiber-kit release changed and

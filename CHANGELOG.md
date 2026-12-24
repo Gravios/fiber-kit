@@ -4,6 +4,32 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.184.0] — the cluster-gates profile
+
+### Added
+- The `cluster-gates` profile (`fiber-kit-cluster-gates.yaml`; `fk run <group> --profile cluster-gates`): the stages of
+  `cluster-morpho` in its order, with five gates changed so that what cuts a cluster does not veto a join.
+  `FK_CLUSTER_LEVELS 0` and `FK_AUTOSORT_LEVELS 0` (0.1): no cut at a valley between two sizes;
+  `FK_OVERLAP_SPREAD 0` and `FK_OVERLAP_SPREAD_RAW 0` (1.25, 1.4): no interquartile limit on fiber-overlap-merge's
+  joins inside a chunk; `FK_AUTOSORT_THR 0.04` (0.12).  `cluster-morpho` is unchanged and stays the reference.
+
+### Measured
+- An audit of `cluster-morpho` on g6 0312 -e, two 30-min chunks sharing 10 (224,912 spikes), the ns2 sort as a guide:
+  every gate on pairs of clusters whose truth is known (one unit split at random, in time, by size; a unit and its
+  burst tail; two look-alike units), every stage on one scorecard.
+- The cut at a valley between two sizes inside a chunk left the spikes with another ns2 unit as they were (9.6 %)
+  and the units in more pieces (3.0 clusters per ns2 unit for 2.8).  Of the 6 clusters it would cut after the joins,
+  three have the correlogram of one cell between the two sizes (a clean centre), none that of two cells.
+- fiber-overlap-merge's interquartile limits refused 25 joins inside the chunks; without them 7 more joins, none of two
+  ns2 units: the cosine of 0.97 before them passes none of 50 pairs of look-alike units (cosine of the medians >= 0.9).
+- fiber-autosort's comparison passes 7 of those 50 pairs at 0.12 and none at 0.05.  With the residual limit of 0.4,
+  0.12 and 0.04 make the same 14 joins of pieces of one ns2 unit; 0.04 makes 36 joins the ns2 sort cannot judge for 56,
+  none of them with a filled correlogram centre (one at 0.12).
+- The whole profile against `cluster-morpho`, clusters of 40 spikes or more: 79 for 86; an ns2 unit in 1.9 clusters
+  for 2.4; the spikes with another ns2 unit 10.0 % for 10.1 %; pairs of clusters that look like one cell (cosine >= 0.9,
+  a clean correlogram centre) 6 for 13; mean F1 per ns2 unit 0.70 for 0.67.  The residual about the cluster median is
+  2.00 noise variances for 1.98, and 1.66 for both with each spike free in size.  One session, one seed.
+
 ## [0.183.0] — tight first clusters
 
 ### Added
