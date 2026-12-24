@@ -1,7 +1,9 @@
 # ============================================================================
 #  fiber-kit-cluster-gates.yaml  —  the `cluster-morpho` stages with EACH GATE USED ONCE: what cuts does not veto a join.
 #
-#  The stages and their order are cluster-morpho's (fiber-kit-cluster-morpho.yaml has the walk through them).
+#  The stages and their order are cluster-morpho's (fiber-kit-cluster-morpho.yaml has the walk through them),
+#  WITHOUT fiber-pursue FOR NOW (0.185.2): the plan ends at fc_cluster_final, the profile's sort and the stage to
+#  curate.  The step waits as a comment at the end of `pipeline:` and its knobs are kept: one line puts it back.
 #  Made from an audit of that profile on g6 0312 -e (two 30-min chunks sharing 10; 0.183.0): every gate
 #  on pairs of clusters whose truth is known, every stage on one scorecard, the ns2 sort as a guide only.
 #
@@ -11,7 +13,7 @@
 #    JOIN   fiber-overlap-merge (the spikes two clusters both hold, inside a chunk and from chunk to chunk),
 #           fiber-autosort (two medians, each free in size; one median for both as the limit),
 #           fiber-xcorr-merge (the near-identical at a shift).
-#    PLACE  fiber-place-collided, fiber-pursue: single spikes to finished units.
+#    PLACE  fiber-place-collided: single spikes to finished units (and fiber-pursue, when it is back in the plan).
 #
 #  WHAT DIFFERS FROM cluster-morpho (every other knob is the same; the comment at each says what was measured):
 #    FK_CLUSTER_LEVELS  0     (0.1)        no cut at a valley between two sizes inside a chunk: it cut single
@@ -31,8 +33,8 @@
 #  ONE SESSION, ONE SEED: cluster-morpho stays the reference until more sessions agree.
 #
 #  WITHOUT A MORPHOLOGY PACKAGE (FK_MORPHO_PYR beside the session file) the morphology steps write nothing
-#  (FK_MORPHO_MISSING: skip) and fiber-autosort sorts without the drift (FK_AUTOSORT_DRIFT_MISSING: skip).  fiber-lowmix and fiber-pursue
-#  NEED THE CONTINUOUS .fil (FK_LOWMIX_SIGNAL, FK_PURSUE_SIGNAL).
+#  (FK_MORPHO_MISSING: skip) and fiber-autosort sorts without the drift (FK_AUTOSORT_DRIFT_MISSING: skip).  fiber-lowmix
+#  NEEDS THE CONTINUOUS .fil (FK_LOWMIX_SIGNAL).
 #
 #  fiber-kit-cluster.yaml has the comments on the sort's knobs, fiber-kit-morpho.yaml on the morphology's.
 #  FK_CHUNKS must stay empty: those are the reserved-cluster chunk runs, another thing; this profile's time chunks
@@ -52,7 +54,7 @@ pipeline:
   - {stage: fiber-place-collided, name: place, in: fc_cluster_merged, out: fc_cluster_final}
   - {stage: fiber-morpho-localize, name: morpho_final, in: fc_cluster_final}
   - {stage: fiber-morpho-pack, name: pack, in: fc_cluster_final}
-  - {stage: fiber-pursue, name: pursue, in: fc_cluster_final, out: fc_cluster_final_pursue}
+  # - {stage: fiber-pursue, name: pursue, in: fc_cluster_final, out: fc_cluster_final_pursue}   # left out for now: take the first '#' away to run it
 
 FK_AUTO_TUNE:            off      # off | on | report (fiber-kit-exp.yaml has the full comment)
 FK_CHUNKS:               ""       # must stay empty: fiber-cluster sorts the whole group at once
@@ -224,7 +226,8 @@ FK_XCM_COS_THR:          0.99     # 0.99.  Klusters' roll-shift cosine of the re
 FK_XCM_AMP_SPAN:         1.75     # 1.75 | 0 = no limit.  Largest over smallest peak-to-peak among the clusters of one group.
 FK_XCM_MIN_N:            40       # 40.  Smallest cluster compared.
 
-# fiber-pursue (fiber-kit-exp.yaml has every FK_PURSUE_* knob with its comment; the others keep their defaults)
+# fiber-pursue: NOT IN THE PLAN FOR NOW (see `pipeline:`); its knobs wait for it (fiber-kit-exp.yaml has every FK_PURSUE_* knob
+# with its comment; the others keep their defaults)
 FK_PURSUE_SIGNAL:        ""       # "" = <session>.fil | path.  The continuous filtered int16 file; the stage needs it.
 FK_PURSUE_CHUNK_MIN:     30       # 30 (min).  Time chunks, as the sort's: a template is a unit's median in one chunk.
 FK_PURSUE_CHUNK_OVERLAP_MIN: 10   # 10 (min).  Minutes two neighboring chunks share.

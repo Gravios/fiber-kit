@@ -4,6 +4,17 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.185.2] — cluster-gates without fiber-pursue for now
+
+### Changed
+- The `cluster-gates` profile no longer runs `fiber-pursue`: its plan ends with fiber-morpho-pack on fc_cluster_final, which
+  is the profile's sort and the stage to curate.  The step waits as a comment at the end of the file's `pipeline:` and the
+  `FK_PURSUE_*` knobs are kept, so one line puts it back.  `cluster-morpho` is unchanged and still ends with fiber-pursue.
+
+### Tests
+- test_profiles.py: the plan of `cluster-gates` is `cluster-morpho`'s without its last step, and its dry run names no
+  fiber-pursue; NEGATIVE CONTROL: `cluster-morpho` ends with fiber-pursue and its dry run names it.
+
 ## [0.185.1] — cluster-gates aligns without the baseline
 
 ### Changed
