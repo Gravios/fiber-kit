@@ -131,6 +131,7 @@ try:
     from . import fiber_lib as fl
     from . import fiber_pca as fpca
     from . import fiber_polish as fpol
+    from . import fiber_spread as fsp, fiber_tight as ft
     from . import neuro_io as nio
     from . import session_yaml as sy
 except ImportError:
@@ -143,6 +144,8 @@ except ImportError:
     import fiber_lib as fl
     import fiber_pca as fpca
     import fiber_polish as fpol
+    import fiber_spread as fsp
+    import fiber_tight as ft
     import neuro_io as nio
     import session_yaml as sy
 
@@ -162,6 +165,9 @@ OPTIONS = (
     ("k_per", int, 250, "spikes per mixture component"),
     ("k_min", int, 8, "fewest components per band"),
     ("k_max", int, 60, "most components per band"),
+    ("band_width", float, 0.0, "cut every component of the over-split until its spikes' band about the median -- the robust "
+                               "variance over the noise's -- is within this on every channel (fiber_tight; 1 = the noise "
+                               "alone, 0 = off)"),
     ("gmm_fit_cap", int, 20000, "most spikes a band's mixture is fitted on"),
     ("x_open", float, 0.97, "windowed cosine to join components and to attach to an open label"),
     ("amp_ratio", float, 1.3, "largest template-norm ratio of an open join"),
@@ -238,7 +244,7 @@ OPTIONS = (
                                "band below that holds spikes the band above had labeled, with its spikes "
                                "(<base>.cluster_overlap.<method>.<elec>.<out>.npz)"),
 )
-SORT_KEYS = ("bands", "overlap", "k_per", "k_min", "k_max", "gmm_fit_cap", "x_open", "amp_ratio", "amp_span", "isi_merge",
+SORT_KEYS = ("bands", "overlap", "k_per", "k_min", "k_max", "band_width", "gmm_fit_cap", "x_open", "amp_ratio", "amp_span", "isi_merge",
              "x_locked", "lock_n", "lock_rv", "lock_isi", "lock_energy_q", "lock_iso", "last_band", "assign_chi2",
              "assign_margin", "refrac_ms", "window_ms", "shift", "seed", "clean", "clean_q", "clean_min_n",
              "realign", "realign_topch", "realign_maxlag", "realign_max_n")
@@ -483,6 +489,7 @@ class BandSorter:
         self.dur = float(self.res.max() - self.res.min()) if n > 1 else 1.0
         self.xl = [float(x) for x in p["x_locked"]]
         self.edges = band_edges(inE, p["bands"], p["overlap"])
+        self._noise = None
         self.H = History()
         self.lab = np.zeros(n, np.int64)
         self.locked = np.zeros(n, bool)
@@ -495,6 +502,12 @@ class BandSorter:
         self.overlap = []                              # the band overlaps' evidence (record_overlap)
 
     # ── pieces ──
+    def noise(self):
+        """Noise variance per channel of the windows as stored (fiber_spread.edge_noise)."""
+        if self._noise is None:
+            self._noise = fsp.edge_noise(self.W0 if self.do_realign else self.W)
+        return self._noise
+
     def veto(self, rows, unit_rows):
         return refractory_veto(self.res, rows, unit_rows, self.dur, self.refrac, self.p["refrac_thr"],
                                self.p["refrac_min_exp"])
@@ -603,6 +616,11 @@ class BandSorter:
         comps = [pool[z == c] for c in np.unique(z)]
         if not record:
             return comps, [], Fz
+        if p["band_width"] > 0:
+            n0 = len(comps)
+            comps = ft.tighten(self.W, comps, self.wx[0], p["band_width"], self.noise(), seed=int(p["seed"]))
+            self.log(f"[cluster] band {band}: {n0} components, {len(comps)} once every channel's band is within "
+                     f"{p['band_width']:g} noise variances")
         ids = [self.H.add("leaf", band) for _ in comps]
         for c_, i_ in zip(comps, ids):
             self.cnode[c_] = i_
@@ -1433,6 +1451,7 @@ def main(argv=None):
         (len(xl) > 0, "--x-locked needs at least one value"),
         (0.0 <= a.lock_energy_q <= 1.0, f"--lock-energy-q {a.lock_energy_q:g} is not a quantile (0-1)"),
         (0.0 <= a.dump_coh < 1.0, f"--dump-coh {a.dump_coh:g}: a cosine below 1 (0 = off)"),
+        (a.band_width == 0 or a.band_width > 1, f"--band-width {a.band_width:g}: above 1, the noise alone (0 = off)"),
         (0.0 <= a.levels < 1.0, f"--levels {a.levels:g}: a depth below 1 (0 = off)"),
         (0.0 < a.reassign_core <= 1.0, f"--reassign-core {a.reassign_core:g}: a fraction above 0, at most 1"),
         (0.0 < a.reassign_p <= 1.0, f"--reassign-p {a.reassign_p:g}: a probability above 0"),

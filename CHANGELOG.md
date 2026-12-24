@@ -4,6 +4,26 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.183.0] — tight first clusters
+
+### Added
+- `fiber-cluster --band-width` (`FK_CLUSTER_BAND_WIDTH`): every component of the over-split is cut until its spikes' band
+  about the median waveform is within this many noise variances on every channel (`fiber_tight`).
+
+### Changed
+- The `cluster-morpho` profile: BAND_WIDTH 2.0, and K_MAX 60 again (0.182.1 had 120): cutting only the wide components
+  gives purer ones than a larger mixture, and faster.
+
+### Measured
+- g6 0312 -e, distance of a spike to its cluster's local median over the noise variance, 42,213 spikes. After
+  fiber-cluster 1.844 (660 clusters), 1.868 with K_MAX 120 (660), 1.850 at a limit of 2.5 (642). After fiber-autosort
+  1.868 (110 clusters), 1.896 (92), 1.875 (108); the ns2 sort 2.066 (35). F1 against the ns2 sort 0.605 (0.614).
+  0.6 % fewer spikes are in a cluster than with K_MAX 120.
+- After the joins 293 of 863 clusters (8.2 % of the spikes) are again wider than 2.5 on a channel.
+
+### Tests
+- test_tight.py. NEGATIVE CONTROLS: a tight component is left whole, a cut at random leaves the band wide.
+
 ## [0.182.1] — the over-split of a full band
 
 ### Changed

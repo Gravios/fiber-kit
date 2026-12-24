@@ -956,6 +956,15 @@ id).  Measurements on 0316 group 8 against its curated ground truth are in CHANG
 claude/fiber-cluster-proto-2026-12-07.  Not chunk-aware: fiber-pipeline refuses it while `FK_CHUNKS` is set.  The
 same seed on another machine or scikit-learn version can give other clusters.
 
+**Tight first components (`--band-width 2.0`, 0.183.0; on in the `cluster-morpho` profile).**  Right after the
+over-split, a component whose spikes spread too far about their median waveform on ANY channel is cut in two along the
+3 largest components of that spread, and its pieces again, until every channel's band is within the limit
+(`fiber_tight`; the interquartile range as a variance over the channel's noise variance, averaged over the samples about
+the peak; 1 = the noise alone).  Components under 50 spikes are not cut, no piece is under 20.  Amplitude counts as
+spread here: a bursting cell starts as several clusters, and the joins decide what belongs together -- a joined cluster
+can be wider than the limit.  g6 0312 -e, top band of three chunks: spikes in a component of another ns2 unit 5.1 % ->
+3.6 % at 2.5; a mixture of 160 components 3.9 %, at nine times the time.
+
 **Units that hold two cells (`--levels 0.1`, 0.181.0; on in the `cluster-morpho` profile).**  Last in each chunk, a unit
 whose spikes less their median waveform fall in two groups on their 3 largest components -- mostly two energy levels of
 one shape -- is cut at the valley between them (`fiber_levels`, as in [`fiber-autosort --levels`](#fiber-autosort)).
@@ -1101,6 +1110,7 @@ Positional: `base`, `elec`
 | `--k-per` | `250` | spikes per mixture component (FK_CLUSTER_K_PER; default 250) |
 | `--k-min` | `8` | fewest components per band (FK_CLUSTER_K_MIN; default 8) |
 | `--k-max` | `60` | most components per band (FK_CLUSTER_K_MAX; default 60) |
+| `--band-width` | `0.0` | cut every component of the over-split until its spikes' band about the median -- the robust variance over the noise's -- is within this on every channel (fiber_tight; 1 = the noise alone, 0 = off) (FK_CLUSTER_BAND_WIDTH; default 0) |
 | `--gmm-fit-cap` | `20000` | most spikes a band's mixture is fitted on (FK_CLUSTER_GMM_FIT_CAP; default 20000) |
 | `--x-open` | `0.97` | windowed cosine to join components and to attach to an open label (FK_CLUSTER_X_OPEN; default 0.97) |
 | `--amp-ratio` | `1.3` | largest template-norm ratio of an open join (FK_CLUSTER_AMP_RATIO; default 1.3) |

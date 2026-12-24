@@ -2017,6 +2017,8 @@ FK_CLUSTER_K_PER:        250      # 250 | 150-500.  Spikes per mixture component
                                   #   leaves on g8; 250 and the 0.97 cosine below scored best.
 FK_CLUSTER_K_MIN:        8        # 8.  Fewest components per band.
 FK_CLUSTER_K_MAX:        60       # 60.  Most components per band.
+FK_CLUSTER_BAND_WIDTH:   0       # 0 = off | 2.0-3.0 (--band-width).  Then every component is cut until its spikes' band about the median is within this many
+                                  #   noise variances on every channel (robust; 1 = the noise alone).  Lower = tighter first clusters, more to join.
 FK_CLUSTER_GMM_FIT_CAP:  20000    # 20000.  Most spikes a band's mixture is fitted on (all are assigned).
 FK_CLUSTER_X_OPEN:       0.97     # 0.97 | 0.94-0.98.  Windowed cosine (Hamming +-WINDOW_MS) to join components and to
                                   #   attach to an open label.  0.94 joined different cells on g8 (ARI 0.70 vs 0.72).
