@@ -19,11 +19,16 @@
 #    FK_OVERLAP_SPREAD  0     (1.25)       the interquartile limits on a join inside a chunk: the cosine before
 #    FK_OVERLAP_SPREAD_RAW 0  (1.4)        them had left them only pieces of one cell to refuse.
 #    FK_AUTOSORT_THR    0.04  (0.12)       large units need a smaller relative difference.
-#  On that session, against cluster-morpho: 79 clusters of 40 spikes or more for 86; an ns2 unit in 1.9
-#  clusters for 2.4; the spikes with another ns2 unit 10.0 % for 10.1 %; no join of two ns2 units (one
-#  before); 6 pairs of clusters that look like one cell left (cosine >= 0.9, a clean correlogram centre) for 13.
-#  The price: the residual about the cluster median, 2.00 noise variances for 1.98 (1.66 for both with each
-#  spike free in size).  ONE SESSION, ONE SEED: cluster-morpho stays the reference until more sessions agree.
+#    FK_CLUSTER_BASELINE, FK_AUTOSORT_BASELINE, FK_OVERLAP_BASELINE 0 (3)   no baseline before spikes are compared
+#                                          (0.185.1): the mean of a window's first 3 samples is noise put on every sample.
+#    FK_CLUSTER_BAND_WIDTH 1.1 (2.0)       the band and the residual limit in that smaller noise.
+#    FK_AUTOSORT_RESIDUAL  0.3 (0.4)
+#  On that session, against cluster-morpho: 73 clusters of 40 spikes or more for 86; an ns2 unit in 2.12
+#  clusters for 2.35; the spikes with another ns2 unit 9.4 % for 10.1 %; no join of two ns2 units (one before);
+#  7 pairs of clusters that look like one cell left (cosine >= 0.9, a clean correlogram centre) for 13; no cluster
+#  with a filled centre of its own for 2.  The residual about the cluster median, measured without the baseline:
+#  1.02 noise variances for both (the background alone 0.78), and 0.87 for 0.88 with each spike free in size.
+#  ONE SESSION, ONE SEED: cluster-morpho stays the reference until more sessions agree.
 #
 #  WITHOUT A MORPHOLOGY PACKAGE (FK_MORPHO_PYR beside the session file) the morphology steps write nothing
 #  (FK_MORPHO_MISSING: skip) and fiber-autosort sorts without the drift (FK_AUTOSORT_DRIFT_MISSING: skip).  fiber-lowmix and fiber-pursue
@@ -62,9 +67,14 @@ FK_CLUSTER_K_PER:        250      # 250 | 150-500.  Spikes per mixture component
                                   #   leaves on g8; 250 and the 0.97 cosine below scored best.
 FK_CLUSTER_K_MIN:        8        # 8.  Fewest components per band.
 FK_CLUSTER_K_MAX:        60       # 60.  Most components per band; BAND_WIDTH cuts the wide ones further.
-FK_CLUSTER_BAND_WIDTH:   2.0      # 2.0 | 0 = off, 2.0-3.0.  Every component is then cut until its spikes' band about the median is within this many
-                                  #   noise variances on every channel (robust; 1 = the noise alone), so the first clusters are tight and the
-                                  #   joins decide what belongs together.
+FK_CLUSTER_BAND_WIDTH:   1.1      # 1.1 | 0 = off, 0.9-1.3 (cluster-morpho: 2.0, with its baseline).  Every component is then cut until its
+                                  #   spikes' band about the median is within this many noise variances on every channel (robust), so the first
+                                  #   clusters are tight and the joins decide what belongs together.  With BASELINE 0, on g6 0312 -e: 0.9
+                                  #   sends 5.2 % of the pyramidal units' spikes to the noise (2.5 % at 1.1); at 1.3, 8.1 % of the spikes
+                                  #   are with another ns2 unit after the joins (7.6 % at 1.1); at 2.0 the cut is too loose.
+FK_CLUSTER_BASELINE:     0        # 0 = none | 3 (cluster-morpho: 3).  Samples at a window's start whose mean is subtracted before the band is
+                                  #   measured.  The windows are cut from the filtered signal: that mean is noise put on every sample (the
+                                  #   band of spike-free windows 1.45 with it, 0.68 without; of whole units 2.75 and 1.60).
 FK_CLUSTER_GMM_FIT_CAP:  20000    # 20000.  Most spikes a band's mixture is fitted on (all are assigned).
 FK_CLUSTER_X_OPEN:       0.97     # 0.97 | 0.94-0.98.  Windowed cosine (Hamming +-WINDOW_MS) to join components and to
                                   #   attach to an open label.  0.94 joined different cells on g8 (ARI 0.70 vs 0.72).
@@ -161,9 +171,15 @@ FK_AUTOSORT_LEVELS:      0        # 0 = off | 0.1 (0..1; cluster-morpho: 0.1).  
                                   #   FK_CLUSTER_LEVELS).  Of the 6 clusters it would cut on g6 0312 -e, three have the correlogram of
                                   #   one cell between the two sizes (a clean centre; in two the smaller spikes follow the larger, as
                                   #   in a burst), none that of two cells.
-FK_AUTOSORT_RESIDUAL:    0.4      # 0.4 | 0 = no limit, 0.2-0.75.  The most one median waveform may fit two groups' spikes worse than each group's
-                                  #   own does, on any channel of the raw windows, in noise variances, within 20 minutes; groups that never
-                                  #   fire together pass.  Lower = more clusters, each closer to its median.
+FK_AUTOSORT_RESIDUAL:    0.3      # 0.3 | 0 = no limit, 0.2-0.6 (cluster-morpho: 0.4, with its baseline).  The most one median waveform may fit
+                                  #   two groups' spikes worse than each group's own does, on any channel of the raw windows, in noise
+                                  #   variances, within 20 minutes; groups that never fire together pass.  With BASELINE 0 one unit's halves
+                                  #   by size cost 0.23 in the median and two look-alike units 0.79 at the 10th percentile.  At THR 0.04,
+                                  #   0.3 to 0.6 give one sort; at 0.06 the spikes with another ns2 unit stay at 7.6 % with 0.3 and are
+                                  #   9.1 % with 0.4.
+FK_AUTOSORT_BASELINE:    0        # 0 = none | 3 (cluster-morpho: 3).  As FK_CLUSTER_BASELINE, in the realignment and RESIDUAL: with the
+                                  #   baseline, the part of the spike in a window's first samples moves the window with the spike's
+                                  #   size (one unit's halves by size 0.79).
 FK_AUTOSORT_SPREAD:      0        # 0 = no limit | 1.2-1.7.  The interquartile limit this replaced (1.4, with SPREAD_RAW 1.5 and
                                   #   SPREAD_ALIGNED 1): at one number of clusters it left the spikes further from their medians.
 FK_AUTOSORT_VETO_K:      4        # 4 | 0 = off.  A channel outside the comparison vetoes above this many standard errors.
@@ -191,6 +207,7 @@ FK_OVERLAP_SPREAD:       0        # 0 = no limit | 1.2-1.3 (cluster-morpho: 1.25
                                   #   cluster and 1 of another unit, none of two units.
 FK_OVERLAP_SPREAD_RAW:   0        # 0 = no limit | 1.4 (cluster-morpho: 1.4).  The same limit in the raw windows.
 FK_OVERLAP_SPREAD_ALIGNED: 1       # 1 | 0.  SPREAD, SPREAD_RAW: every spike realigned to its own side's median first.
+FK_OVERLAP_BASELINE:     0        # 0 = none | 3 (cluster-morpho: 3).  As FK_CLUSTER_BASELINE, for SPREAD_ALIGNED (the limits are off here).
 FK_OVERLAP_JOIN_COS:     0.97     # 0.97 | 0.95-0.98.  Cosine to join two clusters of one chunk (stderiv windows).
 FK_OVERLAP_LINK_COS:     0.85     # 0.85 | 0.85-0.9.  Cosine to link two pieces of neighbouring chunks that share spikes.
 FK_OVERLAP_ALONE_COS:    0.97     # 0.97 | 0 = off.  Cosine to link two pieces without shared spikes.

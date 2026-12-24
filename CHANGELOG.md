@@ -4,6 +4,30 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.185.1] — cluster-gates aligns without the baseline
+
+### Changed
+- The `cluster-gates` profile: `FK_CLUSTER_BASELINE`, `FK_AUTOSORT_BASELINE` and `FK_OVERLAP_BASELINE` 0 (3), so no baseline
+  before spikes are compared; `FK_CLUSTER_BAND_WIDTH` 1.1 (2.0) and `FK_AUTOSORT_RESIDUAL` 0.3 (0.4): the band and the
+  residual limit in the noise as it is.  `cluster-morpho` and every other profile are unchanged.
+
+### Measured
+- g6 0312 -e, two 30-min chunks, without the baseline.  The residual about the cluster median is measured without the
+  baseline too (that of 0.184.0 went through it, which is why it was near 2: the background alone is 0.78), on the
+  11,874 test spikes that are in a cluster in every sort compared.
+- Band width 0.9 / 1.1 / 1.3, after fiber-autosort: spikes with another ns2 unit 7.8 / 7.6 / 8.1 %; the pyramidal units'
+  spikes in the noise cluster 5.2 / 2.5 / 2.4 %; the residual 1.012 / 1.015 / 1.027.  At 2.0 the tight cut is too loose:
+  the residual is 1.033, as with the baseline (1.032), and 3 clusters have a filled centre of their own at the end.  The
+  residual limit: 0.3 to 0.6 give one sort at a threshold of 0.04.
+- `cluster-gates` against 0.184.0, after fiber-autosort and at the end: spikes with another ns2 unit 7.6 % for 8.6 % and
+  9.4 % for 10.0 %; the residual 1.015 for 1.032 and 1.021 for 1.036 (`cluster-morpho` 1.018 and 1.022), with each spike
+  free in size 0.864 for 0.882 and 0.867 for 0.884 (0.876 and 0.878); no cluster with a filled centre of its own (one
+  before); no join of two ns2 units in either.  The price: clusters per ns2 unit 1.96 for 1.81 and 2.12 for 1.88; mean
+  F1 0.665 for 0.673 and 0.693 for 0.699; clusters of two ns2 units 4 for 2 and 7 for 6.  One session, one seed.
+
+### Tests
+- test_profiles.py: `cluster-gates` differs from `cluster-morpho` in exactly ten knobs; `cluster-morpho` sets no baseline.
+
 ## [0.185.0] — the alignment's baseline is a setting
 
 ### Added

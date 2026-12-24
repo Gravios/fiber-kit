@@ -306,14 +306,21 @@ def main():
         diff = {k: (cm.get(k), cg.get(k)) for k in sorted(set(cm) | set(cg)) if cm.get(k) != cg.get(k)}
         check(cg["pipeline"] == cm["pipeline"]
               and diff == {"FK_AUTOSORT_LEVELS": (0.1, 0), "FK_AUTOSORT_THR": (0.12, 0.04), "FK_CLUSTER_LEVELS": (0.1, 0),
-                           "FK_OVERLAP_SPREAD": (1.25, 0), "FK_OVERLAP_SPREAD_RAW": (1.4, 0)},
-              f"the cluster-gates profile is cluster-morpho's plan with five gates changed: no cut at a valley between two "
+                           "FK_OVERLAP_SPREAD": (1.25, 0), "FK_OVERLAP_SPREAD_RAW": (1.4, 0),
+                           "FK_CLUSTER_BASELINE": (None, 0), "FK_AUTOSORT_BASELINE": (None, 0), "FK_OVERLAP_BASELINE": (None, 0),
+                           "FK_CLUSTER_BAND_WIDTH": (2.0, 1.1), "FK_AUTOSORT_RESIDUAL": (0.4, 0.3)},
+              f"the cluster-gates profile is cluster-morpho's plan with its gates changed: no cut at a valley between two "
               f"sizes (fiber-cluster, fiber-autosort), no interquartile limit in fiber-overlap-merge, fiber-autosort's "
-              f"threshold 0.04 ({diff})")
-        check(cg["FK_AUTOSORT_RESIDUAL"] == 0.4 and cg["FK_CLUSTER_BAND_WIDTH"] == 2.0 and cg["FK_OVERLAP_JOIN_COS"] == 0.97
+              f"threshold 0.04; no baseline in the three stages that align spikes, the band width and the residual limit "
+              f"in that noise ({diff})")
+        check(0 < cg["FK_AUTOSORT_RESIDUAL"] < cm["FK_AUTOSORT_RESIDUAL"] and 0.5 < cg["FK_CLUSTER_BAND_WIDTH"] < cm["FK_CLUSTER_BAND_WIDTH"]
+              and cg["FK_OVERLAP_JOIN_COS"] == 0.97
+              and cg["FK_CLUSTER_BASELINE"] == cg["FK_AUTOSORT_BASELINE"] == cg["FK_OVERLAP_BASELINE"] == 0
+              and not any(k.endswith("_BASELINE") for k in cm)
               and cm["FK_CLUSTER_LEVELS"] == 0.1 and cm["FK_OVERLAP_SPREAD"] == 1.25 and cm["FK_AUTOSORT_THR"] == 0.12,
               "the cluster-gates profile keeps the tight first clusters, the residual limit of fiber-autosort and the join's "
-              "cosine (NEGATIVE CONTROL: cluster-morpho keeps its levels, its spread limit and its threshold)")
+              "cosine, and aligns without a baseline in all three stages (NEGATIVE CONTROL: cluster-morpho sets no baseline "
+              "knob, so it keeps the 3 samples, its levels, its spread limit and its threshold)")
         r = fk("run", "6", "--profile", "cluster-gates", "--dry-run", cwd=tmp)
         pos = [r.stdout.find(x) for x in order]
         check(r.returncode == 0 and all(p >= 0 for p in pos) and pos == sorted(pos)
