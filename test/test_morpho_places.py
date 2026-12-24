@@ -58,7 +58,7 @@ def main():
         half = np.arange(40) % 2 == 0                      # every second bin is left out of the fit
         want = true / true.mean(0)
 
-        def left_out(shift):
+        def left_out(shift, true=true, amp=amp, half=half, want=want):
             f = mpl.fit_place(G, amp[half], n[half], shift[half])
             r = mpl.ratio_at(f.log_ratio, d)
             r /= r.mean(0)

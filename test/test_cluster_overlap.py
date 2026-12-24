@@ -73,7 +73,9 @@ def the_record():
         groups, above, band, target, meta = fc.read_overlap(op, n=n)
         check(f"it holds clusters ({len(groups)}) of the bands below the first, each with a spike labeled above",
               len(groups) > 0 and bool(np.all(band >= 2)) and all(a.any() and len(a) == len(g) for g, a in zip(groups, above)))
-        logE = fc.log_energy(W)
+        # the energies of the windows as written (int16), which is what the stage read: a spike at a band's edge
+        # falls on the other side of it before the rounding
+        logE = fc.log_energy(np.clip(np.rint(W), -32768, 32767).astype(np.int16))
         edges = meta["bands"]
         inside = all(bool(np.all((logE[g] >= edges[b - 1][0] - 1e-9) & (logE[g] < edges[b - 1][1] + 1e-9)))
                      for g, b in zip(groups, band))
