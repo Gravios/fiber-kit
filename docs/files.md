@@ -60,10 +60,10 @@ checkout, by `test/test_shared_contract.py`.
 | `.res[.<method>].<g>.<stage>` | stages that add or remove spikes (`fiber-refine` dedup, `fiber-decollide`, `fiber-rounds` merge) |
 | `.spk` / `.fet` / `.pca` | `fiber-realign` (re-extraction), `fiber-adlp` (a new waveform variant), `fiber-pca`, `fiber-decollide` |
 | `.rsf` | `fiber-realign` (sub-sample spike times) |
-| `.spkc` | `fiber-spkc`, `fiber-unmix`, `fiber-collide` (corrected waveforms of collision rows) |
+| `.spkc` | `fiber-spkc`, `fiber-unmix`, `fiber-collide`, `fiber-place-collided` (corrected waveforms of collision rows) |
 | `.spkx` | `fiber-rounds` merge (rows the recording does not hold) |
-| `.eap` | `fiber-collide`, `fiber-decollide`, `fiber-envelope`, `fiber-spkc`, `fiber-unmix` |
-| `.tcl` | `fiber-decollide` |
+| `.eap` | `fiber-collide`, `fiber-decollide`, `fiber-envelope`, `fiber-place-collided`, `fiber-spkc`, `fiber-unmix` |
+| `.tcl` | every stage that writes `.eap` cells for units (`fiber-collide`, `fiber-decollide`, `fiber-envelope`, `fiber-place-collided`, `fiber-unmix`): the group's class registry, shared by its stages |
 | `.wti`, `.wtf` | `fiber-template` |
 
 Read but not written: `.nst`, `.cli` (`fiber-cnn`), `.wtl`, `.mti` / `.mtf`, `.spkr` / `.fetr`.

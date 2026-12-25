@@ -550,6 +550,8 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_PLACE_COLLIDED_OWN_TOP` | `8` | `8` | — | 8 (--own-top).  Units tried as the spike at the peak. |
 | `FK_PLACE_COLLIDED_OWN_SHIFT` | `1` | `1` | — | 1 (--own-shift).  Largest shift of that unit's template, samples. |
 | `FK_PLACE_COLLIDED_ACCEPT_Q` | `0.99` | `0.99` | — | 0.99 (--accept-q).  Placed when its rest about the peak is within this quantile of the unit's own spikes; the others stay in the reserved cluster. |
+| `FK_PLACE_COLLIDED_EAP` | `1` | `1` | — | 1 \| 0 (--eap).  Write the pairs as the stage's .eap (+ the group's .tcl): a spike of a unit names that unit's class, a placed spike also its partner's at the lag.  Klusters and fiber-spkc read it.  One int8 per spike and class, the classes in steps of 128 (g6 0312 -e: 1,354,419 spikes x 256 = 347 MB).  0 = neither it nor the .spkc. |
+| `FK_PLACE_COLLIDED_SPKC` | `1` | `1` | — | 1 \| 0 (--spkc).  With the .eap, write the stage's .spkc per waveform space: the placed spikes with the partner taken off (fiber-spkc's fit).  The .spk is not changed. It is most of the record's cost (g6 0312 -e: 189 s and 3.9 GB at the peak with it, 46 s and 2.3 GB without); Klusters makes the same rows from the .eap when it opens. |
 | `FK_PURSUE_SIGNAL` | `""` | `""` | — | "" \| path (--signal).  The continuous filtered file; "" = <base>.fil. |
 | `FK_PURSUE_SIGNAL_MISSING` | `error` | `error` | — | error \| skip (--signal-missing).  No such file: stop, or write nothing. |
 | `FK_PURSUE_CHUNK_MIN` | `30` | `30` | — | 30 \| 0 = the whole recording (--chunk-min).  Time chunks: a template is a chunk's median. |

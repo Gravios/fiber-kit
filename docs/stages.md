@@ -2430,7 +2430,41 @@ The spike goes to the unit at its peak when, the partner taken off, it fits that
 spikes do: its rest is at most their `--accept-q` quantile.  The others stay in the reserved cluster.
 
 Writes the `.clu`, the `.clc`/`.clp` (a unit's placed spikes are one new child of it, so they can be looked at and
-taken out together) and `.place_collided.<method>.<g>.<out>.tsv`.  A sort without collided spikes is copied.
+taken out together) and `.place_collided.<method>.<g>.<out>.tsv`.
+
+The pairs are also the stage's collision record (0.186.0), in the two files Klusters reads (`--eap 1`, `--spkc 1`):
+
+- `<base>.eap.<g>.<out>`, made anew at every run.  A spike of a unit (a cluster of `--min-unit` spikes or more) names
+  that unit's class at offset 0.  A placed spike names its unit's class at the shift it was fitted with and, when the
+  fit has a partner, the partner's class at its lag.  A spike that stays in the reserved cluster names none, nor does
+  one of a smaller cluster or of the noise.  The classes are the group's `.tcl`, shared by its stages.  The table is
+  one int8 per spike and class, the classes in steps of 128.
+- `<base>.spkc.<space>.<g>.<out>`, for the raw records and for the method's own when they are there: the placed
+  spikes with the partner taken off.  The subtraction is [`fiber-spkc`](#fiber-spkc)'s, the one Klusters makes from
+  the same `.eap`: the partner is fitted anew within 4 samples of the stored lag, to a fraction of a sample and with
+  its size free, together with the unit's own template (the mean of its 300 spikes nearest in time that name no
+  partner).  It is taken off when its size is 0.3 to 2.5 of its template's and it removes 5 % of the rest or more;
+  a spike whose partner fails that is left as recorded.  The `.spk` is not changed.
+
+A sort without collided spikes is copied and gets no collision record; one an earlier run left under the tag is made
+anew, so that it never names the classes of an older sort.  With `--eap 0` nothing of the record is written or
+replaced, and with `--spkc 0` no `.spkc`: files an earlier run left under the tag then stay as they are.
+
+On g6 0312 `-e` (the whole group: 352 min, 1,354,419 spikes of 48 samples, 149 units; two cores), of 374,682 collided
+spikes 355,294 are placed, 347,078 with a partner.  The `.eap` has 256 classes (347 MB).  The `.spkc` holds 332,470 of
+the 347,078 (95.8 %: 98.3 % where the partner lies inside the window, 81.2 % where it sits at either end of it; 258 MB).
+Over the units, the rest of those spikes about their unit's median falls from 19.1 to 11.8 noise variances (the unit's
+own spikes: 8.2), and Klusters' realign puts 7.8 % of them 2 samples or more off their unit's alignment where it puts
+15.9 % of the raw records (own spikes: 6.3 %).  The stage takes 189 s where it took 47 s (46 s with `--spkc 0`) and
+3.9 GB at its peak where it took 2.3 GB.
+
+A partner's name is the unit that fits best, not a proof of who fired.  In that run the two fast interneurons are named
+as often as independent firing gives (1.0 and 0.7 times that), the 101 units of under 1,000 spikes a median 61 times as
+often, and those hold 42 % of the names.  The small partners are not calibrated: read their names as "a second spike
+of about this shape".
+
+Not in the record: a second spike less than 5 samples away ([`fiber-collide`](#fiber-collide) fits those inside a
+cluster); a partner that is no unit; the partner's own spike, which is no row of its unit.
 
 Positional: `base`, `elec`
 
@@ -2446,6 +2480,8 @@ Positional: `base`, `elec`
 | `--own-top` | `8` | units tried as the spike at the peak [FK_PLACE_COLLIDED_OWN_TOP; default 8] |
 | `--own-shift` | `1` | largest shift of that unit's template, samples [FK_PLACE_COLLIDED_OWN_SHIFT; default 1] |
 | `--accept-q` | `0.99` | placed when its rest about the peak is within this quantile of the unit's own spikes (1 = all but those worse than the worst) [FK_PLACE_COLLIDED_ACCEPT_Q; default 0.99] |
+| `--eap` | `1` | 1 = write the stage's .eap (the group's .tcl is shared): a spike of a unit names its class, a placed spike also its partner's at the lag; 0 = neither it nor the .spkc [FK_PLACE_COLLIDED_EAP; default 1] |
+| `--spkc` | `1` | 1 = with the .eap, write the stage's .spkc: the placed spikes with the partner taken off (fiber-spkc); the .spk is not changed [FK_PLACE_COLLIDED_SPKC; default 1] |
 | `--seed` | `0` |  |
 ### `fiber-overlap-merge`
 

@@ -118,7 +118,8 @@ STAGES = (
           "refractory conflict -> .<in>_overlap (+ .clc/.clp)"),
     Stage("fiber-place-collided", "fiber_place_collided", "post",
           "the collided spikes fiber-cluster set aside (reserved cluster 16777215) given to their units, each fitted as "
-          "a unit plus a partner at a lag; those that fit no unit stay -> .<in>_placed (+ .clc/.clp)"),
+          "a unit plus a partner at a lag; those that fit no unit stay -> .<in>_placed (+ .clc/.clp; the pairs as the "
+          "stage's .eap, the placed spikes less their partner as its .spkc)"),
     Stage("fiber-recluster", "fiber_recluster", "post",
           "Klusters' Recluster Against References per cluster, in rounds: pooled with random overlapping good "
           "clusters (unchanged by the sort), the new clusters checked by a windowed waveform xcorr and folded -> .<in>_recluster"),

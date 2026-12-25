@@ -20,9 +20,22 @@ windows in noise SD):
 The others stay in the reserved cluster (R99 in Klusters), to be looked at.  Writes the stage <out>:
 .clu, .clc/.clp (each unit's placed spikes are one child of it) and <base>.place_collided.<method>.<g>.<out>.tsv
 (row, time, unit, partner or -1, its lag, the rest about the peak and the unit's limit, placed or not).
-A sort without collided spikes is copied.
 
-Not covered: a second spike less than 5 samples away; a partner that is no unit of the sort is not named.
+The pairs are also the stage's collision record (--eap 1), in the files Klusters and fiber-spkc read:
+
+  <base>.eap.<g>.<out>   made anew: a spike of a unit names that unit's class at 0; a placed spike names its
+                         unit's class at the shift it was fitted with and its partner's class at the lag.  A
+                         spike that stays in the reserved cluster names none.  The group's .tcl is shared.
+  <base>.spkc.<space>.<g>.<out>   (--spkc 1) per waveform space, the placed spikes with the partner taken off
+                         (fiber_spkc: fitted anew within 4 samples of the lag, to a fraction of a sample, and
+                         subtracted when it takes off 5 % or more).  The .spk stays as recorded.
+
+A sort without collided spikes is copied; it gets no collision record, and one an earlier run left under <out>
+is made anew.  --eap 0 writes and replaces nothing of the record, --spkc 0 no .spkc: what an earlier run left
+under <out> then stays.
+
+Not covered: a second spike less than 5 samples away; a partner that is no unit of the sort is not named; the
+partner's own spike is no row of its unit.
 """
 import argparse
 import os
@@ -32,12 +45,13 @@ import numpy as np
 
 try:
     from . import config as cfgmod, fiber_autosort as fas, fiber_chunks as fch, fiber_collided as fcd
-    from . import neuro_io as nio, session_yaml as sy
+    from . import fiber_decollide as fdc, neuro_io as nio, session_yaml as sy
 except ImportError:                                       # pragma: no cover - script use
     import config as cfgmod
     import fiber_autosort as fas
     import fiber_chunks as fch
     import fiber_collided as fcd
+    import fiber_decollide as fdc
     import neuro_io as nio
     import session_yaml as sy
 
@@ -47,6 +61,7 @@ _KNOBS = {
     "FK_PLACE_COLLIDED_WITHIN_MIN": ("within_min", float), "FK_PLACE_COLLIDED_LOCAL_N": ("local_n", int),
     "FK_PLACE_COLLIDED_OWN_TOP": ("own_top", int), "FK_PLACE_COLLIDED_OWN_SHIFT": ("own_shift", int),
     "FK_PLACE_COLLIDED_ACCEPT_Q": ("accept_q", float),
+    "FK_PLACE_COLLIDED_EAP": ("eap", int), "FK_PLACE_COLLIDED_SPKC": ("spkc", int),
 }
 NEAR, EDGE, BLOCK_S = 4, 4, 300.0
 
@@ -66,8 +81,8 @@ def shifted(T, s):
 
 def fit_two(X, T, limits, peak, *, own_shift=1, own_top=8, batch=1000):
     """Each window of X (n, ns, nchan) as one unit of T (K, ns, nchan) at the peak plus another at a lag.
-    Returns dict of arrays own, partner (-1 = none), lag, rest (mean square about the peak with both taken
-    off), limit, over the units' indices."""
+    Returns dict of arrays own, own_shift (the shift of that unit's template, samples later), partner (-1 = none),
+    lag, rest (mean square about the peak with both taken off), limit, over the units' indices."""
     n, ns, nc = X.shape
     K = len(T)
     near = slice(max(peak - NEAR, 0), peak + NEAR + 1)
@@ -82,8 +97,8 @@ def fit_two(X, T, limits, peak, *, own_shift=1, own_top=8, batch=1000):
     on = own[:, near].reshape(len(own), -1).astype(np.float32)
     ow = own[:, wt].reshape(len(own), -1).astype(np.float32)
     non = (on ** 2).sum(1)
-    out = dict(own=np.zeros(n, int), partner=np.full(n, -1), lag=np.zeros(n, int), rest=np.full(n, np.inf),
-               limit=np.zeros(n))
+    out = dict(own=np.zeros(n, int), own_shift=np.zeros(n, int), partner=np.full(n, -1), lag=np.zeros(n, int),
+               rest=np.full(n, np.inf), limit=np.zeros(n))
     top = min(own_top, K)
     for a in range(0, n, batch):
         x = X[a:a + batch]
@@ -116,6 +131,7 @@ def fit_two(X, T, limits, peak, *, own_shift=1, own_top=8, batch=1000):
                 rest[i] -= shifted(T[bank_unit[q]], lags[q % len(lags)])
         s = slice(a, a + m)
         out["own"][s] = unit_of[r_own]
+        out["own_shift"][s] = shifts[r_own % len(shifts)]
         out["partner"][s] = np.where(h, bank_unit[np.maximum(r_par, 0)], -1)
         out["lag"][s] = np.where(h, lags[np.maximum(r_par, 0) % len(lags)], 0)
         out["rest"][s] = (rest[:, near] ** 2).mean((1, 2))
@@ -125,14 +141,16 @@ def fit_two(X, T, limits, peak, *, own_shift=1, own_top=8, batch=1000):
 
 def place(clu, spk, res, sr, peak, *, min_unit=50, min_local=20, within_min=10.0, local_n=300, own_top=8,
           own_shift=1, accept_q=0.99, seed=0, log=None):
-    """The fit of every collided row.  Returns dict: rows, unit, partner (-1), lag, rest, limit, placed."""
+    """The fit of every collided row.  Returns dict: rows, unit, own_shift, partner (-1), lag, rest, limit, placed,
+    and units: the clusters of min_unit spikes or more, the only ones a spike is given to or named a partner."""
     log = log or (lambda m: None)
     clu, res = np.asarray(clu, np.int64), np.asarray(res, np.int64)
     rows = np.flatnonzero(clu == fch.COLLIDED)
     ids, cnt = np.unique(clu[(clu > 1) & ~fch.is_reserved(clu)], return_counts=True)
     ids = ids[cnt >= min_unit]
-    out = dict(rows=rows, unit=np.full(len(rows), -1), partner=np.full(len(rows), -1), lag=np.zeros(len(rows), int),
-               rest=np.full(len(rows), np.nan), limit=np.full(len(rows), np.nan), placed=np.zeros(len(rows), bool))
+    out = dict(rows=rows, unit=np.full(len(rows), -1), own_shift=np.zeros(len(rows), int),
+               partner=np.full(len(rows), -1), lag=np.zeros(len(rows), int), rest=np.full(len(rows), np.nan),
+               limit=np.full(len(rows), np.nan), placed=np.zeros(len(rows), bool), units=ids)
     if not len(rows) or not len(ids):
         return out
     sd = fcd.noise_sd(spk, np.random.default_rng(seed))
@@ -171,6 +189,7 @@ def place(clu, spk, res, sr, peak, *, min_unit=50, min_local=20, within_min=10.0
         k = np.asarray(keep)
         out["unit"][q] = k[f["own"]]
         out["partner"][q] = np.where(f["partner"] >= 0, k[np.maximum(f["partner"], 0)], -1)
+        out["own_shift"][q] = f["own_shift"]
         out["lag"][q], out["rest"][q], out["limit"][q] = f["lag"], f["rest"], f["limit"]
         out["placed"][q] = f["rest"] <= f["limit"]
     log(f"[place-collided] {len(blocks)} blocks of {BLOCK_S:g} s, {len(ids)} units of >= {min_unit} spikes")
@@ -185,6 +204,44 @@ def children(clu, new, clc, clp):
         clp.append(int(u))
         clc[moved[new[moved] == u]] = len(clp)
     return clc, np.asarray(clp, np.int64)
+
+
+def membership(clu, r):
+    """What the stage's .eap holds, as fiber_decollide.write_eap_membership takes it: (own, manifest).
+    own = (rows, units): the spikes of the units in the sort read, each naming its unit's class at 0.
+    manifest: a placed spike names its unit's class at the shift it was fitted with (tau1) and, when the fit has a
+    partner, that unit's class at its lag (k2, tau2; k2 = -1 without one)."""
+    clu = np.asarray(clu, np.int64)
+    rows = np.flatnonzero(np.isin(clu, r["units"]))
+    p = r["placed"]
+    manifest = [dict(source_idx=i, k1=u, tau1=s, k2=v, tau2=d) for i, u, s, v, d in
+                zip(r["rows"][p].tolist(), r["unit"][p].tolist(), r["own_shift"][p].tolist(),
+                    r["partner"][p].tolist(), r["lag"][p].tolist())]
+    return (rows, clu[rows]), manifest
+
+
+def write_collision_files(base, elec, clu, new, r, *, method, tag, nsamp, nchan, spkc=True, log=None):
+    """The stage's .eap, made anew (the group's .tcl is shared), and with `spkc` its sparse .spkc per waveform
+    space: the placed spikes whose partner fiber-spkc's fit takes, less that partner.  clu: the sort read; new: the
+    stage's.  Returns the .eap's path, or None when none was written (no unit; a .tcl that is there but not valid)."""
+    log = log or (lambda m: None)
+    own, manifest = membership(clu, r)
+    em = fdc.write_eap_membership(base, elec, parent_tag=tag, n_spikes=len(clu), manifest=manifest, own=own, fresh=True)
+    n_own, n_placed, two = len(own[0]), len(manifest), sum(m["k2"] >= 0 for m in manifest)
+    del own, manifest                                     # one dict per placed spike: not held while the .spkc is built
+    if not em:
+        log(f"[place-collided] no .eap written for .{tag}" + ("" if n_own else ": the sort has no unit"))
+        return None
+    log(f"[place-collided] wrote {os.path.basename(em['eap'])} and {os.path.basename(em['tcl'])}: {n_own:,} "
+        f"spikes name their unit, {n_placed:,} placed spikes theirs, {two:,} of them also the partner at its lag")
+    if spkc:
+        try:
+            from . import fiber_unmix as fum
+        except ImportError:                               # pragma: no cover
+            import fiber_unmix as fum
+        fum._write_spkc(base, elec, new, tag, method, nsamp, nchan,
+                        lambda m: log(m.replace("[unmix]", "[place-collided]", 1)))
+    return em["eap"]
 
 
 def write_report(path, r, times):
@@ -215,6 +272,12 @@ def build_parser(gcfg=None):
     ap.add_argument("--accept-q", type=float, default=0.99,
                     help="placed when its rest about the peak is within this quantile of the unit's own spikes (1 = all "
                          "but those worse than the worst)")
+    ap.add_argument("--eap", type=int, default=1,
+                    help="1 = write the stage's .eap (the group's .tcl is shared): a spike of a unit names its class, a "
+                         "placed spike also its partner's at the lag; 0 = neither it nor the .spkc")
+    ap.add_argument("--spkc", type=int, default=1,
+                    help="1 = with the .eap, write the stage's .spkc: the placed spikes with the partner taken off "
+                         "(fiber-spkc); the .spk is not changed")
     ap.add_argument("--seed", type=int, default=0)
     gcfg = cfgmod.load_global_config() if gcfg is None else gcfg
     for name, (dest, typ) in _KNOBS.items():
@@ -236,7 +299,8 @@ def main(argv=None):
     bad = [m for ok, m in ((a.min_unit >= 1 and a.min_local >= 2, "--min-unit >= 1, --min-local >= 2"),
                            (a.within_min > 0 and a.local_n >= 10, "--within-min above 0, --local-n >= 10"),
                            (a.own_top >= 1 and a.own_shift >= 0, "--own-top >= 1, --own-shift >= 0"),
-                           (0 < a.accept_q <= 1, "--accept-q above 0, at most 1")) if not ok]
+                           (0 < a.accept_q <= 1, "--accept-q above 0, at most 1"),
+                           (a.eap in (0, 1) and a.spkc in (0, 1), "--eap and --spkc 0 or 1")) if not ok]
     if bad:
         raise SystemExit(f"{PROG}: " + "; ".join(bad))
     m, tag = a.clu_method, a.clu_stage
@@ -271,6 +335,11 @@ def main(argv=None):
     nio.write_clu_file(nio.session_path(a.base, "clc", a.elec, variant=m, tag=out), clc)
     nio.write_clu_file(nio.session_path(a.base, "clp", a.elec, variant=m, tag=out), clp)
     n, k = len(r["rows"]), int(r["placed"].sum())
+    # the collision record: not for a sort without collided spikes, but one an earlier run left under the tag is
+    # made anew (it would name the classes of that run's sort)
+    if a.eap and (n or os.path.exists(nio.session_path(a.base, "eap", a.elec, variant="", tag=out))):
+        write_collision_files(a.base, a.elec, clu, new, r, method=m, tag=out, nsamp=int(info["nsamp"]),
+                              nchan=int(info["nchan"]), spkc=bool(a.spkc), log=log)
     if not n:
         log(f"[place-collided] no spikes in cluster {fch.COLLIDED}: .{tag} copied to .{out}")
         return 0

@@ -4,6 +4,39 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.186.0] — fiber-place-collided writes the collision record (.eap, .spkc)
+
+### Added
+- `fiber-place-collided` writes its pairs as the stage's collision record, in the two files Klusters and `fiber-spkc` read.
+  `<base>.eap.<g>.<out>`, made anew: a spike of a unit names that unit's class at 0; a placed spike names its unit's class
+  at the shift it was fitted with and, when the fit has a partner, the partner's class at its lag; a spike left in the
+  reserved cluster names none (the group's `.tcl` is shared).  `<base>.spkc.<space>.<g>.<out>`: the placed spikes with the
+  partner taken off by `fiber-spkc`'s fit, as `fiber-collide` writes it; the `.spk` is not changed.  `--eap 0` writes
+  neither, `--spkc 0` the `.eap` alone (knobs `FK_PLACE_COLLIDED_EAP`, `FK_PLACE_COLLIDED_SPKC`, both 1).  A sort without
+  collided spikes gets no record, and one an earlier run left under the tag is made anew.
+- `fiber_place_collided.fit_two` and `place` return the shift of the unit at the peak (`own_shift`); `place` also the units
+  (`units`).  The placing itself is unchanged.
+
+### Measured
+- g6 0312 -e, the whole group (352 min, 1,354,419 spikes of 48 samples, 149 units; two cores).  The placing is the one of
+  0.185.2: the run's own table is reproduced row for row (374,682 collided spikes, 355,294 placed, 347,078 with a partner).
+  `.eap` 256 classes, 347 MB; `.spkc` 332,470 of the 347,078 (95.8 %: 98.3 % with the partner inside the window, 81.2 % at
+  either end of it), 258 MB.  189 s for 47 s (46 s with `--spkc 0`); 3.9 GB at the peak for 2.3 GB.
+- The corrected spikes there, over 139 units (up to 40,000 spikes of each): rest about the unit's median over the window
+  19.1 -> 11.8 noise variances (the unit's own spikes 8.2); 2 samples or more off the unit's alignment after Klusters'
+  realign 15.9 % -> 7.8 % (own spikes 6.3 %).
+- The partners' names are not calibrated: all units together are named 5.6 times as often as independent firing gives;
+  the two fast interneurons 1.0 and 0.7 times, the 101 units of under 1,000 spikes a median 61 times (42 % of the names).
+
+### Tests
+- test_place_collided.py: the `.eap` holds exactly the fit's cells and a class per unit; the corrected records are the
+  unit's own spike to within the noise; the `.spk` is not changed; the fitted shift of the unit at the peak.  NEGATIVE
+  CONTROLS: `--eap 0` writes no `.eap`, `.tcl` or `.spkc`; `--spkc 0` no `.spkc`; the raw records of the same rows are far
+  from the unit's spike; a spike of no unit names no class; a sort without collided spikes gets no record, and the record
+  an earlier run left under the tag names no partner afterwards; a spike as cut is fitted at no shift.
+- test_place_collided.py's session file named the peak one sample late (15 for 14), so the command fitted another window
+  than the test's own call: corrected.
+
 ## [0.185.3] — the .eap writer finds a unit's class once
 
 ### Changed

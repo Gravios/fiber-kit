@@ -224,7 +224,9 @@ CATALOG = {
         _p("min-unit", "int", 50, "smallest cluster that is a unit"),
         _p("min-local", "int", 20, "fewest spikes of a unit near the time for it to be tried"),
         _p("within-min", "float", 10.0, "how near, minutes each side"),
-        _p("accept-q", "float", 0.99, "placed when its rest about the peak is within this quantile of the unit's own spikes")]),
+        _p("accept-q", "float", 0.99, "placed when its rest about the peak is within this quantile of the unit's own spikes"),
+        _p("eap", "int", 1, "1 = write the stage's .eap: a placed spike names its unit and its partner at the lag (0 = no .eap, no .spkc)"),
+        _p("spkc", "int", 1, "1 = with the .eap, write the stage's .spkc: the placed spikes with the partner taken off")]),
     "fiber-pursue": dict(input=True, tags=["in", "out"], params=[  # the spikes the detector missed; not in `all`
         _p("chunk-min", "float", 30.0, "time chunks, min: a template is a chunk's median (0 = the whole recording)"),
         _p("chunk-overlap-min", "float", 10.0, "minutes two neighboring chunks share"),
