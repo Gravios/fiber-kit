@@ -2988,12 +2988,23 @@ unit. A round-2 spike on the same sample as a round-1 spike of the same
 cluster is dropped, and the ISIs below `--refractory-ms` that the merge makes across the rounds are
 reported per unit.
 
-Round 1's rows in a reserved cluster stay there. When round 2 detected such a spike again, the merged
-sort holds both rows: round 1's in the reserved cluster and round 2's in the cluster round 2 gave it.
-The log gives how many were detected again (a round-2 spike within 3 samples) and how many of those
-are in a unit. Until 0.186.0 a reserved cluster of round 1 counted as a unit and as round 1's highest
-id, so the residue cluster and the new clusters were numbered from 16777216 on. Klusters passes ids
-through a float32 in places, which does not tell 16777216 from 16777217.
+A spike of a reserved cluster of round 1 that round 2 detected again is in the merged sort once
+(0.186.2). The strip left it in the recording, so it has a row in each round. Round 1's row takes the
+cluster round 2 gave the spike, and round 2's row is left out: round 1's rows are the group's rows, so
+the time and the waveform stay round 1's.
+
+- Round 2's spike is the same one when it lies within 3 samples of round 1's row and no round-1 row
+  of another cluster is nearer. Of two reserved rows that claim one round-2 spike, the nearer has it.
+- A row stays in its reserved cluster when round 2 left the spike in a reserved cluster too, or in the
+  residue cluster. Round 2's row is left out in those cases as well.
+- The log gives how many were detected again, how many rows took a cluster and how many stay reserved.
+- Round 2's own files are not changed. The round-2 strip reads them (`cluStage: r1`), so it subtracts
+  the spike with the cluster round 2 gave it. A spike round 2 left in a reserved cluster, in 0 or in 1
+  is not subtracted and stays in the recording.
+
+Until 0.186.0 a reserved cluster of round 1 counted as a unit and as round 1's highest id, so the
+residue cluster and the new clusters were numbered from 16777216 on. Klusters passes ids through a
+float32 in places, which does not tell 16777216 from 16777217.
 
 Synthetic check (test_rounds): round 2's spikes of round-1 units went to their unit 96 % (template) and
 98-99 % (cnn) of the time, none to another unit. Spikes of a cell round 1 never had, residues of the

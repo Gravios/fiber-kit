@@ -49,8 +49,10 @@ so the curator does not sort the old units a second time.
   gets a new id above round 1's units and below the reserved block, so a
   cluster Klusters made in round 2 never lands on a round-1 unit.  The spikes of round 1's reserved
   clusters are left in the recording by the strip (neurosuite-3 ndm_stripdat), so round 2 detects them
-  again: the merge keeps round 1's rows in their reserved cluster beside round 2's and says how many
-  were found again.  A round-2 spike on the same sample
+  again (a round-2 spike within 3 samples, and no other round-1 row nearer): such a spike is in the
+  merged sort once -- round 1's row takes the cluster round 2 gave it and round 2's row is left out
+  (a row round 2 left in a reserved cluster or in the residues stays where it is).  Round 2's own files
+  keep the row, so the round-2 strip, which reads them, subtracts the spike.  A round-2 spike on the same sample
   as a round-1 spike of the same cluster is dropped, and so are the spikes still in the residue cluster
   (round 1 holds those spikes already; --keep-residues on merges them as a cluster).  Round 2 as curated
   is --in, else the one recorded in the .lineage, else the assign stage (--assign-tag) when it exists,
@@ -174,15 +176,24 @@ def _nearest(ts, t):
 
 def found_again(res1, clu1, res2, tol=SAME_SPIKE):
     """Round 1's rows in a reserved cluster that round 2 detected again: (rows of round 1, the round-2 row
-    of each).  The strip leaves a reserved cluster's spikes in the recording (neurosuite-3 ndm_stripdat), so
-    the next round finds them; the merge keeps both rows."""
+    of each), one to one.  The strip leaves a reserved cluster's spikes in the recording (neurosuite-3
+    ndm_stripdat), so the next round finds them.  A round-2 spike is such a row's when it lies within tol
+    samples of it and no round-1 row of another cluster is nearer (that one may be a residue of the
+    nearer spike); of two rows that claim one round-2 spike the nearer has it."""
     res1, res2 = np.asarray(res1, np.int64), np.asarray(res2, np.int64)
     rows = np.flatnonzero(fch.is_reserved(np.asarray(clu1, np.int64)))
     if not len(rows) or not len(res2):
         return rows[:0], rows[:0]
     o2 = np.argsort(res2, kind="stable")
     j, d = _nearest(res2[o2], res1[rows])
-    return rows[d <= tol], o2[j[d <= tol]]
+    rows, j, d = rows[d <= tol], o2[j[d <= tol]], d[d <= tol]
+    if len(rows):
+        _, dn = _nearest(np.sort(res1), res2[j])            # the nearest round-1 row of any cluster
+        rows, j, d = rows[d <= dn], j[d <= dn], d[d <= dn]
+    order = np.lexsort((rows, d))                           # nearest first, then by row
+    _, first = np.unique(j[order], return_index=True)
+    keep = np.sort(order[first])
+    return rows[keep], j[keep]
 
 
 # ─────────────────────────────── names ───────────────────────────────
@@ -750,18 +761,28 @@ def read_manifest_header(path):
 
 # ─────────────────────────────── merge ───────────────────────────────
 
-def merge(res1, clu1, res2, clu2, units, *, top, drop=()):
+def merge(res1, clu1, res2, clu2, units, *, top, drop=(), same_spike=SAME_SPIKE, stats=None):
     """One sort of both rounds.  A round-2 cluster in `units` (the round-1 units the assign stage could give
     spikes to) that is a round-1 cluster keeps its id, 0, 1 and the reserved ids (fiber_chunks: spikes not
     sorted) keep theirs, every other round-2 cluster gets a new id from top + 1 on, below the reserved
     block.  A round-2 spike on the same sample as a round-1 spike of the same
     cluster is dropped, and so is every round-2 spike of a cluster in `drop` (the residue cluster: what
-    the subtraction left of spikes round 1 already holds).  Round 1's rows keep their order; round 2's go
-    among them by time.  Returns
+    the subtraction left of spikes round 1 already holds).
+
+    A row of a reserved cluster of round 1 that round 2 detected again (found_again, within same_spike
+    samples; None: not looked for) is one spike with a row in each round.  Round 1's row takes the cluster
+    round 2 gave the spike -- unless that is a reserved one or in `drop`: then it stays where it is -- and
+    round 2's row is left out, so the spike is in the sort once, in round 1's row (the group's rows are
+    round 1's).  `stats`, a dict, gets `again` (such rows), `moved` (those that took a cluster) and
+    `in_unit` (those whose new cluster is neither 0 nor 1).
+
+    Round 1's rows keep their order; round 2's go among them by time.  Returns
     (order: rows into concat(round 1, round 2), labels, round (1/2) per output row, {round-2 cluster:
-    id}, dropped)."""
+    id}, dropped: the round-2 spikes on a round-1 spike of the same cluster and those of `drop`)."""
     clu1 = np.asarray(clu1, np.int64)
     clu2 = np.asarray(clu2, np.int64)
+    if stats is not None:
+        stats.update(again=0, moved=0, in_unit=0)
     have1 = set(np.unique(clu1).tolist())
     mp, nxt = {}, top + 1
     for c in np.unique(clu2).tolist():
@@ -779,6 +800,15 @@ def merge(res1, clu1, res2, clu2, units, *, top, drop=()):
     # a round-2 spike on the same sample as a round-1 spike of the same cluster: dropped
     key = lambda tt, ll: tt * (int(max(lab.max(initial=0), 0)) + 1) + ll   # noqa: E731  (time, cluster) as one number
     dup2 = np.isin(key(res2, lab[n1:]), key(res1, clu1)) | np.isin(clu2, list(drop))
+    n_dup = int(dup2.sum())
+    if same_spike is not None:                          # round 1's reserved rows that round 2 found again
+        r1rows, r2rows = found_again(res1, clu1, res2, tol=same_spike)
+        take = ~np.isin(clu2[r2rows], list(drop)) & ~fch.is_reserved(lab[n1 + r2rows])
+        lab[r1rows[take]] = lab[n1 + r2rows[take]]
+        dup2[r2rows] = True
+        if stats is not None:
+            new = lab[r1rows[take]]
+            stats.update(again=len(r1rows), moved=int(take.sum()), in_unit=int(((new != 0) & (new != 1)).sum()))
     # round 1's rows keep their order (a realign leaves a few out of time order, and an added-rows
     # stage needs the group's rows as they are); round 2's go among them by time
     o2 = np.flatnonzero(~dup2)
@@ -787,7 +817,7 @@ def merge(res1, clu1, res2, clu2, units, *, top, drop=()):
     slot = np.r_[np.arange(n1, dtype=np.float64), np.searchsorted(env, res2[o2], side="right") - 0.5]
     rows = np.r_[np.arange(n1), n1 + o2]
     o = rows[np.argsort(slot, kind="stable")]
-    return o, lab[o], rnd[o], mp, int(dup2.sum())
+    return o, lab[o], rnd[o], mp, n_dup
 
 
 def merged_fet(fet1, spk1, spk2, basis, res2, n_check=300):
@@ -979,7 +1009,8 @@ def main(argv=None):
         units, R = set(), -1
     n_res = int((clu2 == R).sum()) if R >= 0 else 0
     drop = () if a.keep_residues or not n_res else (R,)
-    o, lab, rd, mp, ndup = merge(res1, clu1, res2, clu2, units, top=top, drop=drop)
+    st = {}
+    o, lab, rd, mp, ndup = merge(res1, clu1, res2, clu2, units, top=top, drop=drop, stats=st)
     t = np.r_[res1, res2][o]
     if n_res:
         log(f"[rounds] the residue cluster {R} holds {n_res:,} round-2 spikes (what the subtraction left of spikes "
@@ -1038,14 +1069,12 @@ def main(argv=None):
         f"the same cluster dropped) | round 2: {os.path.basename(r2_path)}; {len(kept_ids)} clusters joined their "
         f"round-1 unit, {len(new_ids)} new from {top + 1} on")
     if rsv1.any():
-        r1rows, r2rows = found_again(res1, clu1, res2)
-        lab2 = np.array([mp[int(c)] for c in clu2[r2rows]], np.int64)
-        in_unit = np.isin(lab2, units_of(lab)) & ~np.isin(clu2[r2rows], list(drop))
-        log(f"[rounds] round 1's reserved clusters hold {int(rsv1.sum()):,} spikes of no unit ("
+        log(f"[rounds] round 1's reserved clusters held {int(rsv1.sum()):,} spikes of no unit ("
             + ", ".join(f"{int(c)}: {int((clu1 == c).sum()):,}" for c in np.unique(clu1[rsv1]))
-            + f"): {len(r1rows):,} have a round-2 spike within {SAME_SPIKE} samples (detected again), "
-              f"{int(in_unit.sum()):,} of those in a unit of the merged sort; their round-1 rows stay in the "
-              "reserved cluster")
+            + f"): round 2 detected {st['again']:,} of them again (a round-2 spike within {SAME_SPIKE} samples).  "
+              f"{st['moved']:,} of those rows take the cluster round 2 gave the spike ({st['in_unit']:,} a unit's) "
+              f"and round 2's {st['again']:,} rows are left out; {int(fch.is_reserved(lab[rd == 1]).sum()):,} of "
+              "round 1's rows stay in a reserved cluster")
     if isi:
         log(f"[rounds] ISIs below {a.refractory_ms:g} ms across the rounds: "
             + ", ".join(f"{c} ({k})" for c, k in sorted(isi.items(), key=lambda kv: -kv[1])[:12]))

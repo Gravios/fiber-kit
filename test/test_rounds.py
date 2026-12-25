@@ -15,10 +15,12 @@ command, both --do assign and --do merge, on files.
 
 Reserved clusters (fiber_chunks: the spikes a sort did not sort, 16777116-16777215) in round 1 are not
 units (reserved_checks): no round-2 spike is given to one, new ids are counted from round 1's highest
-unit and stay below the block, and the merge keeps the reserved ids and says how many of round 1's
-reserved spikes round 2 detected again.  NEGATIVE CONTROLS: the same spikes under an ordinary id are a
-unit; the reserved cluster passed as a unit (the rule before) takes the spikes of a cell round 1 never
-separated.
+unit and stay below the block, and the merge keeps the reserved ids.  A spike of round 1's reserved
+cluster that round 2 detected again is in the merged sort once: round 1's row takes the cluster round 2
+gave it and round 2's row is left out.  NEGATIVE CONTROLS: the same spikes under an ordinary id are a
+unit and keep both rows; the reserved cluster passed as a unit (the rule before) takes the spikes of a
+cell round 1 never separated; a round-2 spike 4 samples away, or nearer to another round-1 row, is not
+the same spike; a spike round 2 left unsorted or in the residues does not move round 1's row.
 """
 import os
 import subprocess
@@ -124,14 +126,39 @@ def reserved_checks(check, fil1, fil2, res1, clu1, res2, truth2):
 
     m1 = np.array([100, 300, 500, 700], np.int64); k1 = np.array([A, RSV, B, RSV], np.int64)
     m2 = np.array([300, 200, 700, 600], np.int64); k2 = np.array([RSV, A, 9, RSV], np.int64)
-    o, labm, rd, mp, nd = fr.merge(m1, k1, m2, k2, units={A, B}, top=fr.top_id(k1))
     new = max(A, B) + 1
+    top1 = fr.top_id(k1)
+    st = {}
+    o, labm, rd, mp, nd = fr.merge(m1, k1, m2, k2, units={A, B}, top=top1, stats=st)
     check("merge: a round-2 reserved cluster keeps its id; a new cluster is numbered from round 1's highest unit "
-          "on; a round-2 spike on a round-1 spike of the same reserved cluster is dropped, one of another "
-          "cluster kept beside it",
-          np.r_[m1, m2][o].tolist() == [100, 200, 300, 500, 600, 700, 700] and labm.tolist() == [A, A, RSV, B, RSV, RSV, new]
-          and rd.tolist() == [1, 2, 1, 1, 2, 1, 2] and nd == 1 and mp == {RSV: RSV, A: A, 9: new},
-          f"{labm.tolist()} {mp}")
+          "on.  Round 1's reserved row that round 2 detected again and sorted (700 -> cluster 9) takes that "
+          "cluster and round 2's row is left out; the one round 2 left reserved (300) stays, once",
+          np.r_[m1, m2][o].tolist() == [100, 200, 300, 500, 600, 700] and labm.tolist() == [A, A, RSV, B, RSV, new]
+          and rd.tolist() == [1, 2, 1, 1, 2, 1] and nd == 1 and mp == {RSV: RSV, A: A, 9: new}
+          and st == dict(again=2, moved=1, in_unit=1), f"{labm.tolist()} {mp} {st}")
+    o, lab0, rd0, _, _ = fr.merge(m1, k1, m2, k2, units={A, B}, top=top1, same_spike=None)
+    check("NEGATIVE CONTROL: merge without the rule (same_spike=None): the spike at 700 is in the sort twice, "
+          "round 1's row reserved and round 2's in its cluster",
+          np.r_[m1, m2][o].tolist() == [100, 200, 300, 500, 600, 700, 700] and lab0.tolist() == [A, A, RSV, B, RSV, RSV, new]
+          and rd0.tolist() == [1, 2, 1, 1, 2, 1, 2], f"{lab0.tolist()}")
+    one = lambda t, c, **kw: fr.merge(m1, k1, np.array([t], np.int64), np.array([c], np.int64), units={A, B},  # noqa: E731
+                                      top=top1, **kw)
+    o, lab4, rd4, _, _ = one(704, 9)
+    check("NEGATIVE CONTROL: a round-2 spike 4 samples from the reserved row is another spike: both rows stay",
+          np.r_[m1, [704]][o].tolist() == [100, 300, 500, 700, 704] and lab4.tolist() == [A, RSV, B, RSV, new])
+    st = {}
+    o, labr, _, _, ndr = one(701, 9, drop=(9,), stats=st)
+    check("NEGATIVE CONTROL: found again but in the residue cluster (dropped): round 1's row stays reserved",
+          labr.tolist() == [A, RSV, B, RSV] and ndr == 1 and st == dict(again=1, moved=0, in_unit=0), f"{labr.tolist()} {st}")
+    st = {}
+    o, labu, rdu, _, _ = one(699, 1, stats=st)
+    check("found again and in round 2's cluster 1 (MUA): round 1's row takes 1, counted as moved, not as a unit's",
+          labu.tolist() == [A, RSV, B, 1] and rdu.tolist() == [1, 1, 1, 1] and st == dict(again=1, moved=1, in_unit=0),
+          f"{labu.tolist()} {st}")
+    k77 = np.where(k1 == RSV, 77, k1)
+    o, labp, _, _, _ = fr.merge(m1, k77, np.array([700], np.int64), np.array([9], np.int64), units={A, B}, top=77)
+    check("NEGATIVE CONTROL: the same rows under an ordinary id (77) keep it, and round 2's row stays beside",
+          np.r_[m1, [700]][o].tolist() == [100, 300, 500, 700, 700] and labp.tolist() == [A, 77, B, 77, 78], f"{labp.tolist()}")
     _, lab77, _, mp77, _ = fr.merge(m1, np.where(k1 == RSV, 77, k1), m2, np.where(k2 == RSV, 77, k2), units={A, B}, top=77)
     check("NEGATIVE CONTROL: merge: the same round-2 cluster under an ordinary id (77) gets a new id (9 -> 78, 77 -> 79)",
           mp77 == {A: A, 9: 78, 77: 79} and lab77.tolist().count(79) == 2 and lab77.tolist().count(77) == 2,
@@ -141,6 +168,15 @@ def reserved_checks(check, fil1, fil2, res1, clu1, res2, truth2):
     r1rows, r2rows = fr.found_again(m1, k1, np.array([301, 200, 704, 600], np.int64))
     check("found_again: round 1's reserved rows with a round-2 spike within 3 samples (300 ~ 301; not 700 ~ 704)",
           r1rows.tolist() == [1] and r2rows.tolist() == [0])
+    fa = lambda t1, c1, t2: tuple(x.tolist() for x in fr.found_again(np.array(t1, np.int64), np.array(c1, np.int64),  # noqa: E731
+                                                                      np.array(t2, np.int64)))
+    check("found_again is one to one: of two reserved rows that claim one round-2 spike the nearer has it "
+          "(the earlier row at a tie)", fa([700, 705], [RSV, RSV], [703]) == ([1], [0])
+          and fa([700, 704], [RSV, RSV], [702]) == ([0], [0]))
+    check("a round-2 spike nearer to a round-1 row of another cluster is not the reserved row's "
+          "(it may be that spike's residue)", fa([700, 703], [RSV, A], [702]) == ([], []))
+    check("NEGATIVE CONTROL: with the other row farther than the reserved one it is",
+          fa([700, 705], [RSV, A], [702]) == ([0], [0]))
     check("NEGATIVE CONTROL: found_again without a reserved cluster in round 1, or without round-2 spikes: none",
           len(fr.found_again(m1, np.where(k1 == RSV, 77, k1), m2)[0]) == 0
           and len(fr.found_again(m1, k1, np.zeros(0, np.int64))[0]) == 0)
@@ -209,20 +245,37 @@ def reserved_checks(check, fil1, fil2, res1, clu1, res2, truth2):
         r = run("--do", "merge", "--r1-stage", "curated")
         if r.returncode:
             print(r.stderr[-3000:])
+        tm = nio.read_res_file(f"{b1}.res.1.rounds")
         _, km = nio.read_clu_file(f"{b1}.clu.stderiv.1.rounds")
         _, rnd = nio.read_clu_file(f"{b1}.rnd.stderiv.1.rounds")
-        n_unit = int((got[again] != top + 1).sum())           # not in the residue cluster, which the merge leaves out
-        said = (f"hold {len(again):,} spikes of no unit ({RSV}: {len(again):,}): {len(again):,} have a round-2 spike "
-                f"within 3 samples (detected again), {n_unit:,} of those in a unit of the merged sort")
-        check("--do merge: round 2's new cluster is top + 2, the only other id is the reserved one, which holds round "
-              "1's rows only; the log "
-              f"says how many of them round 2 detected again ({len(again)}, {n_unit} in a unit)",
-              r.returncode == 0 and sorted(set(km.tolist())) == units + [top + 2, RSV]     # top + 1: the residues, left out
-              and int((km == RSV).sum()) == len(again) and np.all(rnd[km == RSV] == 1) and said in r.stderr,
-              r.stderr[-1200:])
+        sm = nio.open_spk_file(f"{b1}.spk.standard.1.rounds", NSAMP, C)
+        n_res = int((got == top + 1).sum())                   # the residue cluster, which the merge leaves out
+        n_a = len(again)
+        moved = int((got[again] != top + 1).sum())            # a left-in spike in the residues does not move its row
+        rows = np.flatnonzero(np.isin(tm, res2[again]))       # the merged rows at those spikes' times
+        t_of = {int(t): int(c) for t, c in zip(res2[again], got[again])}
+        want = np.array([t_of[int(t)] for t in tm[rows]])
+        want = np.where(want == top + 1, RSV, want)
+        said = (f"held {n_a:,} spikes of no unit ({RSV}: {n_a:,}): round 2 detected {n_a:,} of them again (a round-2 "
+                f"spike within 3 samples).  {moved:,} of those rows take the cluster round 2 gave the spike "
+                f"({moved:,} a unit's) and round 2's {n_a:,} rows are left out; {n_a - moved:,} of round 1's rows "
+                "stay in a reserved cluster")
+        check(f"--do merge: each of the {n_a} spikes round 1 held unsorted and round 2 detected again is in the sort "
+              f"once, in round 1's row, with the cluster round 2 gave it ({moved} moved); the log says so",
+              r.returncode == 0 and len(tm) == len(r1a) + len(res2) - n_res - n_a and len(rows) == n_a
+              and np.all(rnd[rows] == 1) and np.array_equal(km[rows], want)
+              and int((km == RSV).sum()) == n_a - moved and said in r.stderr, r.stderr[-1500:])
+        check("... round 1's rows are as they were (time and waveform), in their order",
+              np.array_equal(tm[rnd == 1], r1a) and np.array_equal(np.asarray(sm)[rnd == 1], s1a.astype(np.int16)))
         r7 = run("--do", "merge", "--r1-stage", "plain", "--assign-tag", "r77", "--out", "m77")
-        check("NEGATIVE CONTROL: the same rows under an ordinary id: the merge has no such line",
-              r7.returncode == 0 and "reserved clusters hold" not in r7.stderr, r7.stderr[-800:])
+        t77 = nio.read_res_file(f"{b1}.res.1.m77")
+        _, g77 = nio.read_clu_file(f"{b2}.clu.stderiv.1.r77")
+        twice = int(np.isin(t77, res2[again]).sum())
+        check("NEGATIVE CONTROL: the same rows under an ordinary id: both rows stay (each such spike twice, less "
+              "those in the residues), and the merge has no line on reserved clusters",
+              r7.returncode == 0 and "reserved clusters held" not in r7.stderr
+              and twice == 2 * n_a - int((g77[again] == 78).sum()) and len(t77) == len(r1a) + len(res2) - int((g77 == 78).sum()),
+              r7.stderr[-800:])
 
 
 def main():

@@ -4,6 +4,38 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.186.2] — fiber-rounds merge: a spike round 1 left unsorted and round 2 detected again is there once
+
+### Changed
+- `fiber-rounds --do merge`: a spike of a reserved cluster of round 1 that round 2 detected again was in the merged
+  sort twice, round 1's row in the reserved cluster and round 2's row in the cluster round 2 gave it (neurosuite-3's
+  `ndm_stripdat` leaves such spikes in the recording, so the next round finds them).  Now round 1's row takes round 2's
+  cluster and round 2's row is left out.  Round 1's rows stay the group's rows: the time and the waveform are round 1's.
+- The same spike: a round-2 spike within 3 samples of round 1's row, with no round-1 row of another cluster nearer;
+  `found_again` is one to one.  A row stays in its reserved cluster when round 2 left the spike in a reserved cluster
+  or in the residue cluster; round 2's row is left out there too.
+- The merge's log gives the spikes detected again, the rows that took a cluster and the rows that stay reserved.
+  `fiber_rounds.merge` takes `same_spike` (samples; `None` keeps both rows, the rule of 0.186.1) and `stats`.
+- Round 2's own files are not changed (checked byte for byte), so the round-2 strip, which reads them, still has the
+  row and subtracts the spike with the cluster round 2 gave it.
+
+### Measured
+- The synthetic session of test_rounds, with 724 spikes of the three units also rows of round 1's reserved cluster:
+  the merged sort had 18,952 rows with 724 in cluster 16777215; it has 18,228 and no such cluster, the units' counts
+  are the same (5,068, 5,067, 5,088; 3,005 new).
+- Round 2's strip on that session (`process_subtractspikes` of neurosuite-3 ns-0484, model mode, the default set):
+  the 686 of them given to their unit go from an RMS of 79.6 to 18.4 in their windows (16.6 away from spikes), as
+  the units' other round-2 spikes do (80.6 -> 18.4).  NEGATIVE CONTROL: left in round 2's reserved cluster they are
+  not touched (80.1 -> 80.1).  A unit's template there is built from its round-2 rows alone; a unit with 4 rows has
+  its stored windows subtracted.
+
+### Tests
+- test_rounds.py, `reserved_checks` (27 checks, 18 before): the row takes round 2's cluster and round 2's row is left
+  out, in `merge` and in `--do merge` on files (each of the 724 spikes once, in round 1's row; round 1's rows as they
+  were).  NEGATIVE CONTROLS: `same_spike=None` keeps both rows; a round-2 spike 4 samples away, or nearer to a round-1
+  row of another cluster, is another spike; a spike in the residue cluster does not move the row; the same rows under
+  an ordinary id keep both rows.
+
 ## [0.186.1] — fiber-rounds: round 1's reserved clusters are not units
 
 ### Fixed
