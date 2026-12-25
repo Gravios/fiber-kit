@@ -3000,7 +3000,9 @@ the time and the waveform stay round 1's.
 - The log gives how many were detected again, how many rows took a cluster and how many stay reserved.
 - Round 2's own files are not changed. The round-2 strip reads them (`cluStage: r1`), so it subtracts
   the spike with the cluster round 2 gave it. A spike round 2 left in a reserved cluster, in 0 or in 1
-  is not subtracted and stays in the recording.
+  has no unit's template. In the last round neurosuite-3's `ndm_stripdat` takes it out with its stored
+  window (`stripRest: windows`, set in the two-round pipeline files); without that setting it stays in
+  the recording.
 
 Until 0.186.0 a reserved cluster of round 1 counted as a unit and as round 1's highest id, so the
 residue cluster and the new clusters were numbered from 16777216 on. Klusters passes ids through a

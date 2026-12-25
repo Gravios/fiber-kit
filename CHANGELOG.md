@@ -4,6 +4,14 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.186.3] — docs: the last round's strip takes the unsorted spikes out
+
+### Docs
+- `docs/stages.md` (`fiber-rounds`): a spike that round 2 leaves in a reserved cluster, in 0 or in 1 is taken out of
+  the recording by the last round's strip with its stored window (neurosuite-3 `ndm_stripdat`, `stripRest: windows`,
+  set in the two-round pipeline files).  The text said it stays in the recording, which holds only without that
+  setting.
+
 ## [0.186.2] — fiber-rounds merge: a spike round 1 left unsorted and round 2 detected again is there once
 
 ### Changed
