@@ -2933,12 +2933,17 @@ spikes are judged.
     better-fitting round-2 spike given to k, is a residue;
   - a unit is given at most max(`--cap-min`, `--cap-ratio` × its round-1 spikes); beyond that, the
     worst-fitting stay new.
+- **Reserved clusters** of round 1 (16777116 to 16777215, see
+  [Chunk runs](pipeline.md#chunk-runs)) are not units. They hold the spikes round 1 did not sort: a
+  chunk left out, or the collided spikes that fit no unit (16777215). Such a cluster is a mixture, so
+  it gives no examples and gets no round-2 spike. `ndm_stripdat` leaves its spikes in the recording,
+  so round 2 detects them again, and each is judged like any other round-2 spike.
 
 It writes `<r2>.clu.<method>.<g>.r1` (`--out`):
 - given spikes in their unit's cluster, with the same id as in round 1;
-- residues in one cluster R = top + 1 (top is round 1's highest id);
+- residues in one cluster R = top + 1 (top is round 1's highest id below the reserved block);
 - the rest in their round-2 cluster (`--in` or `FK_ROUNDS_IN`, else the base `.clu` if there is one;
-  0 and 1 as they are, others from top + 2), or all in top + 2.
+  0, 1 and the reserved ids as they are, others from top + 2), or all in top + 2.
 
 The manifest `<r2>.rounds.<method>.<g>.r1.tsv` has a row per spike (kind: one, collision, residue,
 refractory, capped, unexplained; unit, dt, p, residual, bound). Its header names the round-1 file, the
@@ -2977,10 +2982,18 @@ realign, nudge and re-extract cut a moved row from there. Records the rounds' ow
 the log says so; without round 2's `.fil` the log says how to make it (`ndm_lineage refil`).
 
 A round-2 cluster keeps its id only when it is a round-1 unit the assign manifest could give spikes
-to. Every other round-2 cluster gets a new id above round 1's, so a cluster Klusters made in round 2
-never lands on a round-1 unit. A round-2 spike on the same sample as a round-1 spike of the same
+to; 0, 1 and the reserved clusters keep theirs. Every other round-2 cluster gets a new id above round
+1's units and below the reserved block, so a cluster Klusters made in round 2 never lands on a round-1
+unit. A round-2 spike on the same sample as a round-1 spike of the same
 cluster is dropped, and the ISIs below `--refractory-ms` that the merge makes across the rounds are
 reported per unit.
+
+Round 1's rows in a reserved cluster stay there. When round 2 detected such a spike again, the merged
+sort holds both rows: round 1's in the reserved cluster and round 2's in the cluster round 2 gave it.
+The log gives how many were detected again (a round-2 spike within 3 samples) and how many of those
+are in a unit. Until 0.186.0 a reserved cluster of round 1 counted as a unit and as round 1's highest
+id, so the residue cluster and the new clusters were numbered from 16777216 on. Klusters passes ids
+through a float32 in places, which does not tell 16777216 from 16777217.
 
 Synthetic check (test_rounds): round 2's spikes of round-1 units went to their unit 96 % (template) and
 98-99 % (cnn) of the time, none to another unit. Spikes of a cell round 1 never had, residues of the

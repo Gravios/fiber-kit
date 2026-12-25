@@ -12,7 +12,9 @@ separated.  This stage answers, for each round-2 spike, "is this one of the unit
 so the curator does not sort the old units a second time.
 
 --do assign  (on the round-2 base, before round 2 is curated)
-  units      every curated unit of round 1 (not 0 or 1) with --min-n spikes in a block; round 1's
+  units      every curated unit of round 1 with --min-n spikes in a block: not 0, not 1 and not a reserved
+             cluster (fiber_chunks, 16777116-16777215: the spikes round 1 did not sort -- a chunk left out,
+             the collided spikes that fit no unit -- a mixture no spike is given to); round 1's
              base (--r1-base) is the round-2 base less its last code (rat01-es1 -> rat01-e) and its
              curated .clu the one recorded in the session's .lineage (below), else the newest one of the
              method and group that labels its .res (--r1-stage)
@@ -31,8 +33,9 @@ so the curator does not sort the old units a second time.
              beyond that stay new
   .clu       on the round-2 base, stage --out (default r1): a spike given to unit k is in cluster k (the
              same id as in round 1); residues (shadows of a subtracted spike, refractory conflicts) in
-             one cluster R = top + 1 (top: round 1's highest id); the rest keep their round-2 cluster
-             (--in; 0 and 1 as they are, others renumbered from top + 2), or all in top + 2 without one
+             one cluster R = top + 1 (top: round 1's highest id below the reserved block); the rest keep
+             their round-2 cluster (--in; 0, 1 and the reserved ids as they are, others renumbered from
+             top + 2), or all in top + 2 without one
   manifest   <r2>.rounds.<method>.<g>.<out>.tsv: a row per round-2 spike (kind, unit, dt, p, residual,
              bound), with the round-1 file and the units it could be given to in its header
 
@@ -42,8 +45,12 @@ so the curator does not sort the old units a second time.
   the raw .spk), .rnd (the round of each spike, in .clu format) and the .fet: round 1's rows as they
   are, round 2's projected through round 1's PCA basis (+ the peaks and the time, as round 1's .fet
   has them) -- only when round 1's own waveforms, projected the same way, give round 1's .fet.  A round-2 cluster keeps its id when it is a round-1 unit the assign
-  manifest could give spikes to; every other round-2 cluster gets a new id above round 1's, so a
-  cluster Klusters made in round 2 never lands on a round-1 unit.  A round-2 spike on the same sample
+  manifest could give spikes to; 0, 1 and the reserved clusters keep theirs; every other round-2 cluster
+  gets a new id above round 1's units and below the reserved block, so a
+  cluster Klusters made in round 2 never lands on a round-1 unit.  The spikes of round 1's reserved
+  clusters are left in the recording by the strip (neurosuite-3 ndm_stripdat), so round 2 detects them
+  again: the merge keeps round 1's rows in their reserved cluster beside round 2's and says how many
+  were found again.  A round-2 spike on the same sample
   as a round-1 spike of the same cluster is dropped, and so are the spikes still in the residue cluster
   (round 1 holds those spikes already; --keep-residues on merges them as a cluster).  Round 2 as curated
   is --in, else the one recorded in the .lineage, else the assign stage (--assign-tag) when it exists,
@@ -81,12 +88,14 @@ import numpy as np
 
 try:
     from . import config as cfgmod
+    from . import fiber_chunks as fch
     from . import fiber_cnn as fc
     from . import fiber_deconv as fd
     from . import neuro_io as nio
     from . import session_yaml as sy
 except ImportError:
     import config as cfgmod
+    import fiber_chunks as fch
     import fiber_cnn as fc
     import fiber_deconv as fd
     import neuro_io as nio
@@ -99,6 +108,7 @@ KIND_NAMES = {NONE: "none", ONE: "one", COLLISION: "collision", RESIDUE: "residu
 GIVEN = (ONE, COLLISION)                  # kinds that put a spike in a round-1 unit
 MANIFEST_COLS = ("row", "res", "kind", "unit", "dt", "p", "resid", "bound", "block", "r2_clu", "out_clu")
 CODES = re.compile(r"^(?:[ecaw]|s\d+)+$")
+SAME_SPIKE = 3                            # samples: a round-2 detection this close to a round-1 row is that spike
 
 _KNOBS = {
     "FK_ROUNDS_DO": ("do", str, "assign", "assign (before round 2 is curated) | merge (after)"),
@@ -125,6 +135,54 @@ _KNOBS = {
                                               "when ndm_lineage is found, else say how; on = it must; off = no"),
     "FK_ROUNDS_SEED": ("seed", int, 0, "random seed"),
 }
+
+
+# ─────────────────────────────── ids ───────────────────────────────
+
+def units_of(clu):
+    """The clusters of a sort that stand for a unit: not 0 (artifact), not 1 (MUA) and not a reserved id
+    (fiber_chunks: the spikes a sort did not sort -- a chunk left out, the collided spikes that fit no
+    unit).  A reserved cluster is a mixture: no round-2 spike is given to it."""
+    ids = np.unique(np.asarray(clu, np.int64))
+    return [int(c) for c in ids[(ids != 0) & (ids != 1) & ~fch.is_reserved(ids)]]
+
+
+def top_id(clu):
+    """Round 1's highest id below the reserved block, at least 1: the new ids are counted on from it."""
+    clu = np.asarray(clu, np.int64)
+    ids = clu[~fch.is_reserved(clu)]
+    top = max(int(ids.max()) if ids.size else 1, 1)
+    _below_block(top, "round 1's highest cluster id")
+    return top
+
+
+def _below_block(last, what):
+    """New ids stay below the reserved block (fiber_chunks; Klusters keeps ids exact only up to 2**24)."""
+    if last >= fch.RESERVED_LO:
+        raise SystemExit(f"fiber-rounds: {what} ({last}) is not below the reserved block "
+                         f"{fch.RESERVED_LO}..{fch.RESERVED_HI}: renumber round 1's clusters (Klusters: Renumber "
+                         "clusters, R) and run again")
+
+
+def _nearest(ts, t):
+    """For each time of t: (the row of the nearest of ts (sorted, not empty), its distance in samples)."""
+    j = np.searchsorted(ts, t)
+    a, b = np.clip(j - 1, 0, len(ts) - 1), np.clip(j, 0, len(ts) - 1)
+    da, db = np.abs(t - ts[a]), np.abs(ts[b] - t)
+    return np.where(da <= db, a, b), np.minimum(da, db)
+
+
+def found_again(res1, clu1, res2, tol=SAME_SPIKE):
+    """Round 1's rows in a reserved cluster that round 2 detected again: (rows of round 1, the round-2 row
+    of each).  The strip leaves a reserved cluster's spikes in the recording (neurosuite-3 ndm_stripdat), so
+    the next round finds them; the merge keeps both rows."""
+    res1, res2 = np.asarray(res1, np.int64), np.asarray(res2, np.int64)
+    rows = np.flatnonzero(fch.is_reserved(np.asarray(clu1, np.int64)))
+    if not len(rows) or not len(res2):
+        return rows[:0], rows[:0]
+    o2 = np.argsort(res2, kind="stable")
+    j, d = _nearest(res2[o2], res1[rows])
+    return rows[d <= tol], o2[j[d <= tol]]
 
 
 # ─────────────────────────────── names ───────────────────────────────
@@ -644,18 +702,21 @@ def guard(u, res1, clu1, res2, sr, *, refractory_ms=1.0, cap_ratio=0.5, cap_min=
 
 def relabel(u, clu2, top):
     """The round-2 .clu: given spikes -> their unit, residues -> top + 1, the rest keep their round-2
-    cluster (0 and 1 as they are, others from top + 2 on) or, without one, top + 2.  Returns
-    (labels, residue id, {round-2 cluster: new id})."""
+    cluster (0, 1 and the reserved ids as they are, others from top + 2 on) or, without one, top + 2.
+    Returns (labels, residue id, {round-2 cluster: new id})."""
     n = len(u["kind"])
     R = top + 1
     if clu2 is None:
+        _below_block(top + 2, "the id of round 2's spikes")
         out = np.full(n, top + 2, np.int64)
         mp = {}
     else:
         clu2 = np.asarray(clu2, np.int64)
-        mp = {int(c): (int(c) if c in (0, 1) else top + 2 + i)
-              for i, c in enumerate(c for c in np.unique(clu2) if c not in (0, 1))}
-        mp.update({c: c for c in (0, 1) if (clu2 == c).any()})
+        ids = np.unique(clu2)
+        asis = (ids == 0) | (ids == 1) | fch.is_reserved(ids)      # not units: as they are
+        mp = {int(c): top + 2 + i for i, c in enumerate(ids[~asis])}
+        _below_block(top + 1 + len(mp), "the highest new cluster id")
+        mp.update({int(c): int(c) for c in ids[asis]})
         out = np.array([mp[int(c)] for c in clu2], np.int64)
     g = np.isin(u["kind"], GIVEN)
     out[g] = u["unit"][g]
@@ -691,8 +752,9 @@ def read_manifest_header(path):
 
 def merge(res1, clu1, res2, clu2, units, *, top, drop=()):
     """One sort of both rounds.  A round-2 cluster in `units` (the round-1 units the assign stage could give
-    spikes to) that is a round-1 cluster keeps its id, 0 and 1 keep theirs, every other round-2 cluster
-    gets a new id from top + 1 on.  A round-2 spike on the same sample as a round-1 spike of the same
+    spikes to) that is a round-1 cluster keeps its id, 0, 1 and the reserved ids (fiber_chunks: spikes not
+    sorted) keep theirs, every other round-2 cluster gets a new id from top + 1 on, below the reserved
+    block.  A round-2 spike on the same sample as a round-1 spike of the same
     cluster is dropped, and so is every round-2 spike of a cluster in `drop` (the residue cluster: what
     the subtraction left of spikes round 1 already holds).  Round 1's rows keep their order; round 2's go
     among them by time.  Returns
@@ -703,11 +765,12 @@ def merge(res1, clu1, res2, clu2, units, *, top, drop=()):
     have1 = set(np.unique(clu1).tolist())
     mp, nxt = {}, top + 1
     for c in np.unique(clu2).tolist():
-        if c in (0, 1) or (c in units and c in have1):
+        if c in (0, 1) or fch.is_reserved(c) or (c in units and c in have1):
             mp[c] = c
         else:
             mp[c] = nxt
             nxt += 1
+    _below_block(nxt - 1, "the highest new cluster id")
     res1 = np.asarray(res1, np.int64)
     res2 = np.asarray(res2, np.int64)
     n1 = len(res1)
@@ -845,7 +908,8 @@ def main(argv=None):
     r1_tag, r1_path = pick_stage(r1, a.elec, m, a.r1_stage, n_spikes=len(res1), log=log)
     _, clu1 = nio.read_clu_file(r1_path, n_spikes=len(res1))
     clu1 = np.asarray(clu1, np.int64)
-    top = max(int(clu1.max()) if len(clu1) else 1, 1)
+    top = top_id(clu1)                                  # below the reserved block
+    rsv1 = fch.is_reserved(clu1)
     log(f"[rounds] {os.path.basename(base)} group {a.elec} ({a.do}): round {rnd or '?'}, {len(res2):,} spikes | "
         f"round 1: {os.path.basename(r1_path)}, {len(res1):,} spikes")
 
@@ -875,7 +939,11 @@ def main(argv=None):
             log(f"[rounds] --assign auto: {how}" + ("" if how == "cnn" else " (no JAX; pip install 'fiber-kit[cnn]')"))
         elif how == "cnn" and not _have_jax():
             fc._jax("fiber-rounds")                     # the install line
-        units = sorted(int(c) for c in np.unique(clu1) if c not in (0, 1))
+        units = units_of(clu1)
+        if rsv1.any():
+            log("[rounds] round 1's reserved clusters ("
+                + ", ".join(f"{int(c)}: {int((clu1 == c).sum()):,}" for c in np.unique(clu1[rsv1]))
+                + " spikes) are not units: no round-2 spike is given to them")
         u = assign(read2, res1, clu1, spk1, res2, NS, peak, sr, units=units, n_samples=mm.shape[0],
                    block_min=a.block_min, how=how, min_n=a.min_n, steps=a.steps, width=a.width, thr=a.thr,
                    resid_q=a.resid_q, refractory_ms=a.refractory_ms, cap_ratio=a.cap_ratio, cap_min=a.cap_min,
@@ -963,12 +1031,21 @@ def main(argv=None):
         log(f"[rounds] no .spk.{m} for both rounds: the stage has no waveforms of its method")
     elif not any(p.endswith(nio.session_path(r1, "fet", a.elec, variant=m, tag=tag)) for p in paths):
         log(f"[rounds] no .fet.{m} written: run the features on stage '{tag}' before Klusters")
-    isi = cross_round_isi(t, lab, rd, sr, a.refractory_ms, sorted(set(lab.tolist()) - {0, 1}))
-    kept_ids = sorted(c for c in mp if c in units and c not in (0, 1) and mp[c] == c)
-    new_ids = sorted(c for c in mp if c not in (0, 1) and c not in kept_ids)
+    isi = cross_round_isi(t, lab, rd, sr, a.refractory_ms, units_of(lab))
+    kept_ids = sorted(c for c in units_of(list(mp)) if c in units and mp[c] == c)
+    new_ids = sorted(c for c in units_of(list(mp)) if c not in kept_ids)
     log(f"[rounds] merged {len(res1):,} round-1 + {int((rd == 2).sum()):,} round-2 spikes ({ndup:,} on a round-1 spike of "
         f"the same cluster dropped) | round 2: {os.path.basename(r2_path)}; {len(kept_ids)} clusters joined their "
         f"round-1 unit, {len(new_ids)} new from {top + 1} on")
+    if rsv1.any():
+        r1rows, r2rows = found_again(res1, clu1, res2)
+        lab2 = np.array([mp[int(c)] for c in clu2[r2rows]], np.int64)
+        in_unit = np.isin(lab2, units_of(lab)) & ~np.isin(clu2[r2rows], list(drop))
+        log(f"[rounds] round 1's reserved clusters hold {int(rsv1.sum()):,} spikes of no unit ("
+            + ", ".join(f"{int(c)}: {int((clu1 == c).sum()):,}" for c in np.unique(clu1[rsv1]))
+            + f"): {len(r1rows):,} have a round-2 spike within {SAME_SPIKE} samples (detected again), "
+              f"{int(in_unit.sum()):,} of those in a unit of the merged sort; their round-1 rows stay in the "
+              "reserved cluster")
     if isi:
         log(f"[rounds] ISIs below {a.refractory_ms:g} ms across the rounds: "
             + ", ".join(f"{c} ({k})" for c, k in sorted(isi.items(), key=lambda kv: -kv[1])[:12]))

@@ -4,6 +4,31 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.186.1] — fiber-rounds: round 1's reserved clusters are not units
+
+### Fixed
+- `fiber-rounds` took a reserved cluster of round 1 (16777116-16777215: the spikes a sort did not sort, e.g. the collided
+  spikes `fiber-place-collided` leaves in 16777215) for a unit and for round 1's highest id.  `--do assign` then wrote the
+  residues in cluster 16777216 and the new spikes from 16777217 on, two ids a float32 does not tell apart (Klusters
+  passes ids through one in places), and `--do merge` numbered round 2's new clusters from there.  The reserved cluster
+  could also be given round-2 spikes: with half of a cell's spikes in it, it took 50 % of the cell's round-2 spikes (its
+  cap), which the merged sort then showed as not sorted.
+- Now a reserved cluster is not a unit (`fiber_rounds.units_of`): it gives no examples and gets no spike, and the log
+  names it.  The ids are counted from round 1's highest unit (`top_id`): on the same session the residues are in 5 and
+  the new spikes in 6.  A reserved cluster of round 2 keeps its id in the assign stage and in the merge, as 0 and 1 do.
+  A new id that would reach the block stops the stage, which says to renumber.
+- `--do merge` says how many spikes of round 1's reserved clusters round 2 detected again (a round-2 spike within
+  3 samples, `found_again`) and how many of those are in a unit.  neurosuite-3's `ndm_stripdat` leaves those spikes in
+  the recording, so the next round finds them.  Their round-1 rows stay in the reserved cluster, beside round 2's.
+- A round 1 without reserved clusters gives the same files as before.
+
+### Tests
+- test_rounds.py (`reserved_checks`, 18 checks): `units_of`, `top_id`, `relabel`, `merge` and `found_again` with a
+  reserved cluster; `--do assign` and `--do merge` on files (the manifest's units and residue cluster, no id above the
+  units but the reserved one, 94.8 % of the spikes round 1 held unsorted go to their unit, the merge's line).  NEGATIVE
+  CONTROLS: the same spikes under an ordinary id are a unit, are renumbered and count for the ids; ids counted from the
+  reserved one stop the stage; the reserved cluster passed as a unit is given 50 % of the cell's round-2 spikes.
+
 ## [0.186.0] — fiber-place-collided writes the collision record (.eap, .spkc)
 
 ### Added

@@ -404,7 +404,8 @@ log numbers them from 1.
   about 16.8 million once a reserved id is in the file, so Klusters refused every output of a chunk run
   ("Invalid or missing .clu header (nClusters=16777136)").  `fiber-clu-header FILE...` repairs such files
   in place: it rewrites the 4 header bytes and leaves the ids alone; `--check` only reports.
-* Reserved clusters are not sorted.  They are never merged, split, realigned, scored or flagged.  Every
+* Reserved clusters are not sorted.  They are never merged, split, realigned, scored or flagged, and
+  `fiber-rounds` gives them no spike of the next cleaning round (0.186.1).  Every
   id allocator skips the block: `fiber_chunks.next_free_id` here, and `highestClusterId()` in
   Klusters (neurosuite-3 0889).  So new clusters are always numbered below it.  The two sides'
   constants are checked by `test_shared_contract` when `NS3_ROOT` is set.

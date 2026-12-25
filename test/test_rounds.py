@@ -12,6 +12,13 @@ go to their unit, D's do not, residues are not given to the unit they sit on, no
 new; the guards (refractory, cap); the .clu ids (relabel); the merge rules (ids kept only for units the
 assign stage could give spikes to, a new id otherwise, duplicates dropped, time order, rounds); and the
 command, both --do assign and --do merge, on files.
+
+Reserved clusters (fiber_chunks: the spikes a sort did not sort, 16777116-16777215) in round 1 are not
+units (reserved_checks): no round-2 spike is given to one, new ids are counted from round 1's highest
+unit and stay below the block, and the merge keeps the reserved ids and says how many of round 1's
+reserved spikes round 2 detected again.  NEGATIVE CONTROLS: the same spikes under an ordinary id are a
+unit; the reserved cluster passed as a unit (the rule before) takes the spikes of a cell round 1 never
+separated.
 """
 import os
 import subprocess
@@ -25,6 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, HERE)
 
+from fiber_kit import fiber_chunks as fch          # noqa: E402
 from fiber_kit import fiber_deconv as fd           # noqa: E402
 from fiber_kit import fiber_rounds as fr           # noqa: E402
 from fiber_kit import neuro_io as nio              # noqa: E402
@@ -68,6 +76,153 @@ def build(rng, dur_s=150.0):
     truth2 = np.array([e[1] for e in r2], np.int64)
     spk1 = np.stack([fil1[x - PEAK:x - PEAK + NSAMP] for x in res1])
     return fil1, fil2, res1, clu1, spk1, res2, truth2
+
+
+def reserved_checks(check, fil1, fil2, res1, clu1, res2, truth2):
+    """Round 1 with a reserved cluster (fiber_chunks.COLLIDED: the collided spikes that fit no unit)."""
+    RSV = fch.COLLIDED
+    units = sorted([A, B, CC])
+    top = units[-1]
+    read2 = fd.memmap_reader(fil2, np.arange(C))
+    cut1 = lambda times: np.stack([fil1[x - PEAK:x - PEAK + NSAMP] for x in times])   # noqa: E731
+
+    def with_rows(times, cid):
+        """Round 1 with rows at `times` added in cluster cid: (res, clu, spk), in time order."""
+        r = np.r_[res1, times]
+        o = np.argsort(r, kind="stable")
+        return r[o], np.r_[clu1, np.full(len(times), cid, np.int64)][o], cut1(r[o])
+
+    def stops(f):
+        try:
+            f()
+        except SystemExit as e:
+            return "reserved block" in str(e)
+        return False
+
+    # the ids
+    k = np.array([0, 1, A, B, CC, RSV, fch.RESERVED_LO + 14], np.int64)
+    k77 = np.where(fch.is_reserved(k), 77, k)
+    check("units_of: not 0, 1 or a reserved id; top_id: the highest id below the reserved block (1 without a unit)",
+          fr.units_of(k) == units and fr.top_id(k) == top and fr.top_id(np.array([0, 1, RSV])) == 1
+          and fr.top_id(np.zeros(0, np.int64)) == 1)
+    check("NEGATIVE CONTROL: the same spikes under an ordinary id (77) are a unit, and the top id",
+          fr.units_of(k77) == units + [77] and fr.top_id(k77) == 77)
+    check("an id above the reserved block in round 1: stops, and says to renumber",
+          stops(lambda: fr.top_id(np.array([A, fch.RESERVED_HI + 1], np.int64))))
+
+    uu = dict(kind=np.array([fr.ONE, fr.RESIDUE, fr.UNEXPLAINED, fr.UNEXPLAINED, fr.UNEXPLAINED], np.int8),
+              unit=np.array([A, A, -1, -1, -1], np.int64))
+    lab, R, mp = fr.relabel(uu, np.array([RSV, 5, RSV, 5, 1]), top=10)
+    check("relabel: a round-2 reserved cluster keeps its id (a given spike of it goes to its unit), the others "
+          "are numbered from top+2", lab.tolist() == [A, 11, RSV, 12, 1] and R == 11 and mp == {5: 12, RSV: RSV, 1: 1})
+    labn, _, mpn = fr.relabel(uu, np.array([77, 5, 77, 5, 1]), top=10)
+    check("NEGATIVE CONTROL: relabel: the same cluster under an ordinary id (77) is renumbered",
+          labn.tolist() == [A, 11, 13, 12, 1] and mpn[77] == 13)
+    check("NEGATIVE CONTROL: relabel counted from the reserved id (the rule before: top = round 1's highest id) "
+          "would number above the block: stops", stops(lambda: fr.relabel(uu, np.array([RSV, 5, RSV, 5, 1]), top=RSV))
+          and stops(lambda: fr.relabel(uu, None, top=RSV)))
+
+    m1 = np.array([100, 300, 500, 700], np.int64); k1 = np.array([A, RSV, B, RSV], np.int64)
+    m2 = np.array([300, 200, 700, 600], np.int64); k2 = np.array([RSV, A, 9, RSV], np.int64)
+    o, labm, rd, mp, nd = fr.merge(m1, k1, m2, k2, units={A, B}, top=fr.top_id(k1))
+    new = max(A, B) + 1
+    check("merge: a round-2 reserved cluster keeps its id; a new cluster is numbered from round 1's highest unit "
+          "on; a round-2 spike on a round-1 spike of the same reserved cluster is dropped, one of another "
+          "cluster kept beside it",
+          np.r_[m1, m2][o].tolist() == [100, 200, 300, 500, 600, 700, 700] and labm.tolist() == [A, A, RSV, B, RSV, RSV, new]
+          and rd.tolist() == [1, 2, 1, 1, 2, 1, 2] and nd == 1 and mp == {RSV: RSV, A: A, 9: new},
+          f"{labm.tolist()} {mp}")
+    _, lab77, _, mp77, _ = fr.merge(m1, np.where(k1 == RSV, 77, k1), m2, np.where(k2 == RSV, 77, k2), units={A, B}, top=77)
+    check("NEGATIVE CONTROL: merge: the same round-2 cluster under an ordinary id (77) gets a new id (9 -> 78, 77 -> 79)",
+          mp77 == {A: A, 9: 78, 77: 79} and lab77.tolist().count(79) == 2 and lab77.tolist().count(77) == 2,
+          f"{mp77} {lab77.tolist()}")
+    check("NEGATIVE CONTROL: merge counted from the reserved id would number from 2**24 on: stops",
+          stops(lambda: fr.merge(m1, k1, m2, k2, units={A, B}, top=int(k1.max()))))
+    r1rows, r2rows = fr.found_again(m1, k1, np.array([301, 200, 704, 600], np.int64))
+    check("found_again: round 1's reserved rows with a round-2 spike within 3 samples (300 ~ 301; not 700 ~ 704)",
+          r1rows.tolist() == [1] and r2rows.tolist() == [0])
+    check("NEGATIVE CONTROL: found_again without a reserved cluster in round 1, or without round-2 spikes: none",
+          len(fr.found_again(m1, np.where(k1 == RSV, 77, k1), m2)[0]) == 0
+          and len(fr.found_again(m1, k1, np.zeros(0, np.int64))[0]) == 0)
+
+    # assign: half of D's spikes (a cell round 1 never separated) sit in round 1's reserved cluster, detected
+    # but not sorted; round 2 found the other half.  A reserved cluster is a mixture, not a unit to give to.
+    isD = np.flatnonzero(truth2 == TRUE_NEW)
+    held = isD[::2]
+    r1d, c1d, s1d = with_rows(res2[held], RSV)
+    keep2 = np.ones(len(res2), bool)
+    keep2[held] = False
+    r2d, t2d = res2[keep2], truth2[keep2]
+    kw = dict(n_samples=fil2.shape[0], block_min=3.0, min_n=30, how="template")
+    un = fr.assign(read2, r1d, c1d, s1d, r2d, NSAMP, PEAK, SR, units=fr.units_of(c1d), **kw)
+    uo = fr.assign(read2, r1d, c1d, s1d, r2d, NSAMP, PEAK, SR, units=sorted(set(c1d.tolist()) - {0, 1}), **kw)
+    gn, go, d2 = np.isin(un["kind"], fr.GIVEN), np.isin(uo["kind"], fr.GIVEN), t2d == TRUE_NEW
+    abc = np.isin(t2d, units)
+    to_rsv = float((go & (uo["unit"] == RSV))[d2].mean())
+    print(f"      round 1 holds {len(held)} of D's spikes in cluster {RSV}; of round 2's {int(d2.sum())}: given to a unit "
+          f"{float(gn[d2].mean()):.1%}; with the reserved cluster passed as a unit, given to it {to_rsv:.1%}")
+    check("assign: none of D's round-2 spikes is given to round 1's reserved cluster, <= 10 % to a unit; the "
+          "spikes of A, B, C go to their unit as before (>= 85 %)",
+          not (un["unit"] == RSV).any() and float(gn[d2].mean()) <= 0.10
+          and float((gn & (un["unit"] == t2d))[abc].mean()) >= 0.85)
+    check("NEGATIVE CONTROL: the reserved cluster passed as a unit (the rule before) is given >= 30 % of them",
+          to_rsv >= 0.30)
+
+    # the command: a third of round 2's spikes of A, B, C are also rows of round 1's reserved cluster -- round 1
+    # detected them and did not sort them, the strip left them in the recording, round 2 detected them again
+    again = np.flatnonzero(np.isin(truth2, units))[::3]
+    r1a, c1a, s1a = with_rows(res2[again], RSV)
+    spk2 = np.stack([fil2[x - PEAK:x - PEAK + NSAMP] for x in res2]).astype(np.int16)
+    with tempfile.TemporaryDirectory() as td:
+        y = ("acquisitionSystem: {nChannels: 8, samplingRate: 32552, nBits: 16}\nspikeDetection:\n  channelGroups:\n"
+             "    - channels: [0,1,2,3,4,5,6,7]\n      nSamples: 42\n      peakSampleIndex: 21\n      nFeatures: 3\n")
+        b1, b2 = os.path.join(td, "syn-e"), os.path.join(td, "syn-es1")
+        for b in (b1, b2):
+            Path(f"{b}.yaml").write_text(y)
+        r1a.tofile(f"{b1}.res.1"); s1a.astype(np.int16).tofile(f"{b1}.spk.1")
+        s1a.astype(np.int16).tofile(f"{b1}.spk.stderiv.1")
+        nio.write_clu(b1, 1, c1a, variant="stderiv", tag="curated")
+        fil2.tofile(f"{b2}.fil"); res2.tofile(f"{b2}.res.1")
+        spk2.tofile(f"{b2}.spk.1"); spk2.tofile(f"{b2}.spk.stderiv.1")
+        env = {k_: v for k_, v in os.environ.items() if not k_.startswith("FK_")}
+        env["PYTHONPATH"] = os.pathsep.join([os.path.join(HERE, "..", "src"), env.get("PYTHONPATH", "")]).rstrip(os.pathsep)
+        run = lambda *x: subprocess.run([sys.executable, "-m", "fiber_kit.fiber_rounds", b2, "1", *x],  # noqa: E731
+                                        capture_output=True, text=True, env=env, timeout=1800)
+        r = run("--assign", "template", "--block-min", "3", "--r1-stage", "curated")
+        if r.returncode:
+            print(r.stderr[-3000:])
+        _, got = nio.read_clu_file(f"{b2}.clu.stderiv.1.r1")
+        h = fr.read_manifest_header(f"{b2}.rounds.stderiv.1.r1.tsv")
+        check("--do assign, round 1 with a reserved cluster: it is not among the units, the residue cluster is "
+              "top + 1, no id reaches the block, and the log says the cluster is no unit",
+              r.returncode == 0 and h["units"] == ",".join(map(str, units)) and int(h["residue_cluster"]) == top + 1
+              and int(got.max()) == top + 2 and f"{RSV}: {len(again):,} spikes) are not units" in r.stderr, r.stderr[-800:])
+        right = float((got[again] == truth2[again]).mean())
+        check(f"the spikes round 1 held unsorted and round 2 detected again go to their unit ({right:.1%} >= 85 %)",
+              right >= 0.85)
+        nio.write_clu(b1, 1, np.where(c1a == RSV, 77, c1a), variant="stderiv", tag="plain")
+        r7 = run("--assign", "template", "--block-min", "3", "--r1-stage", "plain", "--out", "r77")
+        h7 = fr.read_manifest_header(f"{b2}.rounds.stderiv.1.r77.tsv")
+        check("NEGATIVE CONTROL: the same rows under an ordinary id (77): a unit, and the ids are counted from it",
+              r7.returncode == 0 and h7["units"] == ",".join(map(str, units + [77])) and int(h7["residue_cluster"]) == 78
+              and "are not units" not in r7.stderr, r7.stderr[-800:])
+        r = run("--do", "merge", "--r1-stage", "curated")
+        if r.returncode:
+            print(r.stderr[-3000:])
+        _, km = nio.read_clu_file(f"{b1}.clu.stderiv.1.rounds")
+        _, rnd = nio.read_clu_file(f"{b1}.rnd.stderiv.1.rounds")
+        n_unit = int((got[again] != top + 1).sum())           # not in the residue cluster, which the merge leaves out
+        said = (f"hold {len(again):,} spikes of no unit ({RSV}: {len(again):,}): {len(again):,} have a round-2 spike "
+                f"within 3 samples (detected again), {n_unit:,} of those in a unit of the merged sort")
+        check("--do merge: round 2's new cluster is top + 2, the only other id is the reserved one, which holds round "
+              "1's rows only; the log "
+              f"says how many of them round 2 detected again ({len(again)}, {n_unit} in a unit)",
+              r.returncode == 0 and sorted(set(km.tolist())) == units + [top + 2, RSV]     # top + 1: the residues, left out
+              and int((km == RSV).sum()) == len(again) and np.all(rnd[km == RSV] == 1) and said in r.stderr,
+              r.stderr[-1200:])
+        r7 = run("--do", "merge", "--r1-stage", "plain", "--assign-tag", "r77", "--out", "m77")
+        check("NEGATIVE CONTROL: the same rows under an ordinary id: the merge has no such line",
+              r7.returncode == 0 and "reserved clusters hold" not in r7.stderr, r7.stderr[-800:])
 
 
 def main():
@@ -440,6 +595,7 @@ def main():
         logs = []
         check("auto, refil fails: said, not an error", not fr.refil_signal(b1, "auto", logs.append, which=lambda _: fake)
               and any("failed (exit 3)" in m for m in logs), "; ".join(logs))
+    reserved_checks(check, fil1, fil2, res1, clu1, res2, truth2)
     print(f"\ntest_rounds: {ok} checks, 0 failed")
 
 
