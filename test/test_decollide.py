@@ -325,6 +325,48 @@ def test_eap_writer_reuse_allocation_and_grow():
         assert int(nio.read_eap(b, 6, tag="")["cells"][10, c10]) == 0       # another stage's table is not touched
 
 
+def test_eap_writer_looks_a_unit_up_once():
+    """A call scans the registry once per unit, not once per cell (a session's collided spikes are
+    hundreds of thousands of cells), and the table is the one a lookup per cell gives."""
+    rng = np.random.default_rng(3)
+    units = [7, 8, 9, 20, 21]
+    n = 400
+    man = [dict(source_idx=int(i), k1=int(rng.choice(units)), tau1=int(rng.integers(-1, 2)),
+                k2=int(rng.choice(units + [-1])), tau2=int(rng.integers(4, 12))) for i in range(200, n)]
+    own = (np.arange(200), rng.choice(units, 200))
+    seen = []
+    scan = fd._eap_class_for_unit
+
+    def counting(entries, unit):
+        seen.append(int(unit))
+        return scan(entries, unit)
+
+    with tempfile.TemporaryDirectory() as d:
+        b = os.path.join(d, "sess")
+        fd._eap_class_for_unit = counting
+        try:
+            fd.write_eap_membership(b, 6, parent_tag="st", n_spikes=n, manifest=man, n_cells=4, own=own, fresh=True)
+        finally:
+            fd._eap_class_for_unit = scan
+        assert sorted(seen) == units                                         # once each: 5 scans for 589 cells
+        reg = nio.read_tcl(b, 6)
+        col = {u: scan(reg["entries"], u) for u in units}
+        assert len(set(col.values())) == len(units) and min(col.values()) >= 0   # NEGATIVE CONTROL: no two units share a class
+        want = np.full((n, reg["nClasses"]), nio.EAP_ABSENT, np.int8)
+        want[own[0], [col[int(u)] for u in own[1]]] = 0
+        for r in man:                                                        # the lookup per cell, done here
+            want[r["source_idx"], col[r["k1"]]] = r["tau1"]
+            if r["k2"] >= 0:
+                want[r["source_idx"], col[r["k2"]]] = r["tau2"]
+        got = nio.read_eap(b, 6, tag="st")["cells"]
+        assert np.array_equal(got, want)
+        two = [r for r in man if r["k2"] >= 0 and r["k2"] != r["k1"]]
+        assert len(two) > 50 and all((got[r["source_idx"]] != nio.EAP_ABSENT).sum() == 2 for r in two)
+        # NEGATIVE CONTROL: one unit at two offsets keeps both (the lookup is per unit, not per cell)
+        a, c = man[0]["source_idx"], next(r["source_idx"] for r in man if r["k1"] == man[0]["k1"] and r["tau1"] != man[0]["tau1"])
+        assert got[a, col[man[0]["k1"]]] != got[c, col[man[0]["k1"]]]
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for fn in fns:

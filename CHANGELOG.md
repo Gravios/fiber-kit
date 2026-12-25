@@ -4,6 +4,17 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.185.3] — the .eap writer finds a unit's class once
+
+### Changed
+- `fiber_decollide.write_eap_membership` scans the `.tcl` registry once per unit of a call, not once per cell.  The table
+  it writes is byte for byte the same; 60,000 collision rows over 400 units take 0.3 s where they took 2.9 s.  Its callers
+  (`fiber-collide`, `fiber-unmix`, `fiber-decollide`, `fiber-envelope`) are unchanged.
+
+### Tests
+- test_decollide.py: 589 cells of five units are written with five scans, and the table is the one a lookup per cell gives;
+  NEGATIVE CONTROLS: no two units share a class, and one unit at two offsets keeps both.
+
 ## [0.185.2] — cluster-gates without fiber-pursue for now
 
 ### Changed

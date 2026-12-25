@@ -308,17 +308,22 @@ def write_eap_membership(base, elec, *, parent_tag, n_spikes, manifest,
         while len(entries) < newT:
             entries.append(_blank_tcl_entry(len(entries)))
 
+    cols = {}                           # unit -> its class, looked up once: a scan of the registry per
+                                        # cell is 500 entries x 700,000 cells for a session's collided spikes
+
     def col_for_unit(unit):
+        if unit in cols:
+            return cols[unit]
         c = _eap_class_for_unit(entries, unit)
-        if c >= 0:
-            return c
-        c = first_free()
         if c < 0:
-            grow()
             c = first_free()
-        e = entries[c]
-        e.update(status="active", provenance_clu=int(unit),
-                 provenance_stage=(parent_tag or ""), created=created, merged_into=-1)
+            if c < 0:
+                grow()
+                c = first_free()
+            e = entries[c]
+            e.update(status="active", provenance_clu=int(unit),
+                     provenance_stage=(parent_tag or ""), created=created, merged_into=-1)
+        cols[unit] = c
         return c
 
     written = 0
