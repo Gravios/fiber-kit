@@ -1,0 +1,108 @@
+"""Do two sets of spikes lie in ONE BAND?  And does one fire as the other's burst spikes do?  (0.189.0)
+
+A cell's spikes lie in a tight band about their median, on every channel, as wide at one hour as at the next (g6 0312 -e:
+1.1-1.2 noise SD).  A cosine does not know that band: it is blind to size, and on eight channels a cell twice as small on
+three of them still gives 0.97.  Nor does the width of the two sets TOGETHER (fiber_spread) show a small cell beside a
+large one: a quarter of the spikes outside the band do not move the quartiles much.
+
+distance() compares the medians instead, at their real size:
+  * shape_of(): up to CAP spikes, each at its best shift to the set's median; the median, and per channel the band -- the
+    interquartile range / 1.349, its mean square over the samples about the peak;
+  * one pair: the second median at the shift (+-SHIFT) where it fits the first best with its size free, then their
+    difference at the real size, the noise of two medians taken off, over the mean band of the two: the root mean square
+    over the samples, on the WORST channel.  free=True leaves the size free there too (burst spikes, energy pieces).
+  * two GROUPS: the mean over their members' pairs, each member weighing as the square root of its spikes (CAP at most).  A
+    group is not reduced to one median: that one moves with every join, and a chain of small steps would pass.
+Ask it WITHIN MINUTES: a cell that drifts leaves its own band in time.
+
+follows() asks the timing of a cell's burst spikes, which are smaller and out of the band: most of B comes shortly after a
+spike of A, seldom before one, and hardly ever inside the refractory period.
+"""
+import numpy as np
+
+BEFORE, AFTER, SHIFT, CAP, MIN_N = 9, 14, 3, 300, 25
+FINE, OWN = 0.25, 2.0                                    # a spike's own shift: the step and the reach, samples
+FAR = 8.0                                                # the largest distance given: past it, all are as far
+BURST_MS = (3.0, 30.0)                                   # a burst's intervals
+
+
+def shape_of(W, rows, peak, *, before=BEFORE, after=AFTER, cap=CAP, min_n=MIN_N, seed=0):
+    """The median and band of spikes `rows` of the windows W (n, samples, channels), or None under min_n of them."""
+    try:
+        from .fiber_autosort import realign, shift_matrix, shifted
+    except ImportError:                                  # pragma: no cover
+        from fiber_autosort import realign, shift_matrix, shifted
+    rows = np.asarray(rows, np.int64)
+    if len(rows) < max(4, int(min_n)):
+        return None
+    n = len(rows)
+    if n > cap:
+        rows = np.sort(np.random.default_rng([seed, n, int(rows[0])]).choice(rows, cap, False))
+    ns = W.shape[1]
+    lo, hi = max(SHIFT, int(peak) - int(before)), min(ns - SHIFT, int(peak) + int(after) + 1)
+    if hi - lo < 5:
+        raise ValueError(f"windows of {ns} samples with the peak at {peak} are too short to compare bands")
+    a, b = lo - SHIFT, hi + SHIFT                        # room for the shift between two medians
+    if (b - a) % 2 == 0:                                 # shifted() cuts an odd number about its centre
+        b, hi = b - 1, hi - 1
+    half = (b - a) // 2
+    own = np.arange(-OWN, OWN + 1e-9, FINE)
+    X = realign(shifted(np.asarray(W[rows], np.float64), own, a + half, half, baseline=0), amp=(0.5, 1.7))[0]
+    m = np.median(X, 0)
+    q = np.percentile(X[:, SHIFT:-SHIFT], [25, 75], axis=0)
+    s2 = np.maximum((((q[1] - q[0]) / 1.349) ** 2).mean(0), 1e-9)
+    K = shift_matrix(len(m), np.arange(-SHIFT, SHIFT + 1e-9, FINE), SHIFT, len(m) - SHIFT)
+    sh = np.einsum("kij,jc->kic", K, m)
+    return dict(m=m[SHIFT:-SHIFT], sh=sh, e=(sh * sh).sum((1, 2)), s2=s2, n=min(n, cap))
+
+
+def _pairs(a, B, free):
+    """The distances of shape a to each of the shapes B."""
+    sh, e = np.stack([b["sh"] for b in B]), np.stack([b["e"] for b in B])                  # (b, k, L, C), (b, k)
+    c = np.einsum("bkic,ic->bk", sh, a["m"], optimize=True)
+    g = np.clip(c / np.maximum(e, 1e-9), 0.4, 2.5)
+    k = (g * g * e - 2 * g * c).argmin(1)
+    at = np.arange(len(B))
+    f = g[at, k][:, None, None] if free else 1.0
+    D = ((a["m"] - f * sh[at, k]) ** 2).mean(1)                                            # (b, C)
+    s2 = np.stack([b["s2"] for b in B])
+    n = np.array([b["n"] for b in B], float)[:, None]
+    D = np.maximum(D - 1.57 * (a["s2"] / a["n"] + s2 / n), 0) / ((a["s2"] + s2) / 2)       # 1.57: the variance of a median
+    return np.minimum(np.sqrt(D.max(1)), FAR)
+
+
+def distance(A, B, free=False):
+    """The band distance (module docstring) of two groups, lists of shape_of()'s; nan when either has none to compare."""
+    A, B = [x for x in A if x is not None], [x for x in B if x is not None]
+    if not A or not B:
+        return float("nan")
+    if len(A) > len(B):
+        A, B = B, A
+    w = np.sqrt([b["n"] for b in B])
+    v = np.sqrt([a["n"] for a in A])
+    return float(sum(x * (w * _pairs(a, B, free)).sum() for a, x in zip(A, v)) / (v.sum() * w.sum()))
+
+
+def out_of_band(limit, A, B):
+    """True when groups A and B lie further apart than `limit` bands (0 = not asked; nothing to compare passes)."""
+    return limit > 0 and distance(A, B) > limit
+
+
+def follows(ta, tb, sr, *, share=0.35, refrac_ms=2.0, burst_ms=BURST_MS, max_refrac=0.05):
+    """Do the spikes tb come as A's burst spikes do?  (verdict, the share of tb within burst_ms after a spike of ta, less
+    what A's rate gives by chance.)  True when that share is at least `share`, twice as many follow as precede, and the
+    pairs inside the refractory period are at most max_refrac of those that follow."""
+    ta, tb = np.sort(np.asarray(ta, np.int64)), np.sort(np.asarray(tb, np.int64))
+    if len(ta) < 2 or not len(tb):
+        return False, 0.0
+    ms = float(sr) / 1000.0
+    lo, hi, ref = burst_ms[0] * ms, burst_ms[1] * ms, float(refrac_ms) * ms
+
+    def count(x, y):                                     # per tb: spikes of ta at x..y samples from it
+        return np.searchsorted(ta, tb + y, "right") - np.searchsorted(ta, tb + x, "left")
+    after, before = count(-hi, -lo) > 0, count(lo, hi) > 0
+    # by chance: spikes of A a tenth of a second and more away, in stretches as long as the burst's
+    far = np.mean([(count(-s - hi, -s - lo) > 0).mean() for s in (100 * ms, 150 * ms, 200 * ms)])
+    got = float((after.mean() - far) / max(1.0 - far, 1e-9))
+    near = int(count(-ref, ref).sum())
+    return bool(got >= share and after.sum() >= 2 * before.sum() and near <= max_refrac * after.sum()), got

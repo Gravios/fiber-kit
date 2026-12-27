@@ -1745,6 +1745,10 @@ FK_OVERLAP_SPREAD:       0        # 0 = no limit | 1.2-1.3 (--spread).  Chunks: 
                                   #   over the larger of their own, inside the chunk or the shared minutes.  The cluster-morpho profile sets 1.25.
 FK_OVERLAP_SPREAD_RAW:   0       # 0 = no limit | 1.4 (--spread-raw).  The same limit in the raw windows; a merge must pass both.
 FK_OVERLAP_SPREAD_ALIGNED: 0       # 0 | 1 (--spread-aligned).  SPREAD, SPREAD_RAW: every spike realigned to its own side's median first.
+FK_OVERLAP_JOIN_BAND:    0        # 0 = no limit | 1.0-1.5 (--join-band).  Chunks: as FK_CLUSTER_JOIN_BAND, for two pieces of a chunk and, at
+                                  #   their border, for the link of two chunks (raw windows).  Set the two alike.
+FK_OVERLAP_BURSTS:       0        # 0 = off | 0.35 (0..1) (--bursts).  With JOIN_BAND: a smaller piece goes to the piece it follows as burst
+                                  #   spikes do -- at least this share of it 3-30 ms after a spike of the other, less what chance gives.
 FK_OVERLAP_BASELINE:     3        # 3 | 0 = none (--baseline).  SPREAD_ALIGNED: samples at a window's start whose mean is subtracted before
                                   #   the spikes are realigned.  As FK_AUTOSORT_BASELINE; set the two and FK_CLUSTER_BASELINE alike.
 FK_OVERLAP_SPREAD_BEFORE: 6       # 6 (samples) (--spread-before).  SPREAD: the samples compared before the peak ...
@@ -2024,6 +2028,10 @@ FK_CLUSTER_AMP_RATIO:    1.3      # 1.3 | 1.3-1.5.  Largest template-norm ratio 
 FK_CLUSTER_AMP_SPAN:     0        # 0 = no limit | 1.75-2.  Largest over smallest peak-to-peak among the components of one unit,
                                   #   however it was put together (joins, attachments to a locked unit, locked merges, the last band's
                                   #   assignment).  The cosine is blind to size: units 2.4 x smaller joined a locked one (g6 0312).
+FK_CLUSTER_JOIN_BAND:    0        # 0 = no limit | 1.0-1.5.  Farthest two groups of components may lie apart to be one unit, on the worst
+                                  #   channel, in widths of their spikes' band about the median (fiber_bands), at the real size: joins,
+                                  #   attachments, locked merges.  The cosine is blind to size; a cell keeps its band (g6 0312: 1.1-1.2
+                                  #   noise SD).  Of a second cell of cosine 0.96-0.98, 1.2 kept 90 % of the spikes apart, 1.5 44 %.
 FK_CLUSTER_ISI_MERGE:    0.001    # 0.001.  Refractory violations a join may add.
 FK_CLUSTER_X_LOCKED:     0.98,0.98,0.97   # per band; the last value for later bands.  Cosine to attach to a locked unit.
                                   #   Same-cell band tails vs their top-band template: 0.983-0.998 in band 2,

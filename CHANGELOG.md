@@ -4,6 +4,32 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.189.0] — joins ask whether two groups lie in one band
+
+### Added
+- `fiber-cluster --join-band` (`FK_CLUSTER_JOIN_BAND`) and `fiber-overlap-merge --join-band` (`FK_OVERLAP_JOIN_BAND`), both 0 = off by
+  default: two groups are joined only when their medians, at the real size and best shift, lie within that many widths of their
+  spikes' band about the median, on the worst channel of the raw windows.  Between groups the distance is the mean over the pairs
+  of their components, so a chain of small steps does not pass.  In fiber-cluster it holds for the joins, the attachments and the
+  locked merges; in fiber-overlap-merge for the joins inside a chunk and the links between chunks, there at their border.  A set
+  under 25 spikes is not judged.  The last band's assignment is not asked.
+- `fiber-overlap-merge --bursts` (`FK_OVERLAP_BURSTS`, 0 = off): a cell's burst spikes are smaller and leave its band.  A smaller
+  piece goes to the piece it follows: at least this share of it 3-30 ms after a spike of the other, less what chance gives, twice
+  as many after as before, hardly any inside the refractory period, in its band with the size free.  Links between chunks are
+  asked of the piece without them.
+- `fiber_bands`: the distance and the timing test.  The logs count the joins the band refused; the overlap report has the
+  result `band` and the step `burst`.
+
+### Why
+- Cosines are blind to size, and the width of two sets together (`--spread`) hardly shows a small cell beside a large one.  On g6
+  0312 -e a cell of 1,365 spikes went into another of 18,546 at cosines of 0.97-0.99 in seven time chunks; one mixed piece then
+  chained the rest (cosine 0.93).  Each has its own band, 1.1-1.2 noise SD wide in every 20 minutes.
+
+### Tests
+- test_bands.py (new, 26 checks): the distance, the timing, the joins of both stages.  NEGATIVE CONTROLS: the cosine and the width
+  together pass the two cells; without the limit each join takes the other cell; another cell of the same rate, a 50 Hz neighbour
+  and spikes inside the refractory period are no bursts.
+
 ## [0.188.0] — fiber-collide gives a cluster of two units to the larger one
 
 ### Added

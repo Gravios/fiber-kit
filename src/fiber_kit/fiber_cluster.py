@@ -40,7 +40,10 @@ it found:
                (Klusters' Hamming correlation window, fiber_lib.wcos) is >= --x-open, their norms
                differ by no more than --amp-ratio, the components of the joined cluster by no more
                than --amp-span (0 = no limit; it holds for the attachments and the locked merges below
-               too) and the join does not add more than --isi-merge
+               too), the two lie no further apart than --join-band widths of their spikes' band about the
+               median on any channel (fiber_bands; 0 = no limit; it holds for the attachments and the
+               locked merges too, not for the spikes the last band assigns) and the join does not add
+               more than --isi-merge
                of refractory violations.  Each component is a LEAF of the merge history.
                CLEAN (--clean 1), between the over-split and the joins: a component of at least
                --clean-min-n spikes whose quality value (fiber_corecut.residual_variance on the
@@ -132,6 +135,7 @@ import numpy as np
 try:
     from . import config as cfgmod
     from . import fiber_autoclean as fac
+    from . import fiber_bands as fbn
     from . import fiber_ccg as fcg
     from . import fiber_chunks as fch
     from . import fiber_collided as fcd
@@ -145,6 +149,7 @@ try:
 except ImportError:
     import config as cfgmod
     import fiber_autoclean as fac
+    import fiber_bands as fbn
     import fiber_ccg as fcg
     import fiber_chunks as fch
     import fiber_collided as fcd
@@ -184,6 +189,9 @@ OPTIONS = (
     ("amp_ratio", float, 1.3, "largest template-norm ratio of an open join"),
     ("amp_span", float, 0.0, "largest over smallest peak-to-peak among the components of one unit, however it "
                              "was put together: joins, attachments, locked merges (0 = no limit)"),
+    ("join_band", float, 0.0, "farthest two groups of components may lie apart to be one unit, in widths of their spikes' "
+                              "band about the median, on the worst channel at the real size (fiber_bands): joins, "
+                              "attachments, locked merges (0 = no limit)"),
     ("isi_merge", float, 0.001, "refractory violations a join may add"),
     ("x_locked", "floats", (0.98, 0.98, 0.97),
      "windowed cosine to attach to a locked unit, per band; the last value for later bands"),
@@ -255,7 +263,7 @@ OPTIONS = (
                                "band below that holds spikes the band above had labeled, with its spikes "
                                "(<base>.cluster_overlap.<method>.<elec>.<out>.npz)"),
 )
-SORT_KEYS = ("bands", "overlap", "k_per", "k_min", "k_max", "band_width", "baseline", "gmm_fit_cap", "x_open", "amp_ratio", "amp_span", "isi_merge",
+SORT_KEYS = ("bands", "overlap", "k_per", "k_min", "k_max", "band_width", "baseline", "gmm_fit_cap", "x_open", "amp_ratio", "amp_span", "join_band", "isi_merge",
              "x_locked", "lock_n", "lock_rv", "lock_isi", "lock_energy_q", "lock_iso", "last_band", "assign_chi2",
              "assign_margin", "refrac_ms", "window_ms", "shift", "seed", "clean", "clean_q", "clean_min_n",
              "realign", "realign_topch", "realign_maxlag", "realign_max_n")
@@ -509,6 +517,8 @@ class BandSorter:
         self.units, self.unode = {}, {}
         self.nxt = 2
         self.report = []
+        self.gshape = {}                               # and those components' shapes, for --join-band
+        self.apart = 0                                 # pairs --join-band alone kept apart
         self.gspan = {}                                # per joined cluster (join_open): its components' sizes
         self.overlap = []                              # the band overlaps' evidence (record_overlap)
 
@@ -537,9 +547,30 @@ class BandSorter:
         """Would the components of the two keep within --amp-span?  a, b: (smallest, largest) peak-to-peak."""
         return fl.span_ok(self.p["amp_span"], a, b)
 
+    def shape(self, rows):
+        """[the shape of one component], for the band distance; [] with no --join-band or too few spikes."""
+        if not self.p["join_band"] > 0:
+            return []
+        x = fbn.shape_of(self.W, rows, self.wx[0])
+        return [] if x is None else [x]
+
+    def band_ok(self, a, b, seen=None):
+        """Do the components of the two (lists of shapes) lie within --join-band?  seen: the pairs already refused in this
+        step, a set, with the key of this one."""
+        if not self.p["join_band"] > 0:
+            return True
+        if seen is not None and seen[1] in seen[0]:
+            return False
+        if not fbn.out_of_band(self.p["join_band"], a, b):
+            return True
+        self.apart += 1
+        if seen is not None:
+            seen[0].add(seen[1])
+        return False
+
     def new_unit(self, band, locked):
         u = self.nxt; self.nxt += 1
-        self.units[u] = dict(locked=bool(locked), band=band, span=NO_SPAN)
+        self.units[u] = dict(locked=bool(locked), band=band, span=NO_SPAN, shapes=[])
         self.unode[u] = self.H.add("unit", band, label=u, how="lock" if locked else "open", locked=int(bool(locked)))
         return u
 
@@ -672,7 +703,7 @@ class BandSorter:
         """CLUSTER, second half: join components best pair first (cosine, norm ratio, ISI)."""
         p, res, refrac, rng, W = self.p, self.res, self.refrac, self.rng, self.W
         groups, ids = list(groups), list(ids)
-        spans = None
+        spans, shapes, refused = None, [self.shape(g) for g in groups], set()
         while len(groups) > 1:
             Tm = np.stack([template(W, g, rng) for g in groups])
             if spans is None:                            # the components' own sizes, before any join
@@ -691,17 +722,20 @@ class BandSorter:
                 worse = max(isi_violations(res[groups[i]], refrac), isi_violations(res[groups[j]], refrac))
                 if isi_violations(res[m], refrac) > worse + p["isi_merge"]:
                     continue
+                if not self.band_ok(shapes[i], shapes[j], (refused, (ids[i], ids[j]))):
+                    continue
                 node = self.H.add("merge", band, how="open-open", wcos=round(float(S[i, j]), 4))
                 self.H.set(ids[i], parent=node); self.H.set(ids[j], parent=node)
                 groups[i], ids[i], spans[i] = m, node, fl.size_span(spans[i], spans[j])
-                groups.pop(j); ids.pop(j); spans.pop(j)
+                shapes[i] = shapes[i] + shapes[j]
+                groups.pop(j); ids.pop(j); spans.pop(j); shapes.pop(j)
                 done = True
                 break
             if not done:
                 break
         if spans is None:
             spans = [self.size(g) for g in groups]
-        self.gspan = dict(zip(ids, spans))
+        self.gspan, self.gshape = dict(zip(ids, spans)), dict(zip(ids, shapes))
         return groups, ids
 
     def attach(self, groups, gids, band, pool, Fz, rec):
@@ -719,19 +753,21 @@ class BandSorter:
             g, gid = groups[i_], gids[i_]
             tg = template(W, g, rng)
             target, how, wc, span = None, "", None, self.gspan.get(gid, NO_SPAN)
+            shp = self.gshape.get(gid) or self.shape(g)
             if lk:
                 s = fl.wcos_row(tg, TL, *self.wx)
                 for j in np.argsort(-s):
                     if s[j] < thr_l:
                         break
-                    if self.span_ok(span, units[lk[j]]["span"]) and not self.veto(g, unit_rows[lk[j]]):
+                    if self.span_ok(span, units[lk[j]]["span"]) and not self.veto(g, unit_rows[lk[j]]) \
+                            and self.band_ok(shp, units[lk[j]]["shapes"]):
                         target, how, wc = lk[j], "xcorr", round(float(s[j]), 4)
                         break
             fresh = g[lab[g] == 0]                   # what a lock would take: the higher band's label stands
             # the lock test judges those spikes, among the pool less the cluster's spikes labeled above
             if target is None and len(fresh) >= p["lock_n"] and self.lock_ok(fresh, np.setdiff1d(pool, g[lab[g] > 0]), Fz):
                 target = self.new_unit(band, True)
-                units[target]["span"] = span
+                units[target]["span"], units[target]["shapes"] = span, list(shp)
                 self.record_overlap(g, band, gid, target, "lock")
                 self.H.set(gid, parent=self.unode[target], how="lock")
                 lab[fresh] = target; locked[fresh] = True; self.leaf[fresh] = self.cnode[fresh]
@@ -747,7 +783,7 @@ class BandSorter:
                     if s[j] < p["x_open"]:
                         break
                     if self.norm_ok(tg, TO[j]) and self.span_ok(span, units[op[j]]["span"]) \
-                            and not self.veto(g, unit_rows[op[j]]):
+                            and not self.veto(g, unit_rows[op[j]]) and self.band_ok(shp, units[op[j]]["shapes"]):
                         target, how, wc = op[j], "open", round(float(s[j]), 4)
                         break
             if target is None:
@@ -757,6 +793,7 @@ class BandSorter:
             else:
                 rec["to_locked" if how == "xcorr" else "to_open"] += 1
             units[target]["span"] = fl.size_span(span, units[target]["span"])
+            units[target]["shapes"] = units[target]["shapes"] + shp
             self.record_overlap(g, band, gid, target, how)
             sel = g[lab[g] == 0]                     # the higher band's label stands
             lab[sel] = target; self.leaf[sel] = self.cnode[sel]
@@ -769,7 +806,7 @@ class BandSorter:
         cosine >= thr unless the refractory gate vetoes; the larger keeps its label, every spike stays locked.
         Returns the joins."""
         p, res, lab = self.p, self.res, self.lab
-        nj = 0
+        nj, refused = 0, set()
         while True:
             lk = [u for u in self.units if self.units[u]["locked"]]
             if len(lk) < 2:
@@ -787,7 +824,8 @@ class BandSorter:
                 if not self.span_ok(self.units[lk[i]]["span"], self.units[lk[j]]["span"]):
                     continue
                 if fcg.refractory_gate(np.sort(res[rows[lk[i]]]), np.sort(res[rows[lk[j]]]), self.dur, self.refrac,
-                                       thr=p["refrac_thr"], min_exp=p["refrac_min_exp"])["verdict"] != "veto":
+                                       thr=p["refrac_thr"], min_exp=p["refrac_min_exp"])["verdict"] != "veto" \
+                        and self.band_ok(self.units[lk[i]]["shapes"], self.units[lk[j]]["shapes"], (refused, (lk[i], lk[j]))):
                     hit = (lk[i], lk[j], float(S[i, j]))
                     break
             if hit is None:
@@ -797,6 +835,8 @@ class BandSorter:
             lab[rows[gone]] = keep
             self.H.set(self.unode[gone], parent=self.unode[keep], how="lock-merge", wcos=round(sc, 4), merged_band=band)
             self.units[keep]["span"] = fl.size_span(self.units[keep]["span"], self.units[gone]["span"])
+            self.units[keep]["shapes"] = self.units[keep]["shapes"] + self.units[gone]["shapes"]
+            refused = {x for x in refused if keep not in x}      # the joined unit is asked again
             del self.units[gone]
             nj += 1
 
@@ -856,13 +896,14 @@ class BandSorter:
         pool = np.flatnonzero(inb & ~self.locked)
         last = b == len(self.edges) - 1 and b > 0
         rec = dict(messy=0, cleaned_out=0, realigned=0, realign_space="", realign_rms=0.0, band=band, lo=round(lo, 3), hi=round(hi, 3), n_band=int(inb.sum()), pool=len(pool), clusters=0,
-                   locked_new=0, locked_joined=0, to_locked=0, to_open=0, open_new=0, assigned=0)
+                   locked_new=0, locked_joined=0, to_locked=0, to_open=0, open_new=0, assigned=0, apart=0)
         self.moved[:] = False
         if self.do_realign and not self.postop_on:  # the lowest band in the raw windows, the others in stderiv
             todo = pool[self.lab[pool] == 0] if (last and p["last_band"] == "assign") else pool
             if len(todo) >= 40 and (last or p["realign"] == "all"):
                 self.realign_band(self.split(todo, band, record=False)[0], band, last, rec)
         before = self.lab.copy() if self.postop_on else None
+        self.apart = 0
         if last and p["last_band"] == "assign":
             rec.update(self.assign_last(pool))
         elif len(pool) >= 2:
@@ -878,6 +919,7 @@ class BandSorter:
             rec["clusters"] = len(groups)
             thr_l = self.attach(groups, gids, band, pool, Fz, rec)
             rec["locked_joined"] = self.merge_locked(band, thr_l)
+            rec["apart"] = self.apart
         if self.postop_on:                          # after the attach / the assignment: the units that changed
             ch = np.unique(self.lab[(self.lab != before) & (self.lab > 0)])
             self.postop([np.flatnonzero(self.lab == u) for u in ch], rec)
@@ -899,6 +941,7 @@ class BandSorter:
                      + (f" | cleaned {rec['messy']} messy components, {rec['cleaned_out']:,} spikes taken out"
                         if rec["messy"] else "")
                      + (f" | assigned {rec['assigned']:,}" if rec["assigned"] else "")
+                     + (f" | {rec['apart']} joins refused by the band" if rec["apart"] else "")
                      + f" | labelled {rec['labelled']:,} ({rec['seconds']} s)")
         self.lab[self.lab == 0] = 1
         self.lab[self.excl] = 0
@@ -911,6 +954,8 @@ def sort_bands(W, F, res, sr, peak, log=None, exclude=None, Wq=None, hybrid=None
     units {label: dict(locked, band)}, unode, bands, report [per band], logE, W the windows the sort ended
     with (realigned rows replaced), shift (n,) each spike's realign shift in samples)."""
     s = BandSorter(W, F, res, sr, peak, log=log, exclude=exclude, Wq=Wq, hybrid=hybrid, **kw).run()
+    for u in s.units.values():                          # the medians served the joins: not part of the result
+        u.pop("shapes", None)
     return dict(lab=s.lab, locked=s.locked, leaf=s.leaf, history=s.H, units=s.units, unode=s.unode, bands=s.edges,
                 report=s.report, logE=s.logE, W=s.W, shift=s.tshift, overlap=s.overlap)
 

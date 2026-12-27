@@ -941,7 +941,11 @@ distance >= `--lock-iso`), goes to an open label above (>= `--x-open`), or becom
 spikes keep their identity; spikes merged into a locked unit are not locked; in the overlap the higher band's
 label stands; after each band, locked units of one cell join.  The cosine is blind to size, so with `--amp-span` above
 0 the components of one unit may not differ in peak-to-peak (their medians, components of 20 spikes or more) by more
-than that factor, whichever way they came to it: joins, attachments, locked merges and the last band's assignment.  The last band is assignment only: a Gaussian
+than that factor, whichever way they came to it: joins, attachments, locked merges and the last band's assignment.  `--join-band` (0.189.0; 0 = off) asks how
+far apart two groups lie: a cell's spikes keep a tight band about their median on every channel, so the medians of their
+components, at their real size and best shift, must differ by at most that many widths of the band (interquartile range / 1.349)
+on the worst channel, in the mean over the pairs of components (`fiber_bands`).  It holds for joins, attachments and locked
+merges; not for the last band's assignment, whose spikes are a cell's smallest.  The last band is assignment only: a Gaussian
 fit to each label's spikes in the band above, a chi-square bound and a margin over the runner-up, a refractory
 gate per label and a per-spike veto (against the unit and against each other).  Then `--dump-coh` (0.6; 0 = off,
 0.103.1) sends incoherent unlocked leaves -- and those under `--dump-min-n` spikes -- to the noise cluster; the last
@@ -1116,6 +1120,7 @@ Positional: `base`, `elec`
 | `--x-open` | `0.97` | windowed cosine to join components and to attach to an open label (FK_CLUSTER_X_OPEN; default 0.97) |
 | `--amp-ratio` | `1.3` | largest template-norm ratio of an open join (FK_CLUSTER_AMP_RATIO; default 1.3) |
 | `--amp-span` | `0.0` | largest over smallest peak-to-peak among the components of one unit, however it was put together: joins, attachments, locked merges (0 = no limit) (FK_CLUSTER_AMP_SPAN; default 0) |
+| `--join-band` | `0.0` | farthest two groups of components may lie apart to be one unit, in widths of their spikes' band about the median, on the worst channel at the real size (fiber_bands): joins, attachments, locked merges (0 = no limit) (FK_CLUSTER_JOIN_BAND; default 0) |
 | `--isi-merge` | `0.001` | refractory violations a join may add (FK_CLUSTER_ISI_MERGE; default 0.001) |
 | `--x-locked` | `0.98,0.98,0.97` | windowed cosine to attach to a locked unit, per band; the last value for later bands (FK_CLUSTER_X_LOCKED; default 0.98,0.98,0.97) |
 | `--lock-n` | `50` | lock: fewest spikes (of those it takes) (FK_CLUSTER_LOCK_N; default 50) |
@@ -2552,21 +2557,28 @@ record of several chunks (`--chunks join`, the default since 0.165.0) the votes 
    channel, the mean of the five largest ratios, equal numbers of both): two cells side by side are wider than either.
    Compared are the `--spread-before` (6) samples before the peak to the `--spread-after` (8) after it, on every channel.
    `--spread-raw` asks the same in the raw windows, and `--spread-aligned 1` realigns every spike first (0.181.0); in both
-   passes a merge must keep every limit.
+   passes a merge must keep every limit.  `--join-band` (0.189.0) limits how far apart the two sides' medians lie, in widths of
+   their spikes' band on the worst channel of the raw windows, at the real size (`fiber_bands`): a small cell beside a large one
+   hardly widens the two together, but lies out of the large one's band.
+   A cell's burst spikes are smaller and leave its band too.  `--bursts` then gives a piece to the larger piece it follows: at
+   least that share of it 3-30 ms after one of its spikes, less what chance gives, twice as many after as before, hardly any
+   inside the refractory period, and in its band with the size free (step `burst` of the report).
 2. **From one chunk to the next** each piece gets at most one partner before and one after it, in three passes:
    mutual best by shared spikes (at least `--link-shared`, cosine at least `--link-cos`); of what is left, mutual best by
    cosine at least `--alone-cos`; and at `--gap-cos` across one chunk where the cell has nothing,
    or across a silence of any length (chunks without spikes).  The refractory gate
    is asked on the overlap's spikes, for every pair but those sharing `--link-sure` or more of the smaller
    piece's: there it refused 45 right pairs and 8 wrong ones (cells that burst within 2 ms, pieces with a few foreign
-   spikes).  `--spread` is asked on the shared minutes' spikes.  `--amp-span` holds for the two pieces of a link, not for a chain, whose cell may drift over hours.
+   spikes).  `--spread` is asked on the shared minutes' spikes, and `--join-band` too (with under 25 there, on
+   the 300 spikes of each nearest the other), without the burst spikes given to a piece.  One piece that holds two cells would
+   chain them over the recording.  `--amp-span` holds for the two pieces of a link, not for a chain, whose cell may drift over hours.
 
 The order follows the rest of fiber-kit: fiber-anchor-link checks before it picks a mutual best and never gives a
 cell two pieces of a chunk, and joining inside the chunks before linking them was the better order on g6 0316 too.
 The medians are the method's (stderiv) windows (`--wave method`; raw when there is no such `.spk`).  There is no
 place gate: positions fitted to one chunk's spikes scatter as far as the next cell (g6 0312: 15 um would
 refuse 196 of 636 right pairs and 25 of 81 wrong ones).  The report then has a row per pair judged: the step
-(`chunk`, `shared`, `alone`, `gap`), the shared spikes, cosine, refractory verdict and what was done.
+(`chunk`, `burst`, `shared`, `alone`, `gap`), the shared spikes, cosine, refractory verdict and what was done.
 `--chunks votes` joins chunks as before 0.165.0: every candidate pair, a cluster to several of the next chunk's,
 so that one wrong link joins two cells for good; the report's `chunk_votes` column is the chunk overlaps' share.
 
@@ -2642,6 +2654,8 @@ Positional: `base`, `elec`
 | `--spread-raw` | `0.0` | chunks: the same limit as --spread in the raw (standard) windows; a merge must pass both (0 = off) [FK_OVERLAP_SPREAD_RAW; default 0.0] |
 | `--spread-aligned` | `0` | --spread, --spread-raw: 1 = every spike realigned to its own side's median first (sub-sample) [FK_OVERLAP_SPREAD_ALIGNED; default 0] |
 | `--baseline` | `3` | --spread-aligned: samples at a window's start whose mean is subtracted before the spikes are realigned (0 = none: for windows cut from the filtered signal) [FK_OVERLAP_BASELINE; default 3] |
+| `--join-band` | `0.0` | chunks: farthest two pieces may lie apart, in widths of their spikes' band about the median, on the worst channel of the raw windows at the real size, within the chunk or at the border of two (0 = no limit) [FK_OVERLAP_JOIN_BAND; default 0.0] |
+| `--bursts` | `0.0` | chunks: with --join-band, a smaller piece goes to the piece it follows as burst spikes do: at least this share of it 3-30 ms after a spike of the other, less what chance gives (0 = off) [FK_OVERLAP_BURSTS; default 0.0] |
 | `--spread-before` | `6` | --spread: samples compared before the peak [FK_OVERLAP_SPREAD_BEFORE; default 6] |
 | `--spread-after` | `8` | --spread: samples compared after the peak [FK_OVERLAP_SPREAD_AFTER; default 8] |
 | `--chunks` | `join` | a record of several time chunks: join = inside each chunk, then link one to one; votes = every candidate pair, as without chunks [FK_OVERLAP_CHUNKS; default 'join'] — choices: `join`, `votes` |
