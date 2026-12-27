@@ -28,7 +28,10 @@
 #                                          (0.185.1): the mean of a window's first 3 samples is noise put on every sample.
 #    FK_CLUSTER_BAND_WIDTH 1.1 (2.0)       the band and the residual limit in that smaller noise.
 #    FK_AUTOSORT_RESIDUAL  0.3 (0.4)
-#  On that session, against cluster-morpho: 73 clusters of 40 spikes or more for 86; an ns2 unit in 2.12
+#    FK_CLUSTER_JOIN_BAND, FK_OVERLAP_JOIN_BAND  1.2 (0)   every join before fiber-autosort asks whether the two lie in one band (0.189.1):
+#                                          their medians at the real size, in widths of the spikes' band, on the worst channel.
+#    FK_OVERLAP_BURSTS     0.35  (0)       a cell's burst spikes, out of its band by their size, go back to it by their timing.
+#  On that session, against cluster-morpho and before the band limits: 73 clusters of 40 spikes or more for 86; an ns2 unit in 2.12
 #  clusters for 2.35; the spikes with another ns2 unit 9.4 % for 10.1 %; no join of two ns2 units (one before);
 #  7 pairs of clusters that look like one cell left (cosine >= 0.9, a clean correlogram centre) for 13; no cluster
 #  with a filled centre of its own for 2.  The residual about the cluster median, measured without the baseline:
@@ -88,6 +91,11 @@ FK_CLUSTER_AMP_RATIO:    1.3      # 1.3 | 1.3-1.5.  Largest template-norm ratio 
 FK_CLUSTER_AMP_SPAN:     1.75     # 1.75 | 0 = no limit, 1.75-2.  Largest over smallest peak-to-peak among the components of one unit,
                                   #   however it was put together (joins, attachments to a locked unit, locked merges, the last band's
                                   #   assignment).  The cosine is blind to size: units 2.4 x smaller joined a locked one (g6 0312).
+FK_CLUSTER_JOIN_BAND:    1.2      # 1.2 | 0 = no limit, 1.0-1.5 (cluster-morpho: 0).  Farthest two groups of components may lie apart to be one
+                                  #   unit, on the worst channel, in widths of their spikes' band about the median (fiber_bands), at the
+                                  #   real size: joins, attachments, locked merges.  The cosine is blind to size; a cell keeps its band
+                                  #   (g6 0312: 1.1-1.2 noise SD).  50 min of it: of a second cell's 480 spikes 380 were with a larger cell
+                                  #   without the limit, 269 at 1.5, 49 at 1.2; clusters per ns2 unit 2.0, 2.4, 2.5.
 FK_CLUSTER_ISI_MERGE:    0.001    # 0.001.  Refractory violations a join may add.
 FK_CLUSTER_X_LOCKED:     0.98,0.98,0.97   # per band; the last value for later bands.  Cosine to attach to a locked unit.
                                   #   Same-cell band tails vs their top-band template: 0.983-0.998 in band 2,
@@ -214,6 +222,10 @@ FK_OVERLAP_SPREAD:       0        # 0 = no limit | 1.2-1.3 (cluster-morpho: 1.25
 FK_OVERLAP_SPREAD_RAW:   0        # 0 = no limit | 1.4 (cluster-morpho: 1.4).  The same limit in the raw windows.
 FK_OVERLAP_SPREAD_ALIGNED: 1       # 1 | 0.  SPREAD, SPREAD_RAW: every spike realigned to its own side's median first.
 FK_OVERLAP_BASELINE:     0        # 0 = none | 3 (cluster-morpho: 3).  As FK_CLUSTER_BASELINE, for SPREAD_ALIGNED (the limits are off here).
+FK_OVERLAP_JOIN_BAND:    1.2      # 1.2 | 0 = no limit, 1.0-1.5 (cluster-morpho: 0).  As FK_CLUSTER_JOIN_BAND, for two pieces of a chunk and, at
+                                  #   their border, for the link of two chunks (raw windows).  Set the two alike.
+FK_OVERLAP_BURSTS:       0.35     # 0.35 | 0 = off (0..1).  A smaller piece out of a cell's band goes to the piece it follows as burst spikes do:
+                                  #   at least this share of it 3-30 ms after a spike of the other, less what chance gives.
 FK_OVERLAP_JOIN_COS:     0.97     # 0.97 | 0.95-0.98.  Cosine to join two clusters of one chunk (stderiv windows).
 FK_OVERLAP_LINK_COS:     0.85     # 0.85 | 0.85-0.9.  Cosine to link two pieces of neighbouring chunks that share spikes.
 FK_OVERLAP_ALONE_COS:    0.97     # 0.97 | 0 = off.  Cosine to link two pieces without shared spikes.

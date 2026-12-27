@@ -4,6 +4,27 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.189.1] — cluster-gates joins within a cell's band
+
+### Changed
+- The `cluster-gates` profile sets `FK_CLUSTER_JOIN_BAND` and `FK_OVERLAP_JOIN_BAND` to 1.2 and `FK_OVERLAP_BURSTS` to 0.35.  Its sorts
+  change: fewer joins of look-alike cells, more clusters.  0 for the three is the profile as before.
+
+### Measured
+- g6 0312 -e, minutes 65-115 (two time chunks, 173,811 spikes; fiber-cluster without the CNN's reassignment, fiber-overlap-merge,
+  fiber-autosort).  A cell of about 480 spikes there beside a larger one of cosine 0.96-0.98, told apart by hand, by band and by timing:
+
+  | limit | its spikes with the larger cell | clusters per ns2 unit | clusters of 40 or more | residual about the cluster median |
+  |---|---|---|---|---|
+  | 0 | 379 | 2.00 | 67 | 1.17 |
+  | 1.5 | 269 | 2.42 | 79 | 1.10 |
+  | 1.2 | 49 | 2.48 | 80 | 1.07 |
+
+  The residual (noise variances, spikes not in the medians, without the three large interneurons) falls on every channel; the sort
+  without the limit cut at random into as many clusters stays at 1.17.  Against the ns2 sort the spikes with another unit stay at
+  10.2-10.5 %: that sort has the two cells as one, and most such spikes are mixed inside the first components.
+- `--bursts` acted once in that piece.  Time: 209 s for 186 s.  One session, one seed; the whole session was not run.
+
 ## [0.189.0] — joins ask whether two groups lie in one band
 
 ### Added
