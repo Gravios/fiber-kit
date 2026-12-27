@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.190.1] — cluster-gates sifts the noisy children
+
+### Changed
+- The `cluster-gates` profile runs `fiber-sift` between `fiber-place-collided` and `fiber-collide`: `fc_cluster_placed` ->
+  `fc_cluster_sifted` -> `fc_cluster_final`.  The final sort keeps its name.  A plan file written before this version keeps its own steps:
+  write it anew, or add the step.
+
 ## [0.190.0] — fiber-sift: the noisy children sorted spike by spike, the children tidied
 
 ### Added

@@ -2,7 +2,7 @@
 #  fiber-kit-cluster-gates.yaml  —  the `cluster-morpho` stages with EACH GATE USED ONCE: what cuts does not veto a join.
 #
 #  The stages and their order are cluster-morpho's (fiber-kit-cluster-morpho.yaml has the walk through them), with
-#  fiber-collide after fiber-place-collided, WITHOUT fiber-pursue FOR NOW (0.185.2): the plan ends at fc_cluster_final, the profile's sort and the stage to
+#  fiber-sift and fiber-collide after fiber-place-collided, WITHOUT fiber-pursue FOR NOW (0.185.2): the plan ends at fc_cluster_final, the profile's sort and the stage to
 #  curate.  The step waits as a comment at the end of `pipeline:` and its knobs are kept: one line puts it back.
 #  Made from an audit of that profile on g6 0312 -e (two 30-min chunks sharing 10; 0.183.0): every gate
 #  on pairs of clusters whose truth is known, every stage on one scorecard, the ns2 sort as a guide only.
@@ -14,8 +14,11 @@
 #           fiber-autosort (two medians, each free in size; one median for both as the limit),
 #           fiber-xcorr-merge (the near-identical at a shift).
 #    PLACE  fiber-place-collided: single spikes to finished units (and fiber-pursue, when it is back in the plan).
+#    SIFT   fiber-sift (0.190.1): the noisy children of the units, spike by spike: a second spike taken off, then the clean
+#           spikes of the look-alike cells from the same minutes and the cells' firing history say whose it is; no clean spike
+#           moves.  The children tidied: alone, second spike, unclear, misfit, per time stretch; clean ones in one band joined.
 #    MARK   fiber-collide (0.187.1): the second spikes inside the units, down to a lag of 0, in the collision record beside
-#           those of fiber-place-collided.  A cluster that is two units firing together goes to the larger of the two (0.188.0), the
+#           those the .eap has.  A cluster that is two units firing together goes to the larger of the two (0.188.0), the
 #           smaller one its partner; no other spike changes its cluster.
 #
 #  WHAT DIFFERS FROM cluster-morpho (every other knob is the same; the comment at each says what was measured):
@@ -58,7 +61,8 @@ pipeline:
   - {stage: fiber-autosort, name: autosort, in: fc_cluster_lowmix_overlap, out: fc_cluster_lowmix_overlap_autosort}
   - {stage: fiber-xcorr-merge, name: xcorr, in: fc_cluster_lowmix_overlap_autosort, out: fc_cluster_merged}
   - {stage: fiber-place-collided, name: place, in: fc_cluster_merged, out: fc_cluster_placed}
-  - {stage: fiber-collide, name: collide, in: fc_cluster_placed, out: fc_cluster_final}
+  - {stage: fiber-sift, name: sift, in: fc_cluster_placed, out: fc_cluster_sifted}
+  - {stage: fiber-collide, name: collide, in: fc_cluster_sifted, out: fc_cluster_final}
   - {stage: fiber-morpho-localize, name: morpho_final, in: fc_cluster_final}
   - {stage: fiber-morpho-pack, name: pack, in: fc_cluster_final}
   # - {stage: fiber-pursue, name: pursue, in: fc_cluster_final, out: fc_cluster_final_pursue}   # left out for now: take the first '#' away to run it
@@ -241,6 +245,15 @@ FK_OVERLAP_POSITIONS_MISSING: skip # skip | error.  This plan fits no positions 
 FK_XCM_COS_THR:          0.99     # 0.99.  Klusters' roll-shift cosine of the realigned templates; the near-identical only.
 FK_XCM_AMP_SPAN:         1.75     # 1.75 | 0 = no limit.  Largest over smallest peak-to-peak among the clusters of one group.
 FK_XCM_MIN_N:            40       # 40.  Smallest cluster compared.
+
+# fiber-sift: the noisy children of the units (fiber-kit-exp.yaml has every FK_SIFT_* knob with its comment).  To leave the stage out, comment
+# its line in `pipeline:` and give fiber-collide `in: fc_cluster_placed`.
+FK_SIFT_SURE:            0.95     # 0.95 | 0.9-0.99.  Likelihood from which a spike is a cell's.  One hour of g6 0312 -e, spikes with a second spike
+                                  #   added and handed to the nearest look-alike (1.5 bands away or more): 49 % put right, 41 % unclear, the
+                                  #   sure ones right 97 %.
+FK_SIFT_RIVALS:          3        # 3 | 0 = the children tidied, no spike changes its unit.
+FK_SIFT_JOIN_CHILDREN:   1.0      # 1.0 | 0 = the clean children stay as they are.  Children of a unit and stretch within this many bands are joined.
+FK_SIFT_STRETCH_MIN:     90       # 90 (min).  Time stretch of a child.
 
 # fiber-collide: the second spikes inside the units (fiber-kit-exp.yaml has every FK_COLLIDE_* knob and what was measured).
 FK_COLLIDE_MIN_UNIT:     200      # 200.  Smallest cluster that is a unit: fitted, and a possible partner.

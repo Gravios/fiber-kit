@@ -304,15 +304,16 @@ def main():
         # cluster-gates: cluster-morpho's stages and knobs, its gates changed, without fiber-pursue for now
         cg = _yaml.safe_load(ic.profile_text("cluster-gates")[2])
         diff = {k: (cm.get(k), cg.get(k)) for k in sorted(set(cm) | set(cg)) if k != "pipeline" and cm.get(k) != cg.get(k)}
-        # ... and fiber-collide between fiber-place-collided and the final sort
+        # ... and fiber-sift and fiber-collide between fiber-place-collided and the final sort
         no_mark = [dict(st, out="fc_cluster_final") if st["stage"] == "fiber-place-collided" else st
-                   for st in cg["pipeline"] if st["stage"] != "fiber-collide"]
+                   for st in cg["pipeline"] if st["stage"] not in ("fiber-sift", "fiber-collide")]
         at = [st["stage"] for st in cg["pipeline"]].index("fiber-collide")
-        check(cg["pipeline"][at] == {"stage": "fiber-collide", "name": "collide", "in": "fc_cluster_placed", "out": "fc_cluster_final"}
-              and cg["pipeline"][at - 1]["stage"] == "fiber-place-collided" and cg["pipeline"][at - 1]["out"] == "fc_cluster_placed"
-              and "fiber-collide" not in [st["stage"] for st in cm["pipeline"]],
-              "the cluster-gates profile marks the second spikes inside the units right after the collided ones are placed, into "
-              "fc_cluster_final (NEGATIVE CONTROL: cluster-morpho has no fiber-collide)")
+        check(cg["pipeline"][at] == {"stage": "fiber-collide", "name": "collide", "in": "fc_cluster_sifted", "out": "fc_cluster_final"}
+              and cg["pipeline"][at - 1] == {"stage": "fiber-sift", "name": "sift", "in": "fc_cluster_placed", "out": "fc_cluster_sifted"}
+              and cg["pipeline"][at - 2]["stage"] == "fiber-place-collided" and cg["pipeline"][at - 2]["out"] == "fc_cluster_placed"
+              and not {"fiber-collide", "fiber-sift"} & {st["stage"] for st in cm["pipeline"]},
+              "the cluster-gates profile sifts the noisy children right after the collided spikes are placed, then marks the second "
+              "spikes inside the units, into fc_cluster_final (NEGATIVE CONTROL: cluster-morpho has neither stage)")
         check(no_mark == cm["pipeline"][:-1] and cm["pipeline"][-1]["stage"] == "fiber-pursue"
               and "fiber-pursue" not in [st["stage"] for st in cg["pipeline"]]
               and [st.get("out") for st in cg["pipeline"] if st.get("out")][-1] == "fc_cluster_final"
@@ -326,6 +327,8 @@ def main():
                            "FK_CLUSTER_BASELINE": (None, 0), "FK_AUTOSORT_BASELINE": (None, 0), "FK_OVERLAP_BASELINE": (None, 0),
                            "FK_CLUSTER_BAND_WIDTH": (2.0, 1.1), "FK_AUTOSORT_RESIDUAL": (0.4, 0.3),
                            "FK_CLUSTER_JOIN_BAND": (None, 1.2), "FK_OVERLAP_JOIN_BAND": (None, 1.2), "FK_OVERLAP_BURSTS": (None, 0.35),
+                           "FK_SIFT_SURE": (None, 0.95), "FK_SIFT_RIVALS": (None, 3),
+                           "FK_SIFT_JOIN_CHILDREN": (None, 1.0), "FK_SIFT_STRETCH_MIN": (None, 90),
                            "FK_COLLIDE_MIN_UNIT": (None, 200), "FK_COLLIDE_MAX_CHILDREN": (None, 5),
                            "FK_COLLIDE_MIN_SCORE": (None, 0.4), "FK_COLLIDE_MISLABELED": (None, 0.4)},
               f"the cluster-gates profile is cluster-morpho's knobs with its gates changed: no cut at a valley between two "
@@ -344,8 +347,8 @@ def main():
         pos = [r.stdout.find(x) for x in order[:-1]]
         check(order[-1] == "fiber-pursue" and r.returncode == 0 and all(p >= 0 for p in pos) and pos == sorted(pos)
               and r.stdout.count("fiber-morpho-localize") >= 2 and "fiber-pursue" not in r.stdout and "fiber-pursue" in o
-              and r.stdout.find("fiber-place-collided") < r.stdout.find("fiber-collide") < r.stdout.find("fiber-morpho-pack"),
-              "fk run --profile cluster-gates: the steps of cluster-morpho, in its order, with fiber-collide and without fiber-pursue "
+              and r.stdout.find("fiber-place-collided") < r.stdout.find("fiber-sift") < r.stdout.find("fiber-collide") < r.stdout.find("fiber-morpho-pack"),
+              "fk run --profile cluster-gates: the steps of cluster-morpho, in its order, with fiber-sift and fiber-collide and without fiber-pursue "
               "(NEGATIVE CONTROL: the dry run of cluster-morpho names it)")
         head = ic.profile_text("cluster-gates")[2].splitlines()[1]
         check(ic.describe(ic.profile_text("cluster-gates")[2]).startswith("the `cluster-morpho` stages")
