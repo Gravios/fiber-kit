@@ -4,6 +4,45 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.187.0] — fiber-collide: second spikes down to a lag of 0, fitted with the units' children
+
+### Changed
+- `fiber-collide` has a new fit.  A unit is the median of its 300 spikes nearest in time and the medians of its children that
+  fire within 10 minutes (up to 5; `--max-children`, `--min-child`, `--child-n`, `--within-min`), in noise SD, with one shift in
+  steps of half a sample and one size near 1.  A collision is that plus the local median of another unit that fires then, its size near 1 too, at a
+  lag of up to 10 samples.  The score is ln(left by one spike / left by two) x the second spike's size.
+- One limit for the group instead of one per unit: the `--null-q` quantile of the scores of residuals played backwards, the median
+  over the units, and at least `--min-score` 0.4.  A cluster that holds many collisions had a limit that hid them.
+- `--own-pcs`, `--min-gain` and `--min-inside` are gone.  The table's columns `gain` and `threshold` are now `score` and `limit`, with
+  what is left by one spike and by both (`rest`, `rest_both`).
+- The collisions the input stage's `.eap` names (`fiber-place-collided`) are kept cell for cell, are not fitted again and are in no
+  template.  Before, the new `.eap` dropped them.
+
+### Added
+- `--any-cell 1`: a second spike of a cell the sort does not have, with the one-channel shapes the units' medians show and any size
+  per channel.  Partner -1 in the table; the `.eap` cannot hold it.
+- Clusters that are two other units firing together are named in the log and the table and are nobody's partner.  Their spikes stay.
+- `<base>.mislabeled.<method>.<g>.<out>.tsv`: the spikes another unit fits much better than their own (`--mislabeled`, 0 = off).
+  Nothing is moved.
+- `fiber-collide` is a pipeline stage (`stages.py`, the runner, the plan editor) with `FK_COLLIDE_*` settings.
+
+### Measured
+- g6 0312 -e, one hour of the `cluster-gates` sort, 245,169 spikes, 2,076 collisions made by adding another unit's median to real
+  spikes at lags of 0 to 8 samples, pyramidal units: found 79 % (0.186: 40 %; 45 % with its limit loosened), at lags up to 4 75 %
+  (28 %), the right partner 76 % (55 %), clean spikes flagged 1.3 % in the median unit (0.4 %).
+- Labels swapped with one of the 4 most alike units: 75 % listed, clean spikes 0.7 %.
+- The hour as recorded, after `fiber-place-collided`: 3,317 of 163,629 spikes with a second spike of a known unit, 2,454 unnamed,
+  291 listed for another unit; the 60,496 earlier pairs unchanged; clusters 8 (2 + 6), 14, 792 and 927 (6 + 35) named as two
+  cells, as found by hand on 2026-12-25, and no other.  63 s.
+- The partner's name is the best-fitting unit: 29 pairs are above 3 x independent firing, mostly units alike in one place
+  (424 + 32, 5 + 32) and small ones.  A partner that is not in the sort mostly gets a look-alike's name.
+- One hour of one session.
+
+### Tests
+- test_collide.py (24 checks, 12 before): lag 0; a partner that is no unit is unnamed; a second shape of a unit is fitted by its
+  child; a cluster of two units; swapped labels; a second run keeps the pairs of the first.  NEGATIVE CONTROLS: clean spikes; a
+  small cluster of a shape of its own; `--any-cell 0`, `--mislabeled 0`.
+
 ## [0.186.3] — docs: the last round's strip takes the unsorted spikes out
 
 ### Docs

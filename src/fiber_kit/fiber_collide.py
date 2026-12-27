@@ -1,34 +1,45 @@
 #!/usr/bin/env python3
-"""fiber-collide -- the collisions inside kept clusters: a spike that is its unit plus another unit's.
+"""fiber-collide -- the second spikes inside kept clusters: a spike that is its unit plus another cell's.
 
-Two spikes within a few samples of each other are one detection; the second spike is never a row of
-its own, only part of the first one's waveform.  fiber-unmix explains the NOISE cluster's
-detections; ndm_decomposecollisions screens the spikes that correlate poorly with their unit's mean.
-fiber-collide fits every spike of every kept cluster.
+Two spikes within a few samples of each other are one detection; the second spike is never a row of its own,
+only part of the first one's waveform.  fiber-unmix explains the NOISE cluster's detections, fiber-place-collided
+the spikes fiber-cluster set aside (a second spike 5 samples or more away).  fiber-collide fits every spike of
+every kept cluster, down to a lag of 0.
 
     fiber-collide <session> <group> --clu-stage <tag> [--clu-method stderiv] [--out-tag <tag>_coll]
                   [--drift auto|<table>|none]
 
-Per spike: its own unit's template (shift +-2, `--own-shift`), and then the best other unit at a lag of
--`--lag`..+`--lag` samples fitted to what is left.  Templates are LOCAL: the median of the unit's
-`--local-n` spikes nearest to the spike's time block (`--bucket-s`), nearest in the probe's position
-when a drift table is given (fiber-morpho drift: <base>.morpho-drift.<method>.<g>.<stage>.tsv, found by
-`--drift auto`), else nearest in time.  A collision is accepted when the partner adds `--b-min` ..
-`--b-max` of its spike and the joint fit removes at least the larger of `--min-gain` and the gain the
-same search reaches, in `--null-q` of the unit's spikes, on a NULL: each spike's residual (after its
-unit's template and the unit's own `--own-pcs` modes of variation) played backwards.  The null keeps
-the residual's noise, its power and what the window's edges hold; no real spike in it lines up with a
-template.  (A bank of channel-permuted templates was tried first: it passed 0.5 % where the real
-bank passed 7 % with far more partners than the units' rates allow -- g7 0316, 2026-12-18.)
+Per spike (raw windows in noise SD), per time block (`--bucket-s`):
 
-Writes the stage <out>: its .clu (a copy of the sort; .clc/.clp copied too), its .eap (made anew:
-every kept row its own unit's class at its fitted shift, a collision row also the partner's class at
-its lag; .tcl classes shared with the session), the sparse .spkc of each waveform space (fiber-spkc:
-the collision rows with the partner subtracted; templates from the 300 nearest clean rows), and
-<base>.collide.<method>.<g>.<out>.tsv (row, time, unit, partner, lag, amplitudes, gain, threshold).
-The partners' hidden spikes are not rows yet (the .eap names them).
+  1. ITS UNIT ALONE.  The unit is its CHILDREN that fire then (.clc leaves with `--min-child` spikes within
+     `--within-min`; the `--max-children` largest, the median of the `--child-n` spikes nearest in time each) and the
+     median of its `--local-n` spikes nearest in time (nearest in the probe's position with a drift table).  One size
+     (about 1) and one shift; the shape that leaves least is the spike's.
+  2. A SECOND SPIKE OF A KNOWN CELL: the same plus the local median of another unit that fires then, at a lag of up to
+     `--lag` samples (steps of half a sample), its size about 1 (`--b-min`..`--b-max`).  score = ln(left by the unit alone / left by both) x
+     the second spike's size (at most 1): a clean spike asks for a second spike of about a quarter, a collision for a
+     whole one.
+  3. A SECOND SPIKE OF ANY CELL (`--any-cell`): one time, one shape per channel out of those the units' own medians
+     show (--n-shapes), any size on each channel.  It finds a partner the sort does not have.
+  4. ANOTHER UNIT ALONE (`--mislabeled`): a spike that another unit's children fit much better than its own unit's.
 
-Reference: fiber-unmix (noise cluster), fiber-spkc (.spkc), neurosuite-3 formats eap.md, spkc.md.
+Accepted as a collision: the score is above the LIMIT, one for the whole group: the median over the units of the
+`--null-q` quantile the same search reaches on a NULL, each spike's residual played backwards (its noise and power
+stay, no real spike in it lines up with a template), and at least `--min-score`.  One limit and not one per
+unit: in a cluster that holds many collisions a limit of its own would hide them.  Where the known cell leaves much
+more than any cell would (`--unnamed-gap`), or no known cell passes and any cell does, the second spike is UNNAMED.
+
+TWO CELLS IN ONE CLUSTER: a cluster whose median is two other units' medians added is listed, and is nobody's partner.
+Its spikes stay where they are.
+
+Collisions the input stage's .eap already names (fiber-place-collided) are kept as they are and are in no template.
+
+Writes the stage <out>: its .clu (a copy of the sort; .clc/.clp copied too), its .eap (made anew: every fitted row its
+own unit's class at its shift, a collision row also the partner's class at its lag; the rows the input stage's .eap
+names and this fit does not touch keep their cells; .tcl classes shared with the session), the sparse .spkc of each
+waveform space (fiber-spkc: the collision rows less the partner), <base>.collide.<method>.<g>.<out>.tsv (the collisions;
+partner -1 = unnamed, which the .eap cannot hold) and <base>.mislabeled.<method>.<g>.<out>.tsv (spikes another unit fits
+better: a list, nothing is moved).  The partners' hidden spikes are not rows yet.
 """
 import argparse
 import os
@@ -38,173 +49,399 @@ import sys
 import numpy as np
 
 try:
-    from . import neuro_io as nio, fiber_decollide as fdc, morpho_drift as mdr, fiber_chunks as fch
+    from . import config as cfgmod, neuro_io as nio, fiber_decollide as fdc, morpho_drift as mdr, fiber_chunks as fch
+    from . import fiber_spkc as fsp
 except ImportError:                                   # pragma: no cover - script use
+    import config as cfgmod
     import neuro_io as nio, fiber_decollide as fdc, morpho_drift as mdr, fiber_chunks as fch
+    import fiber_spkc as fsp
+
+PROG = "fiber-collide"
+_KNOBS = {
+    "FK_COLLIDE_MIN_UNIT": ("min_unit", int), "FK_COLLIDE_LAG": ("lag", int), "FK_COLLIDE_NULL_Q": ("null_q", float),
+    "FK_COLLIDE_MIN_SCORE": ("min_score", float), "FK_COLLIDE_MAX_CHILDREN": ("max_children", int),
+    "FK_COLLIDE_ANY_CELL": ("any_cell", int), "FK_COLLIDE_MISLABELED": ("mislabeled", float),
+    "FK_COLLIDE_SPKC": ("spkc", int),
+}
+STEP = 0.5                    # samples between two shifts tried
+SIZE_SD = 0.15                # spread of a spike's size about its unit's median (own and partner)
+MIN_INSIDE = 0.8              # least share of a second spike's energy inside the window
+BATCH, NULL_CAP = 4096, 1500  # rows fitted at once; rows per unit played backwards
+MIN_LOCAL = 20                # a partner has this many spikes within --within-min of the time
+GATE_PAIR, GATE_ANY = 1.1, 1.3    # a second spike is looked for in rows that leave this x the usual rest
+MISLABELED = 0.4                                                          # default of --mislabeled
+TWO_LEFT, TWO_RATIO, TWO_SIZE = 0.03, 3.0, 0.7   # a two-cell cluster: left by two units, by one / by two, smaller size
 
 
-def _shifted(T, shifts):
-    """(len(shifts), nsamp * nchan): T moved by s samples (zero fill), flattened."""
-    ns = T.shape[0]
-    out = np.zeros((len(shifts),) + T.shape, np.float32)
-    for k, s in enumerate(shifts):
-        if s >= 0:
-            out[k, s:] = T[:ns - s]
-        else:
-            out[k, :s] = T[-s:]
-    return out.reshape(len(shifts), -1)
+def moved(T, shifts):
+    """(len(shifts), nsamp * nchan): the template T (nsamp, nchan) at each shift (samples later, fractions too)."""
+    return np.stack([fsp.shifted(T, float(s)) for s in shifts]).reshape(len(shifts), -1).astype(np.float32)
 
 
-def local_templates(times, clu, spk, units, centres, local_n, shift=None, n_pcs=3):
-    """{(unit, block): (median waveform (nsamp, nchan), its n_pcs principal components (n_pcs, D))} of
-    each unit's local_n spikes nearest to each block center: by |drift - drift(center)| when `shift` (a
-    function of time, um) is given (ties broken by time), else by time.  The components are how the
-    unit's own spikes vary there (amplitude, width, burst position): a partner must explain what they
-    do not."""
-    out = {}
-    for u in units:
-        rows = np.flatnonzero(clu == u)
-        t = times[rows]
-        du = shift(t) if shift is not None else None
-        for b, tc in enumerate(centres):
-            if du is not None:
-                key = np.abs(du - float(shift(np.array([tc]))[0])) * 1e6 + np.abs(t - tc)
-            else:
-                key = np.abs(t - tc)
-            k = min(local_n, len(rows))
-            sel = rows[np.sort(np.argpartition(key, k - 1)[:k])]
-            W = np.asarray(spk[sel], np.float32)
-            med = np.median(W, 0)
-            pcs = np.zeros((0, med.size), np.float32)
-            if n_pcs > 0 and len(sel) > n_pcs + 2:
-                # the unit's own variation, from its typical spikes: the 80 % closest to the median, so
-                # that the few collisions among them (the largest residuals) do not become a component
-                D = (W - med).reshape(len(sel), -1)
-                e = (D ** 2).sum(1)
-                keep_ = e <= np.quantile(e, 0.8)
-                _, _, vt = np.linalg.svd(D[keep_], full_matrices=False)
-                pcs = vt[:n_pcs].astype(np.float32)
-            out[(u, b)] = (med, pcs)
+def noise_sd(spk, rng, cap=20000):
+    """(nchan,) SD of the signal at the windows' first five samples (MAD)."""
+    q = np.sort(rng.choice(len(spk), min(cap, len(spk)), replace=False))
+    w = np.asarray(spk[q], np.float32)[:, :5]
+    return np.maximum(1.4826 * np.median(np.abs(w - np.median(w, axis=(0, 1))), axis=(0, 1)), 1e-6)
+
+
+def unit_shapes(rows, times, clc, get, tc, *, local_n=300, child_n=100, within=600.0, min_child=30, max_children=5,
+                shift=None):
+    """The shapes of one unit at time tc: [the median of its local_n rows nearest in time (nearest in drift with
+    `shift`), then the medians of its children that fire within `within` seconds].  get(rows) -> windows."""
+    t = times[rows]
+    dt = np.abs(t - tc)
+    key = dt if shift is None else np.abs(shift(t) - float(shift(np.array([tc]))[0])) * 1e6 + dt
+    k = min(local_n, len(rows))
+    out = [np.median(get(np.sort(rows[np.argpartition(key, k - 1)[:k]])), 0)]
+    if clc is None or max_children < 1:
+        return out
+    r, d = rows[dt <= within], dt[dt <= within]
+    ids, n = np.unique(clc[r], return_counts=True)
+    o = np.argsort(-n, kind="stable")[:max_children]
+    o = o[n[o] >= min_child]
+    if len(o) == 1 and n[o[0]] == len(r):                # one child that is all of the unit there: the same median
+        return out
+    for c in ids[o]:
+        m = clc[r] == c
+        q, e = r[m], d[m]
+        k = min(child_n, len(q))
+        out.append(np.median(get(np.sort(q[np.argpartition(e, k - 1)[:k]])), 0))
     return out
 
 
-def fit_block(Y, own, TO, bank, bank_unit, nshift_p, own_shifts, b_min, b_max, PC=None, reverse=None):
-    """Per spike of one block: own fit, best partner (column of `bank`), joint refit.
+def fit_own(x, x2, H, k):
+    """Each window of x (n, D) as one shape at the shifts H (s, D), its size near 1 (k = 1 / SIZE_SD^2).
+    -> (what is left, the shift's index, the size)."""
+    hh = (H * H).sum(1)
+    hx = x @ H.T
+    g = (hx + k) / (hh + k)
+    c = x2[:, None] - 2 * g * hx + g * g * hh + (g - 1) ** 2 * k
+    j = c.argmin(1)
+    i = np.arange(len(x))
+    return c[i, j], j, g[i, j]
 
-    Y (n, D) float32; own (n,) unit ids; TO {unit: (n_own_shifts, D)} own templates; PC {unit: (k, D)}
-    orthonormal components of the unit's own variation, fitted with it; bank (K, D) the partner
-    columns, bank_unit (K,) their unit, nshift_p shifts per unit (column k is shift k % nshift_p - lag).
-    Returns dict of arrays: s (own shift index), a, partner column (-1 none), b, gain (share of the
-    own fit's residual energy the partner removes)."""
-    n = len(Y)
-    s_best = np.zeros(n, int); a = np.zeros(n); e1 = np.full(n, np.inf)
-    R = np.zeros_like(Y)
-    for u in np.unique(own):
-        m = np.flatnonzero(own == u)
-        S = TO[u]
-        coef = (Y[m] @ S.T) / np.maximum((S * S).sum(1), 1e-12)          # (nm, nshift)
-        err = (Y[m] ** 2).sum(1)[:, None] - coef ** 2 * (S * S).sum(1)[None, :]
-        j = np.argmin(err, 1)
-        s_best[m] = j; a[m] = coef[np.arange(len(m)), j]; e1[m] = err[np.arange(len(m)), j]
-        R[m] = Y[m] - a[m, None] * S[j]
-        if PC is not None and len(PC[u]):
-            R[m] -= (R[m] @ PC[u].T) @ PC[u]
-            e1[m] = (R[m] ** 2).sum(1)
-    if reverse is not None:
-        # the NULL: the same residual played backwards -- its noise, its power and whatever the window's
-        # edges hold stay, but no real spike in it lines up with a template any more
-        ns = reverse
-        R = R.reshape(n, ns, -1)[:, ::-1, :].reshape(n, -1).copy()
-        Y = None
-    nb = np.maximum((bank * bank).sum(1), 1e-12)
-    G = R @ bank.T                                                       # (n, K)
-    bcoef = G / nb[None, :]
-    gain1 = G ** 2 / nb[None, :]
-    ok = (bcoef >= b_min) & (bcoef <= b_max) & (bank_unit[None, :] != own[:, None]) & (bank_unit[None, :] != -999)
-    gain1 = np.where(ok, gain1, -np.inf)
-    col = np.argmax(gain1, 1)
-    has = np.isfinite(gain1[np.arange(n), col])
-    out = dict(s=s_best, a=a, col=np.where(has, col, -1), b=np.zeros(n), gain=np.zeros(n), a2=a.copy())
-    for i in np.flatnonzero(has):                                        # joint refit, own + partner
-        cols = [TO[own[i]][s_best[i]]] + ([] if PC is None else list(PC[own[i]])) + [bank[col[i]]]
-        X = np.stack(cols, 1)
-        yi = Y[i] if Y is not None else (a[i] * TO[own[i]][s_best[i]] + R[i])
-        c, *_ = np.linalg.lstsq(X, yi, rcond=None)
-        e2 = float(((yi - X @ c) ** 2).sum())
-        out["a2"][i], out["b"][i] = c[0], c[-1]
-        out["gain"][i] = 1.0 - e2 / max(e1[i], 1e-12)
-    bad = (out["b"] < b_min) | (out["b"] > b_max)
-    out["gain"][bad] = 0.0
-    out["col"][bad] = -1
+
+def _near(js, n):
+    """(rows, shift index) for every shift within one step of each row's own."""
+    for d in (-1, 0, 1):
+        v = np.clip(js + d, 0, n - 1)
+        for w in np.unique(v):
+            yield np.flatnonzero(v == w), w
+
+
+def fit_pair(x, x2, H, js, P, pp, px, ok, k):
+    """The same plus one column of the bank P (K, D), both sizes near 1.  px = x @ P.T.
+    -> (left, column, own size, partner's size)."""
+    n = len(x)
+    best, col, a, b = np.full(n, np.inf), np.zeros(n, int), np.zeros(n), np.zeros(n)
+    for i, w in _near(js, len(H)):
+        h = H[w]
+        hh, hp, hx, q = float(h @ h) + k, P @ h, (x[i] @ h + k)[:, None], px[i] + k
+        den = hh * (pp + k) - hp ** 2
+        g = (hx * (pp + k) - q * hp) / den
+        s = (q * hh - hx * hp) / den
+        c = x2[i][:, None] + 2 * k - g * hx - s * q
+        c[:, ~ok] = np.inf
+        j = c.argmin(1)
+        z = np.arange(len(i))
+        o = c[z, j] < best[i]
+        ii = i[o]
+        best[ii], col[ii], a[ii], b[ii] = c[z, j][o], j[o], g[z, j][o], s[z, j][o]
+    return best, col, a, b
+
+
+def fit_any(X, x2, H, js, B, nb, k):
+    """The same plus a second spike of any cell: one atom of B (m, nsamp) at any size >= 0 on each channel.
+    X (n, nsamp, nchan).  -> (left, atom, its depth on the deepest channel)."""
+    n, ns, nc = X.shape
+    best, atom, depth = np.full(n, np.inf), np.zeros(n, int), np.zeros(n)
+    BX = np.einsum("ntc,mt->nmc", X, B, optimize=True)
+    for i, w in _near(js, len(H)):
+        h = H[w].reshape(ns, nc)
+        ph, hh = B @ h, float((h * h).sum())
+        hx = X[i].reshape(len(i), -1) @ h.ravel()
+        g = (hx[:, None] + k - np.einsum("nmc,mc->nm", BX[i], ph) / nb) / (hh + k - (ph * ph).sum(1) / nb)
+        a = np.maximum(BX[i] - g[:, :, None] * ph[None], 0) / nb[None, :, None]
+        c = (x2[i][:, None] - 2 * g * hx[:, None] + g * g * hh + (g - 1) ** 2 * k - (a * a * nb[None, :, None]).sum(2))
+        j = c.argmin(1)
+        z = np.arange(len(i))
+        o = c[z, j] < best[i]
+        ii = i[o]
+        best[ii], atom[ii], depth[ii] = c[z, j][o], j[o], a[z, j][o].max(1)
+    return best, atom, depth
+
+
+def shape_atoms(medians, lags, peak, n_shapes=16, min_depth=4.0, seed=0):
+    """The one-channel shapes the units' medians show (channels `min_depth` noise SD deep or more; k-means), depth 1,
+    the trough at sample `peak` + each lag.  -> (atoms (m, nsamp), their lags)."""
+    from sklearn.cluster import KMeans
+    ns = medians[0].shape[0]
+    W = []
+    for m in medians:
+        for c in np.flatnonzero(-m[2:-2].min(0) >= min_depth):
+            w = m[:, c]
+            p = int(w[2:-2].argmin()) + 2
+            W.append(fsp.shifted((w / -w[p])[:, None], peak - p)[:, 0])
+    if not W:
+        return np.zeros((0, ns), np.float32), np.zeros(0)
+    W = np.array(W)
+    C = KMeans(min(n_shapes, len(np.unique(W, axis=0))), n_init=4, random_state=seed).fit(W).cluster_centers_
+    A = np.concatenate([np.stack([fsp.shifted(c[:, None], float(s))[:, 0] for s in lags]) for c in C]).astype(np.float32)
+    keep = (A ** 2).sum(1) >= MIN_INSIDE * np.repeat((C ** 2).sum(1), len(lags))
+    return A[keep], np.tile(np.asarray(lags, float), len(C))[keep]
+
+
+def _bank(shapes, units, lags):
+    """Every unit's local median at every lag: (P (K, D), their energies, their unit, inside enough)."""
+    P = np.concatenate([moved(shapes[u][0], lags) for u in units])
+    pp = (P ** 2).sum(1)
+    full = np.repeat([float((shapes[u][0] ** 2).sum()) for u in units], len(lags))
+    return P, pp, np.repeat(units, len(lags)), pp >= MIN_INSIDE * np.maximum(full, 1e-12)
+
+
+def refractory(ta, tb, near=(0.001, 0.002), far=(0.010, 0.030)):
+    """Pairs of two trains `near` seconds apart: (seen, expected from the pairs `far` apart)."""
+    tb = np.sort(tb)
+    cnt = lambda lo, hi: int(sum((np.searchsorted(tb, ta + b) - np.searchsorted(tb, ta + a)).sum()      # noqa: E731
+                                 for a, b in ((lo, hi), (-hi, -lo))))
+    return cnt(*near), cnt(*far) * (near[1] - near[0]) / (far[1] - far[0])
+
+
+def _pair_by_unit(m, H, js, P, pp, ok, K, k):
+    """One window m (D,) as the shape at shifts H plus ONE of K units of the bank (P: K units x lags, D), sizes near 1.
+    -> per unit (left, lag index, the smaller size)."""
+    left, at, size = np.full(K, np.inf), np.zeros(K, int), np.zeros(K)
+    q = P @ m + k
+    z = np.arange(K)
+    for w in {max(js - 1, 0), js, min(js + 1, len(H) - 1)}:
+        h = H[w]
+        hh, hp, hx = float(h @ h) + k, P @ h, float(h @ m) + k
+        den = hh * (pp + k) - hp ** 2
+        g, s = (hx * (pp + k) - q * hp) / den, (q * hh - hx * hp) / den
+        c = np.where(ok, float(m @ m) + 2 * k - g * hx - s * q, np.inf).reshape(K, -1)
+        j = c.argmin(1)
+        o = c[z, j] < left
+        left[o], at[o] = c[z, j][o], j[o]
+        size[o] = np.minimum(g, s).reshape(K, -1)[z, j][o]
+    return left, at, size
+
+
+def two_cell_clusters(blocks, units, count, trains, lags, own_shifts, top=8):
+    """Clusters that are two other units firing together: over the time blocks, the cluster's median is one unit's
+    plus another's at a lag, both near their whole size (TWO_SIZE), with at most TWO_LEFT of its energy left and
+    TWO_RATIO x less than one unit leaves; it has fewer spikes than either; and it is as refractory with both as one
+    cell (where that can be tested).  blocks: {unit: its shapes} per block; the `top` units closest to the cluster are
+    tried as the first.  -> [(cluster, larger, smaller, lag, left by two, left by one)], shares of its energy."""
+    k, K = 1.0 / SIZE_SD ** 2, len(units)
+    M = [np.stack([S[u][0].ravel() for u in units]) for S in blocks]
+    banks = [_bank(S, units, lags) for S in blocks]
+    H = [[moved(S[u][0], own_shifts) for u in units] for S in blocks]
+    energy = np.mean([(m * m).sum(1) for m in M], 0)
+    one, js = np.zeros((K, K)), np.zeros((len(blocks), K, K), int)       # cluster, the unit alone
+    for b, m in enumerate(M):
+        for i in range(K):
+            e, js[b, :, i], _ = fit_own(m, (m * m).sum(1), H[b][i], k)
+            one[:, i] += e
+    np.fill_diagonal(one, np.inf)
+    out = []
+    for n, u in enumerate(units):
+        best = (np.inf,)
+        for i in np.argsort(one[n])[:top]:
+            if not np.isfinite(one[n, i]) or count[units[i]] <= count[u]:
+                continue
+            left, size, lag = np.zeros(K), np.full(K, np.inf), np.zeros(K)
+            for b, (P, pp, _, ok) in enumerate(banks):
+                c, at, s = _pair_by_unit(M[b][n], H[b][i], js[b, n, i], P, pp, ok, K, k)
+                left, size, lag = left + c, np.minimum(size, s), lag + lags[at] / len(blocks)
+            for j in range(K):
+                if j in (n, i) or count[units[j]] <= count[u]:
+                    left[j] = np.inf
+            j = int(np.argmin(left))
+            if left[j] < best[0]:
+                best = (left[j], i, j, size[j], lag[j])
+        tot = energy[n] * len(blocks)
+        if not (np.isfinite(best[0]) and best[0] <= TWO_LEFT * tot and one[n].min() >= TWO_RATIO * best[0] and best[3] >= TWO_SIZE):
+            continue
+        i, j, d = best[1], best[2], float(best[4])
+        seen, expected = np.sum([refractory(trains[u], trains[units[v]]) for v in (i, j)], axis=0)
+        if expected >= 5 and seen > 0.5 * expected:
+            continue
+        if energy[j] > energy[i]:
+            i, j, d = j, i, -d
+        out.append((u, units[i], units[j], d, float(best[0] / tot), float(one[n].min() / tot)))
     return out
 
 
-def collide(times, clu, spk, *, sr=32552.0, lag=10, own_shift=2, b_min=0.6, b_max=1.5, min_gain=0.2, null_q=0.995,
-            min_unit=200, local_n=300, bucket_s=300.0, skip=(0, 1), shift=None, seed=0, n_pcs=3, min_inside=0.8,
+def collide(times, clu, spk, *, clc=None, taken=None, sr=32552.0, lag=10, own_shift=2, b_min=0.6, b_max=1.5, null_q=0.995,
+            min_score=0.4, min_unit=200, local_n=300, child_n=100, min_child=30, max_children=5, within_min=10.0,
+            bucket_s=300.0, skip=(0, 1), shift=None, any_cell=True, unnamed_gap=0.3, mislabeled=MISLABELED, n_shapes=16, seed=0,
             log=None):
-    """The collision fit of a sort.  times (s), clu, spk (N, nsamp, nchan) raw.  Returns dict:
-    units, rows (kept rows fitted), and per fitted row: own, own_shift, a, partner, lag, b, gain,
-    null_gain, threshold (per unit), accepted."""
+    """The collision fit of a sort.  times (s), clu, spk (N, nsamp, nchan) raw; clc the children; taken (N,) bool: rows
+    already known as collisions, neither fitted nor in a template.  Returns dict: units, two_cell, limit, limit_any, and
+    per fitted row (`rows`): own, own_shift, a, partner, lag, b, score, rest (left by the unit alone, noise variances),
+    rest2, any_score, any_lag, any_depth, other, rest_other, and accepted / unnamed / mislabeled."""
     log = log or (lambda m: None)
-    clu = np.asarray(clu); times = np.asarray(times, float)
-    units = [int(u) for u in np.unique(clu) if int(u) not in set(skip) and not fch.is_reserved(u)
-             and int((clu == u).sum()) >= min_unit]
+    clu, times = np.asarray(clu), np.asarray(times, float)
+    clc = None if clc is None else np.asarray(clc)
+    free = np.ones(len(clu), bool) if taken is None else ~np.asarray(taken, bool)
+    ids, cnt = np.unique(clu[free], return_counts=True)
+    units = [int(u) for u, n in zip(ids, cnt) if int(u) not in set(skip) and not fch.is_reserved(u) and n >= min_unit]
     if len(units) < 2:
         raise ValueError("fewer than two units with --min-unit spikes: nothing can collide")
-    T = float(times.max()) + 1e-9
+    of = {u: np.flatnonzero((clu == u) & free) for u in units}
+    count = {u: len(r) for u, r in of.items()}
+    ns, nc = spk.shape[1:]
+    D = ns * nc
+    rng = np.random.default_rng(seed)
+    sd = noise_sd(spk, rng)
+    get = lambda r: np.asarray(spk[r], np.float32) / sd                # noqa: E731
+    k = 1.0 / SIZE_SD ** 2
+    t0, T = float(times.min()), float(times.max() - times.min()) + 1e-6
     nbk = max(int(np.ceil(T / bucket_s)), 1)
-    centres = (np.arange(nbk) + 0.5) * (T / nbk)
-    log(f"[collide] {len(units)} units, {nbk} blocks of {T / nbk:.0f} s; templates: median of {local_n} spikes "
-        + ("nearest in drift" if shift is not None else "nearest in time"))
-    tmpl = local_templates(times, clu, spk, units, centres, local_n, shift, n_pcs)
-    lags = np.arange(-lag, lag + 1)
-    oshifts = np.arange(-own_shift, own_shift + 1)
-    rows = np.flatnonzero(np.isin(clu, units))
-    blk = np.minimum((times[rows] / (T / nbk)).astype(int), nbk - 1)
-    res = {k: np.zeros(len(rows)) for k in ("a", "b", "gain", "null_gain", "null_b")}
-    res.update(own=clu[rows].astype(int), own_shift=np.zeros(len(rows), int), partner=np.full(len(rows), -1),
-               lag=np.zeros(len(rows), int))
-    for b in range(nbk):
-        m = np.flatnonzero(blk == b)
-        if not len(m):
-            continue
-        TO = {u: _shifted(tmpl[(u, b)][0], oshifts) for u in units}
-        PC = {u: tmpl[(u, b)][1] for u in units}
-        bank = np.concatenate([_shifted(tmpl[(u, b)][0], lags) for u in units])
-        bank_unit = np.repeat(units, len(lags))
-        # a partner shifted so far that most of its spike lies outside the window is not identifiable: its
-        # tail fits whatever the window's edge holds
-        full = np.repeat([float((tmpl[(u, b)][0] ** 2).sum()) for u in units], len(lags))
-        inside = (bank ** 2).sum(1) / np.maximum(full, 1e-12)
-        bank_unit = np.where(inside >= min_inside, bank_unit, -999)
-        for c0 in range(0, len(m), 4096):
-            mm = m[c0:c0 + 4096]
-            Y = np.asarray(spk[rows[mm]], np.float32).reshape(len(mm), -1)
-            own = res["own"][mm]
-            f = fit_block(Y, own, TO, bank, bank_unit, len(lags), oshifts, b_min, b_max, PC)
-            g = fit_block(Y, own, TO, bank, bank_unit, len(lags), oshifts, b_min, b_max, PC,
-                          reverse=spk.shape[1])
-            res["own_shift"][mm] = oshifts[f["s"]]
-            res["a"][mm] = f["a2"]; res["b"][mm] = f["b"]; res["gain"][mm] = f["gain"]
-            res["null_gain"][mm] = g["gain"]; res["null_b"][mm] = g["b"]
-            hit = f["col"] >= 0
-            res["partner"][mm[hit]] = bank_unit[f["col"][hit]]
-            res["lag"][mm[hit]] = lags[f["col"][hit] % len(lags)]
-    thr = {}
+    centers = t0 + (np.arange(nbk) + 0.5) * (T / nbk)
+    lags, own_shifts = np.arange(-lag, lag + 1e-9, STEP), np.arange(-own_shift, own_shift + 1e-9, STEP)
+    log(f"[collide] {len(units)} units, {nbk} blocks of {T / nbk:.0f} s; a unit is the median of its {local_n} spikes "
+        + ("nearest in drift" if shift is not None else "nearest in time")
+        + (f" and of its children there (up to {max_children})" if clc is not None and max_children else ""))
+    shapes = [{u: unit_shapes(of[u], times, clc, get, tc, local_n=local_n, child_n=child_n, within=within_min * 60.0,
+                              min_child=min_child, max_children=max_children, shift=shift) for u in units}
+              for tc in centers]
+    pick = np.unique(np.linspace(0, nbk - 1, min(nbk, 6)).round().astype(int))
+    two = two_cell_clusters([shapes[b] for b in pick], units, count, {u: times[of[u]] for u in units}, lags,
+                            own_shifts)
+    not_partner = {q[0] for q in two}
+    trains = {u: np.sort(times[of[u]]) for u in units}
+    m0 = [shapes[b][u][0] for b in pick for u in units]
+    peak = int(np.argmin(np.median([m.min(1) / max(-m.min(), 1e-9) for m in m0], 0)))
+    atoms, atom_lag = (shape_atoms(m0, lags, peak, n_shapes, seed=seed) if any_cell else (np.zeros((0, ns), np.float32), None))
+    any_cell = len(atoms) > 0
+    na = (atoms ** 2).sum(1)
+
+    rows = np.flatnonzero(free & np.isin(clu, units))
+    blk = np.minimum(((times[rows] - t0) / (T / nbk)).astype(int), nbk - 1)
+    n = len(rows)
+    res = {q: np.zeros(n) for q in ("a", "b", "lag", "own_shift", "score", "any_score", "any_lag", "any_depth")}
+    res.update({q: np.full(n, np.inf) for q in ("rest", "rest2", "rest_any", "rest_other")})
+    res.update(own=clu[rows].astype(int), partner=np.full(n, -1), other=np.full(n, -1))
+    probe = np.zeros(n, bool)                                          # the rows also played backwards
     for u in units:
-        m = res["own"] == u
-        thr[u] = max(float(np.quantile(res["null_gain"][m], null_q)), float(min_gain))
-    threshold = np.array([thr[u] for u in res["own"]])
-    accepted = (res["partner"] >= 0) & (res["gain"] >= threshold)
-    res.update(rows=rows, units=units, threshold=threshold, accepted=accepted, thr=thr, sr=float(sr),
-               null_rate=float(np.mean((res["null_gain"] >= threshold) & (res["null_b"] > 0))))
+        i = np.flatnonzero(res["own"] == u)
+        probe[rng.choice(i, min(NULL_CAP, len(i)), replace=False)] = True
+    null, null_any = np.zeros(n), np.zeros(n)
+
+    def score(e1, e2, size):
+        with np.errstate(invalid="ignore"):                            # e2 infinite: nothing to fit there
+            return np.where(np.isfinite(e2), np.log(np.maximum(e1, 1e-9) / np.minimum(np.maximum(e2, 1e-9), 1e300)), 0.0) \
+                * np.clip(size, 0, 1)
+
+    for b in range(nbk):
+        mb = np.flatnonzero(blk == b)
+        if not len(mb):
+            continue
+        S = shapes[b]
+        # partners: the units that fire there, but no two-cell cluster (all of them when fewer than two do)
+        fires = [u for u in units if u not in not_partner and
+                 np.diff(np.searchsorted(trains[u], centers[b] + within_min * 60.0 * np.array([-1, 1])))[0] >= MIN_LOCAL]
+        fires = fires if len(fires) > 1 else [u for u in units if u not in not_partner]
+        P, pp, pu, inside = _bank(S, fires, lags)
+        H = {u: [moved(m, own_shifts) for m in S[u]] for u in units}
+        for c0 in range(0, len(mb), BATCH):
+            m = mb[c0:c0 + BATCH]
+            X = get(rows[m])
+            x = X.reshape(len(m), -1)
+            x2 = (x * x).sum(1)
+            own = res["own"][m]
+            for u in np.unique(own):                                   # 1. the unit alone
+                i = np.flatnonzero(own == u)
+                for h in H[u]:
+                    e, js, g = fit_own(x[i], x2[i], h, k)
+                    o = e / D < res["rest"][m[i]]
+                    q = m[i[o]]
+                    res["rest"][q], res["own_shift"][q], res["a"][q] = e[o] / D, own_shifts[js[o]], g[o]
+            usual = np.median(res["rest"][m])
+            hard = res["rest"][m] >= GATE_PAIR * min(usual, 1.0)
+            px = np.zeros((len(m), len(P)), np.float32)
+            px[hard] = x[hard] @ P.T
+            harder = hard & (res["rest"][m] >= GATE_ANY * min(usual, 1.0))
+            for u in np.unique(own):
+                mine = own == u
+                ok = inside & (pu != u)
+                for back in (False, True):                             # as recorded, then the residual played backwards
+                    sel = np.flatnonzero(mine & (probe[m] if back else hard))
+                    if not len(sel):
+                        continue
+                    xs, xs2, pxs = x[sel], x2[sel], px[sel]
+                    if back:
+                        e0, best = np.full(len(sel), np.inf), np.zeros_like(xs)
+                        for h in H[u]:
+                            e, js, g = fit_own(xs, xs2, h, k)
+                            o = e < e0
+                            e0[o], best[o] = e[o], g[o, None] * h[js[o]]
+                        xs = best + (xs - best).reshape(-1, ns, nc)[:, ::-1].reshape(len(sel), -1)
+                        xs2, pxs = (xs * xs).sum(1), xs @ P.T
+                    e1 = np.full(len(sel), np.inf)
+                    e2, sz, col, al = np.full(len(sel), np.inf), np.zeros(len(sel)), np.zeros(len(sel), int), np.zeros(len(sel))
+                    e3, dep, at = np.full(len(sel), np.inf), np.zeros(len(sel)), np.zeros(len(sel), int)
+                    any_i = np.flatnonzero(probe[m[sel]] if back else harder[sel]) if any_cell else np.zeros(0, int)
+                    for y, h in enumerate(H[u]):
+                        e, js, _ = fit_own(xs, xs2, h, k)
+                        e1 = np.minimum(e1, e)
+                        c, cj, ga, gb = fit_pair(xs, xs2, h, js, P, pp, pxs, ok, k)     # 2. a known cell
+                        o = c < e2
+                        e2[o], sz[o], col[o], al[o] = c[o], gb[o], cj[o], ga[o]
+                        if y == 0 and len(any_i):                                         # 3. any cell
+                            e3[any_i], at[any_i], dep[any_i] = fit_any(xs[any_i].reshape(-1, ns, nc), xs2[any_i], h,
+                                                                       js[any_i], atoms, na, k)
+                    named = np.where((sz >= b_min) & (sz <= b_max), score(e1, e2, sz), 0.0)
+                    found = np.where(np.isfinite(e3), score(e1, e3, dep / 3.0), 0.0)
+                    q = m[sel]
+                    if back:
+                        null[q], null_any[q] = named, found
+                        continue
+                    res["rest2"][q], res["b"][q], res["score"][q] = e2 / D, sz, named
+                    res["partner"][q], res["lag"][q] = pu[col], lags[col % len(lags)]
+                    good = named > 0
+                    res["a"][q[good]] = al[good]
+                    res["rest_any"][q], res["any_score"][q], res["any_depth"][q] = e3 / D, found, dep
+                    if any_cell:
+                        res["any_lag"][q] = atom_lag[at]
+            if mislabeled > 0:                                          # 4. another unit alone
+                i = np.flatnonzero(hard)
+                for u in fires:
+                    j = i[own[i] != u]
+                    if not len(j):
+                        continue
+                    for h in H[u]:
+                        e, _, _ = fit_own(x[j], x2[j], h, k)
+                        o = e / D < res["rest_other"][m[j]]
+                        res["rest_other"][m[j[o]]], res["other"][m[j[o]]] = e[o] / D, u
+
+    def limit(v):
+        return max(float(np.median([np.quantile(v[probe & (res["own"] == u)], null_q) for u in units])), float(min_score))
+    lim, lim_any = limit(null), limit(null_any)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        wrong = np.log(res["rest"] / res["rest_other"]) if mislabeled > 0 else np.full(n, -np.inf)
+        gap = np.where(np.isfinite(res["rest_any"]), np.log(res["rest2"] / res["rest_any"]), -np.inf)
+        # one spike of another unit says as much as two spikes: no collision
+        single = (wrong > mislabeled) & (np.log(res["rest_other"] / np.minimum(res["rest2"], res["rest_any"])) < 0.1)
+    known = (res["score"] > lim) & ~single
+    accepted = known & ~((gap > unnamed_gap) & (res["any_score"] > lim_any))
+    unnamed = ~accepted & ~single & (res["any_score"] > lim_any)
+    res.update(rows=rows, units=units, two_cell=two, limit=lim, limit_any=lim_any, accepted=accepted, unnamed=unnamed,
+               mislabeled=(wrong > mislabeled) & ~accepted & ~unnamed, sr=float(sr),
+               null_score=np.where(probe, null, np.nan), null_any=np.where(probe, null_any, np.nan),
+               null_rate=float(np.mean(null[probe] > lim)))
+    for q in ("lag", "any_lag", "own_shift"):
+        res[q + "_exact"] = res[q]
+        res[q] = (np.sign(res[q]) * np.floor(np.abs(res[q]) + 0.5)).astype(int)    # halves away from 0 (fiber_spkc.fit_partner)
     return res
 
 
 def pair_counts(res, times, clu, lag, cap=0.0):
     """Per (unit, partner): collisions accepted, and how many independent firing would give within
     +-lag samples (n_unit x n_partner x (2 lag + 1) / samples).  cap > 0: keep at most cap x that many
-    of a pair, the highest gains (res["accepted"] is changed).  Returns [(unit, partner, found,
+    of a pair, the highest scores (res["accepted"] is changed).  Returns [(unit, partner, found,
     expected, kept)]."""
     acc = res["accepted"]
     T = float(times.max() - times.min()) if len(times) > 1 else 1.0
@@ -218,7 +455,7 @@ def pair_counts(res, times, clu, lag, cap=0.0):
         kept = len(m)
         if cap > 0 and len(m) > cap * exp:
             keep_n = int(np.ceil(cap * exp))
-            drop = m[np.argsort(-res["gain"][m])[keep_n:]]
+            drop = m[np.argsort(-res["score"][m])[keep_n:]]
             acc[drop] = False
             kept = keep_n
         out.append((u, p, len(m), exp, kept))
@@ -226,25 +463,32 @@ def pair_counts(res, times, clu, lag, cap=0.0):
 
 
 def write_table(path, res, times, pairs=()):
-    i = np.flatnonzero(res["accepted"])
+    """The collisions: the accepted ones, then in the same table the unnamed ones (partner -1)."""
+    i = np.flatnonzero(res["accepted"] | res["unnamed"])
     with nio.atomic_write(path, "w") as fh:
+        for u, p, q, d, two, one in res["two_cell"]:
+            fh.write(f"# two cells: cluster {u} = {p} + {q} at {d:+.1f} samples ({100 * two:.1f} % of its median left; one unit "
+                     f"alone {100 * one:.1f} %)\n")
         for u, p, n, e, k in sorted(pairs, key=lambda x: -x[2]):
             fh.write(f"# pair {u}+{p}: {n} found, {e:.1f} if independent within the lag" + (f", {k} kept\n" if k != n else "\n"))
-        fh.write("# fiber-collide: accepted collisions -- a row's unit plus a partner unit at a lag (samples, the "
-                 "partner's spike relative to the row's time); a = the unit's amplitude, b = the partner's "
-                 "(1 = a whole spike); gain = share of the unit-only residual removed; threshold = the unit's "
-                 "(null bank quantile or the minimum)\n")
-        fh.write("row\ttime_s\tunit\tpartner\tlag\ta\tb\tgain\tthreshold\n")
+        fh.write("# fiber-collide: accepted collisions -- a row's unit plus a partner unit at a lag (samples, the partner's "
+                 "spike relative to the row's time; -1 = a second spike no unit explains); a = the unit's size, b = the "
+                 "partner's (1 = a whole spike; for -1 its depth in noise SD); score, and the group's limit it passed; rest = "
+                 "left by the unit alone and by both, noise variances per point\n")
+        fh.write("row\ttime_s\tunit\tpartner\tlag\ta\tb\tscore\tlimit\trest\trest_both\n")
         for k in i:
-            r = int(res["rows"][k])
-            fh.write(f"{r}\t{times[r]:.6f}\t{res['own'][k]}\t{res['partner'][k]}\t{res['lag'][k]}\t"
-                     f"{res['a'][k]:.3f}\t{res['b'][k]:.3f}\t{res['gain'][k]:.3f}\t{res['threshold'][k]:.3f}\n")
+            r, named = int(res["rows"][k]), bool(res["accepted"][k])
+            v = ((res["partner"][k], res["lag"][k], res["b"][k], res["score"][k], res["limit"], res["rest2"][k]) if named else
+                 (-1, res["any_lag"][k], res["any_depth"][k], res["any_score"][k], res["limit_any"], res["rest_any"][k]))
+            fh.write(f"{r}\t{times[r]:.6f}\t{res['own'][k]}\t{v[0]}\t{v[1]}\t{res['a'][k]:.3f}\t{v[2]:.3f}\t{v[3]:.3f}\t"
+                     f"{v[4]:.3f}\t{res['rest'][k]:.3f}\t{v[5]:.3f}\n")
     return path
 
 
 def read_table(path):
-    """The accepted collisions of a table: dict of arrays row, time_s, unit, partner, lag, a, b, gain, threshold."""
-    keys = ("row", "time_s", "unit", "partner", "lag", "a", "b", "gain", "threshold")
+    """The collisions of a table: dict of arrays row, time_s, unit, partner (-1 = unnamed), lag, a, b, score, limit, rest,
+    rest_both."""
+    keys = ("row", "time_s", "unit", "partner", "lag", "a", "b", "score", "limit", "rest", "rest_both")
     vals = []
     with open(path, encoding="utf-8") as fh:
         for ln in fh:
@@ -258,63 +502,152 @@ def read_table(path):
     return out
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(prog="fiber-collide",
-                                 description="the collisions inside kept clusters: unit + partner at a lag")
+def write_mislabeled(path, res, times):
+    """The spikes another unit fits much better than their own: a list, nothing is moved."""
+    with nio.atomic_write(path, "w") as fh:
+        fh.write("# fiber-collide: spikes that another unit's shapes fit much better than their own unit's, one spike each; "
+                 "rest = left, noise variances per point.  Nothing was moved.\n")
+        fh.write("row\ttime_s\tunit\tother\trest\trest_other\n")
+        for k in np.flatnonzero(res["mislabeled"]):
+            r = int(res["rows"][k])
+            fh.write(f"{r}\t{times[r]:.6f}\t{res['own'][k]}\t{res['other'][k]}\t{res['rest'][k]:.3f}\t{res['rest_other'][k]:.3f}\n")
+    return path
+
+
+def known_cells(base, elec, tag, n):
+    """What the input stage's .eap already says: (taken (N,) bool, the rows that name two units or more; {row: [(unit, lag),
+    ...]} for those; (rows, units, lags) of the rows that name one)."""
+    none = (np.zeros(n, bool), {}, (np.zeros(0, int),) * 3)
+    e = nio.read_eap(base, elec, tag=tag)
+    tcl = nio.read_tcl(base, elec)
+    if not e["ok"] or not tcl["ok"] or e["nSpikes"] != n:
+        return none
+    unit = np.full(e["nClasses"], -1, np.int64)
+    for x in tcl["entries"]:
+        v = str(x.get("provenance_clu"))
+        if x.get("status") == "active" and int(x["col"]) < len(unit) and v.lstrip("-").isdigit():
+            unit[int(x["col"])] = int(v)
+    r, c = np.nonzero(e["cells"] != nio.EAP_ABSENT)
+    keep = unit[c] >= 0
+    r, c = r[keep], c[keep]
+    lag = e["cells"][r, c].astype(np.int64)
+    many = np.bincount(r, minlength=n) >= 2
+    pairs = {}
+    for i in np.flatnonzero(many[r]):
+        pairs.setdefault(int(r[i]), []).append((int(unit[c[i]]), int(lag[i])))
+    s = ~many[r]
+    return many, pairs, (r[s], unit[c[s]], lag[s])
+
+
+def membership(clu, res, pairs, single):
+    """The stage's .eap as fiber_decollide.write_eap_membership takes it: (own, manifest).  The fitted rows name their
+    unit at its shift, the accepted collisions also the partner at its lag; rows the fit did not touch keep what the input
+    stage's .eap says of them (`pairs`, `single`: known_cells)."""
+    acc = res["accepted"]
+    manifest = [dict(source_idx=int(res["rows"][k]), k1=int(res["own"][k]), tau1=int(res["own_shift"][k]),
+                     k2=int(res["partner"][k]), tau2=int(res["lag"][k])) for k in np.flatnonzero(acc)]
+    for r, cells in pairs.items():
+        cells = sorted(cells, key=lambda x, u=int(clu[r]): x[0] != u)        # its own unit first
+        for a, b in zip(cells[:1] * (len(cells) - 1), cells[1:]):
+            manifest.append(dict(source_idx=r, k1=a[0], tau1=a[1], k2=b[0], tau2=b[1]))
+    fitted = np.zeros(len(clu), bool)
+    fitted[res["rows"]] = True
+    q = ~fitted[single[0]]
+    return (np.r_[res["rows"][~acc], single[0][q]], np.r_[res["own"][~acc], single[1][q]]), manifest
+
+
+def build_parser(gcfg=None):
+    ap = argparse.ArgumentParser(prog=PROG, description="The second spikes inside kept clusters: every spike fitted as its "
+                                 "unit (its children near in time) plus another cell's spike at a lag, down to 0.")
     ap.add_argument("base"); ap.add_argument("elec", type=int)
     ap.add_argument("--clu-method", default="stderiv", help="method the clu stems from")
     ap.add_argument("--clu-stage", required=True, help="the sort: <base>.clu.<method>.<g>.<stage>")
-    ap.add_argument("--out-tag", "--out", default=None, dest="out_tag", help="output stage tag (default <clu-stage>_coll)")
+    ap.add_argument("--out-tag", default=None, dest="out_tag", help="output stage tag (default <clu-stage>_coll)")
     ap.add_argument("--drift", default="auto",
                     help="auto = <base>.morpho-drift.<method>.<g>.<clu-stage>.tsv when it is there; a path; none")
     ap.add_argument("--lag", type=int, default=10, help="largest lag of a partner, samples")
-    ap.add_argument("--own-shift", type=int, default=2, dest="own_shift", help="largest shift of the row's own template")
-    ap.add_argument("--b-min", type=float, default=0.6, dest="b_min", help="smallest partner amplitude (1 = a whole spike)")
-    ap.add_argument("--b-max", type=float, default=1.5, dest="b_max", help="largest partner amplitude")
-    ap.add_argument("--min-gain", type=float, default=0.2, dest="min_gain",
-                    help="least share of the unit-only residual the partner must remove")
+    ap.add_argument("--own-shift", type=int, default=2, dest="own_shift", help="largest shift of the row's own unit")
+    ap.add_argument("--b-min", type=float, default=0.6, dest="b_min", help="smallest partner size (1 = a whole spike)")
+    ap.add_argument("--b-max", type=float, default=1.5, dest="b_max", help="largest partner size")
     ap.add_argument("--null-q", type=float, default=0.995, dest="null_q",
-                    help="quantile of the null bank's gains on a unit's spikes that a collision must beat")
-    ap.add_argument("--min-inside", type=float, default=0.8, dest="min_inside",
-                    help="least share of a partner's template energy inside the window at its lag")
+                    help="the group's limit: this quantile of the scores of a unit's residuals played backwards, the median "
+                         "over the units")
+    ap.add_argument("--min-score", type=float, default=0.4, dest="min_score", help="... and at least this score")
     ap.add_argument("--min-unit", type=int, default=200, dest="min_unit", help="smallest cluster that is a unit")
-    ap.add_argument("--local-n", type=int, default=300, dest="local_n", help="spikes per local template")
-    ap.add_argument("--own-pcs", type=int, default=3, dest="own_pcs",
-                    help="principal components of the unit's own local spikes fitted with its template: a partner "
-                         "must explain what the unit's own variation does not")
-    ap.add_argument("--bucket-s", type=float, default=300.0, dest="bucket_s", help="time block of the local templates, s")
+    ap.add_argument("--local-n", type=int, default=300, dest="local_n", help="spikes per local median of a unit")
+    ap.add_argument("--max-children", type=int, default=5, dest="max_children",
+                    help="children of a unit used as its shapes beside its local median, the largest there (0 = the median alone)")
+    ap.add_argument("--min-child", type=int, default=30, dest="min_child", help="fewest spikes of such a child near the time")
+    ap.add_argument("--child-n", type=int, default=100, dest="child_n", help="spikes per child's median, the nearest in time")
+    ap.add_argument("--within-min", type=float, default=10.0, dest="within_min", help="how near a child's spikes, minutes each side")
+    ap.add_argument("--bucket-s", type=float, default=300.0, dest="bucket_s", help="time block of the shapes, s")
+    ap.add_argument("--any-cell", type=int, default=1, dest="any_cell",
+                    help="1 = also look for a second spike of a cell the sort does not have (partner -1 in the table; not in the .eap)")
+    ap.add_argument("--unnamed-gap", type=float, default=0.3, dest="unnamed_gap",
+                    help="a known partner that leaves e^this times more than any cell would is not named")
+    ap.add_argument("--mislabeled", type=float, default=MISLABELED,
+                    help="list the spikes another unit fits e^this times better (0 = off)")
     ap.add_argument("--skip", default="0,1", help="clusters that are neither units nor partners (noise)")
     ap.add_argument("--cap", type=float, default=0.0,
-                    help="keep at most this many times the collisions independent firing gives a pair (highest "
-                         "gains first); 0 = no cap (a pair that locks would be cut)")
+                    help="keep at most this many times the collisions independent firing gives a pair (highest scores "
+                         "first); 0 = no cap (a pair that locks would be cut)")
     ap.add_argument("--spkc", type=int, default=1, help="1 = write the stage's .spkc (fiber-spkc)")
     ap.add_argument("--seed", type=int, default=0)
+    gcfg = cfgmod.load_global_config() if gcfg is None else gcfg
+    for name, (dest, typ) in _KNOBS.items():
+        act = next(x for x in ap._actions if x.dest == dest)
+        act.default = cfgmod.knob_value(name, typ, act.default, gcfg)
+        act.help = f"{act.help} [{name}; default {act.default!r}]"
+    return ap
+
+
+def main(argv=None):
+    ap = build_parser()
+    try:
+        from . import stages as _stages, session_yaml as sy
+    except ImportError:                                   # pragma: no cover
+        import stages as _stages
+        import session_yaml as sy
+    _stages.add_io_aliases(ap, PROG)
     a = ap.parse_args(argv)
     log = lambda m: print(m, file=sys.stderr, flush=True)       # noqa: E731
+    bad = [m for ok, m in ((a.lag >= 0 and a.own_shift >= 0, "--lag and --own-shift 0 or more"),
+                           (0 < a.b_min < a.b_max, "--b-min above 0 and below --b-max"),
+                           (0.5 < a.null_q < 1, "--null-q between 0.5 and 1"), (a.min_score > 0, "--min-score above 0"),
+                           (a.min_unit >= 10 and a.local_n >= 10 and a.child_n >= 10 and a.min_child >= 10,
+                            "--min-unit, --local-n, --child-n and --min-child 10 or more"),
+                           (a.max_children >= 0 and a.within_min > 0 and a.bucket_s > 0,
+                            "--max-children 0 or more, --within-min and --bucket-s above 0"),
+                           (a.any_cell in (0, 1) and a.spkc in (0, 1), "--any-cell and --spkc 0 or 1"),
+                           (a.mislabeled >= 0 and a.cap >= 0, "--mislabeled and --cap 0 or more")) if not ok]
+    if bad:
+        raise SystemExit(f"{PROG}: " + "; ".join(bad))
     m, tag = a.clu_method, a.clu_stage
     out = a.out_tag or f"{tag}_coll"
     if out == tag:
         ap.error("--out-tag must differ from --clu-stage")
     cp = nio.session_path(a.base, "clu", a.elec, variant=m, tag=tag)
     if not os.path.exists(cp):
-        raise SystemExit(f"fiber-collide: no {cp}")
-    clu = np.fromfile(cp, np.int32)[1:]
-    rr = nio.resolve_any(a.base, "res", a.elec, preferred=m)
+        raise SystemExit(f"{PROG}: no {cp}")
+    clu = np.asarray(nio.read_clu_file(cp)[1], np.int64)
+    info = sy.resolve_session_params(a.base, a.elec, verbose=False)
+    base, sr, nsamp, nchan = info["base"], float(info["sr"]), int(info["nsamp"]), int(info["nchan"])
+    rr = nio.resolve_any(base, "res", a.elec, preferred=m)
     if rr is None or not getattr(rr, "found", False):
-        raise SystemExit(f"fiber-collide: no .res for group {a.elec}")
+        raise SystemExit(f"{PROG}: no .res for group {a.elec}")
     res_t = np.fromfile(rr.path, np.int64)
-    try:
-        from . import session_yaml as sy
-    except ImportError:                                   # pragma: no cover
-        import session_yaml as sy
-    info = sy.load_session(a.base, a.elec)
-    sr, nsamp, nchan = float(info["sr"]), int(info["nsamp"]), len(info["channels"])
-    rs = nio.resolve_input(a.base, "spk", a.elec, nio.prefer_standard())
+    rs = nio.resolve_input(base, "spk", a.elec, nio.prefer_standard())
     if not rs.found:
-        raise SystemExit(f"fiber-collide: no raw .spk for group {a.elec}")
+        raise SystemExit(f"{PROG}: no raw .spk for group {a.elec}")
     spk = nio.open_spk_file(rs.path, nsamp, nchan)
-    if not (len(spk) == len(clu) == len(res_t)):
-        raise SystemExit(f"fiber-collide: .res {len(res_t):,}, .clu {len(clu):,}, .spk {len(spk):,} rows: not one sort")
+    if not len(spk) == len(clu) == len(res_t):
+        raise SystemExit(f"{PROG}: .res {len(res_t):,}, .clu {len(clu):,}, .spk {len(spk):,} rows: not one sort")
+    lp = nio.session_path(a.base, "clc", a.elec, variant=m, tag=tag)
+    clc = np.asarray(nio.read_clu_file(lp)[1], np.int64) if os.path.exists(lp) else None
+    if clc is not None and len(clc) != len(clu):
+        raise SystemExit(f"{PROG}: {os.path.basename(lp)} holds {len(clc):,} rows, the .clu {len(clu):,}")
+    if clc is None and a.max_children:
+        log(f"[collide] no {os.path.basename(lp)}: a unit is its local median alone")
     shift = None
     dp = None
     if a.drift == "auto":
@@ -326,50 +659,58 @@ def main(argv=None):
         tab = mdr.read_table(dp)
         shift = lambda t: mdr.shift_at(tab, t)                       # noqa: E731
         log(f"[collide] drift: {os.path.basename(dp)} ({tab[2].min():+.1f}..{tab[2].max():+.1f} um)")
-    skip = [int(v) for v in a.skip.split(",") if v.strip()]
+    taken, pairs_in, single = known_cells(a.base, a.elec, tag, len(clu))
+    if taken.any():
+        log(f"[collide] {int(taken.sum()):,} collisions of .{tag}'s .eap are kept and are in no template")
     times = res_t / sr
     try:
-        r = collide(times, clu, spk, sr=sr, lag=a.lag, own_shift=a.own_shift, b_min=a.b_min, b_max=a.b_max,
-                    min_gain=a.min_gain, null_q=a.null_q, min_unit=a.min_unit, local_n=a.local_n,
-                    bucket_s=a.bucket_s, skip=skip, shift=shift, seed=a.seed, n_pcs=a.own_pcs, min_inside=a.min_inside, log=log)
+        r = collide(times, clu, spk, clc=clc, taken=taken, sr=sr, lag=a.lag, own_shift=a.own_shift, b_min=a.b_min,
+                    b_max=a.b_max, null_q=a.null_q, min_score=a.min_score, min_unit=a.min_unit, local_n=a.local_n,
+                    child_n=a.child_n, min_child=a.min_child, max_children=a.max_children, within_min=a.within_min,
+                    bucket_s=a.bucket_s, skip=[int(v) for v in a.skip.split(",") if v.strip()], shift=shift,
+                    any_cell=bool(a.any_cell), unnamed_gap=a.unnamed_gap, mislabeled=a.mislabeled, seed=a.seed, log=log)
     except ValueError as e:
-        raise SystemExit(f"fiber-collide: {e}") from None
+        raise SystemExit(f"{PROG}: {e}") from None
     pairs = pair_counts(r, times, clu, a.lag, a.cap)
     acc = r["accepted"]
+    for u, p, q, d, two, one in r["two_cell"]:
+        log(f"[collide] cluster {u} is two cells, {p} + {q} at {d:+.1f} samples ({100 * two:.1f} % of its median left, one unit "
+            f"alone {100 * one:.1f} %): nobody's partner; its {int((r['own'] == u).sum()):,} spikes stay in it")
     over = [(u, p, n, e) for u, p, n, e, _ in pairs if n > 3 * e + 5]
     if over:
         log(f"[collide] {len(over)} pairs hold more collisions than 3 x independent firing gives -- locking, or "
             f"false positives of a small partner: " + ", ".join(f"{u}+{p} {n} vs {e:.0f}" for u, p, n, e in
                                                              sorted(over, key=lambda x: -x[2])[:8])
             + ("" if a.cap else " (--cap N keeps at most N x that many)"))
-    log(f"[collide] {int(acc.sum()):,} of {len(r['rows']):,} rows of the units are collisions; "
-        f"the null passes {100 * r['null_rate']:.2f} % of them")
+    log(f"[collide] {int(acc.sum()):,} of {len(r['rows']):,} spikes of the units hold a second spike of a known unit (score "
+        f"above {r['limit']:.2f}; {100 * r['null_rate']:.2f} % of the null passes), {int(r['unnamed'].sum()):,} one that no "
+        f"unit explains (above {r['limit_any']:.2f}), {int(r['mislabeled'].sum()):,} fit another unit better")
     for u in r["units"]:
         mu = r["own"] == u
         if (acc & mu).sum():
             ps, cs = np.unique(r["partner"][acc & mu], return_counts=True)
             top = ", ".join(f"{p}: {c}" for p, c in sorted(zip(ps, cs), key=lambda x: -x[1])[:3])
-            log(f"[collide]   unit {u}: {int((acc & mu).sum()):,} of {int(mu.sum()):,} (threshold {r['thr'][u]:.2f}; partners {top})")
+            log(f"[collide]   unit {u}: {int((acc & mu).sum()):,} of {int(mu.sum()):,} (partners {top})")
     # the stage: the sort copied, its .eap made anew
     for typ in ("clu", "clc", "clp"):
         src_p = nio.session_path(a.base, typ, a.elec, variant=m, tag=tag)
         if os.path.exists(src_p):
             shutil.copyfile(src_p, nio.session_path(a.base, typ, a.elec, variant=m, tag=out))
-    manifest = [dict(source_idx=int(r["rows"][k]), k1=int(r["own"][k]), tau1=int(r["own_shift"][k]),
-                     k2=int(r["partner"][k]), tau2=int(r["lag"][k])) for k in np.flatnonzero(acc)]
-    clean = r["rows"][~acc]
-    em = fdc.write_eap_membership(a.base, a.elec, parent_tag=out, n_spikes=len(clu), manifest=manifest,
-                                  own=(clean, r["own"][~acc]), fresh=True)
+    own, manifest = membership(clu, r, pairs_in, single)
+    em = fdc.write_eap_membership(a.base, a.elec, parent_tag=out, n_spikes=len(clu), manifest=manifest, own=own, fresh=True)
     if em:
         log(f"[collide] wrote {os.path.basename(em['eap'])} ({em['cells']:,} cells) and {os.path.basename(em['tcl'])}")
     tp = write_table(nio.session_path(a.base, "collide", a.elec, variant=m, tag=out) + ".tsv", r, times, pairs)
     log(f"[collide] wrote {os.path.basename(tp)}")
+    if a.mislabeled:
+        mp = write_mislabeled(nio.session_path(a.base, "mislabeled", a.elec, variant=m, tag=out) + ".tsv", r, times)
+        log(f"[collide] wrote {os.path.basename(mp)}")
     if a.spkc and em:
         try:
             from . import fiber_unmix as fum
         except ImportError:                               # pragma: no cover
             import fiber_unmix as fum
-        fum._write_spkc(a.base, a.elec, clu, out, m, nsamp, nchan, log)
+        fum._write_spkc(a.base, a.elec, clu, out, m, nsamp, nchan, lambda x: log(x.replace("[unmix]", "[collide]", 1)))
     return 0
 
 

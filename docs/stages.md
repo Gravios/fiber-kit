@@ -2238,52 +2238,84 @@ Positional: `base`, `elec`
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_recluster) |
 ### `fiber-collide`
 
-The collisions inside kept clusters (0.136.0).  Two spikes within a few samples are one detection, so
-the second spike is only part of the first one's waveform.  `fiber-unmix` explains the noise
-cluster's detections; `fiber-collide` fits every spike of every unit (a cluster with `--min-unit`
-spikes, not in `--skip`): its unit's LOCAL template -- the median of the unit's `--local-n` spikes
-nearest to its time block (`--bucket-s`), nearest in the probe's position when a drift table from
-`fiber-morpho drift` is there (`--drift auto`) -- with the unit's own `--own-pcs` modes of variation
-(from its typical 80 % of those spikes), then the best other unit at a lag of up to `--lag` samples
-whose spike lies mostly inside the window (`--min-inside`).  Accepted when the partner adds
-`--b-min`..`--b-max` of its spike and removes more of the residual than the same search does, in
-`--null-q` of the unit's spikes, on each residual played backwards (and at least `--min-gain`).
+The second spikes inside the units, down to a lag of 0 (0.136.0; the fit of 0.187.0).  Two spikes within a few samples are
+one detection, so the second spike is only part of the first one's waveform.  `fiber-unmix` explains the noise cluster's
+detections, [`fiber-place-collided`](#fiber-place-collided) the spikes `fiber-cluster` set aside (a second spike 5 samples or
+more away); `fiber-collide` fits every spike of every unit (a cluster with `--min-unit` spikes, not in `--skip`), in raw
+windows and noise SD:
 
-Writes the stage `<out>` (default `<clu-stage>_coll`): the `.clu` (with `.clc`/`.clp`) copied; the
-`.eap` made anew (each row its unit's class at its fitted shift, a collision also the partner's class
-at its lag; `.tcl` shared); the `.spkc` of each space (`fiber-spkc`: the partner subtracted); and
-`<base>.collide.<method>.<g>.<out>.tsv`, the accepted rows (`fiber_collide.read_table`) with, per
-pair, found vs the count independent firing gives within the lag.  A pair far above that is locking
-or false positives of a small partner: `--cap N` keeps at most N times that many (highest gains),
-which would also cut a pair that does lock.  The partners' hidden spikes are not rows yet.
+1. as its unit alone.  The unit is the median of its `--local-n` spikes nearest in time (`--bucket-s`; nearest in the probe's
+   position with a drift table, `--drift auto`) and the medians of its children (`.clc`) that fire within `--within-min`
+   minutes, up to `--max-children` of `--min-child` spikes or more.  The shape that leaves least is taken, with one shift (steps
+   of half a sample) and one size near 1;
+2. as its unit plus the local median of another unit that fires then (20 spikes within `--within-min` minutes) at a lag of up to
+   `--lag` samples, its size near 1 too.  The score is
+   ln(left by one / left by both) x the second spike's size (at most 1): a clean spike asks for about a quarter of a second spike;
+3. with `--any-cell`, as its unit plus a spike of any cell: one time, on each channel a shape the units' medians show, at any
+   size.  It finds a partner the sort does not have;
+4. with `--mislabeled`, as each other unit alone.
 
-On g7 0316 `-e` (lowmix, 29 units, 200,454 rows; 23 s): 3,976 collisions; the user's collision groups
-of 74 found at 84–100 % (74 + 75 at lags 0, −2, −5, +6) and 55–69 % (mixed groups), 74's large
-children at 1 %; 74 + 75: 314 found vs 344 for independent firing; small partners (32, 10, 6, 14, 17)
-above their expectation by 4–25×.
+**The limit** is one for the group: the `--null-q` quantile of the scores of a unit's residuals played backwards (their noise and
+power stay, no real spike in them lines up with a template), the median over the units, and at least `--min-score`.  A limit per
+unit would hide the collisions of a cluster that holds many.  A known partner that leaves e^`--unnamed-gap` times more than any
+cell would is not named; that spike, and one where only step 3 passes, is **unnamed** (partner -1 in the table; the `.eap` cannot
+hold it).
+
+**Two cells in one cluster.**  A cluster whose median is two other units' medians added (at most 3 % of its energy left, three
+times less than one unit leaves), with fewer spikes than either and as refractory with both as one cell, is named in the log and
+the table and is nobody's partner.  Its spikes stay in it, and they fit it: they are not listed as collisions.
+
+Collisions the input stage's `.eap` already names stay as they are, are not fitted again and are in no template.  So the stage
+runs after `fiber-place-collided`, and its `.eap` holds both.
+
+Writes the stage `<out>` (default `<clu-stage>_coll`): the `.clu` (with `.clc`/`.clp`) copied; the `.eap` made anew (each row its
+unit's class at its shift, a collision also the partner's class at its lag; `.tcl` shared); the `.spkc` of each space
+(`fiber-spkc`: the partner subtracted); `<base>.collide.<method>.<g>.<out>.tsv`, the second spikes (`fiber_collide.read_table`)
+with, per pair, found vs the count independent firing gives within the lag; and `<base>.mislabeled.<method>.<g>.<out>.tsv`, the
+spikes another unit fits e^`--mislabeled` times better.  A pair far above independent firing is locking or a small partner that
+stands for others: `--cap N` keeps at most N times that many (highest scores), which would also cut a pair that does lock.  The
+partners' hidden spikes are not rows.
+
+g6 0312 `-e`, one hour of the `cluster-gates` sort (245,169 spikes, 45 units; 63 s with the `.spkc`), collisions made by adding
+another unit's median to real spikes of 39 units at lags of 0 to 8 samples:
+
+| | found, pyramidal units | lag up to 4 | right partner | clean spikes flagged (median unit) |
+|---|---|---|---|---|
+| 0.186 | 40 % | 28 % | 55 % | 0.4 % |
+| 0.187 | 79 % | 75 % | 76 % | 1.3 % |
+
+The fit of 0.186 with its limit loosened (`--null-q 0.98 --min-gain 0`) found 45 %.  Without the children (`--max-children 0`)
+the new one finds about one point less.  A partner taken out of the sort is still found, but
+mostly under a look-alike's name.  The four clusters known to be two cells (8, 14, 792, 927) are the ones named.  One hour of one
+session.
 
 Positional: `base`, `elec`
 
 | flag | default | description |
 |---|---|---|
-| `--clu-method` | `stderiv` | method the clu stems from |
-| `--clu-stage` | — | the sort: <base>.clu.<method>.<g>.<stage> |
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from |
+| `--clu-stage` (`--in`) | — | the sort: <base>.clu.<method>.<g>.<stage> |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_coll) |
 | `--drift` | `auto` | auto = <base>.morpho-drift.<method>.<g>.<clu-stage>.tsv when it is there; a path; none |
-| `--lag` | `10` | largest lag of a partner, samples |
-| `--own-shift` | `2` | largest shift of the row's own template |
-| `--b-min` | `0.6` | smallest partner amplitude (1 = a whole spike) |
-| `--b-max` | `1.5` | largest partner amplitude |
-| `--min-gain` | `0.2` | least share of the unit-only residual the partner must remove |
-| `--null-q` | `0.995` | quantile of the null bank's gains on a unit's spikes that a collision must beat |
-| `--min-inside` | `0.8` | least share of a partner's template energy inside the window at its lag |
-| `--min-unit` | `200` | smallest cluster that is a unit |
-| `--local-n` | `300` | spikes per local template |
-| `--own-pcs` | `3` | principal components of the unit's own local spikes fitted with its template: a partner must explain what the unit's own variation does not |
-| `--bucket-s` | `300.0` | time block of the local templates, s |
+| `--lag` | `10` | largest lag of a partner, samples [FK_COLLIDE_LAG; default 10] |
+| `--own-shift` | `2` | largest shift of the row's own unit |
+| `--b-min` | `0.6` | smallest partner size (1 = a whole spike) |
+| `--b-max` | `1.5` | largest partner size |
+| `--null-q` | `0.995` | the group's limit: this quantile of the scores of a unit's residuals played backwards, the median over the units [FK_COLLIDE_NULL_Q; default 0.995] |
+| `--min-score` | `0.4` | ... and at least this score [FK_COLLIDE_MIN_SCORE; default 0.4] |
+| `--min-unit` | `200` | smallest cluster that is a unit [FK_COLLIDE_MIN_UNIT; default 200] |
+| `--local-n` | `300` | spikes per local median of a unit |
+| `--max-children` | `5` | children of a unit used as its shapes beside its local median, the largest there (0 = the median alone) [FK_COLLIDE_MAX_CHILDREN; default 5] |
+| `--min-child` | `30` | fewest spikes of such a child near the time |
+| `--child-n` | `100` | spikes per child's median, the nearest in time |
+| `--within-min` | `10.0` | how near a child's spikes, minutes each side |
+| `--bucket-s` | `300.0` | time block of the shapes, s |
+| `--any-cell` | `1` | 1 = also look for a second spike of a cell the sort does not have (partner -1 in the table; not in the .eap) [FK_COLLIDE_ANY_CELL; default 1] |
+| `--unnamed-gap` | `0.3` | a known partner that leaves e^this times more than any cell would is not named |
+| `--mislabeled` | `0.4` | list the spikes another unit fits e^this times better (0 = off) [FK_COLLIDE_MISLABELED; default 0.4] |
 | `--skip` | `0,1` | clusters that are neither units nor partners (noise) |
-| `--cap` | `0.0` | keep at most this many times the collisions independent firing gives a pair (highest gains first); 0 = no cap (a pair that locks would be cut) |
-| `--spkc` | `1` | 1 = write the stage's .spkc (fiber-spkc) |
+| `--cap` | `0.0` | keep at most this many times the collisions independent firing gives a pair (highest scores first); 0 = no cap (a pair that locks would be cut) |
+| `--spkc` | `1` | 1 = write the stage's .spkc (fiber-spkc) [FK_COLLIDE_SPKC; default 1] |
 | `--seed` | `0` |  |
 ### `fiber-autosort`
 

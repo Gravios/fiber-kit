@@ -1,4 +1,4 @@
-"""fiber-collide (0.136.0): collisions inside kept clusters, fitted with local templates.
+"""fiber-collide (0.136.0; the fit 0.187.0): second spikes inside kept clusters, fitted with the units' shapes near in time.
 
 Synthetic session (32 samples x 8 channels, 1 group): units A (high rate), B, C at different depths,
 spikes as template x amplitude jitter + noise; A's template changes slowly over time (so a global
@@ -8,9 +8,13 @@ hold A.  Checks:
     sample; <= 1 % of the clean rows accepted;
   * local templates: a global template (one block) finds no more and accepts more clean rows;
   * pair_counts: found vs independent expectation; --cap keeps at most cap x expectation;
+  * a unit with two shapes (children): with the children's medians the large and the small one are both fitted;
+  * a partner that is no unit: unnamed, not one of the others;  * lag 0;
+  * a cluster that is two units firing together is named, and is nobody's partner;  * swapped labels are listed;
   * the command: stage <out> .clu copied, .eap with the partner's class at the lag in planted rows and
-    only the own class in clean rows, .spkc rows = the accepted rows, the table;
-  * NEGATIVE CONTROLS: no planted collision -> <= 1 % accepted; partners outside --lag not found; a
+    only the own class in clean rows, .spkc rows = the accepted rows, the tables; what the input stage's .eap names stays;
+  * NEGATIVE CONTROLS: a cell of a shape of its own is not two cells; clean spikes are neither unnamed nor listed;
+    no planted collision -> <= 1 % accepted; partners outside --lag not found; a
     partner amplitude outside --b-min..--b-max is not accepted; --out-tag equal to --clu-stage refused.
 """
 import os
@@ -84,6 +88,84 @@ def score(r, truth):
     return hit.sum() / max(planted.sum(), 1), (acc & ~planted).sum() / max((~planted).sum(), 1)
 
 
+CELLS = {2: (40, 420, 1.0), 3: (110, 380, 1.0), 4: (75, 360, 1.7), 5: (5, 300, 1.4), 6: (145, 330, 2.0)}
+
+
+def cell(u, size=1.0):
+    d, a, w = CELLS[u]
+    return size * templ(d, a, w)
+
+
+def rows_of(rng, u, n, wave, T=900.0, noise=14.0):
+    """n spikes of a cluster: (times, cluster ids, windows)."""
+    W = np.stack([wave() * rng.normal(1, 0.05) + rng.normal(0, noise, (NS, NC)) for _ in range(n)])
+    return np.sort(rng.uniform(0, T, n)), np.full(n, u), W
+
+
+def joined(parts):
+    t, c, W = (np.concatenate(x) for x in zip(*parts))
+    o = np.argsort(t, kind="stable")
+    return t[o], c[o], np.clip(W[o], -32000, 32000).astype(np.int16), o
+
+
+def fit_checks():
+    """The parts of the 0.187.0 fit, each on a session of its own."""
+    rng = np.random.default_rng(8)
+    n = 1500
+    base = [rows_of(rng, u, n, lambda u=u: cell(u)) for u in CELLS]
+    t, c, W, _ = joined(base)
+    clean = fc.collide(t, c, W, sr=SR)
+    check(f"NEGATIVE CONTROL: clean spikes: {100 * clean['accepted'].mean():.2f} % named, {100 * clean['unnamed'].mean():.2f} % "
+          f"unnamed, {100 * clean['mislabeled'].mean():.2f} % listed for another unit (each <= 1 %); no cluster is two cells",
+          max(clean["accepted"].mean(), clean["unnamed"].mean(), clean["mislabeled"].mean()) <= 0.01 and not clean["two_cell"],
+          str(clean["two_cell"]))
+    # lag 0, and a partner that is no unit
+    W0 = W.copy()
+    at = rng.choice(np.flatnonzero(c == 2), 60, replace=False)
+    W0[at] += np.round(cell(4)).astype(np.int16)
+    r = fc.collide(t, c, W0, sr=SR)
+    k = np.searchsorted(r["rows"], at)
+    hit = r["accepted"][k] & (r["partner"][k] == 4) & (np.abs(r["lag"][k]) <= 1)
+    check(f"a partner at a lag of 0 is found and named ({100 * hit.mean():.0f} %, >= 85 %)", hit.mean() >= 0.85)
+    m = c != 4
+    r = fc.collide(t[m], c[m], W0[m], sr=SR)
+    k = np.searchsorted(r["rows"], np.flatnonzero(np.isin(np.flatnonzero(m), at)))
+    check(f"the same partner, not in the sort: {100 * r['unnamed'][k].mean():.0f} % unnamed (>= 70 %), "
+          f"{100 * r['accepted'][k].mean():.0f} % given another unit's name (<= 20 %)",
+          r["unnamed"][k].mean() >= 0.7 and r["accepted"][k].mean() <= 0.2)
+    r = fc.collide(t[m], c[m], W0[m], sr=SR, any_cell=False)
+    check("NEGATIVE CONTROL: --any-cell 0 leaves nothing unnamed", not r["unnamed"].any())
+    # two shapes of one unit
+    kids = np.zeros(len(c), int) + c * 10
+    half = rng.permutation(np.flatnonzero(c == 6))[:450]
+    W2 = W.copy()
+    W2[half] = np.clip(np.stack([templ(145, 210, 3.0) * rng.normal(1, 0.05) + rng.normal(0, 14, (NS, NC)) for _ in half]), -32000, 32000)
+    kids[half] += 1
+    a = fc.collide(t, c, W2, clc=kids, sr=SR)
+    b = fc.collide(t, c, W2, clc=None, sr=SR)
+    k = np.searchsorted(a["rows"], half)
+    check(f"the children are the unit's shapes: a second shape leaves {np.median(a['rest'][k]):.2f} noise variances with them, "
+          f"{np.median(b['rest'][k]):.2f} with the unit's median alone", np.median(a["rest"][k]) < 0.75 * np.median(b["rest"][k]))
+    # a cluster of 2 and 3 firing together
+    both = lambda: cell(2) + shift(cell(3), 1)                          # noqa: E731
+    t3, c3, W3, _ = joined(base + [rows_of(rng, 9, 260, both)])
+    r = fc.collide(t3, c3, W3, sr=SR)
+    check(f"a cluster of two units firing together is named ({[q[:3] for q in r['two_cell']]})", [q[:3] for q in r["two_cell"]] == [(9, 2, 3)])
+    check("... and is nobody's partner", 9 not in r["partner"][r["accepted"]])
+    t4, c4, W4, _ = joined(base + [rows_of(rng, 9, 260, lambda: templ(60, 500, 0.7))])
+    check("NEGATIVE CONTROL: a small cluster of a shape of its own is not two cells", not fc.collide(t4, c4, W4, sr=SR)["two_cell"])
+    # swapped labels
+    c5 = c.copy()
+    sw = rng.choice(np.flatnonzero(c == 4), 60, replace=False)
+    c5[sw] = 3
+    r = fc.collide(t, c5, W, sr=SR)
+    k = np.searchsorted(r["rows"], sw)
+    ok = r["mislabeled"][k] & (r["other"][k] == 4)
+    check(f"spikes under another unit's label are listed with the unit they fit ({100 * ok.mean():.0f} %, >= 85 %), not as "
+          f"collisions ({100 * r['accepted'][k].mean():.0f} %)", ok.mean() >= 0.85 and r["accepted"][k].mean() <= 0.1)
+    check("NEGATIVE CONTROL: --mislabeled 0 lists none", not fc.collide(t, c5, W, sr=SR, mislabeled=0)["mislabeled"].any())
+
+
 def main():
     rng = np.random.default_rng(3)
     times, clu, spk, truth = session(rng)
@@ -121,6 +203,7 @@ def main():
     acc2[r2["rows"]] = r2["accepted"]; par2[r2["rows"]] = r2["partner"]
     check("NEGATIVE CONTROL: --lag 3 does not find the partner at lags of 6 or more",
           (acc2 & big & (par2 == truth[:, 0])).sum() <= 0.1 * (big & (truth[:, 0] >= 0)).sum())
+    fit_checks()
     print("the command")
     with tempfile.TemporaryDirectory() as td:
         b = os.path.join(td, "s")
@@ -141,7 +224,8 @@ def main():
         e = nio.read_eap(b, 1, tag="cur_coll")
         tcl = nio.read_tcl(b, 1)
         col = {int(x["provenance_clu"]): int(x["col"]) for x in tcl["entries"] if x.get("status") == "active"}
-        rows = fc.read_table(nio.session_path(b, "collide", 1, variant="stderiv", tag="cur_coll") + ".tsv")["row"]
+        tab = fc.read_table(nio.session_path(b, "collide", 1, variant="stderiv", tag="cur_coll") + ".tsv")
+        rows = np.sort(tab["row"][tab["partner"] >= 0])
         ok_e = e["ok"] and e["nSpikes"] == len(clu) and len(rows) > 300
         if ok_e:
             cells = e["cells"]
@@ -153,6 +237,18 @@ def main():
         sc = nio.read_spkc(b, 1, variant="standard", tag="cur_coll")
         check(".spkc: rows are the accepted collisions", sc["ok"] and set(sc["rows"].tolist()) <= set(rows.tolist())
               and len(sc["rows"]) >= 0.9 * len(rows))
+        ml = nio.session_path(b, "mislabeled", 1, variant="stderiv", tag="cur_coll") + ".tsv"
+        check("the list of spikes another unit fits better is written", os.path.exists(ml))
+        # a second run, on the stage: what its .eap names is kept, cell for cell, and is not fitted again
+        p3 = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_collide", b, "1", "--in", "cur_coll", "--out", "again"],
+                            capture_output=True, text=True, env=env)
+        e3 = nio.read_eap(b, 1, tag="again")
+        t3 = nio.session_path(b, "collide", 1, variant="stderiv", tag="again") + ".tsv"
+        again = fc.read_table(t3) if os.path.exists(t3) else dict(row=rows)
+        w = min(e3["cells"].shape[1], e["cells"].shape[1]) if e3["ok"] else 0
+        check(f"collisions the input stage's .eap names are kept as they are and not fitted again ({len(rows)} kept)",
+              p3.returncode == 0 and e3["ok"] and np.array_equal(e3["cells"][rows][:, :w], e["cells"][rows][:, :w])
+              and not np.isin(again["row"], rows).any(), p3.stderr[-600:])
         p2 = subprocess.run([sys.executable, "-m", "fiber_kit.fiber_collide", b, "1", "--clu-stage", "cur",
                              "--out-tag", "cur"], capture_output=True, text=True, env=env)
         check("NEGATIVE CONTROL: --out-tag equal to --clu-stage is refused", p2.returncode != 0 and "must differ" in p2.stderr)

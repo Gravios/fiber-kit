@@ -101,7 +101,8 @@ section of [stages.md](stages.md).
 | `.addrows.<g>.<stage>`, `.resadd` / `.spkadd` / `.fetadd[.<method>].<g>.<stage>` | [`fiber-pursue`](stages.md#fiber-pursue) (the rows its stage adds to the group's, and their places; neurosuite-3 `doc/ndmanager-plugins/formats/addedrows.md`). Klusters reads such a stage; no other fiber-kit stage does |
 | `.pursue.…tsv` | [`fiber-pursue`](stages.md#fiber-pursue) (each cluster's cut-off, the spikes added, the decoy and refractory counts) |
 | `.recluster.…tsv`, `.collisions.…tsv` | [`fiber-recluster`](stages.md#fiber-recluster) |
-| `.collide.…tsv` | [`fiber-collide`](stages.md#fiber-collide) |
+| `.collide.…tsv` | [`fiber-collide`](stages.md#fiber-collide) (each second spike: the unit, the partner or -1, its lag and size, the score, what is left with one spike and with two; the clusters that are two units, and per pair the count found and expected) |
+| `.mislabeled.…tsv` | [`fiber-collide`](stages.md#fiber-collide) (spikes another unit fits much better than their own; nothing is moved) |
 | `.rdr.…tsv` | [`fiber-rdr`](stages.md#fiber-rdr) |
 | `.cnn.…tsv`, `.cnn.….rejected.tsv`, `.cnn.….tidy.tsv` | [`fiber-cnn`](stages.md#fiber-cnn) (manifest, rejected, tidy) |
 | `.unmix.…tsv` | [`fiber-unmix`](stages.md#fiber-unmix), [`fiber-unmix-children`](stages.md#fiber-unmix-children) |

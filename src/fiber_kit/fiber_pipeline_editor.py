@@ -227,6 +227,15 @@ CATALOG = {
         _p("accept-q", "float", 0.99, "placed when its rest about the peak is within this quantile of the unit's own spikes"),
         _p("eap", "int", 1, "1 = write the stage's .eap: a placed spike names its unit and its partner at the lag (0 = no .eap, no .spkc)"),
         _p("spkc", "int", 1, "1 = with the .eap, write the stage's .spkc: the placed spikes with the partner taken off")]),
+    "fiber-collide": dict(input=True, tags=["in", "out"], params=[  # second spikes inside the units; not in `all`
+        _p("min-unit", "int", 200, "smallest cluster that is a unit"),
+        _p("lag", "int", 10, "largest lag of a partner, samples"),
+        _p("max-children", "int", 5, "children of a unit used as its shapes beside its local median (0 = the median alone)"),
+        _p("null-q", "float", 0.995, "the limit: this quantile of the scores of residuals played backwards"),
+        _p("min-score", "float", 0.4, "... and at least this score"),
+        _p("any-cell", "int", 1, "1 = also second spikes of a cell the sort does not have (unnamed: in the table only)"),
+        _p("mislabeled", "float", 0.4, "list the spikes another unit fits e^this times better (0 = off)"),
+        _p("spkc", "int", 1, "1 = write the stage's .spkc: the collisions with the partner taken off")]),
     "fiber-pursue": dict(input=True, tags=["in", "out"], params=[  # the spikes the detector missed; not in `all`
         _p("chunk-min", "float", 30.0, "time chunks, min: a template is a chunk's median (0 = the whole recording)"),
         _p("chunk-overlap-min", "float", 10.0, "minutes two neighboring chunks share"),
