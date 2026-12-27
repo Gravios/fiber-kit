@@ -4,6 +4,32 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.190.0] — fiber-sift: the noisy children sorted spike by spike, the children tidied
+
+### Added
+- `fiber-sift`, a stage for the finished units, between `fiber-place-collided` and `fiber-collide`.  A unit's noisy spikes -- those its
+  `.eap` says are collisions, small children, children wider than the unit or off its shape -- are asked one by one which cell they are,
+  the unit's own or one of its three nearest look-alikes: each fitted with the cells' shapes, a second spike of another unit taken off,
+  then the nearest clean spikes of each cell from the same minutes and the cells' firing history (last and next spike, counts), weighed
+  by a rule learnt on clean spikes.  At 95 % a spike changes its unit; under it, it stays, as unclear.  No clean spike moves and nothing
+  leaves the units.
+- The children tidied: the sifted spikes by time stretch (90 min) and kind (alone, with a second spike, unclear, misfit); the clean
+  children of a unit within one band of each other joined, a cell's bursts and drift staying children of their own.
+- `fiber-collide` fits the spikes that the table calls unclear or misfit and makes no shape of them: a child of collisions would explain
+  its own spikes and hide them.
+- The stage's `.eap` and `.spkc` are made anew; a collision that was named and not found again stays named.  A table with a row per
+  sifted spike.  Settings `FK_SIFT_*`; the runner, the plan editor and the completion know the stage.
+
+### Measured
+- g6 0312 -e, one hour (245,169 spikes): 70,848 noisy spikes, 763 to another unit, 28,461 unclear; children 2,150 -> 576; 97 s.
+- Clean spikes with another unit's spike added, half of them handed to the nearest look-alike: at 1.5 bands or more between the two,
+  49 % put right, 41 % unclear, 99.8 % of the others kept, sure ones right 97 %; with the second spike left in 33 % put right, without
+  the history 43 %.
+
+### Tests
+- test_sift.py (new, 22 checks), with NEGATIVE CONTROLS: the second spike left in, no history, no look-alikes, clean spikes unmoved,
+  children not joined, a value out of range.  test_collide.py: unclear spikes make no template (control: with their child as a shape).
+
 ## [0.189.1] — cluster-gates joins within a cell's band
 
 ### Changed

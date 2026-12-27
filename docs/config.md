@@ -554,6 +554,19 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_PLACE_COLLIDED_ACCEPT_Q` | `0.99` | `0.99` | — | 0.99 (--accept-q).  Placed when its rest about the peak is within this quantile of the unit's own spikes; the others stay in the reserved cluster. |
 | `FK_PLACE_COLLIDED_EAP` | `1` | `1` | — | 1 \| 0 (--eap).  Write the pairs as the stage's .eap (+ the group's .tcl): a spike of a unit names that unit's class, a placed spike also its partner's at the lag.  Klusters and fiber-spkc read it.  One int8 per spike and class, the classes in steps of 128 (g6 0312 -e: 1,354,419 spikes x 256 = 347 MB).  0 = neither it nor the .spkc. |
 | `FK_PLACE_COLLIDED_SPKC` | `1` | `1` | — | 1 \| 0 (--spkc).  With the .eap, write the stage's .spkc per waveform space: the placed spikes with the partner taken off (fiber-spkc's fit).  The .spk is not changed. It is most of the record's cost (g6 0312 -e: 189 s and 3.9 GB at the peak with it, 46 s and 2.3 GB without); Klusters makes the same rows from the .eap when it opens. |
+| `FK_SIFT_MIN_UNIT` | `100` | `100` | — | 100 (--min-unit).  Smallest cluster that is a unit, clean spikes. |
+| `FK_SIFT_MIN_CHILD` | `30` | `30` | — | 30 (--min-child).  A child under this many clean spikes is noisy ... |
+| `FK_SIFT_CHILD_BAND` | `1.5` | `1.5` | — | 1.5 (--child-band).  ... or when its median, the size free, lies this many bands from its unit's other spikes near in time (a cell's burst spikes: 0.9 in the median) ... |
+| `FK_SIFT_CHILD_WIDTH` | `1.3` | `1.3` | — | 1.3 (--child-width).  ... or when its band is this many times as wide as theirs. |
+| `FK_SIFT_RIVALS` | `3` | `3` | — | 3 \| 0 (--rivals).  Look-alike units asked beside a spike's own; 0 = no spike changes its unit. |
+| `FK_SIFT_NEAR_BAND` | `4` | `4` | — | 4 (--near-band).  How far apart in bands (fiber_bands) two units still are look-alikes. |
+| `FK_SIFT_MIN_SCORE` | `0.4` | `0.4` | — | 0.4 (--min-score).  A second spike is taken off from this score (as FK_COLLIDE_MIN_SCORE). |
+| `FK_SIFT_HISTORY` | `1` | `1` | — | 1 \| 0 (--history).  Weigh the cells' firing history too: when each fired last and next, and how often. |
+| `FK_SIFT_SURE` | `0.95` | `0.95` | — | 0.95 \| 0.9-0.99 (--sure).  Likelihood from which a spike is a cell's; under it, it stays as unclear. |
+| `FK_SIFT_CHILDREN` | `1` | `1` | — | 1 \| 0 (--children).  Tidy the children: the sifted spikes by time stretch and kind (alone, second spike, unclear, misfit), and the clean children joined. |
+| `FK_SIFT_JOIN_CHILDREN` | `1.0` | `1.0` | — | 1.0 \| 0 = none, 0.7-1.2 (--join-children).  Clean children of a unit and stretch within this many bands are joined; bursts and drift stay children of their own. |
+| `FK_SIFT_STRETCH_MIN` | `90` | `90` | — | 90 (--stretch-min).  Time stretch of a child, min. |
+| `FK_SIFT_SPKC` | `1` | `1` | — | 1 \| 0 (--spkc).  Write the stage's .spkc: the collisions less the second spike. |
 | `FK_COLLIDE_MIN_UNIT` | `200` | `200` | — | 200 (--min-unit).  Smallest cluster that is a unit: fitted, and a possible partner. |
 | `FK_COLLIDE_LAG` | `10` | `10` | — | 10 (--lag).  Largest lag of the second spike, samples. |
 | `FK_COLLIDE_MAX_CHILDREN` | `5` | `5` | — | 5 \| 0 (--max-children).  Children of a unit used as its shapes beside the median of its 300 spikes nearest in time, the largest within 10 min (0 = that median alone). |

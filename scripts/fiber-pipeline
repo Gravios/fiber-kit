@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.189.1"
+FK_RUNNER_VERSION="0.190.0"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -428,7 +428,7 @@ STAGES=(fiber-session fiber-realign fiber-refine fiber-peel fiber-cpos fiber-int
 CURATED_STAGES=(fiber-refit)                  # post-curation; recognized + plannable, but not part of `all`
 PRE_STAGES=(fiber-flag-artifacts fiber-flag-collisions)              # preprocessing; runs BEFORE fiber-session, plannable, not in `all`
 ALT_STAGES=(fiber-backbone-link fiber-anchor-link fiber-xcorr-merge fiber-residual-merge fiber-psame-merge fiber-cluster fiber-stochastic)              # alternative linker (fiber-session fragments); plannable, not in `all`
-POST_STAGES=(fiber-consensus fiber-lowmix fiber-rdr fiber-manifold fiber-polish fiber-polish-pca fiber-unmix fiber-cnn fiber-rounds fiber-clean fiber-autoclean fiber-sparse fiber-autosort fiber-overlap-merge fiber-place-collided fiber-collide fiber-recluster fiber-morpho-localize fiber-morpho-pack fiber-morpho-drift fiber-pursue)   # post-sort review / refinement: runs AFTER the plan's final stage; plannable, not in `all`
+POST_STAGES=(fiber-consensus fiber-lowmix fiber-rdr fiber-manifold fiber-polish fiber-polish-pca fiber-unmix fiber-cnn fiber-rounds fiber-clean fiber-autoclean fiber-sparse fiber-autosort fiber-overlap-merge fiber-place-collided fiber-sift fiber-collide fiber-recluster fiber-morpho-localize fiber-morpho-pack fiber-morpho-drift fiber-pursue)   # post-sort review / refinement: runs AFTER the plan's final stage; plannable, not in `all`
 KNOWN_STAGES=("${STAGES[@]}" "${CURATED_STAGES[@]}" "${ALT_STAGES[@]}" "${PRE_STAGES[@]}" "${POST_STAGES[@]}")
 
 # The stage lists above are compared with fiber_kit/stages.py (the one table: name, module, group,
@@ -1026,6 +1026,16 @@ fiber_place_collided() {   # the collided spikes fiber-cluster set aside, given 
         "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
 }
 
+fiber_sift() {   # the noisy children of the units, spike by spike; the children tidied -> .<in>_sifted
+    # Reads the clu at STEP_IN (+ .clc/.clp and its .eap when there), the .res and the RAW .spk.standard; writes the
+    # .clu/.clc/.clp, the .eap/.spkc of the stage and the .sift.<method>.<elec>.<out>.tsv table.
+    _hdr "fiber-sift  (.${STEP_IN:-fc_cluster_placed} -> .${STEP_OUT:-${STEP_IN:-fc_cluster_placed}_sifted} + .clc/.clp/.eap/.spkc)"
+    _run fiber-sift "$SESS" "$ELEC" \
+        --clu-method "$(clu_variant)" --clu-stage "${STEP_IN:-fc_cluster_placed}" \
+        --out-tag "${STEP_OUT:-${STEP_IN:-fc_cluster_placed}_sifted}" \
+        "${STEP_ARGS[@]+"${STEP_ARGS[@]}"}" "$@"
+}
+
 fiber_collide() {   # the second spikes inside the units, down to a lag of 0 -> .<in>_coll
     # Reads the clu at STEP_IN (+ .clc and its .eap when there), the .res and the RAW .spk.standard; writes the .clu/.clc/.clp
     # (copies), the .eap/.spkc of the stage and the .collide and .mislabeled .<method>.<elec>.<out>.tsv lists.
@@ -1298,6 +1308,7 @@ run_stage_direct() {
         fiber-autosort)   fiber_autosort   "${ov[@]}" ;;
         fiber-overlap-merge) fiber_overlap_merge "${ov[@]}" ;;
         fiber-place-collided) fiber_place_collided "${ov[@]}" ;;
+        fiber-sift)       fiber_sift       "${ov[@]}" ;;
         fiber-collide)    fiber_collide    "${ov[@]}" ;;
         fiber-pursue)     fiber_pursue     "${ov[@]}" ;;
         fiber-recluster)  fiber_recluster  "${ov[@]}" ;;
@@ -1348,6 +1359,7 @@ run_plan_stage_direct() {
         fiber-autosort)   fiber_autosort   ;;
         fiber-overlap-merge) fiber_overlap_merge ;;
         fiber-place-collided) fiber_place_collided ;;
+        fiber-sift)       fiber_sift       ;;
         fiber-collide)    fiber_collide    ;;
         fiber-pursue)     fiber_pursue     ;;
         fiber-recluster)  fiber_recluster  ;;

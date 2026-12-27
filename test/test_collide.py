@@ -213,6 +213,27 @@ def record_checks():
           got == {(7, 9), (8, 3), (8, 9)}, str(got))
 
 
+def unsure_checks():
+    """fiber-sift's unclear and misfit spikes are fitted and are no unit's shape."""
+    rng = np.random.default_rng(12)
+    t, c, W, _ = session(rng, plant=False)
+    row = rng.choice(np.flatnonzero(c == 2), 240, replace=False)
+    W[row] += np.round(shift(templ(110, 380), 5)).astype(W.dtype)
+    kid = c.copy(); kid[row] = 9
+    uns = np.zeros(len(c), bool); uns[row] = True
+    hit = [float(np.isin(row, q["rows"][q["accepted"] & (q["partner"] == 3)]).mean()) for q in
+           (fc.collide(t, c, W, clc=kid, sr=SR, unsure=u) for u in (uns, None))]
+    check(f"unclear spikes make no template: collisions in a child of their own are found ({100 * hit[0]:.0f} %; NEGATIVE CONTROL: "
+          f"with that child as a shape {100 * hit[1]:.0f} %)", hit[0] > 0.8 and hit[1] < 0.3, hit)
+    with tempfile.TemporaryDirectory() as td:
+        p = os.path.join(td, "x.tsv")
+        with open(p, "w") as fh:
+            fh.write("# x\nrow\ttime_s\tfrom\tunit\tkind\n0\t0\t2\t2\talone\n2\t0\t2\t3\tunclear\n3\t0\t3\t3\tmisfit\n")
+        check("the table's unclear and misfit rows are read; NEGATIVE CONTROLS: a table of another sort, and none, are not used",
+              np.array_equal(fc.unsure_rows(p, np.array([2, 2, 3, 3])), [False, False, True, True])
+              and fc.unsure_rows(p, np.array([2, 2, 2, 3])) is None and fc.unsure_rows(p + "x", np.array([2])) is None)
+
+
 def main():
     rng = np.random.default_rng(3)
     times, clu, spk, truth = session(rng)
@@ -252,6 +273,7 @@ def main():
           (acc2 & big & (par2 == truth[:, 0])).sum() <= 0.1 * (big & (truth[:, 0] >= 0)).sum())
     fit_checks()
     record_checks()
+    unsure_checks()
     print("the command")
     with tempfile.TemporaryDirectory() as td:
         b = os.path.join(td, "s")

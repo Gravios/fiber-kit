@@ -348,9 +348,10 @@ def split_two_cells(rows, own_rows, blk, named, get, shapes, two, lags, own_shif
 def collide(times, clu, spk, *, clc=None, taken=None, sr=32552.0, lag=10, own_shift=2, b_min=0.6, b_max=1.5, null_q=0.995,
             min_score=0.4, min_unit=200, local_n=300, child_n=100, min_child=30, max_children=5, within_min=10.0,
             bucket_s=300.0, skip=(0, 1), shift=None, any_cell=True, unnamed_gap=0.3, mislabeled=MISLABELED, n_shapes=16, seed=0,
-            move_two=True, named=None, log=None):
+            move_two=True, named=None, unsure=None, log=None):
     """The collision fit of a sort.  times (s), clu, spk (N, nsamp, nchan) raw; clc the children; taken (N,) bool: rows
-    already known as collisions, neither fitted nor in a template; named {row: [(unit, lag), ...]}: what they are.  With
+    already known as collisions, neither fitted nor in a template; unsure (N,) bool: rows fitted but in no template (a child of
+    collisions would explain them, and hide them); named {row: [(unit, lag), ...]}: what the taken ones are.  With
     move_two the spikes of a two-cell cluster go to the larger of its two cells (split_two_cells), the known collisions among
     them too.  Returns dict: units, two_cell, third {row: [(unit, lag)]}, limit, limit_any, and per fitted row (`rows`): own (a
     moved spike's new unit), source (its cluster in the sort), own_shift, a, partner, lag, b, score, rest (left by the unit alone, noise variances),
@@ -365,6 +366,11 @@ def collide(times, clu, spk, *, clc=None, taken=None, sr=32552.0, lag=10, own_sh
         raise ValueError("fewer than two units with --min-unit spikes: nothing can collide")
     of = {u: np.flatnonzero((clu == u) & free) for u in units}
     count = {u: len(r) for u, r in of.items()}
+    good = dict(of)                                                    # the spikes a unit's shapes are made of
+    if unsure is not None:
+        for u, r in of.items():
+            q = r[~np.asarray(unsure, bool)[r]]
+            good[u] = q if len(q) >= min_unit else r
     ns, nc = spk.shape[1:]
     D = ns * nc
     rng = np.random.default_rng(seed)
@@ -378,7 +384,7 @@ def collide(times, clu, spk, *, clc=None, taken=None, sr=32552.0, lag=10, own_sh
     log(f"[collide] {len(units)} units, {nbk} blocks of {T / nbk:.0f} s; a unit is the median of its {local_n} spikes "
         + ("nearest in drift" if shift is not None else "nearest in time")
         + (f" and of its children there (up to {max_children})" if clc is not None and max_children else ""))
-    shapes = [{u: unit_shapes(of[u], times, clc, get, tc, local_n=local_n, child_n=child_n, within=within_min * 60.0,
+    shapes = [{u: unit_shapes(good[u], times, clc, get, tc, local_n=local_n, child_n=child_n, within=within_min * 60.0,
                               min_child=min_child, max_children=max_children, shift=shift) for u in units}
               for tc in centers]
     pick = np.unique(np.linspace(0, nbk - 1, min(nbk, 6)).round().astype(int))
@@ -635,6 +641,25 @@ def known_cells(base, elec, tag, n):
     return many, pairs, (r[s], unit[c[s]], lag[s])
 
 
+def unsure_rows(path, clu):
+    """(N,) bool: the spikes fiber-sift could give no cell (kinds unclear and misfit), from its table; None without one, or
+    when it is another sort's."""
+    if not os.path.exists(path):
+        return None
+    out, hit, n = np.zeros(len(clu), bool), 0, 0
+    with open(path) as fh:
+        for line in fh:
+            if line[0] == "#" or line.startswith("row"):
+                continue
+            q = line.rstrip("\n").split("\t")
+            i = int(q[0])
+            n += 1
+            hit += i < len(clu) and int(clu[i]) == int(q[3])
+            if i < len(clu) and q[4] in ("unclear", "misfit"):
+                out[i] = True
+    return out if n and hit == n else None
+
+
 def membership(clu, res, pairs, single):
     """The stage's .eap as fiber_decollide.write_eap_membership takes it: (own, manifest).  The fitted rows name their
     unit at its shift, the accepted collisions also the partner at its lag; rows the fit did not touch keep what the input
@@ -806,6 +831,12 @@ def main(argv=None):
     taken, pairs_in, single = known_cells(a.base, a.elec, tag, len(clu))
     if taken.any():
         log(f"[collide] {int(taken.sum()):,} collisions of .{tag}'s .eap are kept and are in no template")
+    sp = f"{a.base}.sift.{m}.{a.elec}.{tag}.tsv"
+    unsure = unsure_rows(sp, clu)
+    if unsure is not None:
+        log(f"[collide] {int(unsure.sum()):,} spikes that {os.path.basename(sp)} calls unclear or misfit are fitted and are in no template")
+    elif os.path.exists(sp):
+        log(f"[collide] {os.path.basename(sp)} does not fit the sort (edited since?): not used")
     times = res_t / sr
     try:
         r = collide(times, clu, spk, clc=clc, taken=taken, sr=sr, lag=a.lag, own_shift=a.own_shift, b_min=a.b_min,
@@ -813,7 +844,7 @@ def main(argv=None):
                     child_n=a.child_n, min_child=a.min_child, max_children=a.max_children, within_min=a.within_min,
                     bucket_s=a.bucket_s, skip=[int(v) for v in a.skip.split(",") if v.strip()], shift=shift,
                     any_cell=bool(a.any_cell), unnamed_gap=a.unnamed_gap, mislabeled=a.mislabeled, seed=a.seed,
-                    move_two=bool(a.move_two), named=pairs_in, log=log)
+                    move_two=bool(a.move_two), named=pairs_in, unsure=unsure, log=log)
     except ValueError as e:
         raise SystemExit(f"{PROG}: {e}") from None
     new = clu.copy()

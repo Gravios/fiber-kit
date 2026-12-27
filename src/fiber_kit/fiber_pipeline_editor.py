@@ -227,6 +227,18 @@ CATALOG = {
         _p("accept-q", "float", 0.99, "placed when its rest about the peak is within this quantile of the unit's own spikes"),
         _p("eap", "int", 1, "1 = write the stage's .eap: a placed spike names its unit and its partner at the lag (0 = no .eap, no .spkc)"),
         _p("spkc", "int", 1, "1 = with the .eap, write the stage's .spkc: the placed spikes with the partner taken off")]),
+    "fiber-sift": dict(input=True, tags=["in", "out"], params=[  # the noisy children, spike by spike; not in `all`
+        _p("min-unit", "int", 100, "smallest cluster that is a unit, clean spikes"),
+        _p("min-child", "int", 30, "a child under this many clean spikes is noisy"),
+        _p("rivals", "int", 3, "look-alike units asked beside a spike's own (0 = no spike changes its unit)"),
+        _p("near-band", "float", 4.0, "how far apart in bands two units still are look-alikes"),
+        _p("min-score", "float", 0.4, "a second spike is taken off from this score"),
+        _p("history", "int", 1, "1 = the cells' firing history too, 0 = the shape alone"),
+        _p("sure", "float", 0.95, "likelihood from which a spike is a cell's"),
+        _p("children", "int", 1, "1 = tidy the children"),
+        _p("join-children", "float", 1.0, "clean children of a unit and stretch within this many bands are joined (0 = none)"),
+        _p("stretch-min", "float", 90.0, "time stretch of a child, min"),
+        _p("spkc", "int", 1, "1 = write the stage's .spkc: the collisions with the second spike taken off")]),
     "fiber-collide": dict(input=True, tags=["in", "out"], params=[  # second spikes inside the units; not in `all`
         _p("min-unit", "int", 200, "smallest cluster that is a unit"),
         _p("lag", "int", 10, "largest lag of a partner, samples"),

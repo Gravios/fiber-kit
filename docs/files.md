@@ -60,10 +60,10 @@ checkout, by `test/test_shared_contract.py`.
 | `.res[.<method>].<g>.<stage>` | stages that add or remove spikes (`fiber-refine` dedup, `fiber-decollide`, `fiber-rounds` merge) |
 | `.spk` / `.fet` / `.pca` | `fiber-realign` (re-extraction), `fiber-adlp` (a new waveform variant), `fiber-pca`, `fiber-decollide` |
 | `.rsf` | `fiber-realign` (sub-sample spike times) |
-| `.spkc` | `fiber-spkc`, `fiber-unmix`, `fiber-collide`, `fiber-place-collided` (corrected waveforms of collision rows) |
+| `.spkc` | `fiber-spkc`, `fiber-unmix`, `fiber-collide`, `fiber-place-collided`, `fiber-sift` (corrected waveforms of collision rows) |
 | `.spkx` | `fiber-rounds` merge (rows the recording does not hold) |
-| `.eap` | `fiber-collide`, `fiber-decollide`, `fiber-envelope`, `fiber-place-collided`, `fiber-spkc`, `fiber-unmix` |
-| `.tcl` | every stage that writes `.eap` cells for units (`fiber-collide`, `fiber-decollide`, `fiber-envelope`, `fiber-place-collided`, `fiber-unmix`): the group's class registry, shared by its stages |
+| `.eap` | `fiber-collide`, `fiber-decollide`, `fiber-envelope`, `fiber-place-collided`, `fiber-sift`, `fiber-spkc`, `fiber-unmix` |
+| `.tcl` | every stage that writes `.eap` cells for units (`fiber-collide`, `fiber-decollide`, `fiber-envelope`, `fiber-place-collided`, `fiber-sift`, `fiber-unmix`): the group's class registry, shared by its stages |
 | `.wti`, `.wtf` | `fiber-template` |
 
 Read but not written: `.nst`, `.cli` (`fiber-cnn`), `.wtl`, `.mti` / `.mtf`, `.spkr` / `.fetr`.
@@ -98,6 +98,7 @@ section of [stages.md](stages.md).
 | `.cluster_overlap.<method>.<g>.<stage>.npz` | [`fiber-cluster --overlap-record 1`](stages.md#fiber-cluster) (each cluster of a band below that held spikes the band above labeled, and with `--chunk-min` each chunk's cluster with spikes in an overlap with a neighbour; read by `fiber-overlap-merge`, a temporary file in the `cluster-morpho` profile) |
 | `.overlap_merge.…tsv` | [`fiber-overlap-merge`](stages.md#fiber-overlap-merge) (each candidate pair, its votes and the gates; for time chunks each pair judged, by step) |
 | `.place_collided.…tsv` | [`fiber-place-collided`](stages.md#fiber-place-collided) (each collided spike: its unit, the partner and its lag, the fit about the peak, placed or not) |
+| `.sift.…tsv` | [`fiber-sift`](stages.md#fiber-sift) (each noisy spike: the cluster it came from, its unit, kind, likelihood, the second spike and its lag, what is left) |
 | `.addrows.<g>.<stage>`, `.resadd` / `.spkadd` / `.fetadd[.<method>].<g>.<stage>` | [`fiber-pursue`](stages.md#fiber-pursue) (the rows its stage adds to the group's, and their places; neurosuite-3 `doc/ndmanager-plugins/formats/addedrows.md`). Klusters reads such a stage; no other fiber-kit stage does |
 | `.pursue.…tsv` | [`fiber-pursue`](stages.md#fiber-pursue) (each cluster's cut-off, the spikes added, the decoy and refractory counts) |
 | `.recluster.…tsv`, `.collisions.…tsv` | [`fiber-recluster`](stages.md#fiber-recluster) |

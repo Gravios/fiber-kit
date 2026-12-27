@@ -2241,6 +2241,78 @@ Positional: `base`, `elec`
 | `--seed` | `0` |  |
 | `--jobs` | `0` | worker processes, one mixed cluster each (default 0 = one per core; 1 = in this process). The labels do not depend on it |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_recluster) |
+### `fiber-sift`
+
+The noisy children of the units sorted spike by spike, and the children tidied (0.190.0).  A finished unit (`--min-unit` clean spikes)
+holds clean children and noisy ones: the spikes its `.eap` says are collisions, children under `--min-child` spikes, and children
+that lie, the size free, more than `--child-band` bands from the unit's other spikes near in time or are `--child-width` times as
+wide (`fiber_bands`).  A clustering cannot sort these: they differ by what lies on them.  The clean children can.
+
+In stretches of `--block-min` minutes (clean spikes from up to `--within-min` outside), each noisy spike is asked which cell it is, its
+own unit or one of the `--rivals` units nearest to it there, within `--near-band` bands:
+
+1. **the fit**: as each cell's shape (the median of its 300 spikes nearest in time and those of its three largest clean children there)
+   alone, and with a second spike of any other unit at a lag up to `--lag`.  From a score of `--min-score` (as `fiber-collide`'s), its
+   size `--b-min`..`--b-max`, the second spike is taken off;
+2. **the neighbours**: the mean distance to the `--k` nearest clean spikes of each cell, in the principal components of those minutes;
+3. **the history** (`--history`): when each cell fired last and next, and how often within 0.1, 1, 10, 120 and 600 s: one classifier for
+   the group, learnt on clean spikes against their look-alikes.
+
+2 and 3 are weighed by a logistic rule learnt on other clean spikes, half of them with a second spike added and taken off.  A spike goes to
+another unit when that is at least `--sure` likely and none of that unit's clean spikes lies within 1 ms.  Nothing leaves the units and
+no clean spike moves.  A cluster that is two units firing together is left to `fiber-collide`.
+
+**The children** (`--children`): a unit's noisy spikes are one child per time stretch (`--stretch-min`) and kind -- alone, with a second
+spike, unclear (no cell sure enough), misfit (left over above `--misfit` times the 99 % quantile of the cell's clean spikes) --, and the clean
+children of a unit and stretch within `--join-children` bands of each other, at the real size, are joined.  Burst spikes are out of that band
+and stay a child of their own, and so does a cell that drifted.
+
+Writes the stage `<out>` (default `<clu-stage>_sifted`): `.clu/.clc/.clp`, its `.eap` made anew (a sifted spike names its unit and the second
+spike; one that was named and not found again stays named), the `.spkc`, and `<base>.sift.<method>.<g>.<out>.tsv`.
+
+Run it after `fiber-place-collided` and before `fiber-collide`, which takes the known collisions from its `.eap` and, from its table, leaves
+the unclear and misfit spikes out of the units' shapes (it still fits them).  A table that no longer matches the sort is not used.
+
+g6 0312 `-e`, one hour of the `cluster-gates` sort (245,169 spikes, 56 units; 97 s with the `.spkc`): 70,848 noisy spikes, 763 of them to
+another unit; 2,150 children became 576.  With another unit's median added to 2,214 clean spikes at up to 14 samples, half of them handed
+to the unit's nearest look-alike:
+
+| look-alike 1.5 bands away or more | put right | unclear | right one kept | sure and right |
+|---|---|---|---|---|
+| the stage | 49 % | 41 % | 99.8 % | 97 % |
+| shape alone (`--history 0`) | 43 % | 50 % | 100 % | 99 % |
+| the second spike left in | 33 % | 60 % | 99.8 % | 94 % |
+
+Of all look-alikes, many of them pieces of one cell in that sort, 35 % are put right and 56 % stay unclear.  One hour of one session.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from |
+| `--clu-stage` (`--in`) | `fc_cluster_placed` | the sort: <base>.clu.<method>.<g>.<stage> |
+| `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_sifted) |
+| `--min-unit` | `100` | smallest cluster that is a unit, clean spikes [FK_SIFT_MIN_UNIT; default 100] |
+| `--min-child` | `30` | a child under this many clean spikes is noisy [FK_SIFT_MIN_CHILD; default 30] |
+| `--child-band` | `1.5` | a child is noisy when its median, the size free, lies more than this many bands from its unit's other spikes near in time [FK_SIFT_CHILD_BAND; default 1.5] |
+| `--child-width` | `1.3` | ... or when its own band is this many times as wide as theirs [FK_SIFT_CHILD_WIDTH; default 1.3] |
+| `--block-min` | `20.0` | stretch sifted at once, min |
+| `--within-min` | `15.0` | clean spikes from up to this far outside the stretch, min |
+| `--rivals` | `3` | look-alike units asked beside a spike's own (0 = none: no spike changes its unit) [FK_SIFT_RIVALS; default 3] |
+| `--near-band` | `4.0` | how far apart in bands two units still are look-alikes [FK_SIFT_NEAR_BAND; default 4.0] |
+| `--lag` | `20` | largest lag of a second spike, samples (four fifths of it must lie inside the window) |
+| `--min-score` | `0.4` | a second spike is taken off from this score (fiber-collide's) [FK_SIFT_MIN_SCORE; default 0.4] |
+| `--b-min` | `0.6` | smallest size of a second spike (1 = a whole one) |
+| `--b-max` | `1.5` | largest |
+| `--k` | `10` | clean neighbours per cell |
+| `--history` | `1` | 1 = the cells' firing history too, 0 = the shape alone [FK_SIFT_HISTORY; default 1] |
+| `--sure` | `0.95` | likelihood from which a spike is a cell's [FK_SIFT_SURE; default 0.95] |
+| `--misfit` | `1.5` | left over above this x the clean spikes' 99 %% quantile: fits no cell |
+| `--children` | `1` | 1 = tidy the children, 0 = the moved spikes as new children, the others as they were [FK_SIFT_CHILDREN; default 1] |
+| `--join-children` | `1.0` | clean children of a unit and stretch within this many bands are joined (0 = none) [FK_SIFT_JOIN_CHILDREN; default 1.0] |
+| `--stretch-min` | `90.0` | time stretch of a child, min [FK_SIFT_STRETCH_MIN; default 90.0] |
+| `--spkc` | `1` | 1 = write the stage's .spkc (fiber-spkc) [FK_SIFT_SPKC; default 1] |
+| `--seed` | `0` |  |
 ### `fiber-collide`
 
 The second spikes inside the units, down to a lag of 0 (0.136.0; the fit of 0.187.0).  Two spikes within a few samples are
