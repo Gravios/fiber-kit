@@ -1,8 +1,8 @@
 # ============================================================================
 #  fiber-kit-cluster-gates.yaml  —  the `cluster-morpho` stages with EACH GATE USED ONCE: what cuts does not veto a join.
 #
-#  The stages and their order are cluster-morpho's (fiber-kit-cluster-morpho.yaml has the walk through them),
-#  WITHOUT fiber-pursue FOR NOW (0.185.2): the plan ends at fc_cluster_final, the profile's sort and the stage to
+#  The stages and their order are cluster-morpho's (fiber-kit-cluster-morpho.yaml has the walk through them), with
+#  fiber-collide after fiber-place-collided, WITHOUT fiber-pursue FOR NOW (0.185.2): the plan ends at fc_cluster_final, the profile's sort and the stage to
 #  curate.  The step waits as a comment at the end of `pipeline:` and its knobs are kept: one line puts it back.
 #  Made from an audit of that profile on g6 0312 -e (two 30-min chunks sharing 10; 0.183.0): every gate
 #  on pairs of clusters whose truth is known, every stage on one scorecard, the ns2 sort as a guide only.
@@ -14,6 +14,8 @@
 #           fiber-autosort (two medians, each free in size; one median for both as the limit),
 #           fiber-xcorr-merge (the near-identical at a shift).
 #    PLACE  fiber-place-collided: single spikes to finished units (and fiber-pursue, when it is back in the plan).
+#    MARK   fiber-collide (0.187.1): the second spikes inside the units, down to a lag of 0, in the collision record beside
+#           those of fiber-place-collided.  No spike changes its cluster: fc_cluster_final's .clu is fc_cluster_placed's.
 #
 #  WHAT DIFFERS FROM cluster-morpho (every other knob is the same; the comment at each says what was measured):
 #    FK_CLUSTER_LEVELS  0     (0.1)        no cut at a valley between two sizes inside a chunk: it cut single
@@ -51,7 +53,8 @@ pipeline:
   - {stage: fiber-morpho-drift, name: drift, in: fc_cluster_lowmix_overlap}
   - {stage: fiber-autosort, name: autosort, in: fc_cluster_lowmix_overlap, out: fc_cluster_lowmix_overlap_autosort}
   - {stage: fiber-xcorr-merge, name: xcorr, in: fc_cluster_lowmix_overlap_autosort, out: fc_cluster_merged}
-  - {stage: fiber-place-collided, name: place, in: fc_cluster_merged, out: fc_cluster_final}
+  - {stage: fiber-place-collided, name: place, in: fc_cluster_merged, out: fc_cluster_placed}
+  - {stage: fiber-collide, name: collide, in: fc_cluster_placed, out: fc_cluster_final}
   - {stage: fiber-morpho-localize, name: morpho_final, in: fc_cluster_final}
   - {stage: fiber-morpho-pack, name: pack, in: fc_cluster_final}
   # - {stage: fiber-pursue, name: pursue, in: fc_cluster_final, out: fc_cluster_final_pursue}   # left out for now: take the first '#' away to run it
@@ -225,6 +228,13 @@ FK_OVERLAP_POSITIONS_MISSING: skip # skip | error.  This plan fits no positions 
 FK_XCM_COS_THR:          0.99     # 0.99.  Klusters' roll-shift cosine of the realigned templates; the near-identical only.
 FK_XCM_AMP_SPAN:         1.75     # 1.75 | 0 = no limit.  Largest over smallest peak-to-peak among the clusters of one group.
 FK_XCM_MIN_N:            40       # 40.  Smallest cluster compared.
+
+# fiber-collide: the second spikes inside the units (fiber-kit-exp.yaml has every FK_COLLIDE_* knob and what was measured).
+FK_COLLIDE_MIN_UNIT:     200      # 200.  Smallest cluster that is a unit: fitted, and a possible partner.
+FK_COLLIDE_MAX_CHILDREN: 5        # 5 | 0.  Children of a unit used as its shapes beside the median of its 300 spikes nearest in time.
+FK_COLLIDE_MIN_SCORE:    0.4      # 0.4 | 0.3-0.6.  Least limit of the score.  One hour of g6 0312 -e, collisions added to pyramidal units: found
+                                  #   86 % at 0.4, 78 % at 0.5, with 1.6 and 1.2 % of the clean spikes (median unit).
+FK_COLLIDE_MISLABELED:   0.4      # 0.4 | 0 = off.  List the spikes another unit fits e^this times better; nothing is moved.
 
 # fiber-pursue: NOT IN THE PLAN FOR NOW (see `pipeline:`); its knobs wait for it (fiber-kit-exp.yaml has every FK_PURSUE_* knob
 # with its comment; the others keep their defaults)

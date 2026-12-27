@@ -35,7 +35,9 @@ the package:
                                  on the joins inside a chunk, a smaller relative difference for fiber-autosort's
                                  merges (large units), no baseline before spikes are compared (0.185.1: the band
                                  and the residual limit in the noise as it is); measured on g6 0312 -e, one session.
-                                 Without fiber-pursue for now (0.185.2): it ends at fc_cluster_final
+                                 fiber-collide after fiber-place-collided (0.187.1) marks the second spikes
+                                 inside the units.  Without fiber-pursue for now (0.185.2): it ends at
+                                 fc_cluster_final
     morpho  fiber-kit-morpho.yaml  the morphology profile: fiber-morpho-localize, then fiber-morpho-pack, on a
                                  finished sort (where the cells sit, from packages of reconstructions held to
                                  their contracts, and how many cells are missing at each noise level; no .clu)

@@ -4,6 +4,19 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.187.1] — cluster-gates marks the second spikes inside the units
+
+### Changed
+- The `cluster-gates` profile runs `fiber-collide` right after `fiber-place-collided`.  `fiber-place-collided` now writes
+  `fc_cluster_placed`; `fc_cluster_final` is `fiber-collide`'s stage and still the sort to curate.  No spike changes its cluster:
+  the two `.clu` are the same.  What is new is in `fc_cluster_final`'s `.eap` and `.spkc` and in the tables
+  `.collide.<method>.<g>.fc_cluster_final.tsv` and `.mislabeled.<method>.<g>.fc_cluster_final.tsv`.  The table
+  `.place_collided.…` is now `….fc_cluster_placed.tsv`.
+- `cluster-morpho` and the other profiles are as they were.
+
+### Tests
+- test_profiles.py: the step, its place and its settings.  NEGATIVE CONTROL: `cluster-morpho` has none.
+
 ## [0.187.0] — fiber-collide: second spikes down to a lag of 0, fitted with the units' children
 
 ### Changed
