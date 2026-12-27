@@ -559,6 +559,7 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_COLLIDE_MIN_SCORE` | `0.4` | `0.4` | — | 0.4 \| 0.3-0.6 (--min-score).  Least limit.  g6 0312 -e, one hour, added collisions of pyramidal units: found 90 % at 0.32 (what the quantile alone gives there), 86 % at 0.4, 78 % at 0.5, with 2.1, 1.6 and 1.2 % of the clean spikes (median unit). |
 | `FK_COLLIDE_ANY_CELL` | `1` | `1` | — | 1 \| 0 (--any-cell).  Also a second spike of a cell the sort does not have: partner -1 in the table, not in the .eap. |
 | `FK_COLLIDE_MISLABELED` | `0.4` | `0.4` | — | 0.4 \| 0 = off, 0.3-0.7 (--mislabeled).  List the spikes another unit fits e^this times better (nothing is moved).  Same hour, labels swapped with one of the 4 most alike units: found 75 % at 0.4, 53 % at 0.7, with 0.7 and 0.0 % of the clean spikes. |
+| `FK_COLLIDE_MOVE_TWO_CELLS` | `1` | `1` | — | 1 \| 0 (--move-two-cells).  A cluster whose median is two other units' medians added: its spikes go to the larger of the two, the smaller one their partner; 0 = the cluster is only named. |
 | `FK_COLLIDE_SPKC` | `1` | `1` | — | 1 \| 0 (--spkc).  Write the stage's .spkc: the collisions less the partner; the .spk is not changed. |
 | `FK_PURSUE_SIGNAL` | `""` | `""` | — | "" \| path (--signal).  The continuous filtered file; "" = <base>.fil. |
 | `FK_PURSUE_SIGNAL_MISSING` | `error` | `error` | — | error \| skip (--signal-missing).  No such file: stop, or write nothing. |

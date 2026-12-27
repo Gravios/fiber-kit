@@ -122,7 +122,7 @@ STAGES = (
           "stage's .eap, the placed spikes less their partner as its .spkc)"),
     Stage("fiber-collide", "fiber_collide", "post",
           "the second spikes inside the units, down to a lag of 0: every spike fitted as its unit (its children near in time) "
-          "plus another cell's spike -> .<in>_coll (the .clu copied; the pairs as its .eap and .spkc; lists of the collisions "
+          "plus another cell's spike -> .<in>_coll (the .clu, a cluster of two units firing together given to the larger one; the pairs as its .eap and .spkc; lists of the collisions "
           "and of the spikes another unit fits better)"),
     Stage("fiber-recluster", "fiber_recluster", "post",
           "Klusters' Recluster Against References per cluster, in rounds: pooled with random overlapping good "

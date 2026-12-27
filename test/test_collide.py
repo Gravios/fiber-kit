@@ -10,7 +10,8 @@ hold A.  Checks:
   * pair_counts: found vs independent expectation; --cap keeps at most cap x expectation;
   * a unit with two shapes (children): with the children's medians the large and the small one are both fitted;
   * a partner that is no unit: unnamed, not one of the others;  * lag 0;
-  * a cluster that is two units firing together is named, and is nobody's partner;  * swapped labels are listed;
+  * a cluster that is two units firing together is named, is nobody's partner, and its spikes go to the larger unit with the
+    smaller one as the partner; the .clc/.clp follow; a pair that named that cluster names its two cells;  * swapped labels are listed;
   * the command: stage <out> .clu copied, .eap with the partner's class at the lag in planted rows and
     only the own class in clean rows, .spkc rows = the accepted rows, the tables; what the input stage's .eap names stays;
   * NEGATIVE CONTROLS: a cell of a shape of its own is not two cells; clean spikes are neither unnamed nor listed;
@@ -152,6 +153,22 @@ def fit_checks():
     r = fc.collide(t3, c3, W3, sr=SR)
     check(f"a cluster of two units firing together is named ({[q[:3] for q in r['two_cell']]})", [q[:3] for q in r["two_cell"]] == [(9, 2, 3)])
     check("... and is nobody's partner", 9 not in r["partner"][r["accepted"]])
+    q = r["source"] == 9
+    good = (r["own"][q] == 2) & (r["partner"][q] == 3) & r["accepted"][q] & (np.abs(r["lag"][q] - r["own_shift"][q] - 1) <= 1)
+    check(f"... and its spikes go to the larger unit, the smaller one their partner at its lag ({100 * good.mean():.0f} %, >= 95 %)",
+          q.sum() == 260 and good.mean() >= 0.95)
+    check("no spike of another cluster is moved", (r["own"][~q] == r["source"][~q]).all())
+    # ... but not a spike of it that is neither
+    W3b = W3.copy()
+    odd = np.flatnonzero(c3 == 9)[:12]
+    W3b[odd] = np.clip(np.stack([templ(25, 700, 0.7) + rng.normal(0, 14, (NS, NC)) for _ in odd]), -32000, 32000)
+    r = fc.collide(t3, c3, W3b, sr=SR)
+    k = np.searchsorted(r["rows"], odd)
+    check("NEGATIVE CONTROL: spikes in it that are not its two cells stay in it", [x[:3] for x in r["two_cell"]] == [(9, 2, 3)]
+          and (r["own"][k] == 9).mean() >= 0.9 and (r["own"][r["source"] == 9] == 2).sum() >= 235)
+    r = fc.collide(t3, c3, W3, sr=SR, move_two=False)
+    check("NEGATIVE CONTROL: --move-two-cells 0 names it and moves nothing", [x[:3] for x in r["two_cell"]] == [(9, 2, 3)]
+          and (r["own"] == r["source"]).all())
     t4, c4, W4, _ = joined(base + [rows_of(rng, 9, 260, lambda: templ(60, 500, 0.7))])
     check("NEGATIVE CONTROL: a small cluster of a shape of its own is not two cells", not fc.collide(t4, c4, W4, sr=SR)["two_cell"])
     # swapped labels
@@ -164,6 +181,36 @@ def fit_checks():
     check(f"spikes under another unit's label are listed with the unit they fit ({100 * ok.mean():.0f} %, >= 85 %), not as "
           f"collisions ({100 * r['accepted'][k].mean():.0f} %)", ok.mean() >= 0.85 and r["accepted"][k].mean() <= 0.1)
     check("NEGATIVE CONTROL: --mislabeled 0 lists none", not fc.collide(t, c5, W, sr=SR, mislabeled=0)["mislabeled"].any())
+
+
+def record_checks():
+    """The move in the files: the hierarchy, and the pairs the input stage's .eap named."""
+    clu = np.array([2, 2, 3, 9, 9, 9, 9, 4, 4, 9])
+    new = np.array([2, 2, 3, 2, 2, 2, 9, 4, 4, 2])
+    clc, clp = fc.moved_children(clu, new, np.array([1, 1, 2, 3, 3, 4, 4, 5, 5, 4]), np.array([2, 3, 9, 9, 4]))
+    check("a child that moves whole keeps its id, the moved spikes of a split child are a new child of the unit",
+          clc.tolist() == [1, 1, 2, 3, 3, 6, 4, 5, 5, 6] and clp.tolist() == [2, 3, 2, 9, 4, 2] and (clp[clc - 1] == new).all())
+    # rows 3-5, 9 moved from 9 (= 2 at 0 and 3 at +2) to 2; row 5 also held a third unit, 4 at -8; row 7 (unit 4) had 9 as its
+    # partner at +10, row 8 had 9 at -6 and names 3 already
+    n = 5
+    res = dict(rows=np.array([3, 4, 5, 6, 9]), own=np.array([2, 2, 2, 9, 2]), source=np.full(n, 9), own_shift=np.array([0, 1, 0, 0, 0]),
+               partner=np.array([3, 3, 3, -1, -1]), lag=np.array([2, 3, 2, 0, 0]), accepted=np.array([True, True, True, False, False]),
+               third={5: [(4, -8)]}, two_cell=[(9, 2, 3, 0.0, 2.0, 0.01, 0.1)])
+    pairs = {5: [(9, 0), (4, -8)], 7: [(4, 0), (9, 10)], 8: [(4, 0), (3, 5), (9, -6)]}
+    single = (np.array([0, 1, 2, 3]), np.array([2, 2, 3, 9]), np.zeros(4, int))
+    own, man = fc.membership(new, res, pairs, single)
+    got = {}
+    for q in man:
+        got.setdefault(q["source_idx"], set()).update((u, d) for u, d in ((q["k1"], q["tau1"]), (q["k2"], q["tau2"])) if u >= 0)
+    check("the record: a moved spike names the two cells, a third unit it held too; the larger alone where there is no second",
+          got[3] == {(2, 0), (3, 2)} and got[4] == {(2, 1), (3, 3)} and got[5] == {(2, 0), (3, 2), (4, -8)} and got[9] == {(2, 0)})
+    check("a pair that named the cluster names its two cells where they are in it, none twice",
+          got[7] == {(4, 0), (2, 10), (3, 12)} and got[8] == {(4, 0), (3, 5), (2, -6)}, str(got[8]))
+    check("the rest names one unit as before", sorted(zip(own[0].tolist(), own[1].tolist())) == [(0, 2), (1, 2), (2, 3), (6, 9)])
+    kept = dict(res, own=np.full(n, 9), partner=np.full(n, -1), accepted=np.zeros(n, bool), third={})
+    got = {(q["source_idx"], q["k2"]) for q in fc.membership(clu, kept, pairs, single)[1]}
+    check("NEGATIVE CONTROL: nothing moved, the pairs name the cluster as before", got == {(5, 4), (7, 9), (8, 3), (8, 9)} or
+          got == {(7, 9), (8, 3), (8, 9)}, str(got))
 
 
 def main():
@@ -204,6 +251,7 @@ def main():
     check("NEGATIVE CONTROL: --lag 3 does not find the partner at lags of 6 or more",
           (acc2 & big & (par2 == truth[:, 0])).sum() <= 0.1 * (big & (truth[:, 0] >= 0)).sum())
     fit_checks()
+    record_checks()
     print("the command")
     with tempfile.TemporaryDirectory() as td:
         b = os.path.join(td, "s")

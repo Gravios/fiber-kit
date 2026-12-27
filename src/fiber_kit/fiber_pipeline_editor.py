@@ -234,6 +234,7 @@ CATALOG = {
         _p("null-q", "float", 0.995, "the limit: this quantile of the scores of residuals played backwards"),
         _p("min-score", "float", 0.4, "... and at least this score"),
         _p("any-cell", "int", 1, "1 = also second spikes of a cell the sort does not have (unnamed: in the table only)"),
+        _p("move-two-cells", "int", 1, "1 = a cluster of two units firing together goes to the larger one, the smaller its partner"),
         _p("mislabeled", "float", 0.4, "list the spikes another unit fits e^this times better (0 = off)"),
         _p("spkc", "int", 1, "1 = write the stage's .spkc: the collisions with the partner taken off")]),
     "fiber-pursue": dict(input=True, tags=["in", "out"], params=[  # the spikes the detector missed; not in `all`

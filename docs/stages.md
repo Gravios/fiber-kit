@@ -2263,12 +2263,24 @@ hold it).
 
 **Two cells in one cluster.**  A cluster whose median is two other units' medians added (at most 3 % of its energy left, three
 times less than one unit leaves), with fewer spikes than either and as refractory with both as one cell, is named in the log and
-the table and is nobody's partner.  Its spikes stay in it, and they fit it: they are not listed as collisions.
+the table and is nobody's partner.  Its spikes go to the larger of the two units with the smaller one as their partner
+(`--move-two-cells`, 0.188.0), each at the lag its own fit gives: the larger spike has the most influence on the alignment.  A spike
+goes when the two units leave at most 1.1 times what the cluster's own shapes leave of it, and no more than all but 1 in 1,000 of
+the larger unit's own spikes leave; with no second spike near its whole size but the larger unit alone fitting as well, it goes
+without a partner.  Any other spike stays in the cluster.  The cluster's collisions from the `.eap` go the same way; a third unit
+they name is taken off first and stays named.  A row of another unit that named the cluster as its partner names the two units, each
+where it is in the cluster's spikes.  In the `.clc`/`.clp` a child that goes whole keeps its id under the new unit; the moved spikes of
+a split child are a new child.  No other spike changes its cluster.
+
+On the hour below: 3,469 of the 3,874 spikes of clusters 8, 14, 792 and 927 went to clusters 2 and 6, 2,742 of them with a partner;
+with the smaller unit's channels reversed 1,218 (419 with a partner) would have gone, with cluster 4 as the larger unit 391.  Of the 3,157 whose partners the `.spkc` takes off, what is left about the new unit falls from 1.6-1.7 to 0.9-1.0 noise
+variances (its own spikes: 0.6); 1-2 ms from the new unit's other spikes there are 19 pairs for 288 expected.  35 as the partner
+of 6 is then named 20 times as often as independent firing gives (2,402 for 118): open.
 
 Collisions the input stage's `.eap` already names stay as they are, are not fitted again and are in no template.  So the stage
 runs after `fiber-place-collided`, and its `.eap` holds both.
 
-Writes the stage `<out>` (default `<clu-stage>_coll`): the `.clu` (with `.clc`/`.clp`) copied; the `.eap` made anew (each row its
+Writes the stage `<out>` (default `<clu-stage>_coll`): the `.clu`, `.clc` and `.clp` (the sort with the moved spikes); the `.eap` made anew (each row its
 unit's class at its shift, a collision also the partner's class at its lag; `.tcl` shared); the `.spkc` of each space
 (`fiber-spkc`: the partner subtracted); `<base>.collide.<method>.<g>.<out>.tsv`, the second spikes (`fiber_collide.read_table`)
 with, per pair, found vs the count independent firing gives within the lag; and `<base>.mislabeled.<method>.<g>.<out>.tsv`, the
@@ -2313,6 +2325,7 @@ Positional: `base`, `elec`
 | `--any-cell` | `1` | 1 = also look for a second spike of a cell the sort does not have (partner -1 in the table; not in the .eap) [FK_COLLIDE_ANY_CELL; default 1] |
 | `--unnamed-gap` | `0.3` | a known partner that leaves e^this times more than any cell would is not named |
 | `--mislabeled` | `0.4` | list the spikes another unit fits e^this times better (0 = off) [FK_COLLIDE_MISLABELED; default 0.4] |
+| `--move-two-cells` | `1` | 1 = the spikes of a cluster that is two units firing together go to the larger of the two, the smaller one their partner; 0 = they stay (the cluster is only named) [FK_COLLIDE_MOVE_TWO_CELLS; default 1] |
 | `--skip` | `0,1` | clusters that are neither units nor partners (noise) |
 | `--cap` | `0.0` | keep at most this many times the collisions independent firing gives a pair (highest scores first); 0 = no cap (a pair that locks would be cut) |
 | `--spkc` | `1` | 1 = write the stage's .spkc (fiber-spkc) [FK_COLLIDE_SPKC; default 1] |

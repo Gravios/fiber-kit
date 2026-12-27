@@ -4,6 +4,35 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.188.0] — fiber-collide gives a cluster of two units to the larger one
+
+### Added
+- The spikes of a cluster whose median is two other units' medians added go to the larger of the two units, with the smaller one as
+  their partner at the lag each spike's own fit gives (`--move-two-cells 1`, `FK_COLLIDE_MOVE_TWO_CELLS`; 0 = the cluster is only
+  named, as before).  A spike goes when the two units leave at most 1.1 times what the cluster's own shapes leave of it, and no more
+  than all but 1 in 1,000 of the larger unit's own spikes leave.  Where the larger unit alone does as well and no second spike has
+  its size, it goes without a partner.  The other spikes stay in the cluster.
+- The cluster's collisions from the input stage's `.eap` go the same way, and a third unit they name stays named.  A row of another
+  unit that named the cluster as its partner names the two units instead.
+- `.clc`/`.clp`: a child that goes whole keeps its id under the new unit; the moved spikes of a split child are a new child.
+- The `.collide` table has a column `from`, the spike's cluster in the input sort.
+
+### Changed
+- With `cluster-gates`, `fc_cluster_final`'s `.clu` differs from `fc_cluster_placed`'s in the spikes of such clusters.
+- A two-cell cluster has no part in the group's limit.
+
+### Measured
+- g6 0312 -e, one hour as recorded: 3,469 of the 3,874 spikes of clusters 8, 14, 792 and 927 went to clusters 2 and 6, 2,742 with a
+  partner.  Controls: with the smaller unit's channels reversed 1,218 (419 with a partner), with cluster 4 as the larger unit 391.
+- What is left about the new unit with the partner taken off: 1.0 (2) and 0.9 (6) noise variances, 1.7 and 1.6 before; the units'
+  own spikes 0.6.  1-2 ms from the new unit's other spikes: 19 pairs, 288 expected.
+- 35 is named as 6's partner 2,402 times where independent firing gives 118: most of it from the three clusters that are 6 + 35.
+  Whether 35 fires with 6 or its shape stands for other small spikes there is open.
+
+### Tests
+- test_collide.py (33 checks, 24 before): the move, its record and its children.  NEGATIVE CONTROLS: a spike in the cluster that is
+  neither unit stays; `--move-two-cells 0` moves nothing; no spike of another cluster moves.
+
 ## [0.187.1] — cluster-gates marks the second spikes inside the units
 
 ### Changed

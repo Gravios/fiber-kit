@@ -15,7 +15,8 @@
 #           fiber-xcorr-merge (the near-identical at a shift).
 #    PLACE  fiber-place-collided: single spikes to finished units (and fiber-pursue, when it is back in the plan).
 #    MARK   fiber-collide (0.187.1): the second spikes inside the units, down to a lag of 0, in the collision record beside
-#           those of fiber-place-collided.  No spike changes its cluster: fc_cluster_final's .clu is fc_cluster_placed's.
+#           those of fiber-place-collided.  A cluster that is two units firing together goes to the larger of the two (0.188.0), the
+#           smaller one its partner; no other spike changes its cluster.
 #
 #  WHAT DIFFERS FROM cluster-morpho (every other knob is the same; the comment at each says what was measured):
 #    FK_CLUSTER_LEVELS  0     (0.1)        no cut at a valley between two sizes inside a chunk: it cut single
