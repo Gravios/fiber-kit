@@ -89,6 +89,9 @@ KNOBS = {
     "FK_MORPHO_CLU_MAX_RMSE": ("clu_max_rmse", float, 0.06, "a fit worse than this places nothing: the atom stays "
                                "with its cluster's other unplaced atoms"),
 }
+CLEAN = {"FK_MORPHO_CLEAN": ("clean", int, 0, "1 = a cluster is measured by its clean children alone (one shape, inside the cluster's "
+                             "band) without the known collisions, in fiber-morpho-localize and fiber-morpho-drift; 0 = by every spike")}
+KNOBS.update(CLEAN)
 APICAL = ("tip", "surface", "file")
 
 
@@ -220,7 +223,7 @@ def main(argv=None):
     cmd += ["--step", f"{a.step:g}", "--depth-min", f"{a.depth_min:g}", "--depth-max", f"{a.depth_max:g}",
             "--lat-min", f"{a.lat_min:g}", "--lat-max", f"{a.lat_max:g}", "--x-min", f"{a.x_min:g}",
             "--x-max", f"{a.x_max:g}", "--x-step", f"{a.x_step:g}", "--rotations", a.rotations,
-            "--min-spikes", str(a.min_spikes), "--atoms", str(int(bool(a.atoms))),
+            "--min-spikes", str(a.min_spikes), "--atoms", str(int(bool(a.atoms))), "--clean", str(int(bool(a.clean))),
             "--table", nm["table"], "--out", nm["cpos"]]
     if a.amp_fit:
         cmd += ["--amp-fit", "--amp-tol", f"{a.amp_tol:g}", "--amp-rmse-tol", f"{a.amp_rmse_tol:g}"]

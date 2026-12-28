@@ -154,6 +154,22 @@ def main():
         check(r9.returncode == 0 and os.path.exists(fml.names(os.path.join(ses, "r"), 1, "stderiv", "noclu")["cpos"])
               and not os.path.exists(nio_.session_path(os.path.join(ses, "r"), "clu", 1, variant="stderiv", tag="morpho-noclu")),
               "--clu 0: the positions, and no sort by place (negative control)")
+        # --clean: a cluster measured by its clean children: cluster 2 with 60 spikes of cluster 3's cell as a child
+        mixed = clu.copy()
+        far = np.flatnonzero(clu == 3)[:60]
+        mixed[far] = 2
+        kids = np.where(np.isin(np.arange(len(clu)), far), 9, clu)
+        for ext, v in (("clu", np.r_[4, mixed]), ("clc", np.r_[5, kids]), ("clp", np.r_[9, 0, 2, 3, 4, 5, 0, 0, 0, 2])):
+            v.astype(np.int32).tofile(os.path.join(ses, f"r.{ext}.stderiv.1.mixed"))
+        rows = {}
+        for c in ("0", "1"):
+            rc = stage("fiber_morpho_localize", ["--in", "mixed", "--clean", c, "--clu", "0", "--atoms", "0", "--out", "clean" + c])
+            check(rc.returncode == 0 and ("clean children only:" in rc.stdout) == (c == "1"), f"--clean {c} runs" + ("" if rc.returncode == 0 else ": " + rc.stderr[-400:]))
+            rows[c] = body(fml.names(os.path.join(ses, "r"), 1, "stderiv", "clean" + c)["cpos"])
+        whole = {x.split("\t")[0]: x for x in body(nm["cpos"])}
+        got = {c: next((x for x in rows[c] if x.split("\t")[0] == "2"), "") for c in rows}
+        check(got["1"] == whole["2"], "--clean 1: a cluster with another cell's child is placed as without that child")
+        check(got["0"] and got["0"] != whole["2"], "NEGATIVE CONTROL: --clean 0: that child moves or worsens the fit")
         # FK_MORPHO_MISSING: skip writes nothing and succeeds without the package; error stops
         s1 = stage("fiber_morpho_localize", ["--pyr", "no_such_package", "--missing", "skip", "--out-tag", "skipped"])
         s2 = stage("fiber_morpho_localize", ["--pyr", "no_such_package", "--missing", "error", "--out-tag", "ran"])

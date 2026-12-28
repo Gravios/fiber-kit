@@ -942,6 +942,31 @@ def _audit_rows(tab, units, profs, fits, xy, sized, jobs=0):
             for (k, a, i), q, f, d, p in zip(units, profs, fits, ds, ps)]
 
 
+def _clean_only(args, clu, res, spk):
+    """--clean 1: (N,) bool, the spikes that stand for their cluster (fiber_sift.clean_spikes: in no collision the .eap knows, in
+    a child that is one shape and lies in its cluster's band); None with --clean 0 or no .clc of the sort."""
+    import os
+    if not args.clean:
+        return None
+    try:
+        from . import fiber_collide as fco, fiber_sift as fst
+    except ImportError:                                   # pragma: no cover
+        import fiber_collide as fco
+        import fiber_sift as fst
+    path = nio.session_path(args.base, "clc", args.group, args.variant, args.tag)
+    clc = np.fromfile(path, dtype=np.int32)[1:] if os.path.exists(path) else np.zeros(0, np.int32)
+    if len(clc) != len(clu):
+        print(f"  [warn] no .clc of this sort at {path}: every spike of a cluster is used (--clean)")
+        return None
+    taken = fco.known_cells(args.base, args.group, args.tag, len(clu))[0]
+    peak = int(sy.resolve_session_params(args.base, args.group, verbose=False)["peak"])
+    ok = fst.clean_spikes(res / args.sr, clu, clc, spk, peak, ~taken)
+    unit = np.asarray(clu) > 1
+    print(f"clean children only: {int((ok & unit).sum()):,} of {int(unit.sum()):,} spikes stand for their clusters "
+          f"({int((taken & unit).sum()):,} are known collisions)")
+    return ok
+
+
 def cmd_localize(args):
     """Fit a position to every cluster and atom; write a sidecar.
 
@@ -1194,6 +1219,7 @@ def cmd_localize(args):
     sizes = {k: v for k, v in s.sizes().items() if not fch.is_reserved(k)}   # not sorted: no unit to place
     # Everything to place is listed first, averaged in one go and fitted in one go.  One unit at a time (before
     # 0.191.0) every step waits for the one before it, and most cores for most of the time.
+    clean = _clean_only(args, clu, s.res, s.spk)
     units = []                                # (cluster, atom, the spikes)
     by = [np.argsort(v, kind="stable") if v is not None else None for v in (clu, clc)]
     at = [v[o] if v is not None else None for v, o in zip((clu, clc), by)]
@@ -1205,7 +1231,7 @@ def cmd_localize(args):
         if sizes[k] < args.min_spikes:
             continue
         i = of(0, k)
-        units.append((k, -1, i))
+        units.append((k, -1, i if clean is None else i[clean[i]]))
         if clc is not None:
             units += [(k, int(a), j) for a, j in ((a, of(1, a)) for a in np.unique(clc[i])) if len(j) >= args.min_spikes_atom]
     t0 = time.time()
@@ -1865,6 +1891,9 @@ def cmd_drift(args):
     spk = np.memmap(rs.path, dtype=np.int16, mode="r").reshape(-1, args.nsamp, nchan)
     if not (len(res) == len(clu) == len(spk)):
         raise SystemExit(f"fiber-morpho drift: .res {len(res)}, .clu {len(clu)}, .spk {len(spk)} rows: not one sort")
+    clean = _clean_only(args, clu, res, spk)
+    if clean is not None:
+        clu = np.where(clean, clu, 0)
     keep = [r for r in rows if int(r["cluster"]) > 1 and r["rmse"] <= args.max_rmse      # 0 / 1: the noise clusters
             and int((clu == int(r["cluster"])).sum()) >= args.min_unit_spikes]
     print(f"drift: {len(keep)} of {len(rows)} fitted units with rmse <= {args.max_rmse:g} and >= "
@@ -2185,6 +2214,8 @@ def main(argv=None):
     lz.add_argument("--n-rep", type=int, default=4, dest="n_rep")
     lz.add_argument("--chunk-min", type=float, default=18.0, dest="chunk_min")
     lz.add_argument("--atoms", type=int, default=1)
+    lz.add_argument("--clean", type=int, default=0, help="1 = place a cluster by the spikes of its clean children that no known collision "
+                    "holds (atoms by all of theirs)")
     lz.add_argument("--split-scan", type=int, default=1, dest="split_scan")
     lz.add_argument("--split-floor", type=float, default=7.5, dest="split_floor")
     lz.add_argument("--max-rmse", type=float, default=0.06, dest="max_rmse",
@@ -2312,6 +2343,8 @@ def main(argv=None):
     dr.add_argument("--variant", default="stderiv", help="method of the sort")
     dr.add_argument("--tag", default="fc_cluster", help="stage of the sort that was localized")
     dr.add_argument("--cpos", default=None, help="the localize sidecar (default: <base>.fk-cpos.<variant>.<group>.<tag>)")
+    dr.add_argument("--clean", type=int, default=0, help="1 = follow a unit by the spikes of its clean children that no known "
+                    "collision holds")
     dr.add_argument("--lineage", default=None, help="cleaning codes of the recording (as localize)")
     dr.add_argument("--probe", default=None, help="default: the one(s) <base>.yaml names")
     dr.add_argument("--channels", default=None, help="default: the group's, from <base>.yaml")

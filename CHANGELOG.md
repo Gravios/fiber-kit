@@ -4,6 +4,17 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.192.2] — the morphology and the drift from the clean children
+
+### Added
+- `fiber-morpho-localize --clean 1` and `fiber-morpho-drift --clean 1` (`FK_MORPHO_CLEAN`, 0 = off; `fiber-morpho localize|drift --clean`): a cluster is
+  measured by the spikes that stand for it (`fiber_sift.clean_spikes`): those in a child of one shape inside the cluster's band, and in no
+  collision the `.eap` knows.  A child of another cell, or of collisions, no longer pulls the place or the shift.  A cluster with under 100 such
+  spikes is taken whole.  The children are still placed by all of their spikes.
+
+### Tests
+- test_morpho_stages.py: a cluster with another cell's child is placed as without it (NEGATIVE CONTROL: `--clean 0`).
+
 ## [0.192.1] — fiber-sift takes the children that hold two shapes
 
 ### Added

@@ -39,6 +39,7 @@ KNOBS = {
     "FK_MORPHO_DRIFT_REFIT": ("refit", int, 12, "rounds of fitting each unit's fixed place to all times and the drift to the "
                               "places; 0 = the places localize fitted to the mean profile, no morpho-moves file"),
 }
+KNOBS.update(fml.CLEAN)
 
 
 def main(argv=None):
@@ -70,7 +71,7 @@ def main(argv=None):
     cmd = ["drift", "--base", a.base, "--group", str(a.elec), "--variant", a.clu_method, "--tag", a.clu_stage,
            "--cpos", cpos, "--jobs", str(a.jobs), "--max-rmse", f"{a.max_rmse:g}",
            "--min-unit-spikes", str(a.min_unit_spikes), "--min-spikes", str(a.min_spikes), "--scales", a.scales,
-           "--range", f"{a.range:g}", "--refit", str(a.refit), "--out", out]
+           "--clean", str(int(bool(a.clean))), "--range", f"{a.range:g}", "--refit", str(a.refit), "--out", out]
     if a.apical != "file":
         cmd += ["--apical", a.apical]
     if not os.path.exists(nm["cache"] + ".pyr.npz"):          # the cells localize had: simulated once, kept

@@ -4140,6 +4140,7 @@ Positional: `base`, `elec`
 | `--clu-amp-tol` | `1.5` | ... when their size agrees within this factor [FK_MORPHO_CLU_AMP_TOL; default 1.5] |
 | `--clu-realign` | `1` | 1 = realign the .morpho clusters that joined clusters of the sort, as Klusters does after a merge (hann window +-12, largest shift +-8, 5 passes, whatever their size): fiber-realign --only-clusters writes .res/.spk/.fet beside .morpho under its tag, so Klusters opens .morpho on them; 0 = no realign [FK_MORPHO_CLU_REALIGN; default 1] |
 | `--clu-max-rmse` | `0.06` | a fit worse than this places nothing: the atom stays with its cluster's other unplaced atoms [FK_MORPHO_CLU_MAX_RMSE; default 0.06] |
+| `--clean` | `0` | 1 = a cluster is measured by its clean children alone (one shape, inside the cluster's band) without the known collisions, in fiber-morpho-localize and fiber-morpho-drift; 0 = by every spike [FK_MORPHO_CLEAN; default 0] |
 | `--rebuild` | flag (off) | build the position table again |
 ### `fiber-morpho-pack`
 
@@ -4210,6 +4211,7 @@ Positional: `base`, `elec`
 | `--scales` | `30,60,120,300,900` | window lengths, s; the shortest is the bin [FK_MORPHO_DRIFT_SCALES; default 30,60,120,300,900] |
 | `--range` | `40.0` | largest shift tried, um [FK_MORPHO_DRIFT_RANGE; default 40.0] |
 | `--refit` | `12` | rounds of fitting each unit's fixed place to all times and the drift to the places; 0 = the places localize fitted to the mean profile, no morpho-moves file [FK_MORPHO_DRIFT_REFIT; default 12] |
+| `--clean` | `0` | 1 = a cluster is measured by its clean children alone (one shape, inside the cluster's band) without the known collisions, in fiber-morpho-localize and fiber-morpho-drift; 0 = by every spike [FK_MORPHO_CLEAN; default 0] |
 ### `fiber-pursue`
 
 The spikes the detector missed, found with each cluster's own median waveform (0.162.0): Klusters' Template

@@ -566,6 +566,9 @@ fiber-morpho drift --base <session>-e --group 7 --variant stderiv --tag fc_clust
   feeds `fiber-autosort`.  (From 0.159.0 to 0.165.0 that profile also localized fc_cluster_lowmix, for
   `fiber-overlap-merge`'s place gate.)
 
+- `--clean 1` (`FK_MORPHO_CLEAN`, also of `localize`; 0.192.2): a unit is followed by the spikes of its clean children alone, those of one shape
+  inside the unit's band, without the collisions the `.eap` knows.
+
 On g7 0316 (the 39-unit reference sort, 12 units used): −5.5 … +5.7 um about the mean over 80 min,
 posterior sd 0.8 um; spikes shuffled in time give a flat trace (sd 0.2 um); a planted drift (20 um
 ramp, 6 um step, 3 um oscillation of 4 min) came back with an rms error of 0.94 um against 1.16 um for

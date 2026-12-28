@@ -855,6 +855,7 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_MORPHO_AMP_RMSE_TOL` | `0.03` | `0.03` | — | Amp-fit: ... a shape error of this RMSE. |
 | `FK_MORPHO_MIN_SPIKES` | `150` | `150` | — | Smallest cluster localized. |
 | `FK_MORPHO_ATOMS` | `1` | `1` | — | 1 = the .clc children are localized too; 0 = clusters only. |
+| `FK_MORPHO_CLEAN` | `0` | `0` | — | 0 \| 1.  1 = a cluster is measured by its clean children alone, those of one shape inside its band, without the collisions its .eap knows: fiber-morpho-localize's places and fiber-morpho-drift's units. |
 | `FK_MORPHO_AUDIT` | `1` | `1` | — | 1 = write the audit table of the fits. |
 | `FK_MORPHO_CLU` | `1` | `1` | — | 1 = also write the sort by place, <base>.clu.<method>.<g>.morpho, and its intersection with the sort, .morpho-<stage> (each with .clc/.clp). |
 | `FK_MORPHO_CLU_TOL` | `15` | `15` | — | Atoms fitted within this distance are one place (um). |
