@@ -4,6 +4,16 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.192.3] — cluster-gates builds the cells from the pure children
+
+### Changed
+- The `cluster-gates` profile runs `fiber-cells` between `fiber-place-collided` and `fiber-sift`: `fc_cluster_placed` -> `fc_cluster_cells` ->
+  `fc_cluster_sifted` -> `fc_cluster_final`; it reads the drift measured on the joined sort.  The final sort keeps its name.
+- It measures the places and the drift by the clean children of each cluster (`FK_MORPHO_CLEAN: 1`), and the drift a second time, on the
+  finished cells (`drift_final`).
+- `fiber-sift` takes the children that hold two shapes as well (`FK_SIFT_CHILD_SPLIT: 1.2`).
+- A plan file written before this version keeps its own steps: write it anew, or add them.
+
 ## [0.192.2] — the morphology and the drift from the clean children
 
 ### Added

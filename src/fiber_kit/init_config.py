@@ -36,7 +36,8 @@ the package:
                                  merges (large units), no baseline before spikes are compared (0.185.1: the band
                                  and the residual limit in the noise as it is); measured on g6 0312 -e, one session.
                                  fiber-collide after fiber-place-collided (0.187.1) marks the second spikes
-                                 inside the units; between them fiber-sift (0.190.1) sorts the units' noisy
+                                 inside the units; between them fiber-cells (0.192.3) builds the
+                                 cells from the pure children first and fiber-sift (0.190.1) sorts the units' noisy
                                  children spike by spike and tidies the children.  Joins stay within a cell's band, 1.2 of its widths
                                  (0.189.1).  Without fiber-pursue for now (0.185.2): it ends at
                                  fc_cluster_final

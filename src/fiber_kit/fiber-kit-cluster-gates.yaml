@@ -2,7 +2,7 @@
 #  fiber-kit-cluster-gates.yaml  —  the `cluster-morpho` stages with EACH GATE USED ONCE: what cuts does not veto a join.
 #
 #  The stages and their order are cluster-morpho's (fiber-kit-cluster-morpho.yaml has the walk through them), with
-#  fiber-sift and fiber-collide after fiber-place-collided, WITHOUT fiber-pursue FOR NOW (0.185.2): the plan ends at fc_cluster_final, the profile's sort and the stage to
+#  fiber-cells, fiber-sift and fiber-collide after fiber-place-collided, WITHOUT fiber-pursue FOR NOW (0.185.2): the plan ends at fc_cluster_final, the profile's sort and the stage to
 #  curate.  The step waits as a comment at the end of `pipeline:` and its knobs are kept: one line puts it back.
 #  Made from an audit of that profile on g6 0312 -e (two 30-min chunks sharing 10; 0.183.0): every gate
 #  on pairs of clusters whose truth is known, every stage on one scorecard, the ns2 sort as a guide only.
@@ -14,6 +14,9 @@
 #           fiber-autosort (two medians, each free in size; one median for both as the limit),
 #           fiber-xcorr-merge (the near-identical at a shift).
 #    PLACE  fiber-place-collided: single spikes to finished units (and fiber-pursue, when it is back in the plan).
+#    CELLS  fiber-cells (0.192.3): the cells built from the children, the pure ones first: what does not agree with its cluster
+#           leaves it, then the cells are joined across clusters, by shape at the same time and drift position and by the spike
+#           timing.  Whole children only.
 #    SIFT   fiber-sift (0.190.1): the noisy children of the units, spike by spike: a second spike taken off, then the clean
 #           spikes of the look-alike cells from the same minutes and the cells' firing history say whose it is; no clean spike
 #           moves.  The children tidied: alone, second spike, unclear, misfit, per time stretch; clean ones in one band joined.
@@ -61,9 +64,11 @@ pipeline:
   - {stage: fiber-autosort, name: autosort, in: fc_cluster_lowmix_overlap, out: fc_cluster_lowmix_overlap_autosort}
   - {stage: fiber-xcorr-merge, name: xcorr, in: fc_cluster_lowmix_overlap_autosort, out: fc_cluster_merged}
   - {stage: fiber-place-collided, name: place, in: fc_cluster_merged, out: fc_cluster_placed}
-  - {stage: fiber-sift, name: sift, in: fc_cluster_placed, out: fc_cluster_sifted}
+  - {stage: fiber-cells, name: cells, in: fc_cluster_placed, out: fc_cluster_cells}
+  - {stage: fiber-sift, name: sift, in: fc_cluster_cells, out: fc_cluster_sifted}
   - {stage: fiber-collide, name: collide, in: fc_cluster_sifted, out: fc_cluster_final}
   - {stage: fiber-morpho-localize, name: morpho_final, in: fc_cluster_final}
+  - {stage: fiber-morpho-drift, name: drift_final, in: fc_cluster_final}     # the drift once more, from the finished cells
   - {stage: fiber-morpho-pack, name: pack, in: fc_cluster_final}
   # - {stage: fiber-pursue, name: pursue, in: fc_cluster_final, out: fc_cluster_final_pursue}   # left out for now: take the first '#' away to run it
 
@@ -246,11 +251,21 @@ FK_XCM_COS_THR:          0.99     # 0.99.  Klusters' roll-shift cosine of the re
 FK_XCM_AMP_SPAN:         1.75     # 1.75 | 0 = no limit.  Largest over smallest peak-to-peak among the clusters of one group.
 FK_XCM_MIN_N:            40       # 40.  Smallest cluster compared.
 
+# fiber-cells: the cells from the pure children first (fiber-kit-exp.yaml has every FK_CELLS_* knob with its comment).  To leave the stage out,
+# comment its line in `pipeline:` and give fiber-sift `in: fc_cluster_placed`.
+FK_CELLS_DRIFT:          fc_cluster_lowmix_overlap # The drift table fiber-morpho-drift measured on the joined sort; without one (no morphology package) the
+                                  #   stage goes by time alone and joins nothing across a silence.
+FK_CELLS_AGREE:          1.8      # 1.8 | 1.5-3.  Cores of one cluster stay together up to this many bands apart.  g6 0312 -e: 15 groups left their clusters.
+FK_CELLS_JOIN:           2.0      # 2.0 | 1.5-2.2.  Cells of any cluster are joined up to this many bands apart.  g6 0312 -e, clusters of 300 spikes or
+                                  #   more: 150 before, 58 at 2.0.  The joins alone: 60 at 2.0, 70 at 1.8, 87 at 1.5 (F1 against ns2 0.642, 0.629, 0.623).
+
 # fiber-sift: the noisy children of the units (fiber-kit-exp.yaml has every FK_SIFT_* knob with its comment).  To leave the stage out, comment
-# its line in `pipeline:` and give fiber-collide `in: fc_cluster_placed`.
+# its line in `pipeline:` and give fiber-collide `in: fc_cluster_cells`.
 FK_SIFT_SURE:            0.95     # 0.95 | 0.9-0.99.  Likelihood from which a spike is a cell's.  One hour of g6 0312 -e, spikes with a second spike
                                   #   added and handed to the nearest look-alike (1.5 bands away or more): 49 % put right, 41 % unclear, the
                                   #   sure ones right 97 %.
+FK_SIFT_CHILD_SPLIT:     1.2      # 1.2 | 0 = off.  A child that holds two shapes is sifted too: its halves lie further apart than this times what one
+                                  #   cell's do.  g6 0312 -e after fiber-cells: 1 % more spikes sifted, the sort the same.
 FK_SIFT_RIVALS:          3        # 3 | 0 = the children tidied, no spike changes its unit.
 FK_SIFT_JOIN_CHILDREN:   1.0      # 1.0 | 0 = the clean children stay as they are.  Children of a unit and stretch within this many bands are joined.
 FK_SIFT_STRETCH_MIN:     90       # 90 (min).  Time stretch of a child.
@@ -299,6 +314,8 @@ FK_MORPHO_AMP_TOL:       1.5      # Amp-fit: a size off by this factor weighs as
 FK_MORPHO_AMP_RMSE_TOL:  0.03     # Amp-fit: ... a shape error of this RMSE.
 FK_MORPHO_MIN_SPIKES:    150      # Smallest cluster localized.
 FK_MORPHO_ATOMS:         1        # 1 = the .clc children are localized too; 0 = clusters only.
+FK_MORPHO_CLEAN:         1        # 1 | 0.  A cluster is measured by its clean children alone, those of one shape inside its band, without the collisions
+                                  #   its .eap knows; both times the morphology and the drift are measured.
 FK_MORPHO_AUDIT:         1        # 1 = write the audit table of the fits.
 FK_MORPHO_CLU:           1        # 1 = also write the sort by place, <base>.clu.<method>.<g>.morpho, and its intersection with the
                                   #   sort, .morpho-<stage> (each with .clc/.clp).

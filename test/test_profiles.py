@@ -306,14 +306,20 @@ def main():
         diff = {k: (cm.get(k), cg.get(k)) for k in sorted(set(cm) | set(cg)) if k != "pipeline" and cm.get(k) != cg.get(k)}
         # ... and fiber-sift and fiber-collide between fiber-place-collided and the final sort
         no_mark = [dict(st, out="fc_cluster_final") if st["stage"] == "fiber-place-collided" else st
-                   for st in cg["pipeline"] if st["stage"] not in ("fiber-sift", "fiber-collide")]
+                   for st in cg["pipeline"] if st["stage"] not in ("fiber-cells", "fiber-sift", "fiber-collide") and st.get("name") != "drift_final"]
         at = [st["stage"] for st in cg["pipeline"]].index("fiber-collide")
         check(cg["pipeline"][at] == {"stage": "fiber-collide", "name": "collide", "in": "fc_cluster_sifted", "out": "fc_cluster_final"}
-              and cg["pipeline"][at - 1] == {"stage": "fiber-sift", "name": "sift", "in": "fc_cluster_placed", "out": "fc_cluster_sifted"}
-              and cg["pipeline"][at - 2]["stage"] == "fiber-place-collided" and cg["pipeline"][at - 2]["out"] == "fc_cluster_placed"
-              and not {"fiber-collide", "fiber-sift"} & {st["stage"] for st in cm["pipeline"]},
-              "the cluster-gates profile sifts the noisy children right after the collided spikes are placed, then marks the second "
-              "spikes inside the units, into fc_cluster_final (NEGATIVE CONTROL: cluster-morpho has neither stage)")
+              and cg["pipeline"][at - 1] == {"stage": "fiber-sift", "name": "sift", "in": "fc_cluster_cells", "out": "fc_cluster_sifted"}
+              and cg["pipeline"][at - 2] == {"stage": "fiber-cells", "name": "cells", "in": "fc_cluster_placed", "out": "fc_cluster_cells"}
+              and cg["pipeline"][at - 3]["stage"] == "fiber-place-collided" and cg["pipeline"][at - 3]["out"] == "fc_cluster_placed"
+              and not {"fiber-cells", "fiber-collide", "fiber-sift"} & {st["stage"] for st in cm["pipeline"]},
+              "the cluster-gates profile builds the cells from the children right after the collided spikes are placed, sifts the noisy ones, "
+              "then marks the second spikes inside the units, into fc_cluster_final (NEGATIVE CONTROL: cluster-morpho has none of the three)")
+        last = [(st["stage"], st.get("in")) for st in cg["pipeline"][at + 1:]]
+        check(last == [("fiber-morpho-localize", "fc_cluster_final"), ("fiber-morpho-drift", "fc_cluster_final"), ("fiber-morpho-pack", "fc_cluster_final")]
+              and cg["FK_MORPHO_CLEAN"] == 1 and cg["FK_CELLS_DRIFT"] in [st.get("in") for st in cg["pipeline"] if st["stage"] == "fiber-morpho-drift"],
+              "it measures place and drift once more on the finished cells, by their clean children; fiber-cells reads the drift of the joined sort "
+              f"({last})")
         check(no_mark == cm["pipeline"][:-1] and cm["pipeline"][-1]["stage"] == "fiber-pursue"
               and "fiber-pursue" not in [st["stage"] for st in cg["pipeline"]]
               and [st.get("out") for st in cg["pipeline"] if st.get("out")][-1] == "fc_cluster_final"
@@ -327,6 +333,8 @@ def main():
                            "FK_CLUSTER_BASELINE": (None, 0), "FK_AUTOSORT_BASELINE": (None, 0), "FK_OVERLAP_BASELINE": (None, 0),
                            "FK_CLUSTER_BAND_WIDTH": (2.0, 1.1), "FK_AUTOSORT_RESIDUAL": (0.4, 0.3),
                            "FK_CLUSTER_JOIN_BAND": (None, 1.2), "FK_OVERLAP_JOIN_BAND": (None, 1.2), "FK_OVERLAP_BURSTS": (None, 0.35),
+                           "FK_CELLS_DRIFT": (None, "fc_cluster_lowmix_overlap"), "FK_CELLS_AGREE": (None, 1.8), "FK_CELLS_JOIN": (None, 2.0),
+                           "FK_SIFT_CHILD_SPLIT": (None, 1.2), "FK_MORPHO_CLEAN": (None, 1),
                            "FK_SIFT_SURE": (None, 0.95), "FK_SIFT_RIVALS": (None, 3),
                            "FK_SIFT_JOIN_CHILDREN": (None, 1.0), "FK_SIFT_STRETCH_MIN": (None, 90),
                            "FK_COLLIDE_MIN_UNIT": (None, 200), "FK_COLLIDE_MAX_CHILDREN": (None, 5),
@@ -356,7 +364,8 @@ def main():
         for prof in ("cluster-gates", "cluster-morpho"):
             r = fk("run", "6", "--profile", prof, "--prefix", "r2_", "--dry-run", cwd=tmp)
             check(r.returncode == 0 and "FK_OVERLAP_FROM=r2_fc_cluster\n" in r.stderr
-                  and "FK_AUTOSORT_DRIFT=r2_fc_cluster_lowmix_overlap\n" in r.stderr,
+                  and "FK_AUTOSORT_DRIFT=r2_fc_cluster_lowmix_overlap\n" in r.stderr
+                  and ("FK_CELLS_DRIFT=r2_fc_cluster_lowmix_overlap\n" in r.stderr) == (prof == "cluster-gates"),
                   f"fk run --profile {prof} --prefix: the overlap record and the drift table are this run's own ({r.stderr[-300:]})")
         r = fk("run", "6", "--profile", "cluster-gates", "--dry-run", cwd=tmp)
         check("FK_OVERLAP_FROM=" not in r.stderr, "NEGATIVE CONTROL: without --prefix no setting is moved")
@@ -364,8 +373,8 @@ def main():
         pos = [r.stdout.find(x) for x in order[:-1]]
         check(order[-1] == "fiber-pursue" and r.returncode == 0 and all(p >= 0 for p in pos) and pos == sorted(pos)
               and r.stdout.count("fiber-morpho-localize") >= 2 and "fiber-pursue" not in r.stdout and "fiber-pursue" in o
-              and r.stdout.find("fiber-place-collided") < r.stdout.find("fiber-sift") < r.stdout.find("fiber-collide") < r.stdout.find("fiber-morpho-pack"),
-              "fk run --profile cluster-gates: the steps of cluster-morpho, in its order, with fiber-sift and fiber-collide and without fiber-pursue "
+              and r.stdout.find("fiber-place-collided") < r.stdout.find("fiber-cells") < r.stdout.find("fiber-sift") < r.stdout.find("fiber-collide") < r.stdout.find("fiber-morpho-pack"),
+              "fk run --profile cluster-gates: the steps of cluster-morpho, in its order, with fiber-cells, fiber-sift and fiber-collide and without fiber-pursue "
               "(NEGATIVE CONTROL: the dry run of cluster-morpho names it)")
         head = ic.profile_text("cluster-gates")[2].splitlines()[1]
         check(ic.describe(ic.profile_text("cluster-gates")[2]).startswith("the `cluster-morpho` stages")
