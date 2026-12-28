@@ -164,6 +164,26 @@ for same, want in ((True, 1), (False, 2)):
     check(n4 == want, "one cell in two clusters is joined" if same else
           "NEGATIVE CONTROL: two cells of one shape that fire into each other's refractory period stay two", n4)
 
+print("children too small to compare")
+# clusters 2 and 3 are two cells of one shape.  Each has one child that can be compared, too few spikes to show it, and many small ones.
+rng = np.random.default_rng(7)
+ta, tb = train(rng, 5000, hi=1200.0), train(rng, 5000, hi=1200.0)
+
+
+def dust(t, u, first):
+    """One child of 60 spikes and the rest in children of 20."""
+    k = rng.permutation(len(t))
+    return [("A", np.sort(t[k[:60]]), u, first)] + [("A", np.sort(t[k[a:a + 20]]), u, first + 1 + i) for i, a in enumerate(range(60, len(k), 20))]
+
+
+W5, res5, clu5, clc5, _ = pack(rng, dust(ta, 2, 100) + dust(tb, 3, 1000))
+r5 = fcl.cells(res5, clu5, clc5, W5, PEAK, **kw)
+check(int(r5["seen"].sum()) == 2, "one child of each cluster can be compared", int(r5["seen"].sum()))
+check(len(np.unique(r5["clu"])) == 2, "the spikes of the children that follow count in the refusal: the two cells stay apart", np.unique(r5["clu"]))
+one = np.isin(clc5, (100, 1000))
+r6 = fcl.cells(res5[one], clu5[one], clc5[one], W5[one], PEAK, **kw)
+check(len(np.unique(r6["clu"])) == 1, "NEGATIVE CONTROL: the two compared children alone show nothing and are joined", np.unique(r6["clu"]))
+
 print("the stage")
 with tempfile.TemporaryDirectory() as d:
     b = os.path.join(d, "s")

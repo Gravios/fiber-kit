@@ -4,6 +4,20 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.192.4] — fiber-cells: the spikes that follow a child count in the refusal
+
+### Fixed
+- `fiber-cells` joined clusters that fire into each other's refractory period.  Children too small to compare follow their old cluster, but only the compared
+  children's spikes were counted when the timing was asked: a cluster of 91 children was judged by 34.  They now count with the child they follow, from
+  the start.  g6 0312 -e: close pairs inside the pyramidal clusters 0.45 -> 0.23 of those of independent cells (0.20 in the input), F1 against the 12
+  cleanly timed units of ns2's sort 0.831 -> 0.866, 59 -> 76 clusters of 300 spikes or more.  Run the stage again on sorts made with 0.192.0 to 0.192.3.
+
+### Changed
+- Two groups are never joined from 20 % of the close pairs of independent cells on (35 % before).
+
+### Tests
+- test_cells.py: two cells of one shape whose compared children say nothing.  NEGATIVE CONTROL: those children alone are joined.
+
 ## [0.192.3] — cluster-gates builds the cells from the pure children
 
 ### Changed

@@ -23,7 +23,8 @@ known collision (the stage's .eap), --min-piece of them or more.
      never inside the refractory period, join more easily (BURSTS): a burst's later spikes are smaller and out of the band.
   5. THE REVIEW (--review 1).  Every child against every cell, as in 3, itself left out; one that fits another cell clearly better
      goes there, unless its spikes keep the refractory period of the cell it is in.
-  6. SMALL ONES.  Children with too few clean spikes to compare follow the spikes of their old cluster.  Clusters under --min-cell
+  6. SMALL ONES.  Children with too few clean spikes to compare go where the largest compared child of their old cluster goes, and their
+     spikes count in every check of the timing from the start.  Clusters under --min-cell
      spikes go to the cell nearest to them; what is near none is gathered in one cluster (--gather 1), its children as they were.
 
 A cell keeps the number of the cluster most of its spikes come from.  What is left mixed is for fiber-sift, spike by spike.
@@ -66,7 +67,7 @@ _KNOBS = {
     "FK_CELLS_DRIFT_UM": ("drift_um", float), "FK_CELLS_SPKC": ("spkc", int), "FK_CELLS_JOBS": ("jobs", int),
 }
 CLOSE, BURST, FAR = (0.8, 2.5), (3.0, 15.0), (50.0, 150.0)       # ms: refractory (past the detector's own dead time), in a burst, by chance
-MAYBE_REFUSED = dict(need=5.0, share=0.35)    # refused: this many close pairs expected, and more than this share of them there
+MAYBE_REFUSED = dict(need=5.0, share=0.2)    # refused: this many close pairs expected, and more than this share of them there
 BURSTS = dict(need=20.0, share=0.05, free=3.0, ease=0.6)  # eased: ... at most this share there, the size-free distance under free
 KIN = dict(need=10.0, p=1e-3)                 # a child that keeps its cell's refractory period this surely stays in the review
 GAP = 1.4                                     # a gap in time: the distance at the same place of the shank counts this much more
@@ -269,7 +270,7 @@ def refused(close, e):
     """True where two fire too close to each other to be one cell."""
     out = np.asarray((e >= MAYBE_REFUSED["need"]) & (close > MAYBE_REFUSED["share"] * e))
     if out.any():
-        out[out] = poisson.sf(close[out] - 1, 0.1 * e[out]) < 1e-3
+        out[out] = poisson.sf(close[out] - 1, 0.1 * e[out]) < 1e-2
     return out
 
 
@@ -371,9 +372,13 @@ def cells(samples, clu, clc, spk, peak, *, sr=32552.0, clean=None, shift=None, w
     split = np.bincount(P.child, P.split * P.n, nk) / np.maximum(np.bincount(P.child, P.n, nk), 1)
     core, group, names = np.zeros(nk, bool), np.arange(nk), np.zeros(0, np.int64)
     dist, more = np.full((nk, 0), np.inf), {}
+    with_it = _carrier(old, seen, size)
     if nk > 1:
         pairs = pair_counts(samples, num[kid], nk, sr)
-        own, own_e = np.diag(pairs[0]), expected_close(np.diag(pairs[1]), np.diag(pairs[2]))
+        own, own_e = np.diag(pairs[0]).copy(), expected_close(np.diag(pairs[1]), np.diag(pairs[2]))
+        # A child that is not compared goes where its old cluster's largest compared one goes, and its spikes count there from the start:
+        # else a cluster joins on the timing of the few children that could be compared.
+        pairs = pair_counts(samples, num[np.where(kid < 0, -1, with_it[kid])], nk, sr)
         core = (split <= core_split) & (free[at] > 0.4 * sz) & ~((own_e >= 3) & (own > MAYBE_REFUSED["share"] * own_e))
         near = links(P, nk, jobs=jobs)
         gap = links(P, nk, near=False, jobs=jobs) if drift else None
@@ -416,8 +421,8 @@ def cells(samples, clu, clc, spk, peak, *, sr=32552.0, clean=None, shift=None, w
         here[close] = names[k[close]]
     G = np.full(n, -1, np.int64)
     G[at] = here
-    follow = _follow(old, G, size)
-    G = np.where(~seen, follow, G)
+    G = np.where(~seen, np.where(with_it >= 0, G[with_it], -1), G)
+    G = np.where((G < 0) & ~seen, _follow(old, G, size), G)
     left = np.flatnonzero(G < 0)
     gathered = np.zeros(n, bool)
     for c in np.unique(old[left]):                                      # by old cluster: of a cluster never compared, all of it
@@ -511,6 +516,17 @@ def _verdicts(dist, group, names, pairs, size, split, core_split):
     look[has & refused(c, x)] = "fires too close to its cell"
     look[np.nan_to_num(split) > core_split] = "holds two shapes"
     return dict(own=own, other=k, other_d=b, close=c, expected=x, look=look)
+
+
+def _carrier(old, seen, size):
+    """(n,) for each child itself when it is compared, else the largest compared child of its old cluster; -1 = none there."""
+    out = np.where(seen, np.arange(len(old)), -1)
+    at = np.flatnonzero(seen)
+    at = at[np.argsort(size[at], kind="stable")]
+    big = dict(zip(old[at].tolist(), at.tolist()))                      # the last one written is the largest
+    q = np.flatnonzero(~seen)
+    out[q] = [big.get(int(c), -1) for c in old[q]]
+    return out
 
 
 def _follow(old, G, size):

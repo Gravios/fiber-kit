@@ -2262,11 +2262,12 @@ collision in the `.eap` holds, `--min-piece` or more.
    the shank stood within 3 um of the same place, the distance counted 1.4 times;
 5. **the review** (`--review`): every child against every cell, itself left out.  One that lies under 0.7 of the distance to its own cell from another moves
    there, unless its spikes keep its cell's refractory period;
-6. **small ones**: children too small to compare follow the spikes of their old cluster; clusters under `--min-cell` spikes go to the nearest cell within 2
+6. **small ones**: children too small to compare go with the largest compared child of their old cluster; clusters under `--min-cell` spikes go to the nearest cell within 2
    bands, else to one gathered cluster (`--gather`), their children as they were.
 
 **The timing** counts pairs of spikes 0.8-2.5 ms apart against the number that two cells firing independently would have (from the pairs at 3-15 and
-50-150 ms).  More than 35 % of it: the two are never joined.  At most 5 % of 20 or more: they fire in each other's bursts and keep one refractory period, and
+50-150 ms).  More than 20 % of it, and more than a tenth would give by chance (1 in 100): the two are never joined.  The spikes of children too small
+to compare count with the child they follow (0.192.4).  At most 5 % of 20 or more: they fire in each other's bursts and keep one refractory period, and
 the distance counts 0.6 times, because a burst's later spikes are smaller and out of the band.
 
 **The drift** (`--drift`, the tag of the sort `fiber-morpho-drift` measured it on).  Without a table the stage goes by time alone and joins nothing across
@@ -2276,16 +2277,17 @@ Writes the stage `<out>` (default `<clu-stage>_cells`): `.clu/.clc/.clp`, the `.
 per child: from, cell, split (above 1: two shapes), distance to its cell and to the next, close pairs found and expected, what to look at.  A cell keeps the
 number of the cluster most of its spikes come from.
 
-g6 0312 `-e`, the full session after `fiber-place-collided` (1.35 M spikes, 8,460 children; ns2's sort as a guide, 32 units; two cores, 213 s, 2.7 GB):
+g6 0312 `-e`, the full session after `fiber-place-collided` (1.35 M spikes, 8,460 children; two cores, 5 min, 2.7 GB).  Refractory: close pairs inside
+the pyramidal clusters over those of independent cells, summed (0 = every cluster one cell).  Guide: the 12 pyramidal units of ns2's sort with a clean
+refractory period of their own (six others hold two cells by that measure).
 
-| sort | clusters of 300+ | ns2 units with a cluster of their own | spikes with another unit | F1 |
-|---|---|---|---|---|
-| `fiber-place-collided` | 150 | 29 | 16.9 % | 0.631 |
-| `fiber-cells` | 58 | 26 | 21.0 % | 0.646 |
-| the clusters joined whole, 2.0 bands, no children | 56 | 25 | 23.2 % | 0.630 |
-| the clusters forgotten, children alone (1.5, then 1.8 bands) | 73 | 28 | 20.7 % | 0.616 |
+| sort | clusters of 300+ | pyramidal | refractory | pieces per guide unit | F1 |
+|---|---|---|---|---|---|
+| `fiber-place-collided` | 150 | 100 | 0.20 | 2.08 | 0.817 |
+| `fiber-cells` | 76 | 58 | 0.23 | 1.50 | 0.866 |
+| `fiber-cells` 0.192.0-0.192.3 | 59 | 48 | 0.45 | 1.58 | 0.831 |
 
-ns2's sort splits some cells and joins others, so the third column counts its errors too.  One session.
+What is still mixed was mixed in the input: clusters of small spikes.  One session.
 
 Positional: `base`, `elec`
 
