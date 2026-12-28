@@ -4,6 +4,15 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.194.0] — fiber-cells can ask for proportions and for bursts
+
+### Added
+- `fiber_bands.size_gap`: how far the channels of two shapes are from one proportion, the size of the whole free.  A cell's spikes grow and shrink on
+  all channels together; a look-alike cell differs by a quarter to a half on several.  On g6 of 0312 -e the two units of eight clusters lay 1.1-1.6
+  bands apart, all under the limit of a join (1.8), and 87 of 100 pairs of them over 4 here.
+- `fiber-cells --sizes` (`FK_CELLS_SIZES`, 0 = off): such channels count as distance in the joins, and are a veto on a move to another cell.
+- `fiber-cells --coburst` (`FK_CELLS_COBURST`, 0 = off): children that burst alone but surely not with each other are never put together.
+
 ## [0.193.2] — cluster-gates: limits that grow with the amplitude
 
 ### Changed

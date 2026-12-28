@@ -183,8 +183,22 @@ def the_chunks(rng):
     check("NEGATIVE CONTROL: --bursts 0 leaves the cell's own apart too", small(late, 0.0) == ([[2], [3]], []))
 
 
+def the_proportions(rng):
+    print("the proportions of the channels")
+    rows = np.arange(250)
+    sh = {k: fb.shape_of(spikes(rng, 250, sites, amp=amp) / NOISE, rows, PEAK)
+          for k, sites, amp in (("cell", SITES, 1000), ("small", SITES, 700), ("other", SITES * np.array([1.2, 0.8] * 4), 1000), ("faint", SITES, 150))}
+    gap = {k: float(fb.size_gap(sh["cell"]["m"], sh[k]["m"], 1.57 * (sh["cell"]["s2"] + sh[k]["s2"]) / 250)) for k in ("small", "other")}
+    check("a cell's smaller spikes keep the proportions of its channels", gap["small"] < 2)
+    check("NEGATIVE CONTROL: a cell a fifth larger on one side of the shank and smaller on the other does not", gap["other"] > 4)
+    many = fb.size_gap(sh["cell"]["m"], np.stack([sh["small"]["m"], sh["other"]["m"]]), np.stack([1.57 * (sh["cell"]["s2"] + sh[k]["s2"]) / 250 for k in ("small", "other")]))
+    check("one shape against several at once", np.allclose(many, [gap["small"], gap["other"]]))
+    check("channels under 4 noise SD are not asked", float(fb.size_gap(sh["faint"]["m"], sh["faint"]["m"][:, ::-1], sh["faint"]["s2"] / 80)) == 0)
+
+
 rng = np.random.default_rng(5)
 the_distance(rng)
+the_proportions(np.random.default_rng(8))
 the_growth(np.random.default_rng(6))
 the_timing(rng)
 the_sort(rng)

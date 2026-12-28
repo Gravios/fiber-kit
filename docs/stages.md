@@ -2317,6 +2317,8 @@ Positional: `base`, `elec`
 | `--place-ratio` | `0.75` | ... and at most this share of the distance to the next cell [FK_CELLS_PLACE_RATIO; default 0.75] |
 | `--join` | `2.0` | cells of any cluster are joined up to this many bands apart [FK_CELLS_JOIN; default 2.0] |
 | `--grow` | `0.0` | the band that --agree, --place and --join are counted in grows with the amplitude, by this share of it (fiber_bands; 0 = in noise alone) [FK_CELLS_GROW; default 0.0] |
+| `--sizes` | `0.0` | above 0: channels that do not keep their proportions within this share count as distance too, the size of the whole free (fiber_bands.size_gap; 0.07 is one cell's; 0 = the band alone) [FK_CELLS_SIZES; default 0.0] |
+| `--coburst` | `0.0` | above 0: children that burst alone but surely not with each other, under this share of what one cell gives, are never put together (0 = not asked) [FK_CELLS_COBURST; default 0.0] |
 | `--review` | `1` | 1 = every child is asked again among the finished cells; 0 = not [FK_CELLS_REVIEW; default 1] |
 | `--min-cell` | `100` | smallest cell, spikes; smaller ones go to the nearest cell [FK_CELLS_MIN_CELL; default 100] |
 | `--gather` | `1` | 1 = small clusters near no cell become one cluster; 0 = they stay clusters [FK_CELLS_GATHER; default 1] |

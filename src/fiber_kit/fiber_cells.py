@@ -63,13 +63,16 @@ _KNOBS = {
     "FK_CELLS_DRIFT": ("drift", str), "FK_CELLS_DRIFT_MISSING": ("drift_missing", str), "FK_CELLS_WINDOW_MIN": ("window_min", float),
     "FK_CELLS_MIN_PIECE": ("min_piece", int), "FK_CELLS_CORE_SPLIT": ("core_split", float), "FK_CELLS_AGREE": ("agree", float),
     "FK_CELLS_PLACE": ("place", float), "FK_CELLS_PLACE_RATIO": ("place_ratio", float), "FK_CELLS_JOIN": ("join", float), "FK_CELLS_GROW": ("grow", float),
+    "FK_CELLS_SIZES": ("sizes", float), "FK_CELLS_COBURST": ("coburst", float),
     "FK_CELLS_REVIEW": ("review", int), "FK_CELLS_MIN_CELL": ("min_cell", int), "FK_CELLS_GATHER": ("gather", int),
     "FK_CELLS_DRIFT_UM": ("drift_um", float), "FK_CELLS_SPKC": ("spkc", int), "FK_CELLS_JOBS": ("jobs", int),
 }
 CLOSE, BURST, FAR = (0.8, 2.5), (3.0, 15.0), (50.0, 150.0)       # ms: refractory (past the detector's own dead time), in a burst, by chance
 MAYBE_REFUSED = dict(need=5.0, share=0.2)    # refused: this many close pairs expected, and more than this share of them there
 BURSTS = dict(share=0.2, p=0.01, free=3.0, ease=0.6)  # eased: so few that the true share is surely (p) under this, the size-free distance under free
+ALONE = dict(ratio=1.8, pairs=20, need=5.0)   # apart(): each bursts this many times over chance, both counted on this many pairs; pairs the limit must stand for
 KIN = dict(need=10.0, p=1e-3)                 # a child that keeps its cell's refractory period this surely stays in the review
+UNLIKE = 4.0                                  # fiber_bands.size_gap() from which a child is not that cell's
 GAP = 1.4                                     # a gap in time: the distance at the same place of the shank counts this much more
 NEXT = 0.5                                    # weight of a pair of pieces of neighbouring stretches
 REVIEW = dict(ratio=0.7, most=2.0)            # moved: under this share of its own cell's distance, and under this many bands
@@ -137,9 +140,10 @@ class Pieces:
         return len(self.child)
 
 
-def links(P, n, *, near=True, um=3.0, least=0.1, jobs=1):
+def links(P, n, *, near=True, um=3.0, least=0.1, sizes=0.0, jobs=1):
     """Between all children: (distance, distance with the size free, weight), the first two summed with the weights.
-    near: pieces of the same stretch (weight 1) and the next (NEXT).  Else by the drift position alone, whatever the time."""
+    near: pieces of the same stretch (weight 1) and the next (NEXT).  Else by the drift position alone, whatever the time.
+    sizes: above 0, channels that do not keep their proportions within it count as distance too (fiber_bands.size_gap)."""
     D, F, C = (np.zeros((n, n), np.float32) for _ in range(3))
 
     def one(i):
@@ -159,6 +163,8 @@ def links(P, n, *, near=True, um=3.0, least=0.1, jobs=1):
         noise = 1.57 * (P.V[i] / P.used[i] + P.V[js] / P.used[js][:, None])          # of two medians
         d = [np.minimum(np.sqrt((np.maximum(((m - x) ** 2).reshape((-1,) + P.M.shape[1:]).mean(1) - noise, 0) / v).max(1)), fbn.FAR)
              for x, v in zip((a, g * a), wide)]
+        if sizes > 0:
+            d[0] = np.maximum(d[0], np.minimum(fbn.size_gap(P.M[i], a.reshape((-1,) + P.M.shape[1:]), noise, sizes) / fbn.GAP_BAND, fbn.FAR))
         return P.child[js], w * np.sqrt(P.used[i] * P.used[js]), d
     with cores.one_blas_thread(), ThreadPoolExecutor(max(1, jobs)) as ex:
         for i, x in enumerate(ex.map(one, range(len(P)))):
@@ -214,10 +220,28 @@ def one_train(close, e):
     return poisson.cdf(close, BURSTS["share"] * np.maximum(e, 0)) < BURSTS["p"]
 
 
+def apart(burst_ab, far_ab, burst_a, far_a, burst_b, far_b, share):
+    """True where two groups burst alone but surely not with each other: fewer pairs 3-15 ms apart than `share` of what one cell gives, by how
+    much each of the two bursts alone.  Groups that do not burst, or meet too seldom, cannot tell (False)."""
+    k = (BURST[1] - BURST[0]) / (FAR[1] - FAR[0])
+    ra, rb = burst_a / np.maximum(k * far_a, 1e-9), burst_b / np.maximum(k * far_b, 1e-9)
+    e = np.asarray(share * np.sqrt(np.maximum(ra, 0) * np.maximum(rb, 0)) * k * far_ab)
+    ok = np.asarray((np.minimum(ra, rb) > ALONE["ratio"]) & (np.minimum(burst_a, burst_b) >= ALONE["pairs"])
+                    & (np.minimum(far_a, far_b) >= ALONE["pairs"]) & (e >= ALONE["need"]))
+    return ok & (poisson.cdf(burst_ab, np.maximum(e, 1e-9)) < 0.01)
+
+
+def within(A, G):
+    """(m,) the pairs inside each group, once each; A = one of pair_counts()'s, G (n, m) float: the children in each group."""
+    d = np.diag(A) @ G
+    return (np.einsum("ij,ij->j", G, A @ G) - d) / 2 + d
+
+
 # ── joining ──────────────────────────────────────────────────────────────────────────────────────────
-def join(group, near, gap, pairs, limit):
+def join(group, near, gap, pairs, limit, coburst=0.0):
     """Average linkage from the groups `group` (n,) (-1 = not in it): the closest two first, up to `limit` bands.
-    near, gap = links(); gap None: groups that no stretch holds together never join.  -> the new groups, each named as its first."""
+    near, gap = links(); gap None: groups that no stretch holds together never join.  coburst: above 0, groups that burst alone but not with
+    each other never join (apart).  -> the new groups, each named as its first."""
     use = np.flatnonzero(group >= 0)
     ids, at = np.unique(group[use], return_inverse=True)
     m = len(ids)
@@ -234,6 +258,7 @@ def join(group, near, gap, pairs, limit):
         no = C <= 0
         D, F, C = np.where(no, d * GAP, D), np.where(no, f * GAP, F), np.where(no, c, C)
     close, burst, far = (fold(A) for A in pairs)
+    own_b, own_f = (within(A[np.ix_(use, use)], G) for A in pairs[1:])
     for A in (D, F, C, close, burst, far):
         np.fill_diagonal(A, 0)
 
@@ -244,7 +269,10 @@ def join(group, near, gap, pairs, limit):
         e = expected_close(burst[i], far[i])
         eased = one_train(close[i], e) & (f < BURSTS["free"])
         d = np.where(eased, d * BURSTS["ease"], d)
-        return np.where(refused(close[i], e), np.inf, d)
+        no = refused(close[i], e)
+        if coburst > 0:
+            no = no | apart(burst[i], far[i], own_b[i], own_f[i], own_b, own_f, coburst)
+        return np.where(no, np.inf, d)
     K = np.stack([cost(i) for i in range(m)])
     np.fill_diagonal(K, np.inf)
     lab = np.arange(m)
@@ -254,6 +282,8 @@ def join(group, near, gap, pairs, limit):
         if not best[i] < limit:
             break
         i, j = sorted((i, int(arg[i])))
+        own_b[i] += own_b[j] + burst[i, j]
+        own_f[i] += own_f[j] + far[i, j]
         for A in (D, F, C, close, burst, far):
             A[i] += A[j]
             A[:, i] += A[:, j]
@@ -283,14 +313,15 @@ def refused(close, e):
 
 
 # ── a child and the cells ────────────────────────────────────────────────────────────────────────────
-def fits(P, n, group, cells, *, um=4.0, drift=True, who=None, jobs=1):
+def fits(P, n, group, cells, *, um=4.0, drift=True, who=None, sizes=0.0, jobs=1):
     """(n, len(cells)) band distance, inf where a cell has nothing near: each child against what each cell looks like at the child's own drift position
     and time -- a weighted straight line through the cell's pieces near there, the child's own left out.  who (n,) bool: the
-    children asked."""
+    children asked.  sizes: above 0, a cell not the child's own whose channels do not keep the child's proportions (fiber_bands.size_gap over
+    UNLIKE) is inf too."""
     cells = np.asarray(cells)
     home = np.searchsorted(cells, group)
     home = np.where(np.isin(group, cells), np.minimum(home, len(cells) - 1), -1)[P.child]
-    num, den, wt = (np.zeros((n, len(cells))) for _ in range(3))
+    num, den, wt, off = (np.zeros((n, len(cells))) for _ in range(4))
     base = np.sqrt(np.minimum(P.n, 300)) / np.sqrt(300)
     asked = np.arange(len(P)) if who is None else np.flatnonzero(who[P.child])
 
@@ -319,18 +350,25 @@ def fits(P, n, group, cells, *, um=4.0, drift=True, who=None, jobs=1):
             W1 = W
         m = add(W1[:, None] * P.H[js, P.at[i, js]].reshape(len(js), -1)).reshape(-1, L, C)
         v = add(W[:, None] * P.V[js])
-        d = ((P.M[i] - m) ** 2).mean(1) - 1.57 * (P.V[i] / P.used[i] + add(W1 ** 2 / P.used[js])[:, None] * v)
+        noise = 1.57 * (P.V[i] / P.used[i] + add(W1 ** 2 / P.used[js])[:, None] * v)
+        gap = fbn.size_gap(P.M[i], m, noise, sizes) if sizes > 0 else np.zeros(len(a))
+        d = ((P.M[i] - m) ** 2).mean(1) - noise
         d = np.sqrt((np.maximum(d, 0) / ((P.Vw[i] + add(W[:, None] * P.Vw[js])) / 2)).max(1))
         ok = total >= 0.05
-        return h[a][ok], d[ok], total[ok]
+        return h[a][ok], d[ok], total[ok], gap[ok]
     with cores.one_blas_thread(), ThreadPoolExecutor(max(1, jobs)) as ex:
         for i, x in zip(asked, ex.map(one, asked)):
             if x is not None:
                 k = np.sqrt(P.n[i]) * np.minimum(x[2], 1.0)
-                for A, v in ((num, k * x[1]), (den, k), (wt, x[2])):
+                for A, v in ((num, k * x[1]), (den, k), (wt, x[2]), (off, k * x[3])):
                     A[P.child[i], x[0]] += v
     with np.errstate(invalid="ignore", divide="ignore"):
-        return np.where((den > 0) & (wt >= LOW), num / den, np.inf)
+        ok = (den > 0) & (wt >= LOW)
+        d = np.where(ok, num / den, np.inf)
+        if sizes > 0:                                                    # a veto on another cell, never a reason to leave its own
+            own = np.asarray(group)[:, None] == cells[None]
+            d[ok & (off > UNLIKE * den) & ~own] = np.inf
+        return d
 
 
 def timing(pairs, group, cells):
@@ -342,7 +380,7 @@ def timing(pairs, group, cells):
 
 
 def cells(samples, clu, clc, spk, peak, *, sr=32552.0, clean=None, shift=None, window_min=20.0, min_piece=25, core_split=1.0,
-          agree=1.8, place=1.3, place_ratio=0.75, join_at=2.0, grow=0.0, review=True, min_cell=100, gather=True, drift_um=4.0, seed=0, jobs=1,
+          agree=1.8, place=1.3, place_ratio=0.75, join_at=2.0, grow=0.0, sizes=0.0, coburst=0.0, review=True, min_cell=100, gather=True, drift_um=4.0, seed=0, jobs=1,
           skip=(0, 1), log=None):
     """The cells of the children (module docstring).  clean (N,) bool: the spikes in no known collision; shift (N,) um, or None.
     -> dict: clu (N,) the new clusters, and per child (index in `child`) the arrays the table is written from."""
@@ -388,17 +426,17 @@ def cells(samples, clu, clc, spk, peak, *, sr=32552.0, clean=None, shift=None, w
         # else a cluster joins on the timing of the few children that could be compared.
         pairs = pair_counts(samples, num[np.where(kid < 0, -1, with_it[kid])], nk, sr)
         core = (split <= core_split) & (free[at] > 0.4 * sz) & ~((own_e >= 3) & (own > MAYBE_REFUSED["share"] * own_e))
-        near = links(P, nk, jobs=jobs)
-        gap = links(P, nk, near=False, jobs=jobs) if drift else None
+        near = links(P, nk, sizes=sizes, jobs=jobs)
+        gap = links(P, nk, near=False, sizes=sizes, jobs=jobs) if drift else None
         home = old[at]
-        group = _inside(np.where(core, group, -1), home, sz, near, gap, pairs, agree)
+        group = _inside(np.where(core, group, -1), home, sz, near, gap, pairs, agree, coburst)
         names = _big(group, sz, min_cell)
         freed = sum(max(0, len(_big(np.where(home == c, group, -1), sz, min_cell)) - 1) for c in np.unique(home[core]))
         log(f"[cells] {int(core.sum()):,} cores ({sz[core].sum():,} spikes) make {len(names)} groups of {min_cell} spikes or more inside "
             f"their clusters, {freed} of them beside a larger one that they do not agree with")
         if len(names):                                                  # the rest, to the cells
             rest = ~np.isin(group, names)
-            dist = fits(P, nk, group, names, um=drift_um, drift=drift, who=rest, jobs=jobs)
+            dist = fits(P, nk, group, names, um=drift_um, drift=drift, who=rest, sizes=sizes, jobs=jobs)
             d = np.where(refused(*timing(pairs, group, names)), np.inf, dist)
             k = d.argmin(1)
             b = d[np.arange(nk), k]
@@ -407,17 +445,17 @@ def cells(samples, clu, clc, spk, peak, *, sr=32552.0, clean=None, shift=None, w
             group[go] = names[k[go]]
             log(f"[cells] {int(go.sum()):,} of {int(rest.sum()):,} other children go to a cell ({sz[go].sum():,} spikes)")
         group = np.where(group < 0, np.arange(nk), group)
-        group = join(group, near, gap, pairs, join_at)
+        group = join(group, near, gap, pairs, join_at, coburst)
         del near, gap
         names = _big(group, sz, min_cell)
         log(f"[cells] joined across the clusters: {len(names)} cells of {min_cell} spikes or more")
-        dist = fits(P, nk, group, names, um=drift_um, drift=drift, jobs=jobs)
+        dist = fits(P, nk, group, names, um=drift_um, drift=drift, sizes=sizes, jobs=jobs)
         if review and len(names) > 1:
-            go, to = _review(dist, group, names, pairs, sz)
+            go, to = _review(dist, group, names, pairs, sz, coburst)
             if go.any():
                 group[go] = to[go]
                 names = _big(group, sz, min_cell)
-                dist = fits(P, nk, group, names, um=drift_um, drift=drift, jobs=jobs)
+                dist = fits(P, nk, group, names, um=drift_um, drift=drift, sizes=sizes, jobs=jobs)
             log(f"[cells] review: {int(go.sum()):,} children to another cell ({sz[go].sum():,} spikes)")
         more = _verdicts(dist, group, names, pairs, sz, split, core_split)
         del pairs
@@ -458,7 +496,7 @@ def cells(samples, clu, clc, spk, peak, *, sr=32552.0, clean=None, shift=None, w
     return res
 
 
-def _inside(group, home, size, near, gap, pairs, limit):
+def _inside(group, home, size, near, gap, pairs, limit, coburst=0.0):
     """The groups of each cluster `home` joined up to `limit`; those that no piece compares with its largest one stay with it."""
     out = group.copy()
     for c in np.unique(home[group >= 0]):
@@ -466,7 +504,7 @@ def _inside(group, home, size, near, gap, pairs, limit):
         if len(m) < 2:
             continue
         w = np.ix_(m, m)
-        g = join(np.arange(len(m)), [A[w] for A in near], None if gap is None else [A[w] for A in gap], [A[w] for A in pairs], limit)
+        g = join(np.arange(len(m)), [A[w] for A in near], None if gap is None else [A[w] for A in gap], [A[w] for A in pairs], limit, coburst)
         ids, k = np.unique(g, return_inverse=True)
         if len(ids) > 1:
             big = g == ids[np.bincount(k, size[m]).argmax()]
@@ -484,7 +522,7 @@ def _big(group, size, least):
     return ids[np.bincount(at, size[m], len(ids)) >= least] if len(ids) else ids
 
 
-def _review(dist, group, names, pairs, size):
+def _review(dist, group, names, pairs, size, coburst=0.0):
     """(go, to): the children that fit another cell clearly better than their own, and that cell."""
     n = len(group)
     at = np.where(np.isin(group, names), np.searchsorted(names, group), -1)
@@ -492,7 +530,12 @@ def _review(dist, group, names, pairs, size):
     r = np.arange(n)
     has = at >= 0
     own = np.where(has, dist[r, at], np.inf)
-    d = np.where(refused(close, e), np.inf, dist)
+    no = refused(close, e)
+    if coburst > 0:
+        G = (group[:, None] == names[None]).astype(np.float32)
+        own_b, own_f = (np.diag(A)[:, None] for A in pairs[1:])
+        no = no | apart(pairs[1] @ G - own_b * G, pairs[2] @ G - own_f * G, own_b, own_f, within(pairs[1], G), within(pairs[2], G), coburst)
+    d = np.where(no, np.inf, dist)
     d[r[has], at[has]] = np.inf
     k = d.argmin(1)
     b = d[r, k]
@@ -668,6 +711,10 @@ def build_parser(gcfg=None):
     ap.add_argument("--join", type=float, default=2.0, help="cells of any cluster are joined up to this many bands apart")
     ap.add_argument("--grow", type=float, default=0.0, help="the band that --agree, --place and --join are counted in grows with the "
                     "amplitude, by this share of it (fiber_bands; 0 = in noise alone)")
+    ap.add_argument("--sizes", type=float, default=0.0, help="above 0: channels that do not keep their proportions within this share count as "
+                    "distance too, the size of the whole free (fiber_bands.size_gap; 0.07 is one cell's; 0 = the band alone)")
+    ap.add_argument("--coburst", type=float, default=0.0, help="above 0: children that burst alone but surely not with each other, under this "
+                    "share of what one cell gives, are never put together (0 = not asked)")
     ap.add_argument("--review", type=int, default=1, help="1 = every child is asked again among the finished cells; 0 = not")
     ap.add_argument("--min-cell", type=int, default=100, help="smallest cell, spikes; smaller ones go to the nearest cell")
     ap.add_argument("--gather", type=int, default=1, help="1 = small clusters near no cell become one cluster; 0 = they stay clusters")
@@ -694,8 +741,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     log = lambda m: print(m, file=sys.stderr, flush=True)       # noqa: E731
     bad = [m for ok, m in ((a.window_min > 0 and a.min_piece >= fbn.MIN_N, f"--window-min above 0, --min-piece >= {fbn.MIN_N}"),
-                           (a.core_split > 0 and a.agree > 0 and a.join > 0 and a.place >= 0 and 0 < a.place_ratio <= 1 and a.grow >= 0,
-                            "--core-split, --agree and --join above 0, --grow 0 or more, --place 0 or more, --place-ratio between 0 and 1"),
+                           (a.core_split > 0 and a.agree > 0 and a.join > 0 and a.place >= 0 and 0 < a.place_ratio <= 1 and a.grow >= 0 and a.sizes >= 0 and 0 <= a.coburst < 1,
+                            "--core-split, --agree and --join above 0, --grow and --sizes 0 or more, --coburst from 0 to under 1, --place 0 or more, --place-ratio between 0 and 1"),
                            (a.min_cell >= 1 and a.drift_um > 0, "--min-cell >= 1, --drift-um above 0"),
                            (a.drift_missing in ("skip", "error"), "--drift-missing skip or error"),
                            (all(v in (0, 1) for v in (a.review, a.gather, a.spkc)), "--review, --gather and --spkc 0 or 1")) if not ok]
@@ -737,7 +784,7 @@ def main(argv=None):
             raise SystemExit(f"{PROG}: no drift table {dp} (fiber-morpho-drift writes it; --drift-missing skip goes by time alone)")
     taken, pairs, single = fco.known_cells(a.base, a.elec, tag, len(clu))
     r = cells(res, clu, clc, spk, peak, sr=sr, clean=~taken, shift=shift, window_min=a.window_min, min_piece=a.min_piece,
-              core_split=a.core_split, agree=a.agree, place=a.place, place_ratio=a.place_ratio, join_at=a.join, grow=a.grow,
+              core_split=a.core_split, agree=a.agree, place=a.place, place_ratio=a.place_ratio, join_at=a.join, grow=a.grow, sizes=a.sizes, coburst=a.coburst,
               review=bool(a.review), min_cell=a.min_cell, gather=bool(a.gather), drift_um=a.drift_um, seed=a.seed,
               jobs=cores.workers(a.jobs), log=log)
     new = r["clu"]

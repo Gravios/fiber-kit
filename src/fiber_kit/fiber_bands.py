@@ -21,6 +21,13 @@ root mean square)^2); with the size free nothing grows.  g6 0312 -e, pieces of p
 at grow 0, 1.62 at 0.15), judged by the pairs of spikes 0.8-2.5 ms apart over those of two separate cells: the 990 pairs that only 0.15 lets
 through 0.02 +- 0.02, the 990 that only 0 does 0.53 +- 0.15.
 
+PROPORTIONS: a band says how far two medians lie apart on a channel, not whether the channels keep their proportions.  A cell's spikes
+grow and shrink on all channels together (7.5 % of their size, 5.6-13.5 % by cell); what is left on one channel alone is hardly more
+than the noise (3 % where the spike is over 10 noise SD).  size_gap() takes the common size out and asks the channel that keeps its
+proportion least, counted in SIZES (7 %) and the noise of the two medians.  g6 0312 -e, children of known cells in the same 20 minutes: of one
+cell 95 of 100 under 5.4, of two cells 95 of 100 over 5.9.  The two units of eight clusters that a split found lie 1.1-1.6 bands apart, all under
+the limit of a join (1.8), and 87 of 100 over 4 here.
+
 split_of() asks the same INSIDE one set: cut in two along what its spikes differ in most, how far apart in bands do the
 halves lie?  Any set can be cut; split_limit() is what 95 of 100 sets of one cell stay under.  A width does not tell: a tenth
 of a look-alike cell's spikes leaves the band as it was (g6 0312 -e, blends of children 1.5-2.2 bands apart, 10 %: the
@@ -33,6 +40,7 @@ import numpy as np
 
 BEFORE, AFTER, SHIFT, CAP, MIN_N = 9, 14, 3, 300, 25
 FINE, OWN = 0.25, 2.0                                    # a spike's own shift: the step and the reach, samples
+SIZES, SEEN, GAP_BAND = 0.07, 4.0, 2.2                   # size_gap(): how far a channel's proportion varies; noise SD a channel needs; gaps to a band
 FAR = 8.0                                                # the largest distance given: past it, all are as far
 BURST_MS = (3.0, 30.0)                                   # a burst's intervals
 
@@ -82,6 +90,18 @@ def shape_of(W, rows, peak, *, before=BEFORE, after=AFTER, cap=CAP, min_n=MIN_N,
     sh = np.einsum("kij,jc->kic", K, m)
     m = m[SHIFT:-SHIFT]
     return dict(m=m, sh=sh, e=(sh * sh).sum((1, 2)), s2=s2, w2=grown(s2, m, grow), n=min(n, cap))
+
+
+def size_gap(m, a, noise, sizes=SIZES):
+    """How far the channels of m (..., samples, channels) are from the proportions of a, the size of the whole free, on the worst channel that
+    either sees (SEEN noise SD).  noise (..., channels): the variance of the difference of the two at one sample.  0 where none is seen."""
+    e = np.maximum((a * a).sum(-2), 1e-9)
+    r = (m * a).sum(-2) / e                                                       # each channel's size, a = 1
+    seen = np.maximum(-m.min(-2), -a.min(-2)) >= SEEN
+    w = np.where(seen, e, 0.0)
+    c = np.maximum((r * w).sum(-1) / np.maximum(w.sum(-1), 1e-9), 0.2)[..., None]
+    z = np.abs(r / c - 1) / np.sqrt(sizes ** 2 + 4.8 * noise / e)                  # 4.8: neighbouring samples share their noise
+    return np.where(seen, z, 0.0).max(-1)
 
 
 def split_of(W, rows, peak, *, cap=400, parts=4, few=6, share=0.05, seed=0):

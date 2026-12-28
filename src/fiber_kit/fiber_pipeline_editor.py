@@ -234,6 +234,8 @@ CATALOG = {
         _p("place", "float", 1.3, "another child goes to a cell it lies within this many bands of"),
         _p("join", "float", 2.0, "cells of any cluster are joined up to this many bands apart"),
         _p("grow", "float", 0.0, "the band these are counted in grows with the amplitude, by this share of it"),
+        _p("sizes", "float", 0.0, "above 0: channels that do not keep their proportions within this share count as distance too"),
+        _p("coburst", "float", 0.0, "above 0: children that burst alone but not with each other are never put together"),
         _p("review", "int", 1, "1 = every child is asked again among the finished cells"),
         _p("min-cell", "int", 100, "smallest cell, spikes"),
         _p("gather", "int", 1, "1 = small clusters near no cell become one cluster")]),

@@ -190,6 +190,20 @@ r7 = fcl.cells(res, clu, clc, W, PEAK, shift=sh, grow=0.15, **dict(kw, join_at=1
 g7 = groups(r7["clu"], clc, of)
 check(all(len(v) == 1 for v in g7.values()) and len(set.union(*g7.values())) == 4, "--grow 0.15: the same four cells", g7)
 
+r8 = fcl.cells(res, clu, clc, W, PEAK, shift=sh, coburst=0.5, **kw)
+g8 = groups(r8["clu"], clc, of)
+check(all(len(v) == 1 for v in g8.values()) and len(set.union(*g8.values())) == 4, "--coburst 0.5: the same four cells", g8)
+r9 = fcl.cells(res, clu, clc, W, PEAK, shift=sh, sizes=0.07, **kw)
+g9 = groups(r9["clu"], clc, of)
+check(not any(g9[a] & g9[b] for a, b in ("AB", "AC", "AD", "BC", "BD", "CD")) and sum(map(len, g9.values())) >= 4, "--sizes 0.07: no two cells together; a shank "
+      "that moves 16 um within half an hour changes the proportions too, and may leave a cell in pieces", g9)
+near = [np.array([[0, 0.5], [0.5, 0]], np.float32), np.array([[0, 0.5], [0.5, 0]], np.float32), np.array([[0, 1], [1, 0]], np.float32)]
+two = lambda own, both: np.array([[own, both], [both, own]], np.float32)                 # noqa: E731
+for co, both, want, name in ((0.5, 40, 2, "two that burst alone and not with each other are not joined"), (0.0, 40, 1, "NEGATIVE CONTROL: with --coburst 0 they are"),
+                             (0.5, 290, 1, "NEGATIVE CONTROL: two that burst with each other are")):
+    pr = [two(0, 0), two(300, both), two(700, 700)]
+    check(len(np.unique(fcl.join(np.arange(2), near, None, pr, 1.0, co))) == want, name, want)
+
 print("the stage")
 with tempfile.TemporaryDirectory() as d:
     b = os.path.join(d, "s")

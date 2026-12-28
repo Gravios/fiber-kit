@@ -565,6 +565,8 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_CELLS_PLACE_RATIO` | `0.75` | `0.75` | — | 0.75 (--place-ratio).  ... and at most this share of the distance to the next cell. |
 | `FK_CELLS_JOIN` | `2.0` | `2.0` | — | 2.0 \| 1.5-2.2 (--join).  Cells of any cluster are joined up to this many bands apart.  Lower = more, purer cells. |
 | `FK_CELLS_GROW` | `0` | `0` | — | 0 = in noise alone \| 0.15 (--grow).  The band that AGREE, PLACE and JOIN are counted in grows with the amplitude, by this share of it (fiber_bands): a cell's spikes differ in size by a share of their size.  With 0.15 limits a tenth lower let as many pairs through. |
+| `FK_CELLS_SIZES` | `0` | `0` | — | 0 \| 0.07 (--sizes).  Channels that do not keep their proportions within this share count as distance too, the size of the whole free (fiber_bands.size_gap): a cell's spikes grow and shrink on all channels together.  g6 0312 -e at 0.07: as pure, 63 pyramidal clusters for 55.  A shank that moves fast (16 um in half an hour) changes them too: leave 0 there. |
+| `FK_CELLS_COBURST` | `0` | `0` | — | 0 \| 0.5 (--coburst).  Children that burst alone but surely not with each other, under this share of what one cell gives, are never put together. |
 | `FK_CELLS_REVIEW` | `1` | `1` | — | 1 \| 0 (--review).  Every child is asked again among the finished cells. |
 | `FK_CELLS_MIN_CELL` | `100` | `100` | — | 100 (--min-cell).  Smallest cell, spikes; a smaller one goes to the nearest cell within 2 bands. |
 | `FK_CELLS_GATHER` | `1` | `1` | — | 1 \| 0 (--gather).  Small clusters near no cell become one cluster, their children as they were; 0 = they stay clusters. |
