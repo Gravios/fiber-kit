@@ -2489,16 +2489,33 @@ unit would hide the collisions of a cluster that holds many.  A known partner th
 cell would is not named; that spike, and one where only step 3 passes, is **unnamed** (partner -1 in the table; the `.eap` cannot
 hold it).
 
-**Two cells in one cluster.**  A cluster whose median is two other units' medians added (at most 3 % of its energy left, three
-times less than one unit leaves), with fewer spikes than either and as refractory with both as one cell, is named in the log and
-the table and is nobody's partner.  Its spikes go to the larger of the two units with the smaller one as their partner
-(`--move-two-cells`, 0.188.0), each at the lag its own fit gives: the larger spike has the most influence on the alignment.  A spike
-goes when the two units leave at most 1.1 times what the cluster's own shapes leave of it, and no more than all but 1 in 1,000 of
-the larger unit's own spikes leave; with no second spike near its whole size but the larger unit alone fitting as well, it goes
-without a partner.  Any other spike stays in the cluster.  The cluster's collisions from the `.eap` go the same way; a third unit
-they name is taken off first and stays named.  A row of another unit that named the cluster as its partner names the two units, each
-where it is in the cluster's spikes.  In the `.clc`/`.clp` a child that goes whole keeps its id under the new unit; the moved spikes of
+**Two cells in one cluster.**  A cluster that has no cell of its own, only two others firing together, is named in the log and the
+table and is nobody's partner.  Two ways to tell:
+
+* its median is two other units' medians added (at most 3 % of its energy left, three times less than one unit leaves), it has
+  fewer spikes than either and is as refractory with both as one cell;
+* or, where other spikes blur that median (0.196.0), its clean spikes show it.  First the timing: a larger unit is *silent* around
+  them, with at most 0.35 of the spikes 1-2 ms away that chance gives (10 or more expected), because it fires in them.  Then the shapes: children with
+  half or more of the clean spikes are that unit plus one other, both at 0.7 of their size or more, with at most 5 % left and 2.5 times less than any one unit
+  leaves.  The other may differ from child to child.  The timing alone is not enough, since two pieces of one cell are silent around
+  each other too; nor are the shapes, since two of eighty units can be found that imitate a third to 2-3 %.
+
+Its spikes go to the larger of the two units with the smaller one as their partner (`--move-two-cells`, 0.188.0), each at the lag its
+own fit gives: the larger spike has the most influence on the alignment.  Of several pairs a spike takes the one that leaves least.  A
+spike goes when the two units leave at most 1.1 times what the cluster's own shapes leave of it, no more than all but 1 in 100 of
+the larger unit's own spikes leave, and both sizes are within `--b-min` and `--b-max`; with no second spike but the larger unit alone fitting as well, it goes
+without a partner.  Then the timing has the last word: moved spikes with the same unit and partner go back when one of the two has
+more than half of the spikes 1-2 ms away that chance gives (10 or more expected).
+
+Any other spike of the cluster is no cell's.  It goes to the reserved cluster 16777215 (R99 in Klusters), with the collided spikes that
+no unit took, and names nothing in the `.eap`.  The cluster's collisions from the `.eap` go the same way; a third unit
+they name is taken off first and stays named.  A row of another unit that named the cluster as its partner names its two units, each
+where it is in the cluster's spikes, or only the silent one when no pair has most of the cluster.  In the `.clc`/`.clp` a child that goes whole keeps its id under the new unit; the moved spikes of
 a split child are a new child.  No other spike changes its cluster.
+
+g6 0312 `-e`, 6 h, 76 units: three clusters are named by their children, with 83, 95 and 100 % of the clean spikes in such children;
+three others that a larger unit is silent around have 0 %.  8,577 of their 12,409 spikes move, 3,832 are left over.  Around the pairs
+the two interneurons have 73 spikes 1-2 ms away for 611 expected.  The small partners fire too seldom for that test: their names rest on the shape.
 
 On the hour below: 3,469 of the 3,874 spikes of clusters 8, 14, 792 and 927 went to clusters 2 and 6, 2,742 of them with a partner;
 with the smaller unit's channels reversed 1,218 (419 with a partner) would have gone, with cluster 4 as the larger unit 391.  Of the 3,157 whose partners the `.spkc` takes off, what is left about the new unit falls from 1.6-1.7 to 0.9-1.0 noise
@@ -2553,7 +2570,7 @@ Positional: `base`, `elec`
 | `--any-cell` | `1` | 1 = also look for a second spike of a cell the sort does not have (partner -1 in the table; not in the .eap) [FK_COLLIDE_ANY_CELL; default 1] |
 | `--unnamed-gap` | `0.3` | a known partner that leaves e^this times more than any cell would is not named |
 | `--mislabeled` | `0.4` | list the spikes another unit fits e^this times better (0 = off) [FK_COLLIDE_MISLABELED; default 0.4] |
-| `--move-two-cells` | `1` | 1 = the spikes of a cluster that is two units firing together go to the larger of the two, the smaller one their partner; 0 = they stay (the cluster is only named) [FK_COLLIDE_MOVE_TWO_CELLS; default 1] |
+| `--move-two-cells` | `1` | 1 = the spikes of a cluster that is two units firing together go to the larger of the two, the smaller one their partner, and what no such pair explains to the reserved cluster of the collided spikes without a unit; 0 = they stay (the cluster is only named) [FK_COLLIDE_MOVE_TWO_CELLS; default 1] |
 | `--skip` | `0,1` | clusters that are neither units nor partners (noise) |
 | `--cap` | `0.0` | keep at most this many times the collisions independent firing gives a pair (highest scores first); 0 = no cap (a pair that locks would be cut) |
 | `--spkc` | `1` | 1 = write the stage's .spkc (fiber-spkc) [FK_COLLIDE_SPKC; default 1] |

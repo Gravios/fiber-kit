@@ -29,10 +29,13 @@ stay, no real spike in it lines up with a template), and at least `--min-score`.
 unit: in a cluster that holds many collisions a limit of its own would hide them.  Where the known cell leaves much
 more than any cell would (`--unnamed-gap`), or no known cell passes and any cell does, the second spike is UNNAMED.
 
-TWO CELLS IN ONE CLUSTER: a cluster whose median is two other units' medians added is named, and is nobody's partner.  Its
-spikes go to the LARGER of the two cells, with the smaller one as the partner, where the two leave no more of the spike than the
-cluster's own shapes do (`--move-two-cells`); the known collisions among them too, and a pair that named the cluster names its two
-cells.  The rest stays in the cluster.  No other spike changes its cluster.
+TWO CELLS IN ONE CLUSTER: a cluster that has no cell of its own, only two others firing together, is named, and is nobody's partner.
+Either its median is two other units' medians added, or, where other spikes blur that median, its clean spikes show it: a larger unit
+is silent around them (it fires IN them, so it has no spike 1-2 ms away), and most of their children are that unit plus one other.
+Its spikes go to the LARGER of the two cells, with the smaller one as the partner, where the two leave no more of the spike than the
+cluster's own shapes do (`--move-two-cells`); the known collisions among them too, and a pair that named the cluster names its
+cells.  The rest is no cell's: it goes to the reserved cluster of the collided spikes that have no unit (16777215) and names none.
+No other spike changes its cluster.
 
 Collisions the input stage's .eap already names (fiber-place-collided) are kept as they are and are in no template.
 
@@ -72,9 +75,12 @@ BATCH, NULL_CAP = 4096, 1500  # rows fitted at once; rows per unit played backwa
 MIN_LOCAL = 20                # a partner has this many spikes within --within-min of the time
 GATE_PAIR, GATE_ANY = 1.1, 1.3    # a second spike is looked for in rows that leave this x the usual rest
 MISLABELED = 0.4                                                          # default of --mislabeled
-MOVE_LEFT, MOVE_TAIL = 1.1, 0.001   # a spike of a two-cell cluster is its two cells when they leave at most this x its own
+MOVE_LEFT, MOVE_TAIL = 1.1, 0.01   # a spike of a two-cell cluster is its two cells when they leave at most this x its own
                               # cluster, and no more than all but this share of the larger unit's own spikes leave
 TWO_LEFT, TWO_RATIO, TWO_SIZE = 0.03, 3.0, 0.7   # a two-cell cluster: left by two units, by one / by two, smaller size
+SILENT, SILENT_MIN = 0.35, 10.0   # a unit is silent around a cluster: its spikes 1-2 ms away over the expected, at least so many expected
+KID_LEFT, KID_RATIO, KID_SHARE = 0.05, 2.5, 0.5   # ... and its children: the first two as TWO_*, and the share of the clean spikes in them
+KID_CAP = 600                 # spikes of a child's median
 
 
 def moved(T, shifts):
@@ -280,14 +286,97 @@ def two_cell_clusters(blocks, units, count, trains, lags, own_shifts, top=8):
     return out
 
 
+def two_cell_children(blocks, centers, units, good, times, trains, clc, get, lags, own_shifts, known=None, min_child=30, top=1):
+    """Clusters that are two other units firing together, by their clean spikes and children (two_cell_clusters asks the median, which
+    other spikes blur).  A larger unit is SILENT around the clean spikes `good`; and children with KID_SHARE of the clean spikes
+    are that unit plus one other (which one may differ from child to child), both near their whole size.  Silent alone is not enough:
+    two pieces of one cell are silent around each other too, but one unit explains them.  `known` {cluster: its two units}: clusters
+    already known as two cells, no unit's part; their children are asked for further pairs with either.  The ones found here join
+    them and the rest is asked again.
+    blocks: {unit: its shapes} at the times `centers`.  -> {cluster: [(cluster, larger, smaller, where the larger and the smaller are,
+    left by two, left by one, clean spikes, the silent unit), ...]}, the pair with the most spikes first (of a known one: the further pairs)."""
+    k, out, rng = 1.0 / SIZE_SD ** 2, {}, np.random.default_rng(0)
+    kids, known = {}, known or {}
+
+    def children(u):
+        if u not in kids:
+            r, kids[u] = good[u], []
+            ids, n = np.unique(clc[r], return_counts=True)
+            for c in ids[n >= min_child]:
+                q = r[clc[r] == c]
+                p = q if len(q) <= KID_CAP else np.sort(rng.choice(q, KID_CAP, replace=False))
+                m = np.median(get(p), 0).ravel()
+                kids[u].append((len(q), len(p), m, int(np.abs(centers - np.median(times[q])).argmin())))
+        return kids[u]
+
+    def pairs_of(u, v, others):
+        """The children of u that are v plus one of `others`: [entries], the clean spikes in them, all clean spikes asked."""
+        pairs, total = {}, 0
+        for n, used, m, b in children(u):
+            total += n
+            S, e0 = blocks[b], float(m @ m)
+            one = min(float(fit_own(m[None], np.array([e0]), moved(S[w][0], own_shifts), k)[0][0]) for w in others)
+            P, pp, _, ok = _bank(S, others, lags)
+            H, z = moved(S[v][0], own_shifts), np.arange(len(others))
+            # every shift of v (each call tries three): a strong partner pulls the one v has alone
+            tries = [np.stack(_pair_by_unit(m, H, js, P, pp, ok, len(others), k)) for js in range(1, len(H) + 1, 3)]
+            left, at, size, own = np.stack(tries)[np.argmin([q[0] for q in tries], 0), :, z].T
+            at, own = at.astype(int), own.astype(int)
+            left[others.index(v)] = np.inf
+            left[size < TWO_SIZE] = np.inf
+            j = int(left.argmin())
+            if left[j] <= KID_LEFT * e0 + 0.5 * np.pi * len(m) / used and one >= KID_RATIO * left[j]:      # + a median's own noise
+                pairs.setdefault(others[j], []).append((n, own_shifts[own[j]], lags[at[j]], left[j] / e0, one / e0, b))
+        res = []
+        for w, q in pairs.items():
+            n = np.array([z[0] for z in q], float)
+            at_v, at_w, two, one = (float(np.average([z[i] for z in q], weights=n)) for i in (1, 2, 3, 4))
+            size = [np.mean([(blocks[z[5]][x][0] ** 2).sum() for z in q]) for x in (v, w)]
+            big = (v, w, at_v, at_w) if size[0] >= size[1] else (w, v, at_w, at_v)
+            res.append((u, *big, two, one, int(n.sum()), v))
+        return sorted(res, key=lambda z: -z[7]), sum(z[7] for z in res), total
+
+    while True:
+        gone, new = set(known) | set(out), {}
+        for u in units:
+            if u in gone:
+                continue
+            quiet = []
+            for v in units:
+                if v != u and v not in gone and len(trains[v]) > len(trains[u]):
+                    seen, expected = refractory(times[good[u]], trains[v])
+                    if expected >= SILENT_MIN and seen <= SILENT * expected:
+                        quiet.append((seen / expected, v))
+            others = [v for v in units if v != u and v not in gone]
+            for _, v in sorted(quiet)[:top]:
+                q, inside, total = pairs_of(u, v, others)
+                if total and inside >= KID_SHARE * total:
+                    new[u] = q
+                    break
+        if not new:
+            break
+        out.update(new)
+    others = [v for v in units if v not in known and v not in out]
+    for u, two in known.items():
+        have = {frozenset(two)}
+        for v in two:
+            if v in others:
+                for q in pairs_of(u, v, others)[0]:
+                    if frozenset(q[1:3]) not in have:
+                        have.add(frozenset(q[1:3]))
+                        out.setdefault(u, []).append(q)
+    return out
+
+
 def split_two_cells(rows, own_rows, blk, named, get, shapes, two, lags, own_shifts, b_min, b_max):
-    """The spikes of the two-cell clusters as their two cells.  rows: every spike of those clusters, own_rows: the
+    """The spikes of the two-cell clusters as their two cells (`two`: a cluster may be there with several pairs; the one that
+    leaves least of a spike is the spike's).  rows: every spike of those clusters, own_rows: the
     units' spikes that are in no known collision, blk every spike's time block, named {row: [(unit, lag), ...]} what the .eap says of it.  A spike goes to the LARGER cell when
       * the two cells at a lag, both near their whole size, leave at most MOVE_LEFT x what its own cluster's shapes leave: the
         smaller cell is its second spike; or
-      * the larger cell alone does: no second spike;
+      * the larger cell alone does, near its whole size: no second spike;
     and what is left is no more than all but MOVE_TAIL of the larger unit's own spikes leave.  Any other spike stays in its
-    cluster.  A third unit the .eap names (fiber-place-collided) is taken off before, where its
+    cluster here (collide takes them out of it).  A third unit the .eap names (fiber-place-collided) is taken off before, where its
     shape is known, and stays named.  -> list of dicts row, source, own, own_shift, a, partner (-1), lag, b, rest, rest2, score,
     third [(unit, lag)]."""
     k, out, most = 1.0 / SIZE_SD ** 2, [], {}
@@ -299,9 +388,11 @@ def split_two_cells(rows, own_rows, blk, named, get, shapes, two, lags, own_shif
             x = get(r[blk[r] == b]).reshape(int((blk[r] == b).sum()), -1)
             left.append(np.min([fit_own(x, (x * x).sum(1), moved(m, own_shifts), k)[0] for m in shapes[b][big]], 0))
         most[big] = float(np.quantile(np.concatenate(left), 1 - MOVE_TAIL))
-    cells = {q[0]: q[1:3] for q in two}
-    for u, big, small, at_big, *_ in two:
-        near = own_shifts + np.rint(at_big / STEP) * STEP                 # the larger cell's place in this cluster's spikes
+    cells = {}
+    for q in two:
+        cells.setdefault(q[0], []).append(q[1:4])
+    for u, duos in cells.items():
+        its = {u}.union(*(q[:2] for q in duos))
         for b in np.unique(blk[rows[u]]):
             r = rows[u][blk[rows[u]] == b]
             S = shapes[b]
@@ -309,8 +400,8 @@ def split_two_cells(rows, own_rows, blk, named, get, shapes, two, lags, own_shif
             for i, row in enumerate(r):
                 more = []
                 for x, d in named.get(int(row), ()):
-                    if x in (u, big, small):
-                        continue                                          # one of the two again: the fit below places it
+                    if x in its:
+                        continue                                          # one of its cells again: the fit below places it
                     if x in S and x not in cells:
                         f = fsp.fit_partner(W[i], S[u][0], S[x][0], d)
                         if f["accepted"]:
@@ -321,27 +412,48 @@ def split_two_cells(rows, own_rows, blk, named, get, shapes, two, lags, own_shif
             x = W.reshape(len(r), -1)
             x2 = (x * x).sum(1)
             mine = np.min([fit_own(x, x2, moved(m, own_shifts), k)[0] for m in S[u]], 0)
-            P, pp, _, ok = _bank(S, [small], lags)
-            px = x @ P.T
             e1, e2 = np.full(len(r), np.inf), np.full(len(r), np.inf)
             at1, a1, at2, lag, a2, b2 = (np.zeros(len(r)) for _ in range(6))
-            for m in S[big]:
-                H = moved(m, near)
-                e, js, g = fit_own(x, x2, H, k)
-                o = e < e1
-                e1[o], at1[o], a1[o] = e[o], near[js[o]], g[o]
-                c, col, ga, gb = fit_pair(x, x2, H, js, P, pp, px, ok, k)
-                o = c < e2
-                e2[o], at2[o], lag[o], a2[o], b2[o] = c[o], near[js[o]], lags[col[o]], ga[o], gb[o]
-            mine = np.minimum(MOVE_LEFT * mine, most[big])
-            both = (e2 <= mine) & (b2 >= b_min) & (b2 <= b_max)
-            alone = ~both & (e1 <= mine)
+            to1, to2, with2 = (np.full(len(r), -1) for _ in range(3))
+            for big, small, at_big in duos:
+                near = own_shifts + np.rint(at_big / STEP) * STEP         # the larger cell's place in this cluster's spikes
+                P, pp, _, ok = _bank(S, [small], lags)
+                px = x @ P.T
+                for m in S[big]:
+                    H = moved(m, near)
+                    e, js, g = fit_own(x, x2, H, k)
+                    o = e < e1
+                    e1[o], at1[o], a1[o], to1[o] = e[o], near[js[o]], g[o], big
+                    for i, h in enumerate(H):                              # every shift: a strong partner pulls the one it has alone
+                        c, col, ga, gb = fit_pair(x, x2, h[None], np.zeros(len(r), int), P, pp, px, ok, k)
+                        o = c < e2
+                        e2[o], at2[o], lag[o], a2[o], b2[o], to2[o], with2[o] = c[o], near[i], lags[col[o]], ga[o], gb[o], big, small
+            tail = lambda to: np.array([most.get(int(v), np.inf) for v in to])        # noqa: E731
+            whole = lambda v: (v >= b_min) & (v <= b_max)                              # noqa: E731
+            both = (e2 <= np.minimum(MOVE_LEFT * mine, tail(to2))) & whole(b2) & whole(a2)
+            alone = ~both & (e1 <= np.minimum(MOVE_LEFT * mine, tail(to1))) & whole(a1)
             for i in np.flatnonzero(both | alone):
                 p = bool(both[i])
-                out.append(dict(row=int(r[i]), source=int(u), own=int(big), own_shift=float(at2[i] if p else at1[i]),
-                                a=float(a2[i] if p else a1[i]), partner=int(small) if p else -1, lag=float(lag[i]) if p else 0.0,
+                out.append(dict(row=int(r[i]), source=int(u), own=int(to2[i] if p else to1[i]), own_shift=float(at2[i] if p else at1[i]),
+                                a=float(a2[i] if p else a1[i]), partner=int(with2[i]) if p else -1, lag=float(lag[i]) if p else 0.0,
                                 b=float(b2[i]) if p else 0.0, rest=float(e1[i] / D), rest2=float(e2[i] / D),
                                 score=float(np.log(e1[i] / e2[i]) * min(max(b2[i], 0), 1)) if p else 0.0, third=third[i]))
+    return out
+
+
+def heard(moves, times, trains):
+    """The moves whose cells the timing bears out.  The moved spikes of a cluster with the same unit and partner are asked together:
+    where a cell of theirs would have SILENT_MIN spikes 1-2 ms from them by chance and has more than half of that, it did not fire
+    in them, and they are not moved.  trains {unit: its times, sorted}."""
+    groups = {}
+    for q in moves:
+        groups.setdefault((q["source"], q["own"], q["partner"]), []).append(q)
+    out = []
+    for (_, own, partner), g in groups.items():
+        r = np.sort(times[[q["row"] for q in g]])
+        near = [refractory(r, trains[v]) for v in (own, partner) if v in trains]
+        if not any(expected >= SILENT_MIN and seen > 0.5 * expected for seen, expected in near):
+            out += g
     return out
 
 
@@ -353,7 +465,8 @@ def collide(times, clu, spk, *, clc=None, taken=None, sr=32552.0, lag=10, own_sh
     already known as collisions, neither fitted nor in a template; unsure (N,) bool: rows fitted but in no template (a child of
     collisions would explain them, and hide them); named {row: [(unit, lag), ...]}: what the taken ones are.  With
     move_two the spikes of a two-cell cluster go to the larger of its two cells (split_two_cells), the known collisions among
-    them too.  Returns dict: units, two_cell, third {row: [(unit, lag)]}, limit, limit_any, and per fitted row (`rows`): own (a
+    them too; what is left of such a cluster is in `leftover` and is fitted as no unit's.  Returns dict: units, two_cell (its main pair),
+    spelled {two-cell cluster: [(cell, where)]}, leftover (rows), third {row: [(unit, lag)]}, limit, limit_any, and per fitted row (`rows`): own (a
     moved spike's new unit), source (its cluster in the sort), own_shift, a, partner, lag, b, score, rest (left by the unit alone, noise variances),
     rest2, any_score, any_lag, any_depth, other, rest_other, and accepted / unnamed / mislabeled."""
     log = log or (lambda m: None)
@@ -390,14 +503,27 @@ def collide(times, clu, spk, *, clc=None, taken=None, sr=32552.0, lag=10, own_sh
     pick = np.unique(np.linspace(0, nbk - 1, min(nbk, 6)).round().astype(int))
     two = two_cell_clusters([shapes[b] for b in pick], units, count, {u: times[of[u]] for u in units}, lags,
                             own_shifts)
+    all_trains = {v: np.sort(times[clu == v]) for v in units}
+    duos, spelled = list(two), {q[0]: [(q[1], q[3]), (q[2], q[4])] for q in two}
+    if clc is not None:
+        for u, q in two_cell_children(shapes, centers, units, good, times, all_trains, clc, get, lags,
+                                      own_shifts, known={w[0]: w[1:3] for w in list(two)}, min_child=min_child).items():
+            duos += [z[:7] for z in q]
+            if u in spelled:                                               # its median said it: further pairs of its children
+                continue
+            two.append(q[0][:7])
+            sure = q[0][7] > 0.5 * sum(z[7] for z in q)                    # else only the silent unit is in most of its spikes
+            spelled[u] = [(c, at) for c, at in ((q[0][1], q[0][3]), (q[0][2], q[0][4])) if sure or c == q[0][8]]
     not_partner = {q[0] for q in two}
-    moves = []
+    moves, leftover = [], np.zeros(0, np.int64)
     if move_two and two:
         of_all = {q[0]: np.flatnonzero(clu == q[0]) for q in two}
         moves = split_two_cells(of_all, of, np.minimum(((times - t0) / (T / nbk)).astype(int), nbk - 1), named or {}, get, shapes,
-                                two, lags, own_shifts, b_min, b_max)
-        free = free.copy()
-        free[[q["row"] for q in moves]] = False                          # done: not fitted again below
+                                duos, lags, own_shifts, b_min, b_max)
+        moves = heard(moves, times, all_trains)
+        done = np.isin(clu, list({q["source"] for q in moves}))          # not fitted again below
+        free = free & ~done
+        leftover = np.setdiff1d(np.flatnonzero(done), [q["row"] for q in moves])
     trains = {u: np.sort(times[of[u]]) for u in units}
     m0 = [shapes[b][u][0] for b in pick for u in units]
     peak = int(np.argmin(np.median([m.min(1) / max(-m.min(), 1e-9) for m in m0], 0)))
@@ -516,7 +642,7 @@ def collide(times, clu, spk, *, clc=None, taken=None, sr=32552.0, lag=10, own_sh
     known = (res["score"] > lim) & ~single
     accepted = known & ~((gap > unnamed_gap) & (res["any_score"] > lim_any))
     unnamed = ~accepted & ~single & (res["any_score"] > lim_any)
-    res.update(rows=rows, units=units, two_cell=two, limit=lim, limit_any=lim_any, accepted=accepted, unnamed=unnamed,
+    res.update(rows=rows, units=units, two_cell=two, spelled=spelled, leftover=leftover, limit=lim, limit_any=lim_any, accepted=accepted, unnamed=unnamed,
                mislabeled=(wrong > mislabeled) & ~accepted & ~unnamed, sr=float(sr),
                null_score=np.where(probe, null, np.nan), null_any=np.where(probe, null_any, np.nan),
                null_rate=float(np.mean(null[probe] > lim)), third={q["row"]: q["third"] for q in moves if q["third"]})
@@ -562,14 +688,27 @@ def pair_counts(res, times, clu, lag, cap=0.0):
     return out
 
 
-def write_table(path, res, times, pairs=()):
+def two_cell_lines(res, clu):
+    """One line per two-cell cluster: what it is, and where its spikes went.  clu: the input sort."""
+    out = []
+    for u, p, q, at, d, two, one in res["two_cell"]:
+        gone = (res["source"] == u) & (res["own"] != u)
+        ways, n = np.unique(np.stack([res["own"][gone], res["partner"][gone]], 1), axis=0, return_counts=True)
+        o = np.argsort(-n, kind="stable")
+        went = ", ".join(f"{n[i]:,} to {ways[i, 0]}" + (f" with {ways[i, 1]}" if ways[i, 1] >= 0 else " alone") for i in o[:6])
+        rest = int((clu[res["leftover"]] == u).sum())
+        out.append(f"cluster {u} is two cells, {p} + {q} at {d - at:+.1f} samples ({100 * two:.1f} % of its median left, one unit alone "
+                   f"{100 * one:.1f} %): {int(gone.sum()):,} of its {int((clu == u).sum()):,} spikes moved" + (f" ({went})" if went else "")
+                   + (f", {rest:,} fit no such pair and go to {fch.COLLIDED}" if rest else ""))
+    return out
+
+
+def write_table(path, res, times, pairs=(), notes=()):
     """The collisions: the accepted ones, then in the same table the unnamed ones (partner -1)."""
     i = np.flatnonzero(res["accepted"] | res["unnamed"])
     with nio.atomic_write(path, "w") as fh:
-        for u, p, q, at, d, two, one in res["two_cell"]:
-            gone = (res["source"] == u) & (res["own"] != u)
-            fh.write(f"# two cells: cluster {u} = {p} + {q} at {d - at:+.1f} samples ({100 * two:.1f} % of its median left; one unit "
-                     f"alone {100 * one:.1f} %); {int(gone.sum())} of its spikes moved to {p}\n")
+        for x in notes:
+            fh.write(f"# {x}\n")
         for u, p, n, e, k in sorted(pairs, key=lambda x: -x[2]):
             fh.write(f"# pair {u}+{p}: {n} found, {e:.1f} if independent within the lag" + (f", {k} kept\n" if k != n else "\n"))
         fh.write("# fiber-collide: accepted collisions -- a row's unit plus a partner unit at a lag (samples, the partner's "
@@ -665,18 +804,19 @@ def membership(clu, res, pairs, single):
     unit at its shift, the accepted collisions also the partner at its lag; rows the fit did not touch keep what the input
     stage's .eap says of them (`pairs`, `single`: known_cells).  clu: the stage's (moved spikes in their new unit).
 
-    A row that names a two-cell cluster as the partner names its two cells instead, each where it is in that cluster's
-    spikes, less one the row names already (a unit is one class, once)."""
+    A row that names a two-cell cluster as the partner names its cells instead (res["spelled"]: the two, or the one that most of its
+    spikes hold), each where it is in that cluster's spikes, less one the row names already (a unit is one class, once).  The
+    leftover of a two-cell cluster names nothing."""
     fitted = np.zeros(len(clu), bool)
     fitted[res["rows"]] = True
-    emptied = {q[0]: q for q in res["two_cell"] if ((res["source"] == q[0]) & (res["own"] != q[0])).any()}
+    fitted[res["leftover"]] = True                                     # looked at, and no cell's
+    emptied = {u: q for u, q in res["spelled"].items() if ((res["source"] == u) & (res["own"] != u)).any()}
 
     def spelled(cells):
         out = [c for c in cells if c[0] not in emptied]
         for u, d in cells:
             if u in emptied:
-                _, big, small, at_big, at_small = emptied[u][:5]
-                for v, at in ((big, at_big), (small, at_small)):
+                for v, at in emptied[u]:
                     if v not in [c[0] for c in out]:
                         out.append((v, d + int(np.rint(at))))
         return out
@@ -754,7 +894,8 @@ def build_parser(gcfg=None):
                     help="list the spikes another unit fits e^this times better (0 = off)")
     ap.add_argument("--move-two-cells", type=int, default=1, dest="move_two",
                     help="1 = the spikes of a cluster that is two units firing together go to the larger of the two, the smaller "
-                         "one their partner; 0 = they stay (the cluster is only named)")
+                         "one their partner, and what no such pair explains to the reserved cluster of the collided spikes without a unit; "
+                         "0 = they stay (the cluster is only named)")
     ap.add_argument("--skip", default="0,1", help="clusters that are neither units nor partners (noise)")
     ap.add_argument("--cap", type=float, default=0.0,
                     help="keep at most this many times the collisions independent firing gives a pair (highest scores "
@@ -849,13 +990,12 @@ def main(argv=None):
         raise SystemExit(f"{PROG}: {e}") from None
     new = clu.copy()
     new[r["rows"]] = r["own"]
+    new[r["leftover"]] = fch.COLLIDED
     pairs = pair_counts(r, times, new, a.lag, a.cap)
     acc = r["accepted"]
-    for u, p, q, at, d, two, one in r["two_cell"]:
-        gone = (r["source"] == u) & (r["own"] != u)
-        log(f"[collide] cluster {u} is two cells, {p} + {q} at {d - at:+.1f} samples ({100 * two:.1f} % of its median left, one unit "
-            f"alone {100 * one:.1f} %): nobody's partner; {int(gone.sum()):,} of its {int((clu == u).sum()):,} spikes moved to {p}, "
-            f"{int((gone & acc).sum()):,} of them with {q} as the partner")
+    notes = two_cell_lines(r, clu)
+    for x in notes:
+        log(f"[collide] {x}")
     over = [(u, p, n, e) for u, p, n, e, _ in pairs if n > 3 * e + 5]
     if over:
         log(f"[collide] {len(over)} pairs hold more collisions than 3 x independent firing gives -- locking, or "
@@ -889,7 +1029,7 @@ def main(argv=None):
     em = fdc.write_eap_membership(a.base, a.elec, parent_tag=out, n_spikes=len(clu), manifest=manifest, own=own, fresh=True)
     if em:
         log(f"[collide] wrote {os.path.basename(em['eap'])} ({em['cells']:,} cells) and {os.path.basename(em['tcl'])}")
-    tp = write_table(nio.session_path(a.base, "collide", a.elec, variant=m, tag=out) + ".tsv", r, times, pairs)
+    tp = write_table(nio.session_path(a.base, "collide", a.elec, variant=m, tag=out) + ".tsv", r, times, pairs, notes)
     log(f"[collide] wrote {os.path.basename(tp)}")
     if a.mislabeled:
         mp = write_mislabeled(nio.session_path(a.base, "mislabeled", a.elec, variant=m, tag=out) + ".tsv", r, times)

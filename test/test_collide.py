@@ -12,9 +12,11 @@ hold A.  Checks:
   * a partner that is no unit: unnamed, not one of the others;  * lag 0;
   * a cluster that is two units firing together is named, is nobody's partner, and its spikes go to the larger unit with the
     smaller one as the partner; the .clc/.clp follow; a pair that named that cluster names its two cells;  * swapped labels are listed;
+  * such a cluster whose median other spikes blur, with a different partner from child to child, is named by its clean children and the
+    larger cell's silence; what is no such pair is left over and names nothing;
   * the command: stage <out> .clu copied, .eap with the partner's class at the lag in planted rows and
     only the own class in clean rows, .spkc rows = the accepted rows, the tables; what the input stage's .eap names stays;
-  * NEGATIVE CONTROLS: a cell of a shape of its own is not two cells; clean spikes are neither unnamed nor listed;
+  * NEGATIVE CONTROLS: a cell of a shape of its own is not two cells, nor is a piece of one cell, nor are such spikes when no cell is silent; clean spikes are neither unnamed nor listed;
     no planted collision -> <= 1 % accepted; partners outside --lag not found; a
     partner amplitude outside --b-min..--b-max is not accepted; --out-tag equal to --clu-stage refused.
 """
@@ -156,16 +158,22 @@ def fit_checks():
     q = r["source"] == 9
     good = (r["own"][q] == 2) & (r["partner"][q] == 3) & r["accepted"][q] & (np.abs(r["lag"][q] - r["own_shift"][q] - 1) <= 1)
     check(f"... and its spikes go to the larger unit, the smaller one their partner at its lag ({100 * good.mean():.0f} %, >= 95 %)",
-          q.sum() == 260 and good.mean() >= 0.95)
+          q.sum() + len(r["leftover"]) == 260 and good.sum() >= 247)
     check("no spike of another cluster is moved", (r["own"][~q] == r["source"][~q]).all())
     # ... but not a spike of it that is neither
     W3b = W3.copy()
     odd = np.flatnonzero(c3 == 9)[:12]
     W3b[odd] = np.clip(np.stack([templ(25, 700, 0.7) + rng.normal(0, 14, (NS, NC)) for _ in odd]), -32000, 32000)
     r = fc.collide(t3, c3, W3b, sr=SR)
-    k = np.searchsorted(r["rows"], odd)
-    check("NEGATIVE CONTROL: spikes in it that are not its two cells stay in it", [x[:3] for x in r["two_cell"]] == [(9, 2, 3)]
-          and (r["own"][k] == 9).mean() >= 0.9 and (r["own"][r["source"] == 9] == 2).sum() >= 235)
+    check(f"NEGATIVE CONTROL: spikes in it that are not its two cells go to neither ({int(np.isin(odd, r['leftover']).sum())} of 12 left over)",
+          [x[:3] for x in r["two_cell"]] == [(9, 2, 3)] and np.isin(odd, r["leftover"]).mean() >= 0.9
+          and (r["own"][r["source"] == 9] == 2).sum() >= 235 and not np.isin(r["leftover"], r["rows"]).any())
+    half = lambda: 0.35 * cell(2) + shift(cell(3), 1)                       # noqa: E731
+    W3c = W3.copy()
+    W3c[odd] = np.clip(np.stack([half() + rng.normal(0, 14, (NS, NC)) for _ in odd]), -32000, 32000)
+    r = fc.collide(t3, c3, W3c, sr=SR)
+    check("NEGATIVE CONTROL: spikes in it that hold a third of the larger cell are not given to it",
+          [x[:3] for x in r["two_cell"]] == [(9, 2, 3)] and np.isin(odd, r["leftover"]).mean() >= 0.9)
     r = fc.collide(t3, c3, W3, sr=SR, move_two=False)
     check("NEGATIVE CONTROL: --move-two-cells 0 names it and moves nothing", [x[:3] for x in r["two_cell"]] == [(9, 2, 3)]
           and (r["own"] == r["source"]).all())
@@ -183,6 +191,23 @@ def fit_checks():
     check("NEGATIVE CONTROL: --mislabeled 0 lists none", not fc.collide(t, c5, W, sr=SR, mislabeled=0)["mislabeled"].any())
 
 
+def heard_checks():
+    """Moved spikes are borne out by the timing of the cells they go to."""
+    rng = np.random.default_rng(5)
+    t = np.r_[np.sort(rng.uniform(0, 1000, 1000)), rng.uniform(0, 1000, 1000)]       # the moved spikes: the first 1,000 rows and the rest
+    other = np.sort(rng.uniform(0, 1000, 40000))
+    at = np.searchsorted(t[:1000], other)
+    gap = np.minimum(np.abs(other - t[np.clip(at, 0, 999)]), np.abs(other - t[np.clip(at - 1, 0, 999)]))
+    quiet = {2: other[gap > 0.003], 3: other}                             # unit 2 keeps away from the first 1,000, unit 3 from none
+    mv = [dict(row=i, source=9, own=2, partner=-1) for i in range(2000)]
+    keep = fc.heard([dict(q, own=2 if q["row"] < 1000 else 3) for q in mv], t, quiet)
+    rows = {q["row"] for q in keep}
+    check(f"moved spikes stay with a cell that is silent around them ({len([r for r in rows if r < 1000])} of 1000), NEGATIVE CONTROL: not with "
+          f"one that is not ({len([r for r in rows if r >= 1000])} of 1000)", rows == set(range(1000)))
+    few = fc.heard([dict(q, own=3) for q in mv[1000:1010]], t, quiet)
+    check("... and too few to tell are left as the shapes say", len(few) == 10)
+
+
 def record_checks():
     """The move in the files: the hierarchy, and the pairs the input stage's .eap named."""
     clu = np.array([2, 2, 3, 9, 9, 9, 9, 4, 4, 9])
@@ -195,7 +220,7 @@ def record_checks():
     n = 5
     res = dict(rows=np.array([3, 4, 5, 6, 9]), own=np.array([2, 2, 2, 9, 2]), source=np.full(n, 9), own_shift=np.array([0, 1, 0, 0, 0]),
                partner=np.array([3, 3, 3, -1, -1]), lag=np.array([2, 3, 2, 0, 0]), accepted=np.array([True, True, True, False, False]),
-               third={5: [(4, -8)]}, two_cell=[(9, 2, 3, 0.0, 2.0, 0.01, 0.1)])
+               third={5: [(4, -8)]}, two_cell=[(9, 2, 3, 0.0, 2.0, 0.01, 0.1)], spelled={9: [(2, 0.0), (3, 2.0)]}, leftover=np.zeros(0, int))
     pairs = {5: [(9, 0), (4, -8)], 7: [(4, 0), (9, 10)], 8: [(4, 0), (3, 5), (9, -6)]}
     single = (np.array([0, 1, 2, 3]), np.array([2, 2, 3, 9]), np.zeros(4, int))
     own, man = fc.membership(new, res, pairs, single)
@@ -207,10 +232,79 @@ def record_checks():
     check("a pair that named the cluster names its two cells where they are in it, none twice",
           got[7] == {(4, 0), (2, 10), (3, 12)} and got[8] == {(4, 0), (3, 5), (2, -6)}, str(got[8]))
     check("the rest names one unit as before", sorted(zip(own[0].tolist(), own[1].tolist())) == [(0, 2), (1, 2), (2, 3), (6, 9)])
+    left = {q: v[[0, 1, 2, 4]] for q, v in res.items() if isinstance(v, np.ndarray) and len(v) == n}
+    left = dict(res, **left, leftover=np.array([6]))
+    own, man = fc.membership(np.where(np.arange(10) == 6, 16777215, new), left, {**pairs, 6: [(9, 0), (4, 3)]},
+                             (np.r_[single[0], 6], np.r_[single[1], 9], np.zeros(5, int)))
+    check("the leftover of a two-cell cluster names nothing, though the input named it", 6 not in own[0] and all(q["source_idx"] != 6 for q in man))
+    one = dict(res, spelled={9: [(2, 0.0)]})
+    got = {(q["source_idx"], q["k2"], q["tau2"]) for q in fc.membership(new, one, pairs, single)[1]}
+    check("a cluster of several pairs is spelled as the one cell most of its spikes hold", (7, 2, 10) in got and (7, 3, 12) not in got)
     kept = dict(res, own=np.full(n, 9), partner=np.full(n, -1), accepted=np.zeros(n, bool), third={})
     got = {(q["source_idx"], q["k2"]) for q in fc.membership(clu, kept, pairs, single)[1]}
     check("NEGATIVE CONTROL: nothing moved, the pairs name the cluster as before", got == {(5, 4), (7, 9), (8, 3), (8, 9)} or
           got == {(7, 9), (8, 3), (8, 9)}, str(got))
+
+
+def children_checks():
+    """A two-cell cluster whose median other spikes blur: found by its clean children and the timing."""
+    rng = np.random.default_rng(21)
+    T, n = 900.0, 12000                                                 # cell 2 fires at 13 Hz: its silence can be seen
+    big = np.sort(rng.uniform(0, T, 3 * n))
+    big = big[np.r_[True, np.diff(big) > 0.003]][:n]                     # a refractory period of 3 ms
+    big = np.sort(rng.permutation(big))
+    hit = np.sort(rng.choice(len(big), 700, replace=False))              # these are the collisions: cluster 9
+    alone = np.setdiff1d(np.arange(len(big)), hit)
+    wave = lambda w, m: np.stack([w * rng.normal(1, 0.05) + rng.normal(0, 14, (NS, NC)) for _ in range(m)])     # noqa: E731
+    base = [rows_of(rng, u, 1500, lambda u=u: cell(u)) for u in (3, 4, 5, 6)]
+    part = np.repeat([0, 1, 2], [300, 200, 200])                          # 2 + 3, 2 + 4, and spikes of 2 with a part of a cell nobody knows
+    W9 = np.concatenate([wave(cell(2) + shift(cell(3), 1), 300), wave(cell(2) + shift(cell(4), 3), 200),
+                         np.stack([cell(2) + templ(rng.uniform(-10, 190), rng.uniform(250, 700), rng.uniform(0.6, 2.4))
+                                   + rng.normal(0, 14, (NS, NC)) for _ in range(200)])])
+    o9 = rng.permutation(700)
+    parts = [(big[alone], np.full(len(alone), 2), wave(cell(2), len(alone))), *base, (big[hit], np.full(700, 9), W9[o9])]
+    t, c, W, o = joined(parts)
+    kid = np.concatenate([p[1] * 10 for p in parts])
+    kid[len(kid) - 700:] = 90 + part[o9]
+    kid = kid[o]
+    odd = kid == 92
+    r = fc.collide(t, c, W, clc=kid, sr=SR, unsure=odd)
+    def share(r, k, pair):
+        w = np.flatnonzero(kid == k)
+        j = np.flatnonzero(np.isin(r["rows"], w))
+        return sum({int(r["own"][i]), int(r["partner"][i])} == pair for i in j) / len(w)
+    to = share(r, 90, {2, 3}), share(r, 91, {2, 4})
+    check(f"a cluster of one cell with different others is named ({[x[:3] for x in r['two_cell']]}), and each spike goes to the pair it is "
+          f"({100 * to[0]:.0f} and {100 * to[1]:.0f} %, >= 90 %)", [x[0] for x in r["two_cell"]] == [9] and min(to) >= 0.9)
+    check(f"... what is no such pair is left over ({np.isin(r['leftover'], np.flatnonzero(odd)).mean():.2f} of the leftover are planted so)",
+          len(r["leftover"]) > 50 and np.isin(r["leftover"], np.flatnonzero(odd)).mean() >= 0.8)
+    check("... and the cluster is nobody's partner", 9 not in r["partner"][r["accepted"]])
+    keep, fc.two_cell_clusters = fc.two_cell_clusters, lambda *a, **k: []
+    try:
+        r1 = fc.collide(t, c, W, clc=kid, sr=SR, unsure=odd)
+        r0 = fc.collide(t, c, W, clc=None, sr=SR, unsure=odd)
+    finally:
+        fc.two_cell_clusters = keep
+    to = share(r1, 90, {2, 3}), share(r1, 91, {2, 4})
+    check(f"the same by its children and the timing alone, the median not asked ({100 * to[0]:.0f} and {100 * to[1]:.0f} %); NEGATIVE CONTROL: "
+          "without children it is not found", [x[0] for x in r1["two_cell"]] == [9] and min(to) >= 0.9 and not r0["two_cell"])
+    # the same shapes at any time: no silence, no two-cell cluster by the children
+    t2 = t.copy()
+    t2[c == 9] = np.sort(rng.uniform(0, T, 700))
+    s = np.argsort(t2, kind="stable")
+    fc.two_cell_clusters = lambda *a, **k: []
+    try:
+        r2 = fc.collide(t2[s], c[s], W[s], clc=kid[s], sr=SR, unsure=odd[s])
+    finally:
+        fc.two_cell_clusters = keep
+    check("NEGATIVE CONTROL: the same spikes at times when the larger cell is not silent are left alone", not r2["two_cell"] and not len(r2["leftover"]))
+    # a piece of cell 2, silent around the rest of it: one cell, not two
+    c3, k3 = c.copy(), kid.copy()
+    m = c != 9
+    piece = rng.choice(np.flatnonzero(c == 2), 700, replace=False)
+    c3[piece], k3[piece] = 9, 90
+    r3 = fc.collide(t[m], c3[m], W[m], clc=k3[m], sr=SR)
+    check("NEGATIVE CONTROL: a piece of one cell, silent around the rest of it, is not two cells", not r3["two_cell"] and not len(r3["leftover"]))
 
 
 def unsure_checks():
@@ -272,6 +366,8 @@ def main():
     check("NEGATIVE CONTROL: --lag 3 does not find the partner at lags of 6 or more",
           (acc2 & big & (par2 == truth[:, 0])).sum() <= 0.1 * (big & (truth[:, 0] >= 0)).sum())
     fit_checks()
+    children_checks()
+    heard_checks()
     record_checks()
     unsure_checks()
     print("the command")

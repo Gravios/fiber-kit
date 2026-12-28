@@ -23,8 +23,9 @@
 #           spikes of the look-alike cells from the same minutes and the cells' firing history say whose it is; no clean spike
 #           moves.  The children tidied: alone, second spike, unclear, misfit, per time stretch; clean ones in one band joined.
 #    MARK   fiber-collide (0.187.1): the second spikes inside the units, down to a lag of 0, in the collision record beside
-#           those the .eap has.  A cluster that is two units firing together goes to the larger of the two (0.188.0), the
-#           smaller one its partner; no other spike changes its cluster.
+#           those the .eap has.  A cluster that is only two units firing together goes to the larger of the two, the smaller one
+#           its partner, and what of it is no such pair to the reserved cluster 16777215 (0.196.0: also where other spikes blur its
+#           median); no other spike changes its cluster.
 #
 #  WHAT DIFFERS FROM cluster-morpho (every other knob is the same; the comment at each says what was measured):
 #    FK_CLUSTER_LEVELS  0     (0.1)        no cut at a valley between two sizes inside a chunk: it cut single

@@ -1822,8 +1822,9 @@ FK_COLLIDE_ANY_CELL:     1        # 1 | 0 (--any-cell).  Also a second spike of 
 FK_COLLIDE_MISLABELED:   0.4      # 0.4 | 0 = off, 0.3-0.7 (--mislabeled).  List the spikes another unit fits e^this times better (nothing
                                   #   is moved).  Same hour, labels swapped with one of the 4 most alike units: found 75 % at 0.4,
                                   #   53 % at 0.7, with 0.7 and 0.0 % of the clean spikes.
-FK_COLLIDE_MOVE_TWO_CELLS: 1      # 1 | 0 (--move-two-cells).  A cluster whose median is two other units' medians added: its spikes go to the larger of
-                                  #   the two, the smaller one their partner; 0 = the cluster is only named.
+FK_COLLIDE_MOVE_TWO_CELLS: 1      # 1 | 0 (--move-two-cells).  A cluster that is only two other units firing together, by its median or by its clean
+                                  #   children and the silence of the larger unit around them (0.196.0): its spikes go to the larger of the
+                                  #   two, the smaller one their partner, the rest to the reserved cluster 16777215; 0 = it is only named.
 FK_COLLIDE_SPKC:         1        # 1 | 0 (--spkc).  Write the stage's .spkc: the collisions less the partner; the .spk is not changed.
 
 # ============================================================================

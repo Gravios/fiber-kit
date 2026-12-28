@@ -4,6 +4,25 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.196.0] — fiber-collide finds a cluster of two units by its children
+
+### Added
+- `fiber-collide` names a cluster that is only two other units firing together also where other spikes blur its median: a larger unit is silent around
+  its clean spikes, and most of their children are that unit plus one other.  The other unit may differ from child to child, and each spike takes the pair that
+  leaves least of it.  g6 0312 -e: clusters 768, 29 and 1050 (12,409 spikes) are found, and none of the other 73 units; 8,577 spikes go to a unit.
+  The two interneurons have 73 spikes 1-2 ms from the pairs for 611 expected; no record names the three clusters any more (20,808 did).
+- The timing has the last word: moved spikes with the same unit and partner go back when one of the two is not silent around them.
+
+### Changed
+- What is left of such a cluster goes to the reserved cluster of the collided spikes without a unit (16777215) and names nothing in the `.eap`; it stayed in
+  the cluster before.
+
+### Fixed
+- The size of the larger unit in a moved spike had no lower limit, only the partner's had: a spike that held a third of it was given to it.  Both are
+  now within `--b-min` and `--b-max`.
+- The pair was tried only next to the shift the larger unit has alone, which a strong partner pulls away: with a lag of 3 samples whole pairs were missed.
+- A moved spike may leave no more than 99 in 100 of the unit's own spikes do (was 999 in 1,000).
+
 ## [0.195.1] — cluster-gates divides the parents
 
 ### Changed
