@@ -2242,6 +2242,74 @@ Positional: `base`, `elec`
 | `--seed` | `0` |  |
 | `--jobs` | `0` | worker processes, one mixed cluster each (default 0 = one per core; 1 = in this process). The labels do not depend on it |
 | `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_recluster) |
+### `fiber-cells`
+
+The cells built from the children (0.192.0).  At the end of the plan the children are clean; which cluster they are under is the weaker
+part: a second cell's children in a large cluster, one cell in several clusters.  This stage takes the clusters apart where their children
+disagree and puts whole children together.  No child is cut and no spike leaves its child.
+
+A child is compared as pieces, its median and band (`fiber_bands`) in each stretch of `--window-min` minutes, from the spikes that no
+collision in the `.eap` holds, `--min-piece` or more.
+
+1. **the cores**: the children of one shape.  Each piece is cut in two along what its spikes differ in most (their size left out); a child is a
+   core when the halves lie no further apart than 95 of 100 children of one cell have them (`--core-split` times that), at least 40 % of its spikes
+   are free of collisions and it does not fire inside its own refractory period;
+2. **inside each cluster** (`--agree`): its cores are joined by average linkage, the nearest first, by the band distance of pieces of the same
+   and the next stretch.  What stays apart is another cell and leaves; what fired at other hours, so that nothing compares, stays;
+3. **the rest** (`--place`, `--place-ratio`): each other child is compared with what each cell looks like at that child's drift position and time, and goes
+   to one that fits clearly better than the next;
+4. **across the clusters** (`--join`): the cells and the children still left are joined the same way.  Pieces that no stretch holds together are compared where
+   the shank stood within 3 um of the same place, the distance counted 1.4 times;
+5. **the review** (`--review`): every child against every cell, itself left out.  One that lies under 0.7 of the distance to its own cell from another moves
+   there, unless its spikes keep its cell's refractory period;
+6. **small ones**: children too small to compare follow the spikes of their old cluster; clusters under `--min-cell` spikes go to the nearest cell within 2
+   bands, else to one gathered cluster (`--gather`), their children as they were.
+
+**The timing** counts pairs of spikes 0.8-2.5 ms apart against the number that two cells firing independently would have (from the pairs at 3-15 and
+50-150 ms).  More than 35 % of it: the two are never joined.  At most 5 % of 20 or more: they fire in each other's bursts and keep one refractory period, and
+the distance counts 0.6 times, because a burst's later spikes are smaller and out of the band.
+
+**The drift** (`--drift`, the tag of the sort `fiber-morpho-drift` measured it on).  Without a table the stage goes by time alone and joins nothing across
+a silence.
+
+Writes the stage `<out>` (default `<clu-stage>_cells`): `.clu/.clc/.clp`, the `.eap` with the cells' numbers, and `<base>.cells.<method>.<g>.<out>.tsv`, a row
+per child: from, cell, split (above 1: two shapes), distance to its cell and to the next, close pairs found and expected, what to look at.  A cell keeps the
+number of the cluster most of its spikes come from.
+
+g6 0312 `-e`, the full session after `fiber-place-collided` (1.35 M spikes, 8,460 children; ns2's sort as a guide, 32 units; two cores, 213 s, 2.7 GB):
+
+| sort | clusters of 300+ | ns2 units with a cluster of their own | spikes with another unit | F1 |
+|---|---|---|---|---|
+| `fiber-place-collided` | 150 | 29 | 16.9 % | 0.631 |
+| `fiber-cells` | 58 | 26 | 21.0 % | 0.646 |
+| the clusters joined whole, 2.0 bands, no children | 56 | 25 | 23.2 % | 0.630 |
+| the clusters forgotten, children alone (1.5, then 1.8 bands) | 73 | 28 | 20.7 % | 0.616 |
+
+ns2's sort splits some cells and joins others, so the third column counts its errors too.  One session.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from |
+| `--clu-stage` (`--in`) | `fc_cluster_placed` | the sort: <base>.clu.<method>.<g>.<stage>, with its .clc |
+| `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_cells) |
+| `--drift` | `""` | fiber-morpho-drift's table: a file, or the tag of the sort it was measured on; '' = by time alone [FK_CELLS_DRIFT; default ''] |
+| `--drift-missing` | `skip` | no table: go by time alone, or stop [FK_CELLS_DRIFT_MISSING; default 'skip'] — choices: `skip`, `error` |
+| `--window-min` | `20.0` | stretch in which children are compared, min [FK_CELLS_WINDOW_MIN; default 20.0] |
+| `--min-piece` | `25` | fewest clean spikes of a child in a stretch to be compared there [FK_CELLS_MIN_PIECE; default 25] |
+| `--core-split` | `1.0` | a child is a core when its two halves lie at most this many times as far apart as one cell's do [FK_CELLS_CORE_SPLIT; default 1.0] |
+| `--agree` | `1.8` | cores of one cluster stay together up to this many bands apart [FK_CELLS_AGREE; default 1.8] |
+| `--place` | `1.3` | another child goes to a cell it lies within this many bands of ... [FK_CELLS_PLACE; default 1.3] |
+| `--place-ratio` | `0.75` | ... and at most this share of the distance to the next cell [FK_CELLS_PLACE_RATIO; default 0.75] |
+| `--join` | `2.0` | cells of any cluster are joined up to this many bands apart [FK_CELLS_JOIN; default 2.0] |
+| `--review` | `1` | 1 = every child is asked again among the finished cells; 0 = not [FK_CELLS_REVIEW; default 1] |
+| `--min-cell` | `100` | smallest cell, spikes; smaller ones go to the nearest cell [FK_CELLS_MIN_CELL; default 100] |
+| `--gather` | `1` | 1 = small clusters near no cell become one cluster; 0 = they stay clusters [FK_CELLS_GATHER; default 1] |
+| `--drift-um` | `4.0` | how far in drift position a cell's pieces still tell of a child, um [FK_CELLS_DRIFT_UM; default 4.0] |
+| `--spkc` | `0` | 1 = write the stage's .spkc too (fiber-sift writes its own) [FK_CELLS_SPKC; default 0] |
+| `--jobs` | `0` | threads (0 = every CPU) [FK_CELLS_JOBS; default 0] |
+| `--seed` | `0` |  |
 ### `fiber-sift`
 
 The noisy children of the units sorted spike by spike, and the children tidied (0.190.0).  A finished unit (`--min-unit` clean spikes)

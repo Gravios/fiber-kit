@@ -120,6 +120,10 @@ STAGES = (
           "the collided spikes fiber-cluster set aside (reserved cluster 16777215) given to their units, each fitted as "
           "a unit plus a partner at a lag; those that fit no unit stay -> .<in>_placed (+ .clc/.clp; the pairs as the "
           "stage's .eap, the placed spikes less their partner as its .spkc)"),
+    Stage("fiber-cells", "fiber_cells", "post",
+          "the cells built from the children, the pure ones first: inside each cluster, then across clusters, by their shape at the "
+          "same time and drift position and by the spike timing; whole children only -> .<in>_cells (+ .clc/.clp, its .eap, a table "
+          "with a row per child)"),
     Stage("fiber-sift", "fiber_sift", "post",
           "the noisy children of the units sorted spike by spike: a second spike taken off, then the clean spikes of the look-alike "
           "cells from the same minutes and the cells' firing history say whose it is; the children tidied -> .<in>_sifted "
@@ -171,7 +175,7 @@ for _n in ("fiber-peel", "fiber-cpos", "fiber-intrachunk", "fiber-link", "fiber-
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-stage", "--method": "--clu-method"}
 for _n in ("fiber-consensus", "fiber-lowmix", "fiber-manifold", "fiber-polish", "fiber-polish-pca", "fiber-unmix",
            "fiber-cnn", "fiber-clean", "fiber-autoclean", "fiber-sparse", "fiber-autosort", "fiber-overlap-merge",
-           "fiber-place-collided", "fiber-sift", "fiber-collide",
+           "fiber-place-collided", "fiber-cells", "fiber-sift", "fiber-collide",
            "fiber-recluster",
            "fiber-morpho-localize", "fiber-morpho-pack", "fiber-morpho-drift", "fiber-pursue"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-tag", "--method": "--clu-method"}

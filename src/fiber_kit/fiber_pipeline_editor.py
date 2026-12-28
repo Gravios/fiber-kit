@@ -227,6 +227,15 @@ CATALOG = {
         _p("accept-q", "float", 0.99, "placed when its rest about the peak is within this quantile of the unit's own spikes"),
         _p("eap", "int", 1, "1 = write the stage's .eap: a placed spike names its unit and its partner at the lag (0 = no .eap, no .spkc)"),
         _p("spkc", "int", 1, "1 = with the .eap, write the stage's .spkc: the placed spikes with the partner taken off")]),
+    "fiber-cells": dict(input=True, tags=["in", "out"], params=[  # the cells from the pure children; not in `all`
+        _p("drift", "str", "", "fiber-morpho-drift's table: the tag of the sort it was measured on; empty = by time alone"),
+        _p("core-split", "float", 1.0, "a child is a core when its halves lie at most this many times as far apart as one cell's do"),
+        _p("agree", "float", 1.8, "cores of one cluster stay together up to this many bands apart"),
+        _p("place", "float", 1.3, "another child goes to a cell it lies within this many bands of"),
+        _p("join", "float", 2.0, "cells of any cluster are joined up to this many bands apart"),
+        _p("review", "int", 1, "1 = every child is asked again among the finished cells"),
+        _p("min-cell", "int", 100, "smallest cell, spikes"),
+        _p("gather", "int", 1, "1 = small clusters near no cell become one cluster")]),
     "fiber-sift": dict(input=True, tags=["in", "out"], params=[  # the noisy children, spike by spike; not in `all`
         _p("min-unit", "int", 100, "smallest cluster that is a unit, clean spikes"),
         _p("min-child", "int", 30, "a child under this many clean spikes is noisy"),

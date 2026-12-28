@@ -15,6 +15,11 @@ distance() compares the medians instead, at their real size:
     group is not reduced to one median: that one moves with every join, and a chain of small steps would pass.
 Ask it WITHIN MINUTES: a cell that drifts leaves its own band in time.
 
+split_of() asks the same INSIDE one set: cut in two along what its spikes differ in most, how far apart in bands do the
+halves lie?  Any set can be cut; split_limit() is what 95 of 100 sets of one cell stay under.  A width does not tell: a tenth
+of a look-alike cell's spikes leaves the band as it was (g6 0312 -e, blends of children 1.5-2.2 bands apart, 10 %: the
+width told 63 of 100 pairs of a blend and a pure child right, the cut 94).
+
 follows() asks the timing of a cell's burst spikes, which are smaller and out of the band: most of B comes shortly after a
 spike of A, seldom before one, and hardly ever inside the refractory period.
 """
@@ -26,15 +31,12 @@ FAR = 8.0                                                # the largest distance 
 BURST_MS = (3.0, 30.0)                                   # a burst's intervals
 
 
-def shape_of(W, rows, peak, *, before=BEFORE, after=AFTER, cap=CAP, min_n=MIN_N, seed=0):
-    """The median and band of spikes `rows` of the windows W (n, samples, channels), or None under min_n of them."""
+def _aligned(W, rows, peak, before, after, cap, seed):
+    """Up to `cap` of the spikes, each at its best shift to their median, SHIFT samples of room on both sides."""
     try:
-        from .fiber_autosort import realign, shift_matrix, shifted
+        from .fiber_autosort import realign, shifted
     except ImportError:                                  # pragma: no cover
-        from fiber_autosort import realign, shift_matrix, shifted
-    rows = np.asarray(rows, np.int64)
-    if len(rows) < max(4, int(min_n)):
-        return None
+        from fiber_autosort import realign, shifted
     n = len(rows)
     if n > cap:
         rows = np.sort(np.random.default_rng([seed, n, int(rows[0])]).choice(rows, cap, False))
@@ -47,13 +49,71 @@ def shape_of(W, rows, peak, *, before=BEFORE, after=AFTER, cap=CAP, min_n=MIN_N,
         b, hi = b - 1, hi - 1
     half = (b - a) // 2
     own = np.arange(-OWN, OWN + 1e-9, FINE)
-    X = realign(shifted(np.asarray(W[rows], np.float64), own, a + half, half, baseline=0), amp=(0.5, 1.7))[0]
+    return realign(shifted(np.asarray(W[rows], np.float64), own, a + half, half, baseline=0), amp=(0.5, 1.7))[0]
+
+
+def shape_of(W, rows, peak, *, before=BEFORE, after=AFTER, cap=CAP, min_n=MIN_N, seed=0):
+    """The median and band of spikes `rows` of the windows W (n, samples, channels), or None under min_n of them."""
+    try:
+        from .fiber_autosort import shift_matrix
+    except ImportError:                                  # pragma: no cover
+        from fiber_autosort import shift_matrix
+    rows = np.asarray(rows, np.int64)
+    if len(rows) < max(4, int(min_n)):
+        return None
+    n = len(rows)
+    X = _aligned(W, rows, peak, before, after, cap, seed)
     m = np.median(X, 0)
     q = np.percentile(X[:, SHIFT:-SHIFT], [25, 75], axis=0)
     s2 = np.maximum((((q[1] - q[0]) / 1.349) ** 2).mean(0), 1e-9)
     K = shift_matrix(len(m), np.arange(-SHIFT, SHIFT + 1e-9, FINE), SHIFT, len(m) - SHIFT)
     sh = np.einsum("kij,jc->kic", K, m)
     return dict(m=m[SHIFT:-SHIFT], sh=sh, e=(sh * sh).sum((1, 2)), s2=s2, n=min(n, cap))
+
+
+def split_of(W, rows, peak, *, cap=400, parts=4, few=6, share=0.05, seed=0):
+    """How far apart, in bands, the two halves of the spikes lie at the cut that parts them most; 0 with too few to cut.  The
+    size of each spike is taken out first (a cell's spikes shrink in a burst), then the cut is sought along the `parts`
+    strongest components of what is left and settled by moving each spike to the nearer half."""
+    rows = np.asarray(rows, np.int64)
+    if len(rows) < 2 * few:
+        return 0.0
+    X = _aligned(W, rows, peak, BEFORE, AFTER, cap, seed)[:, SHIFT:-SHIFT]
+    n, m = len(X), np.median(X, 0)
+    s2 = np.maximum((((np.percentile(X, 75, 0) - np.percentile(X, 25, 0)) / 1.349) ** 2).mean(0), 1e-9)
+    g = (X * m).sum((1, 2)) / max((m * m).sum(), 1e-9)
+    Z = ((X - g[:, None, None] * m) / np.sqrt(s2)).reshape(n, -1)
+    U, s, _ = np.linalg.svd(Z - Z.mean(0), full_matrices=False)
+    P = U[:, :parts] * s[:parts]
+    edge, best = max(few, int(share * n)), 0.0
+    at = np.arange(edge, n - edge)
+    if not len(at):
+        return 0.0
+    for j in range(P.shape[1]):
+        x = np.sort(P[:, j])
+        c = np.cumsum(x)
+        gain = at * (n - at) * (c[at - 1] / at - (c[-1] - c[at - 1]) / (n - at)) ** 2
+        for cut in (x[at[gain.argmax()]], np.quantile(x, 0.1), np.quantile(x, 0.9)):
+            q = P[:, j] >= cut
+            for _ in range(8):
+                if min(q.sum(), n - q.sum()) < few:
+                    break
+                r = ((P - P[q].mean(0)) ** 2).sum(1) < ((P - P[~q].mean(0)) ** 2).sum(1)
+                if (r == q).all():
+                    break
+                q = r
+            k = int(q.sum())
+            if min(k, n - k) < few:
+                continue
+            d = ((np.median(X[q], 0) - np.median(X[~q], 0)) ** 2).mean(0) - 1.57 * s2 * (1 / k + 1 / (n - k))
+            best = max(best, float(np.sqrt(np.maximum(d, 0) / s2).max()))
+    return best
+
+
+def split_limit(n):
+    """The split_of() that 95 of 100 sets of n spikes of one cell stay under (g6 0312 -e, 450 children): 1.34 bands for 80
+    spikes, 1.02 for 200, 0.85 from 400."""
+    return 0.45 + 8.0 / np.sqrt(np.clip(n, 12, 400))
 
 
 def _pairs(a, B, free):

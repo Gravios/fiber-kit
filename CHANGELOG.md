@@ -4,6 +4,30 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.192.0] — fiber-cells: the cells built from the children, the pure ones first
+
+### Added
+- `fiber-cells`, a stage for a finished sort whose children are clean and whose clusters are not all right: a cell in several clusters, a
+  second cell's children in a large one.  The children of one shape are put together first, inside each cluster; what does not agree with
+  the rest leaves it.  The other children follow, each to a cell that fits clearly better than the next, then the cells are joined across the
+  clusters, and every child is asked once more.  Whole children only.  A child is compared with what a cell looks like at the same drift
+  position and time (`FK_CELLS_DRIFT`, the table of `fiber-morpho-drift`).
+- The spike timing decides beside the shape: two groups with more than 35 % of the close pairs (0.8-2.5 ms) that independent cells would have are
+  never joined; two that fire in each other's bursts and keep one refractory period are joined more easily.
+- `fiber_bands.split_of` and `split_limit`: does a set of spikes hold two shapes?  Cut in two along what the spikes differ in most, how far apart in
+  bands do the halves lie, and what do 95 of 100 sets of one cell stay under.
+- The stage's `.eap` in the new numbers, and a table with a row per child: its cell, its split, how it fits, what to look at.  Settings `FK_CELLS_*`;
+  the runner, the plan editor and the completion know the stage; a run prefix reaches `FK_CELLS_DRIFT`.
+
+### Measured
+- g6 0312 -e, full session after `fiber-place-collided` (1.35 M spikes, 8,460 children): 150 clusters of 300 spikes or more -> 58 cells; ns2's sort as a
+  guide: F1 0.631 -> 0.646, spikes with another unit 16.9 -> 21.0 %, units with a cluster of their own 29 -> 26 of 32.  213 s and 2.7 GB on two cores.
+- Blends of two children 1.5-2.2 bands apart, 10 % of the one: the split tells 94 of 100 from pure children, the width of the band 63.
+
+### Tests
+- test_cells.py (new), with NEGATIVE CONTROLS: two cells of one shape that fire into each other's refractory period, no drift table, no joins across
+  clusters, children of one shape, a value out of range, a sort without children.
+
 ## [0.191.1] — fiber-morpho-pack and fiber-morpho-drift: the cells in batches
 
 ### Changed

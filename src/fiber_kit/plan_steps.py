@@ -232,7 +232,7 @@ def step_args(s):
 PREFIX_TAGS = ("in", "out", "units", "cpos", "drift")   # the stage-tag fields (spk names a waveform space)
 # Settings whose value is a stage tag, and the tag the stage reads when there is no setting; the flag that sets each in a
 # step's params/args.
-TAG_KNOBS = {"FK_OVERLAP_FROM": "fc_cluster", "FK_AUTOSORT_DRIFT": ""}
+TAG_KNOBS = {"FK_OVERLAP_FROM": "fc_cluster", "FK_AUTOSORT_DRIFT": "", "FK_CELLS_DRIFT": ""}
 TAG_FLAGS = ("--overlap-from",)
 
 

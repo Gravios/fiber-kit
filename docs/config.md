@@ -554,6 +554,21 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_PLACE_COLLIDED_ACCEPT_Q` | `0.99` | `0.99` | — | 0.99 (--accept-q).  Placed when its rest about the peak is within this quantile of the unit's own spikes; the others stay in the reserved cluster. |
 | `FK_PLACE_COLLIDED_EAP` | `1` | `1` | — | 1 \| 0 (--eap).  Write the pairs as the stage's .eap (+ the group's .tcl): a spike of a unit names that unit's class, a placed spike also its partner's at the lag.  Klusters and fiber-spkc read it.  One int8 per spike and class, the classes in steps of 128 (g6 0312 -e: 1,354,419 spikes x 256 = 347 MB).  0 = neither it nor the .spkc. |
 | `FK_PLACE_COLLIDED_SPKC` | `1` | `1` | — | 1 \| 0 (--spkc).  With the .eap, write the stage's .spkc per waveform space: the placed spikes with the partner taken off (fiber-spkc's fit).  The .spk is not changed. It is most of the record's cost (g6 0312 -e: 189 s and 3.9 GB at the peak with it, 46 s and 2.3 GB without); Klusters makes the same rows from the .eap when it opens. |
+| `FK_CELLS_DRIFT` | `""` | `""` | — | "" \| a stage tag or a file (--drift).  fiber-morpho-drift's table, by the sort it was measured on: a cell's pieces are then compared where the shank stood at the same place, not only at the same time.  "" = by time alone. |
+| `FK_CELLS_DRIFT_MISSING` | `skip` | `skip` | — | skip \| error (--drift-missing).  No table there: go by time alone, or stop. |
+| `FK_CELLS_WINDOW_MIN` | `20` | `20` | — | 20 (--window-min).  Stretch in which children are compared, min. |
+| `FK_CELLS_MIN_PIECE` | `25` | `25` | — | 25 (--min-piece).  Fewest clean spikes of a child in a stretch to be compared there. |
+| `FK_CELLS_CORE_SPLIT` | `1.0` | `1.0` | — | 1.0 \| 0.8-1.3 (--core-split).  A child is a core when, cut in two, its halves lie at most this many times as far apart as 95 of 100 children of one cell. |
+| `FK_CELLS_AGREE` | `1.8` | `1.8` | — | 1.8 \| 1.5-3 (--agree).  Cores of one cluster stay together up to this many bands apart (fiber_bands); what lies further leaves it.  Lower = more clusters taken apart. |
+| `FK_CELLS_PLACE` | `1.3` | `1.3` | — | 1.3 \| 0 = none (--place).  A child that is no core goes to a cell within this many bands of it ... |
+| `FK_CELLS_PLACE_RATIO` | `0.75` | `0.75` | — | 0.75 (--place-ratio).  ... and at most this share of the distance to the next cell. |
+| `FK_CELLS_JOIN` | `2.0` | `2.0` | — | 2.0 \| 1.5-2.2 (--join).  Cells of any cluster are joined up to this many bands apart.  Lower = more, purer cells. |
+| `FK_CELLS_REVIEW` | `1` | `1` | — | 1 \| 0 (--review).  Every child is asked again among the finished cells. |
+| `FK_CELLS_MIN_CELL` | `100` | `100` | — | 100 (--min-cell).  Smallest cell, spikes; a smaller one goes to the nearest cell within 2 bands. |
+| `FK_CELLS_GATHER` | `1` | `1` | — | 1 \| 0 (--gather).  Small clusters near no cell become one cluster, their children as they were; 0 = they stay clusters. |
+| `FK_CELLS_DRIFT_UM` | `4` | `4` | — | 4 (--drift-um).  How far in drift position a cell's pieces still tell of a child, um. |
+| `FK_CELLS_SPKC` | `0` | `0` | — | 0 \| 1 (--spkc).  Write the stage's .spkc too; fiber-sift, which comes next, writes its own. |
+| `FK_CELLS_JOBS` | `0` | `0` | — | 0 = every CPU (--jobs). |
 | `FK_SIFT_MIN_UNIT` | `100` | `100` | — | 100 (--min-unit).  Smallest cluster that is a unit, clean spikes. |
 | `FK_SIFT_MIN_CHILD` | `30` | `30` | — | 30 (--min-child).  A child under this many clean spikes is noisy ... |
 | `FK_SIFT_CHILD_BAND` | `1.5` | `1.5` | — | 1.5 (--child-band).  ... or when its median, the size free, lies this many bands from its unit's other spikes near in time (a cell's burst spikes: 0.9 in the median) ... |

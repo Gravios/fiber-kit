@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.191.1-orange)
+![version](https://img.shields.io/badge/version-0.192.0-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -491,6 +491,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-sparse` | Sparse high-amplitude units a sort swallowed: large spikes unlike their cluster are grouped by shape, grown along a line in amplitude, and split off as new clusters. Also splits off groups of odd spikes; in no profile. |
 | `fiber-recluster` | Klusters' Recluster Against References, per cluster of 100–5,000 spikes, in rounds: the cluster is sorted by KlustaKwik (2..12) pooled with 3 random good clusters that overlap it (the references, up to max(1000, 3 x its size) spikes each, coming out unchanged); its largest piece keeps its id, and each new cluster is checked by a windowed waveform xcorr (Hamming ±0.3 ms, ≥ 0.98, refractory CCG veto): it joins its own cluster, is folded into a good existing one after the round's checks (`--no-fold`: reported), or stays; messy clusters are grouped by xcorr into ~300-spike groups and reclustered again (`.clu/.clc/.clp`, a child per piece, + report + doubtful list). In `fiber-kit.yaml`'s plan it is the last-but-one step, followed by a second fiber-xcorr-merge. |
 | `fiber-spkc` | Write a stage's sparse `.spkc`: every collision row (two or more classes in its `.eap` row) with its partners' fitted templates subtracted — what Klusters shows for it. The `.spk` is not changed. |
+| `fiber-cells` | The cells built from the children of a sort, the pure ones first: put together inside each cluster, where a second cell is let go, then across clusters, by their shape at the same time and drift position and by the spike timing; every child is asked again at the end. Whole children only (`fc_cluster_placed` -> `<in>_cells`). |
 | `fiber-sift` | The noisy children of the units, spike by spike: each fitted with the shapes of its unit and of the units most like it, a second spike taken off, then given to the cell whose clean spikes of the same minutes are nearest, the cells' firing history weighed in; what no cell is sure of stays as unclear. Tidies the children: clean ones in one band joined, the sifted ones by time stretch and kind. |
 | `fiber-collide` | The second spikes inside the units, down to a lag of 0: every spike fitted as its unit (the medians of its children that fire near in time) plus another unit's spike up to ±10 samples away, accepted against a null (the residual played backwards). A second spike that no unit explains is listed as unnamed, and spikes that another unit fits much better are listed. A cluster that is two units firing together goes to the larger of the two, with the smaller one as the partner; no other spike is moved. Writes a stage with the `.eap` naming the partner at its lag, the `.spkc` with it subtracted, and two tables. |
 | `fiber-morpho-drift` | The shank's drift along its axis from the units `fiber-morpho-localize` placed, as a plan stage (`.morpho-drift.<method>.<g>.<in>.tsv`, with the sites for `fiber-autosort --drift`). |
