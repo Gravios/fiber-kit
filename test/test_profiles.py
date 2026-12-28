@@ -332,17 +332,19 @@ def main():
                            "FK_OVERLAP_SPREAD": (1.25, 0), "FK_OVERLAP_SPREAD_RAW": (1.4, 0),
                            "FK_CLUSTER_BASELINE": (None, 0), "FK_AUTOSORT_BASELINE": (None, 0), "FK_OVERLAP_BASELINE": (None, 0),
                            "FK_CLUSTER_BAND_WIDTH": (2.0, 1.1), "FK_AUTOSORT_RESIDUAL": (0.4, 0.3),
-                           "FK_CLUSTER_JOIN_BAND": (None, 1.2), "FK_OVERLAP_JOIN_BAND": (None, 1.2), "FK_OVERLAP_BURSTS": (None, 0.35),
-                           "FK_CELLS_DRIFT": (None, "fc_cluster_lowmix_overlap"), "FK_CELLS_AGREE": (None, 1.8), "FK_CELLS_JOIN": (None, 2.0),
+                           "FK_CLUSTER_JOIN_BAND": (None, 1.1), "FK_OVERLAP_JOIN_BAND": (None, 1.1), "FK_OVERLAP_BURSTS": (None, 0.35),
+                           "FK_CELLS_DRIFT": (None, "fc_cluster_lowmix_overlap"), "FK_CELLS_AGREE": (None, 1.6), "FK_CELLS_JOIN": (None, 1.8), "FK_CELLS_PLACE": (None, 1.2),
+                           "FK_CLUSTER_BAND_GROW": (None, 0), "FK_CLUSTER_JOIN_GROW": (None, 0.15), "FK_OVERLAP_JOIN_GROW": (None, 0.15),
+                           "FK_CELLS_GROW": (None, 0.15), "FK_SIFT_JOIN_GROW": (None, 0.15),
                            "FK_SIFT_CHILD_SPLIT": (None, 1.2), "FK_MORPHO_CLEAN": (None, 1),
                            "FK_SIFT_SURE": (None, 0.95), "FK_SIFT_RIVALS": (None, 3),
-                           "FK_SIFT_JOIN_CHILDREN": (None, 1.0), "FK_SIFT_STRETCH_MIN": (None, 90),
+                           "FK_SIFT_JOIN_CHILDREN": (None, 0.9), "FK_SIFT_STRETCH_MIN": (None, 90),
                            "FK_COLLIDE_MIN_UNIT": (None, 200), "FK_COLLIDE_MAX_CHILDREN": (None, 5),
                            "FK_COLLIDE_MIN_SCORE": (None, 0.4), "FK_COLLIDE_MISLABELED": (None, 0.4)},
               f"the cluster-gates profile is cluster-morpho's knobs with its gates changed: no cut at a valley between two "
               f"sizes (fiber-cluster, fiber-autosort), no interquartile limit in fiber-overlap-merge, fiber-autosort's "
               f"threshold 0.04; no baseline in the three stages that align spikes, the band width and the residual limit "
-              f"in that noise; joins within 1.2 of a cell's band, its burst spikes given back by their timing ({diff})")
+              f"in that noise; joins within 1.1 of a cell's band, which grows with the amplitude, its burst spikes given back by their timing ({diff})")
         check(0 < cg["FK_AUTOSORT_RESIDUAL"] < cm["FK_AUTOSORT_RESIDUAL"] and 0.5 < cg["FK_CLUSTER_BAND_WIDTH"] < cm["FK_CLUSTER_BAND_WIDTH"]
               and cg["FK_OVERLAP_JOIN_COS"] == 0.97
               and cg["FK_CLUSTER_BASELINE"] == cg["FK_AUTOSORT_BASELINE"] == cg["FK_OVERLAP_BASELINE"] == 0

@@ -4,6 +4,17 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.193.2] — cluster-gates: limits that grow with the amplitude
+
+### Changed
+- The `cluster-gates` profile sets `FK_CLUSTER_JOIN_GROW`, `FK_OVERLAP_JOIN_GROW`, `FK_CELLS_GROW`, `FK_SIFT_JOIN_GROW: 0.15`, and
+  the limits counted in that band about a tenth lower, so that as many pairs pass: `JOIN_BAND` 1.2 -> 1.1, `FK_CELLS_AGREE` 1.8 -> 1.6, `FK_CELLS_PLACE`
+  1.3 -> 1.2, `FK_CELLS_JOIN` 2.0 -> 1.8, `FK_SIFT_JOIN_CHILDREN` 1.0 -> 0.9.
+- g6 0312 -e, full session, `fiber-cells` on the sort of `fiber-place-collided`: 150 -> 72 clusters of 300 spikes or more, no pair left that is one cell by its timing.
+- The first cut stays at its fixed limit (`FK_CLUSTER_BAND_GROW: 0`): the first clusters are to be tight.  The joins alone, 50 minutes in two chunks: pyramidal
+  clusters 71 -> 67, pairs of them that are one cell by their timing 4 -> 3, the median of their widest band 1.35 noise SD as before; with 0.08 for the cut
+  64, 2 and 1.38.  Not run on a full session.
+
 ## [0.193.1] — fiber-cells eases a join only on sure timing
 
 ### Changed
