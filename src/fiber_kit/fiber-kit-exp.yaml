@@ -2330,7 +2330,7 @@ FK_MORPHO_APICAL:        tip      # Tip | surface | file: the apical dendrites p
 FK_MORPHO_MISSING:       error    # Error | skip: a morphology package that is not there (or, for fiber-morpho-pack, no
                                   #   positions from fiber-morpho-localize) stops the stage, or the stage writes nothing
                                   #   and succeeds -- for profiles where the morphology steps are extras (cluster).
-FK_MORPHO_JOBS:          -1       # Worker processes for simulating the cells (-1 = all cores).
+FK_MORPHO_JOBS:          -1       # Processes for simulating the cells, threads for the averages and the fits (-1 = all cores).
 FK_MORPHO_LINEAGE:       ""       # The cleaning codes of the recording the sort was made on, as the ndm pipeline names it: e = <session>-e
                                   #   (EMG removed), es1 = <session>-es1 (and the round-1 units subtracted); empty = the session as given.
 FK_MORPHO_STEP:          5        # Grid step along the shank and away from it, um.

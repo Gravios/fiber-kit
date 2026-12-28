@@ -4,6 +4,31 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.191.0] — fiber-morpho-localize keeps the cores busy
+
+### Changed
+- `fiber-morpho-localize` takes all clusters and children together instead of one after another: the averages, the fits, the audit and the
+  realign of the joined places are each cut into small pieces and shared out over the cores.  Between its short bursts of threads the
+  stage used to run on one core.  The fits compare a block of the position table that stays in a core's cache with all the units by one
+  matrix product, and settle the few blocks that matter by the exact formula.  The output is the same to the last bit
+  ([morphology.md](docs/morphology.md)).
+- `fiber-realign --align-method klusters` works on all units side by side; `--jobs` (0 = every CPU) sets the threads.  Same offsets.
+- `FK_MORPHO_JOBS` holds for the averages, the fits and the realign too, not only for simulating the cells; `fiber-morpho localize --jobs`
+  defaults to every core.
+
+### Fixed
+- The workers that simulate the cells (position table, `fiber-morpho-pack`) each started a BLAS of as many threads as the machine has
+  cores: `OMP_NUM_THREADS=1` was set too late to reach them.  They have one thread each now (`cores.worker_init`).
+
+### Measured
+- Two cores, one hour of g6 0312 -e, 505 clusters and children, 3,913,520 positions of 71 made-up cells: averages, fits and audit 23 s,
+  before 1.6 s a unit, about 14 min; the realign 17 s, before 55 s; both output files byte-identical.  Eight cells for the table with a
+  32-thread BLAS: 6.6 s, before 16.9 s.  Not measured on more than two cores.
+
+### Tests
+- test_morpho_fit_batch.py (new, 20 checks): fits, runner-ups, means, halves and offsets against a scan per unit, bit for bit.  Controls: an
+  entry changed by 1e-12, float32 alone, the environment variables alone.
+
 ## [0.190.2] — --prefix moves the settings that name a stage
 
 ### Fixed

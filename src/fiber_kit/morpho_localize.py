@@ -31,14 +31,15 @@
 #  floor of ~0.002, so the model is ~6x from describing the data perfectly, and
 #  a reported position is only as good as the morphology being roughly right.
 # ════════════════════════════════════════════════════════════════════════════
-import os
 
 import numpy as np
 
 try:
     from . import npz_safe
+    from .cores import one_blas_thread, worker_init, workers
 except ImportError:
     import npz_safe
+    from cores import one_blas_thread, worker_init, workers
 
 
 def profile(waves):
@@ -71,6 +72,21 @@ def amplitude(waves):
     return float(np.ptp(w, axis=0).max())
 
 
+def _coded(names):
+    """(labels, code per name).  The names of a table come in runs, one per morphology: only the runs are looked up."""
+    a = np.asarray(names, dtype=str)
+    if not a.size:
+        return a, np.zeros(0, np.int32)
+    head = np.r_[0, np.flatnonzero(a[1:] != a[:-1]) + 1]
+    lab, inv = np.unique(a[head], return_inverse=True)
+    return lab, np.repeat(inv.astype(np.int32), np.diff(np.r_[head, len(a)]))
+
+
+BLOCK = 4096            # table rows compared at once: 9 float32 columns of it are 150 kB, a core's own cache
+QUERIES = 16384         # queries per pass over the table (their smallest value per block is kept: 1000 blocks x 64 kB)
+ROWS = 2048             # spikes averaged at once
+
+
 class PositionTable:
     """Precomputed (morphology, rotation, depth, lateral, x) -> profile lookup.
 
@@ -84,24 +100,40 @@ class PositionTable:
     columns and reads as x = 0 everywhere.
     """
 
-    __slots__ = ("profiles", "grid", "names", "meta", "amp", "_logamp")
+    __slots__ = ("profiles", "grid", "labels", "codes", "meta", "amp", "_logamp", "_scan", "_span")
 
     def __init__(self, profiles, grid, names, meta=None, amp=None):
         self.profiles = np.asarray(profiles, float)   # (N, nchan)
         self.grid = np.asarray(grid, float)           # (N, 3|4) rot, dy, lat[, x]
-        self.names = list(names)                      # (N,) morphology per row
+        # (N,) morphology per row, as labels and a code per row: four million strings take longer to look
+        # through than the profiles do.  `names` gives them as the list they were.
+        self.labels, self.codes = _coded(names)
         self.meta = meta or {}
         # (N,) the model's peak-to-peak on the largest site, uV, before the profile was
         # normalized (0.122.0).  None in a table from before: such a table fits shapes only.
         self.amp = None if amp is None else np.asarray(amp, float)
         self._logamp = None
+        self._scan = {}
+        self._span = None
+
+    @property
+    def names(self):
+        lab = [str(v) for v in self.labels]
+        return [lab[c] for c in self.codes]
+
+    @property
+    def span(self):
+        """[(lowest, highest), ...] of the grid's columns."""
+        if self._span is None:
+            self._span = [(float(v.min()), float(v.max())) for v in self.grid.T]
+        return self._span
 
     def __len__(self):
         return len(self.profiles)
 
     def _row(self, j, err):
         g = self.grid[j]
-        return dict(morphology=self.names[j], rot=float(g[0]), depth=float(g[1]),
+        return dict(morphology=str(self.labels[self.codes[j]]), rot=float(g[0]), depth=float(g[1]),
                     lateral=float(g[2]), x=float(g[3]) if len(g) > 3 else 0.0,
                     rmse=float(err), index=int(j))
 
@@ -110,46 +142,32 @@ class PositionTable:
         return self.fit_many([prof])[0]
 
     def fit_many(self, profs, jobs=0):
-        """Fit MANY profiles, one thread per query.  Identical results to fit().
-
-        The obvious vectorization -- expand ||P-q||^2 and do one GEMM over all
-        queries -- was tried and is SLOWER.  With only 8 channels the matrix
-        product saves no arithmetic (24 elementwise ops per row against 16 for
-        the dot plus the same scan afterwards), and it materializes an N x Q
-        intermediate: at 1.4M entries and 256 queries that is 2.9 GB written and
-        read, so the scan goes from memory-bound to badly memory-bound.
-        Measured on one core: 4.4 s against 0.6 s for the naive loop.
-
-        Threads win instead because each query is an independent O(N) scan over
-        a table that is READ-ONLY and shared -- no copy per worker -- and numpy
-        releases the GIL inside the ufunc loops that do the work.  Peak memory
-        stays one N-vector per thread rather than one N x Q matrix.
-        """
+        """Fit MANY profiles at once (`nearest`).  Identical results to fit(), and to a scan of the table per
+        profile (`_one`)."""
         Q = np.atleast_2d(np.asarray(profs, float))
-        if len(Q) == 1:
-            return [self._one(Q[0])]
-        n = int(jobs) or min(len(Q), os.cpu_count() or 1)
-        if n <= 1:
-            return [self._one(q) for q in Q]
-        from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=n) as ex:
-            return list(ex.map(self._one, Q))
+        return [self._row(j, e) for j, e, _ in self.nearest(Q, jobs=jobs)]
 
     def _one(self, q):
         e = np.sqrt(((self.profiles - q) ** 2).mean(1))
         j = int(np.argmin(e))
         return self._row(j, e[j])
 
-    def _one_amp(self, q, log_target, rmse_tol, log_tol):
-        """Nearest entry in shape AND size.  log_target = log(real amplitude / scale)."""
+    def _amps(self):
         if self._logamp is None:
             self._logamp = np.log(np.clip(self.amp, 1e-300, None))
+        return self._logamp
+
+    def _one_amp(self, q, log_target, rmse_tol, log_tol):
+        """Nearest entry in shape AND size.  log_target = log(real amplitude / scale)."""
         e = np.sqrt(((self.profiles - q) ** 2).mean(1))
-        d = self._logamp - log_target
+        d = self._amps() - log_target
         c = (e / rmse_tol) ** 2 + (d / log_tol) ** 2
         j = int(np.argmin(c))
-        r = self._row(j, e[j])
-        r.update(amp_model=float(self.amp[j]), amp_ratio=float(np.exp(-d[j])), cost=float(c[j]))
+        return self._amp_row(j, e[j], d[j], c[j])
+
+    def _amp_row(self, j, e, d, c):
+        r = self._row(j, e)
+        r.update(amp_model=float(self.amp[j]), amp_ratio=float(np.exp(-d)), cost=float(c))
         return r
 
     def fit_amp_many(self, profs, amps, scale, rmse_tol=0.03, amp_tol=1.5, jobs=0):
@@ -168,27 +186,118 @@ class PositionTable:
         ltol = float(np.log(amp_tol))
         if not (ltol > 0 and rmse_tol > 0):
             raise ValueError("rmse_tol must be positive and amp_tol above 1")
-        if self._logamp is None:
-            self._logamp = np.log(np.clip(self.amp, 1e-300, None))
+        return [self._amp_row(j, e, d, c) for j, e, (d, c) in
+                self.nearest(Q, size=(lt, float(rmse_tol), ltol), jobs=jobs)]
 
-        def one(k):
-            return self._one_amp(Q[k], lt[k], float(rmse_tol), ltol)
-        n = int(jobs) or min(len(Q), os.cpu_count() or 1)
-        if n <= 1 or len(Q) == 1:
-            return [one(k) for k in range(len(Q))]
-        from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=n) as ex:
-            return list(ex.map(one, range(len(Q))))
+    # -- the scan ---------------------------------------------------------------
+    def _prepared(self, sized):
+        """The table for the scan: (float32 columns less their mean, their squared norms, that mean, block edges, the
+        label of each block).  sized = (rmse_tol, log_tol) adds the log amplitude as one more column, scaled so that the
+        squared distance of two rows is nchan x rmse_tol^2 x the cost of fit_amp_many."""
+        key = None if sized is None else tuple(sized)
+        if key not in self._scan:
+            P = self.profiles
+            mu = P.mean(0)
+            col = [P - mu]
+            if sized is not None:
+                f = np.sqrt(P.shape[1]) * sized[0] / sized[1]
+                la = self._amps() * f
+                mu = np.append(mu, la.mean())
+                col.append((la - mu[-1])[:, None])
+            T = np.concatenate(col, 1).astype(np.float32)
+            cut = np.flatnonzero(np.diff(self.codes)) + 1                # a block holds one morphology
+            edge = np.unique(np.concatenate([np.arange(0, len(P), BLOCK), cut, [len(P)]]))
+            self._scan = {k: v for k, v in self._scan.items() if k is None}      # one sized copy at a time
+            self._scan[key] = (T, np.einsum("ij,ij->i", T, T), mu, edge, self.codes[edge[:-1]])
+        return self._scan[key]
+
+    def nearest(self, Q, size=None, index=None, jobs=0):
+        """The nearest entry to each row of Q: [(row, rmse, extra), ...].
+
+        size = (log targets, rmse_tol, log_tol): nearest in shape and size, extra = (log ratio, cost).
+        index = the row each query was given already: nearest in shape among the OTHER morphologies, extra = the
+        rmse of the given row; row is -1 where the table holds one morphology.
+
+        Every query needs every entry, and an entry is a few numbers: reading the table is what takes the time, not
+        the arithmetic.  One scan per query reads it once each, so threads wait for the memory, and a unit at a time
+        leaves most of them without work.  Here a thread takes a BLOCK of the table, which stays in its cache, and
+        compares it with all the queries by one matrix product; the table is read once per QUERIES queries.
+        That product is in float32 and only says which blocks can hold the nearest entry; those few are scanned by
+        the exact formula, so the result is the scan's, to the last bit and with its first-of-equals rule.
+        """
+        Q = np.atleast_2d(np.asarray(Q, float))
+        if len(Q) > QUERIES:
+            out = []
+            for a in range(0, len(Q), QUERIES):
+                s = slice(a, a + QUERIES)
+                out += self.nearest(Q[s], None if size is None else (size[0][s], *size[1:]),
+                                    None if index is None else index[s], jobs)
+            return out
+        T, n2, mu, edge, label = self._prepared(None if size is None else size[1:])
+        X = Q if size is None else np.column_stack([Q, np.asarray(size[0]) * np.sqrt(Q.shape[1]) * size[1] / size[2]])
+        X = (X - mu)
+        qn = np.einsum("ij,ij->i", X, X)
+        X = np.asfortranarray(X.astype(np.float32).T)                    # (columns, queries)
+        nb, n = len(edge) - 1, workers(jobs)
+        low = np.empty((nb, len(Q)), np.float32)                         # smallest |entry|^2 - 2 entry.query per block
+
+        def scan(bs):
+            for b in bs:
+                t, m = T[edge[b]:edge[b + 1]], n2[edge[b]:edge[b + 1], None]
+                for a in range(0, len(Q), 256):
+                    d = t @ X[:, a:a + 256]
+                    d *= -2.0
+                    d += m
+                    d.min(0, out=low[b, a:a + 256])
+        eps = 64.0 * np.finfo(np.float32).eps * (float(n2.max()) + qn)   # more than the float32 product can be off
+        given = None if index is None else self.codes[np.asarray(index, int)]
+
+        def exact(k):
+            q, ok = Q[k], slice(None)
+            v = low[:, k]
+            if given is not None:
+                ok = np.flatnonzero(label != given[k])
+                if not len(ok):
+                    return -1, float("nan"), self._rmse(q, index[k])
+                v = v[ok]
+            cand = np.flatnonzero(v <= v.min() + eps[k])
+            if given is not None:
+                cand = ok[cand]
+            best = None
+            for b in cand:
+                lo, hi = edge[b], edge[b + 1]
+                e = np.sqrt(((self.profiles[lo:hi] - q) ** 2).mean(1))
+                if size is None:
+                    c = e
+                else:
+                    d = self._amps()[lo:hi] - size[0][k]
+                    c = (e / size[1]) ** 2 + (d / size[2]) ** 2
+                j = int(np.argmin(c))
+                if best is None or c[j] < best[0]:
+                    best = (c[j], int(lo) + j, e[j], None if size is None else (d[j], c[j]))
+            return best[1], best[2], (best[3] if given is None else self._rmse(q, index[k]))
+        with one_blas_thread():
+            if n == 1:
+                scan(range(nb))
+                return [exact(k) for k in range(len(Q))]
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(n) as ex:
+                list(ex.map(scan, np.array_split(np.arange(nb), min(nb, 8 * n))))
+                return [r for p in ex.map(lambda ks: [exact(k) for k in ks],
+                                          np.array_split(np.arange(len(Q)), min(len(Q), 8 * n))) for r in p]
+
+    def _rmse(self, q, j):
+        return np.sqrt(((self.profiles[int(j):int(j) + 1] - q) ** 2).mean(1))[0]
 
     def save(self, path):
         extra = {} if self.amp is None else dict(amp=self.amp.astype(np.float32))
         npz_safe.savez(path, profiles=self.profiles, grid=self.grid,
-                       names=np.array(self.names, dtype=str), meta=npz_safe.text(self.meta), **extra)
+                       names=np.asarray(self.labels, dtype=str)[self.codes], meta=npz_safe.text(self.meta), **extra)
 
     @staticmethod
     def load(path):
         z = npz_safe.load(path)
-        return PositionTable(z["profiles"], z["grid"], [str(s) for s in z["names"]], npz_safe.meta(z),
+        return PositionTable(z["profiles"], z["grid"], z["names"], npz_safe.meta(z),
                              amp=z["amp"] if "amp" in z.files else None)
 
 
@@ -327,6 +436,8 @@ def build_table(morphologies, site_xy, kinds=None, rotations=(0, 90, 180, 270),
         # A worker inherits the parent's BLAS thread count, so N processes each
         # spawning N threads oversubscribes the machine badly.  The matmuls here
         # are small (a few hundred by 8) and gain nothing from threading anyway.
+        # worker_init sets it to one in the worker; the variables below only reach
+        # a spawned one, which loads its own BLAS.
         import os as _os
         _prev = {v: _os.environ.get(v) for v in
                  ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}
@@ -338,13 +449,12 @@ def build_table(morphologies, site_xy, kinds=None, rotations=(0, 90, 180, 270),
             # per worker -- material at 64 of them -- and outright FAILS when the
             # parent was started from stdin, because the worker then tries to
             # re-execute a "<stdin>" path that does not exist.  fork has neither
-            # problem; the usual fork hazard is inherited threads, and BLAS
-            # threads are already pinned to 1 just above.
+            # problem.
             try:
                 _ctx = _mp.get_context("fork")
             except ValueError:                        # not available (Windows)
                 _ctx = _mp.get_context("spawn")
-            with _ctx.Pool(jobs) as pool:
+            with _ctx.Pool(min(jobs, len(tasks)), initializer=worker_init) as pool:
                 for k, (label, p, g, a_) in enumerate(
                         pool.imap(_one_morphology, tasks, chunksize=1)):
                     P.extend(p); Gd.extend(g); nm.extend([label] * len(p)); Am.extend(a_)
@@ -371,6 +481,71 @@ def build_table(morphologies, site_xy, kinds=None, rotations=(0, 90, 180, 270),
 
 
 # ── uncertainty ─────────────────────────────────────────────────────────────
+MIN_HALVES = 40         # spikes: fewer are not split in half
+
+
+def unit_means(spk, rows, n_rep=0, jobs=0):
+    """The mean waveform of every unit, and of the halves split_half_floor would split it into: [(mean, halves), ...].
+
+    rows: the spike indices of each unit.  halves: 2 n_rep means, first and second half of each random split (the splits
+    are split_half_floor's own, default_rng(0) for each unit), or None under MIN_HALVES spikes or with n_rep 0.
+    The units are cut into pieces of ROWS spikes and the pieces, not the units, are shared out: one unit can hold a third
+    of the spikes.  The sums are of int16 samples in float64, so they are exact and the pieces' order does not matter.
+    """
+    ns, nc = spk.shape[1:]
+    sums, half, todo = [], [], []
+    for u, r in enumerate(rows):
+        n, m = len(r), None
+        if n_rep and n >= MIN_HALVES:
+            rng = np.random.default_rng(0)
+            m = np.zeros((n, int(n_rep)))
+            for k in range(int(n_rep)):
+                m[rng.permutation(n)[:n // 2], k] = 1.0
+        half.append(m)
+        sums.append(np.zeros((1 + (0 if m is None else m.shape[1]), ns * nc)))
+        todo += [(u, a) for a in range(0, n, ROWS)]
+
+    def piece(t):
+        u, a = t
+        x = np.asarray(spk[rows[u][a:a + ROWS]]).reshape(-1, ns * nc).astype(np.float64)
+        s = x.sum(0)[None]
+        return u, s if half[u] is None else np.concatenate([s, half[u][a:a + ROWS].T @ x])
+    n = workers(jobs)
+    with one_blas_thread():
+        if n == 1 or len(todo) < 2:
+            for u, s in map(piece, todo):
+                sums[u] += s
+        else:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(n) as ex:
+                for u, s in ex.map(piece, todo):
+                    sums[u] += s
+    out = []
+    for r, m, s in zip(rows, half, sums):
+        n, h = len(r), len(r) // 2
+        w = s.reshape(-1, ns, nc)
+        out.append((w[0] / n, None if m is None else [q for v in w[1:] for q in (v / h, (w[0] - v) / (n - h))]))
+    return out
+
+
+def split_half_floors(table, halves, amp_fit=None, jobs=0):
+    """split_half_floor for many units at once, from unit_means' halves (None: nan)."""
+    own = [u for u, h in enumerate(halves) if h is not None]
+    w = [v for u in own for v in halves[u]]
+    out = np.full(len(halves), np.nan)
+    if not w:
+        return out
+    profs = [profile(v) for v in w]
+    f = (table.fit_many(profs, jobs=jobs) if amp_fit is None else
+         table.fit_amp_many(profs, [amplitude(v) for v in w], amp_fit["scale"], amp_fit["rmse_tol"], amp_fit["amp_tol"], jobs=jobs))
+    at = 0
+    for u in own:
+        k = len(halves[u])
+        out[u] = float(np.median([separation(f[at + i], f[at + i + 1]) for i in range(0, k, 2)]))
+        at += k
+    return out
+
+
 def split_half_floor(table, waves, n_rep=8, rng=None, amp_fit=None):
     """Position scatter from splitting one population in half.
 
@@ -385,11 +560,9 @@ def split_half_floor(table, waves, n_rep=8, rng=None, amp_fit=None):
     """
     rng = rng or np.random.default_rng(0)
     w = np.asarray(waves, np.float64)
-    if len(w) < 40:
+    if len(w) < MIN_HALVES:
         return np.nan
-    # Build all 2*n_rep half-profiles first and fit them in ONE batch: the halves
-    # are independent, so fitting them one at a time is 2*n_rep full scans of the
-    # table for no reason.
+    # Build all 2*n_rep half-profiles first and fit them in ONE batch.
     profs, amps = [], []
     for _ in range(int(n_rep)):
         q = rng.permutation(len(w)); h = len(q) // 2

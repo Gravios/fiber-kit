@@ -27,9 +27,11 @@ import numpy as np
 try:
     from . import morpho_geom as mg, morpho_cable as mc, morpho_eap as me
     from . import morpho_chan_ca1 as mca
+    from .cores import worker_init, workers
 except ImportError:                                   # pragma: no cover - script use
     import morpho_geom as mg, morpho_cable as mc, morpho_eap as me
     import morpho_chan_ca1 as mca
+    from cores import worker_init, workers
 
 # Layers.  density: somata per mm^3 inside the band; thickness: of the band of somata
 # along the apical axis (um); min_dist: closest two soma centers may come (um);
@@ -156,10 +158,8 @@ def simulate_sources(paths, kinds=None, default_kind="pyramidal", jobs=1, d_lamb
             if progress:
                 progress(i + 1, len(tasks))
     else:
-        import os
         from concurrent.futures import ProcessPoolExecutor
-        nw = os.cpu_count() if jobs < 0 else int(jobs)
-        with ProcessPoolExecutor(nw) as ex:
+        with ProcessPoolExecutor(min(workers(jobs), len(tasks)), initializer=worker_init) as ex:
             for i, r in enumerate(ex.map(_simulate_one, tasks)):
                 out.append(r)
                 if progress:

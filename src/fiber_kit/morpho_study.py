@@ -36,7 +36,7 @@ try:
     from . import morpho_chan_ca1 as mca
     from . import morpho_validate as mvd
     from . import morpho_features as mf
-    from . import morpho_localize as mlz
+    from . import cores, morpho_localize as mlz
     from . import neuro_io as nio
     from . import morpho_fetch as mfe
     from . import morpho_probes as mpr, morpho_identify as mid
@@ -55,6 +55,7 @@ except ImportError:
     import morpho_chan_ca1 as mca
     import morpho_validate as mvd
     import morpho_features as mf
+    import cores
     import morpho_localize as mlz
     import neuro_io as nio
     import morpho_fetch as mfe
@@ -929,14 +930,16 @@ def _fk_version():
     return v
 
 
-def _audit_row(tab, prof, xy, cluster, atom, n, fit=None):
-    d = mau.fit_detail(tab, prof, index=None if fit is None else fit["index"])
-    return dict(cluster=cluster, atom=atom, n=n, rmse=d["rmse"],
-                amp_ratio=float("nan") if fit is None else fit.get("amp_ratio", float("nan")),
-                depth_edge=d["depth_edge"],
-                lateral_edge=d["lateral_edge"], x_edge=d["x_edge"], runner_up=d["runner_up"],
-                runner_up_rmse=d["runner_up_rmse"], margin=d["margin"],
-                point_rmse=mau.point_source_rmse(prof, xy), profile=prof, model=d["model"])
+def _audit_rows(tab, units, profs, fits, xy, sized, jobs=0):
+    """The audit's rows for units [(cluster, atom, rows), ...] with their profiles and fits.  sized: the fits were made
+    with the amplitude, so the entry they chose is not the nearest in shape."""
+    ds = mau.fit_details(tab, profs, [f["index"] for f in fits], jobs=jobs)
+    ps = mau.point_source_rmses(profs, xy, jobs=jobs)
+    return [dict(cluster=k, atom=a, n=len(i), rmse=d["rmse"],
+                 amp_ratio=f.get("amp_ratio", float("nan")) if sized else float("nan"),
+                 depth_edge=d["depth_edge"], lateral_edge=d["lateral_edge"], x_edge=d["x_edge"], runner_up=d["runner_up"],
+                 runner_up_rmse=d["runner_up_rmse"], margin=d["margin"], point_rmse=p, profile=q, model=d["model"])
+            for (k, a, i), q, f, d, p in zip(units, profs, fits, ds, ps)]
 
 
 def cmd_localize(args):
@@ -1138,14 +1141,13 @@ def cmd_localize(args):
         for d_ in mau.grid_differences(tab.meta, _rot, _depths, _laterals, _xs):
             print("  [warn] the cached table is used as it was built — " + d_)
     else:
-        if args.jobs < 0:
-            args.jobs = os.cpu_count() or 1
-        if args.jobs > 1:
-            print(f"  building with {args.jobs} worker processes")
+        nw = min(cores.workers(args.jobs), max(1, len(paths)))
+        if nw > 1:
+            print(f"  building with {nw} worker processes")
         t0 = time.time()
         tab = mlz.build_table(paths, xy,
                               rotations=_rot, depths=_depths, laterals=_laterals,
-                              kinds=kinds, jobs=args.jobs, xs=_xs,
+                              kinds=kinds, jobs=nw, xs=_xs,
                               meta=mau.table_meta(xy, _rot, _depths, _laterals, kinds,
                                                   sim="dt=0.02 t_stop=9 stim=8nA/1ms",
                                                   version=_fk_version(), xs=_xs),
@@ -1189,64 +1191,57 @@ def cmd_localize(args):
             print(f"  [warn] no .clc at {cpath}; cluster-level only")
 
     tmin = s.res.astype(np.float64) / sr / 60.0
-    rows = []
-    arows = []
     sizes = {k: v for k, v in s.sizes().items() if not fch.is_reserved(k)}   # not sorted: no unit to place
+    # Everything to place is listed first, averaged in one go and fitted in one go.  One unit at a time (before
+    # 0.191.0) every step waits for the one before it, and most cores for most of the time.
+    units = []                                # (cluster, atom, the spikes)
+    by = [np.argsort(v, kind="stable") if v is not None else None for v in (clu, clc)]
+    at = [v[o] if v is not None else None for v, o in zip((clu, clc), by)]
+
+    def of(which, ident):
+        lo, hi = np.searchsorted(at[which], [ident, ident + 1])
+        return by[which][lo:hi]
+    for k in sorted(sizes):
+        if sizes[k] < args.min_spikes:
+            continue
+        i = of(0, k)
+        units.append((k, -1, i))
+        if clc is not None:
+            units += [(k, int(a), j) for a, j in ((a, of(1, a)) for a in np.unique(clc[i])) if len(j) >= args.min_spikes_atom]
+    t0 = time.time()
+    waves = mlz.unit_means(s.spk, [u[2] for u in units], n_rep=args.n_rep, jobs=args.jobs)
+    profs = [mlz.profile(w) for w, _ in waves]
+    amps = [mlz.amplitude(w) for w, _ in waves]
+    t1 = time.time()
     # With --amp-fit the clusters are fitted TOGETHER first: the one scale between the
     # model's microvolts and the file's units is theirs jointly, and every fit after
     # that (atoms, split halves) is made on it.
     ampfit = None
-    pre = {}
     if args.amp_fit:
         if tab.amp is None:
             raise SystemExit("fiber-morpho localize: --amp-fit needs a table built with amplitudes "
                              "(0.122.0): delete --table or give another path")
-        ks = [k for k in sorted(sizes) if sizes[k] >= args.min_spikes and k >= args.amp_min_cluster]
-        wk = [np.asarray(s.spk[s.idx(k)], np.float64).mean(0) for k in ks]
+        ks = [u for u, (k, a, _) in enumerate(units) if a < 0 and k >= args.amp_min_cluster]
         if len(ks) < 3:
             raise SystemExit(f"fiber-morpho localize: --amp-fit needs at least 3 clusters, found {len(ks)}")
-        fits, info = mlz.fit_with_amplitude(tab, [mlz.profile(w_) for w_ in wk],
-                                            [mlz.amplitude(w_) for w_ in wk],
-                                            rmse_tol=args.amp_rmse_tol, amp_tol=args.amp_tol)
-        pre = dict(zip(ks, fits))
+        _, info = mlz.fit_with_amplitude(tab, [profs[u] for u in ks], [amps[u] for u in ks],
+                                         rmse_tol=args.amp_rmse_tol, amp_tol=args.amp_tol, jobs=args.jobs)
         ampfit = dict(scale=info["scale"], rmse_tol=args.amp_rmse_tol, amp_tol=args.amp_tol)
         print("amplitude fit: %d clusters, scale %.4g file units per model uV (shape alone: %.4g); "
               "the ratio real / model varies between units by a factor %.2f, shape alone %.2f; "
               "%d iteration(s)%s"
               % (len(ks), info["scale"], info["scale_first"], info["spread"], info["spread_first"],
                  info["n_iter"], "" if info["converged"] else "  [warn] the scale did not settle"))
-    for k in sorted(sizes):
-        if sizes[k] < args.min_spikes:
-            continue
-        i = s.idx(k)
-        w = np.asarray(s.spk[i], np.float64)
-        if ampfit is None:
-            f = tab.fit(mlz.profile(w))
-        elif k in pre:
-            f = pre[k]
-        else:                                   # a cluster kept out of the scale (noise, MUA)
-            f = tab.fit_amp_many([mlz.profile(w)], [mlz.amplitude(w)], **ampfit)[0]
-        fl = mlz.split_half_floor(tab, w, n_rep=args.n_rep, amp_fit=ampfit)
-        rows.append(dict(cluster=k, atom=-1, chunk=-1, n=len(i), **f, floor=fl))
-        if args.audit:
-            arows.append(_audit_row(tab, mlz.profile(w), xy, k, -1, len(i),
-                                    fit=None if ampfit is None else f))
-        if clc is None:
-            continue
-        for a in np.unique(clc[i]):
-            j = np.flatnonzero(clc == a)
-            if len(j) < args.min_spikes_atom:
-                continue
-            wa = np.asarray(s.spk[j], np.float64)
-            fa = (tab.fit(mlz.profile(wa)) if ampfit is None else
-                  tab.fit_amp_many([mlz.profile(wa)], [mlz.amplitude(wa)], **ampfit)[0])
-            if args.audit:
-                arows.append(_audit_row(tab, mlz.profile(wa), xy, k, int(a), len(j),
-                                        fit=None if ampfit is None else fa))
-            rows.append(dict(cluster=k, atom=int(a),
-                             chunk=int(np.median(tmin[j]) // args.chunk_min),
-                             n=len(j), **fa,
-                             floor=mlz.split_half_floor(tab, wa, n_rep=args.n_rep, amp_fit=ampfit)))
+    fits = ([] if not units else tab.fit_many(profs, jobs=args.jobs) if ampfit is None
+            else tab.fit_amp_many(profs, amps, jobs=args.jobs, **ampfit))
+    floors = mlz.split_half_floors(tab, [h for _, h in waves], amp_fit=ampfit, jobs=args.jobs)
+    rows = [dict(cluster=k, atom=a, chunk=-1 if a < 0 else int(np.median(tmin[i]) // args.chunk_min), n=len(i),
+                 **f, floor=float(fl)) for (k, a, i), f, fl in zip(units, fits, floors)]
+    t2 = time.time()
+    arows = _audit_rows(tab, units, profs, fits, xy, ampfit is not None, jobs=args.jobs) if args.audit else []
+    print("  %d populations: averaged in %.1f s, fitted in %.1f s%s, on %d threads"
+          % (len(units), t1 - t0, t2 - t1, ", audited in %.1f s" % (time.time() - t2) if args.audit else "",
+             cores.workers(args.jobs)))
 
     # x is LAST: a reader that takes the first ten columns by position keeps working.
     cols = ["cluster", "atom", "chunk", "n", "morphology", "rot", "depth",
@@ -2107,10 +2102,9 @@ def main(argv=None):
     lz.add_argument("--morphologies", default=None,
                     help="directory, glob, or comma-separated list of .swc files")
     lz.add_argument("--table", default=None, help="cache the position table here (reused)")
-    lz.add_argument("--jobs", type=int, default=1,
-                    help="parallel worker processes for the table build; morphologies "
-                         "are independent, so this scales nearly linearly. Use -1 for "
-                         "all cores")
+    lz.add_argument("--jobs", type=int, default=-1,
+                    help="processes for the table build (one per morphology at most) and threads for the "
+                         "averages and the fits; -1 = all cores.  The result does not depend on it")
     lz.add_argument("--kind", default="pvbasket",
                     help="fallback preset; --manifest overrides it per morphology")
     lz.add_argument("--manifest", action="append", default=None,

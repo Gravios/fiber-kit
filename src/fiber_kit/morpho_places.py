@@ -19,11 +19,13 @@ import numpy as np
 
 try:
     from . import morpho_eap as me, morpho_geom as mg, morpho_pack as mpk, npz_safe
+    from .cores import one_blas_thread, workers
 except ImportError:                                       # pragma: no cover - script use
     import morpho_eap as me
     import morpho_geom as mg
     import morpho_pack as mpk
     import npz_safe
+    from cores import one_blas_thread, workers
 
 LATERALS = (8.0, 14.0, 20.0, 30.0, 45.0, 65.0)
 ROTATIONS = (0.0, 90.0, 180.0, 270.0)
@@ -54,7 +56,6 @@ class PlaceGrid:
 
 def build_grid(sources, site_xy, *, lo=800.0, hi=1e9, jobs=0):
     """The grid from the simulated cells (morpho_pack.load_sources), high-passed as the recording is."""
-    import os
     from concurrent.futures import ThreadPoolExecutor
     xy = np.asarray(site_xy, float)
     xy = xy - xy[0]
@@ -79,9 +80,9 @@ def build_grid(sources, site_xy, *, lo=800.0, hi=1e9, jobs=0):
             v = a @ (b @ me.transfer_matrix(cr, sites))
             out.append(np.ptp(v, 0).reshape(len(combos), len(depths), len(xy)))
         return out
-    jobs = (os.cpu_count() or 1) if jobs <= 0 else jobs
+    jobs = workers(jobs)
     if jobs > 1 and len(sources) > 1:
-        with ThreadPoolExecutor(jobs) as ex:
+        with one_blas_thread(), ThreadPoolExecutor(min(jobs, len(sources))) as ex:
             parts = list(ex.map(one, range(len(sources))))
     else:
         parts = [one(i) for i in range(len(sources))]

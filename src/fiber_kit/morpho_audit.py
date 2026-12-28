@@ -384,31 +384,34 @@ def fit_detail(table, prof, tol=1e-9, index=None):
     the amplitude); everything is then reported for that entry, and the runner-up is
     still the nearest shape among the other morphologies.
     """
-    q = np.asarray(prof, float)
-    e = np.sqrt(((table.profiles - q) ** 2).mean(1))
-    j = int(np.argmin(e)) if index is None else int(index)
-    g = table.grid
-    rot, dy, lat = g[j][:3]
-    xo = float(g[j][3]) if g.shape[1] > 3 else 0.0
-    names = np.asarray(table.names)
+    return fit_details(table, [prof], None if index is None else [index], tol)[0]
+
+
+def fit_details(table, profs, index=None, tol=1e-9, jobs=0):
+    """fit_detail for many profiles at once."""
+    Q = np.atleast_2d(np.asarray(profs, float))
+    if not len(profs):
+        return []
+    if index is None:
+        index = [r[0] for r in table.nearest(Q, jobs=jobs)]
+    g, name = table.grid, [str(v) for v in table.labels]
 
     def edge(v, col):
-        lo, hi = float(g[:, col].min()), float(g[:, col].max())
+        lo, hi = table.span[col]
         if hi - lo <= tol:
             return 0
         return -1 if abs(v - lo) <= tol else (1 if abs(v - hi) <= tol else 0)
-
-    other = names != names[j]
-    if other.any():
-        eo = np.where(other, e, np.inf)
-        j2 = int(np.argmin(eo)); ru, ru_e = str(names[j2]), float(e[j2])
-    else:
-        ru, ru_e = "", float(e[j])
-    return dict(morphology=str(names[j]), rot=float(rot), depth=float(dy), lateral=float(lat),
-                x=xo, x_edge=edge(xo, 3) if g.shape[1] > 3 else 0,
-                rmse=float(e[j]), index=j, depth_edge=edge(dy, 1), lateral_edge=edge(lat, 2),
-                runner_up=ru, runner_up_rmse=ru_e, margin=ru_e - float(e[j]),
-                model=np.asarray(table.profiles[j], float))
+    out = []
+    for j, (j2, e2, e) in zip(index, table.nearest(Q, index=index, jobs=jobs)):
+        rot, dy, lat = g[j][:3]
+        xo = float(g[j][3]) if g.shape[1] > 3 else 0.0
+        ru, ru_e = (name[table.codes[j2]], float(e2)) if j2 >= 0 else ("", float(e))
+        out.append(dict(morphology=name[table.codes[j]], rot=float(rot), depth=float(dy), lateral=float(lat),
+                        x=xo, x_edge=edge(xo, 3) if g.shape[1] > 3 else 0,
+                        rmse=float(e), index=int(j), depth_edge=edge(dy, 1), lateral_edge=edge(lat, 2),
+                        runner_up=ru, runner_up_rmse=ru_e, margin=ru_e - float(e),
+                        model=np.asarray(table.profiles[j], float)))
+    return out
 
 
 def point_source_rmse(prof, site_xy):
@@ -425,6 +428,26 @@ def point_source_rmse(prof, site_xy):
         return float(np.sqrt(np.mean((a - pred) ** 2)))
     except Exception:                                   # noqa: BLE001 - a yardstick, not a result
         return float("nan")
+
+
+def _point_source(a):
+    return point_source_rmse(*a)
+
+
+def point_source_rmses(profs, site_xy, jobs=0):
+    """point_source_rmse for many profiles, a process per CPU: each is a least-squares fit in Python."""
+    try:
+        from .cores import worker_init, workers
+    except ImportError:
+        from cores import worker_init, workers
+    todo = [(p, site_xy) for p in profs]
+    n = min(workers(jobs), len(todo) // 8)                 # a process has to be worth its start
+    if n < 2:
+        return [_point_source(t) for t in todo]
+    import multiprocessing as mp
+    ctx = mp.get_context("fork" if "fork" in mp.get_all_start_methods() else "spawn")
+    with ctx.Pool(n, initializer=worker_init) as pool:
+        return pool.map(_point_source, todo, chunksize=max(1, len(todo) // (8 * n)))
 
 
 REPORT_COLS = ["cluster", "atom", "n", "rmse", "amp_ratio", "depth_edge", "lateral_edge", "x_edge", "runner_up",

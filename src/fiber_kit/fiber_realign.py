@@ -22,12 +22,15 @@ import contextlib
 import argparse
 import glob
 import os
+from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 
 import numpy as np
 try:
+    from .cores import workers
     from .usage import UsageError
 except ImportError:                                   # run as a script
+    from cores import workers
     from usage import UsageError
 
 _LP = "\u25b8 fiber-realign"
@@ -152,9 +155,12 @@ def realign_kernel_weights(kernel, width, pk, T, templ=None):
     raise ValueError(f"unknown realign kernel '{kernel}' (none, gauss, hann, hamming, template)")
 
 
+ALIGN_ROWS = 1024       # spikes of a unit aligned at once: their windows fit a core's own cache
+
+
 def klusters_offsets(spk, labels, peak, max_shift=None, iters=2, min_n=20,
                      min_score=0.70, upsample=1, noise_label=0, recenter=False, rmin=0.4,
-                     kernel=None, kernel_width=None):
+                     kernel=None, kernel_width=None, jobs=1):
     """Klusters-faithful per-spike realignment: KlustersDoc::realignSpikes (klustersdoc_realign.cpp)
     around the libklustersshared kernel (realign_xcorr_omp.cpp), step for step.  Per unit, up to
     `iters` times:
@@ -189,9 +195,13 @@ def klusters_offsets(spk, labels, peak, max_shift=None, iters=2, min_n=20,
     cluster is selected).  With upsample > 1 the windows are cubic-spline interpolated first (a fiber-kit
     extension; the template is then a float mean) and the offsets returned in original samples.
 
+    jobs: threads (0 = every CPU).  All units make their passes side by side, cut into pieces of ALIGN_ROWS spikes, so one
+    large unit does not leave the others' threads without work; the sums are of integers and exact, so the offsets do not
+    depend on it.  Interpolated or float windows are summed a whole unit at a time.
+
     Returns (off, ioff): off (N,) float32 offset in original samples, ioff (N,) int32 rounded;
     res_corrected = res + ioff (Klusters' newTs = ts + shift)."""
-    spk = np.asarray(spk)
+    spk = np.asanyarray(spk)
     f = max(1, int(upsample))
     exact = f == 1 and np.issubdtype(spk.dtype, np.integer)
     if f > 1:
@@ -206,63 +216,83 @@ def klusters_offsets(spk, labels, peak, max_shift=None, iters=2, min_n=20,
     kw_width = (max(2, pk // 2) if kernel_width is None else int(kernel_width) * f)
     kw_width = int(min(max(kw_width, 1), T - 1))
     kernel = None if kernel in (None, "", "none") else str(kernel)
-    W_all = spk.astype(np.int64) if exact else spk.astype(np.float64)
-    spkE = (W_all.astype(np.float64) ** 2).sum((1, 2))
-    sqrtSpkE = np.sqrt(spkE)
-    by = {}
-    for i, l in enumerate(labels):
-        by.setdefault(int(l), []).append(i)
+    kind = np.int64 if exact else np.float64
     ioff_up = np.zeros(N, np.int64)
-    for u, rows in by.items():
-        if u == noise_label or len(rows) < min_n:
-            continue
-        idx = np.asarray(rows)
-        W = W_all[idx]
-        n = len(idx)
-        cur = np.zeros(n, np.int64)
+    lab = np.asarray(labels).astype(np.int64)
+    order = np.argsort(lab, kind="stable")
+    cut = np.r_[0, np.flatnonzero(np.diff(lab[order])) + 1, N] if N else np.zeros(1, int)
+    units = [order[a:b] for a, b in zip(cut[:-1], cut[1:]) if lab[order[a]] != noise_label and b - a >= min_n]
+
+    def aligned(rows):
+        """The windows of these spikes as they stand after the passes so far."""
+        return np.take_along_axis(np.asarray(spk[rows]).astype(kind), ((arT[None, :] + ioff_up[rows][:, None]) % T)[:, :, None], axis=1)
+
+    def template(acc, n):
+        templ = (np.sign(acc) * (np.abs(acc) // n)).astype(np.float64) if exact else acc / n
+        ts = pk - int(np.argmax(np.abs(templ).sum(1)))
+        if ts:
+            templ = templ[(arT - ts) % T]                         # circular: src = (t - tShift) % T
+        return templ, realign_kernel_weights(kernel, kw_width, pk, T, templ) if kernel else None
+
+    def lags_of(rows, templ, kw):
+        """The lag each of these spikes moves by in this pass (0 = its best score is below min_score)."""
+        n = len(rows)
+        alf = aligned(rows).astype(np.float64)
+        best = np.full(n, -np.inf, np.float32)
+        blag = np.zeros(n, np.int64)
+        if kw is None:
+            denom = np.sqrt((templ * templ).sum()) * np.sqrt((np.asarray(spk[rows]).astype(kind).astype(np.float64) ** 2).sum((1, 2)))
+            for L in lags:
+                num = np.einsum("ntc,tc->n", alf[:, (arT + L) % T, :], templ)
+                score = np.where(denom > 1e-12, num / np.where(denom > 1e-12, denom, 1.0), 0.0).astype(np.float32)
+                upd = score > best
+                best[upd] = score[upd]; blag[upd] = L
+        else:
+            tnorm = np.sqrt((kw[:, None] * templ * templ).sum())
+            any_lag = np.zeros(n, bool)
+            for L in lags:
+                seg = alf[:, (arT + L) % T, :]
+                num = np.einsum("ntc,tc->n", seg * kw[None, :, None], templ)
+                denom = tnorm * np.sqrt((kw[None, :, None] * seg * seg).sum((1, 2)))
+                okd = denom > 1e-12
+                score = np.where(okd, num / np.where(okd, denom, 1.0), -np.inf).astype(np.float32)
+                any_lag |= okd
+                upd = score > best
+                best[upd] = score[upd]; blag[upd] = L
+            best = np.where(any_lag, best, 0.0).astype(np.float32); blag = np.where(any_lag, blag, 0)
+        return np.where(best >= np.float32(min_score), blag, 0)
+
+    def per_unit(run, part, on):
+        """part(rows) summed over the pieces of each unit of `on`."""
+        todo = [(u, p) for u in on for p in pieces[u]]
+        out = {}
+        for (u, _), v in zip(todo, run(lambda t: part(t[1]), todo)):
+            out[u] = out[u] + v if u in out else v
+        return out
+    pieces = [[r[a:a + ALIGN_ROWS] for a in range(0, len(r), ALIGN_ROWS)] if exact else [r] for r in units]
+    n_thr = workers(jobs)
+    with contextlib.ExitStack() as stack:
+        run = map
+        if n_thr > 1 and sum(map(len, pieces)) > 1:
+            run = stack.enter_context(ThreadPoolExecutor(n_thr)).map
+        on = list(range(len(units)))
         for _ in range(max(1, int(iters))):
-            al = np.take_along_axis(W, ((arT[None, :] + cur[:, None]) % T)[:, :, None], axis=1)
-            acc = al.sum(0)
-            templ = (np.sign(acc) * (np.abs(acc) // n)).astype(np.float64) if exact else acc / n
-            tpk = int(np.argmax(np.abs(templ).sum(1)))
-            ts = pk - tpk
-            if ts:
-                templ = templ[(arT - ts) % T]                     # circular: src = (t - tShift) % T
-            kw = realign_kernel_weights(kernel, kw_width, pk, T, templ) if kernel else None
-            best = np.full(n, -np.inf, np.float32)
-            blag = np.zeros(n, np.int64)
-            alf = al.astype(np.float64)
-            if kw is None:
-                tnorm = np.sqrt((templ * templ).sum())
-                denom = tnorm * sqrtSpkE[idx]
-                for L in lags:
-                    num = np.einsum("ntc,tc->n", alf[:, (arT + L) % T, :], templ)
-                    score = np.where(denom > 1e-12, num / np.where(denom > 1e-12, denom, 1.0), 0.0).astype(np.float32)
-                    upd = score > best
-                    best[upd] = score[upd]; blag[upd] = L
-            else:
-                tnorm = np.sqrt((kw[:, None] * templ * templ).sum())
-                any_lag = np.zeros(n, bool)
-                for L in lags:
-                    seg = alf[:, (arT + L) % T, :]
-                    num = np.einsum("ntc,tc->n", seg * kw[None, :, None], templ)
-                    denom = tnorm * np.sqrt((kw[None, :, None] * seg * seg).sum((1, 2)))
-                    okd = denom > 1e-12
-                    score = np.where(okd, num / np.where(okd, denom, 1.0), -np.inf).astype(np.float32)
-                    any_lag |= okd
-                    upd = score > best
-                    best[upd] = score[upd]; blag[upd] = L
-                best = np.where(any_lag, best, 0.0).astype(np.float32); blag = np.where(any_lag, blag, 0)
-            sh = np.where(best >= np.float32(min_score), blag, 0)
-            if not sh.any():
+            acc = per_unit(run, lambda rows: aligned(rows).sum(0), on)
+            tk = {u: template(acc[u], len(units[u])) for u in on}
+            todo = [(u, p) for u in on for p in pieces[u]]
+            moved = set()
+            for (u, p), sh in zip(todo, list(run(lambda t, tk=tk: lags_of(t[1], *tk[t[0]]), todo))):
+                if sh.any():
+                    ioff_up[p] += sh; moved.add(u)
+            on = [u for u in on if u in moved]
+            if not on:
                 break
-            cur = cur + sh
         if recenter:
-            al = np.take_along_axis(W, ((arT[None, :] + cur[:, None]) % T)[:, :, None], axis=1)
-            dg, _, _, applied = rms_recenter_shift((al.astype(np.float64) ** 2).sum((0, 2)), pk, rmin)
-            if applied and dg:
-                cur = cur + dg
-        ioff_up[idx] = cur
+            en = per_unit(run, lambda rows: (aligned(rows).astype(np.float64) ** 2).sum((0, 2)), range(len(units)))
+            for u, e in en.items():
+                dg, _, _, applied = rms_recenter_shift(e, pk, rmin)
+                if applied and dg:
+                    ioff_up[units[u]] += dg
     off = ioff_up.astype(np.float32) / f
     ioff = np.rint(off).astype(np.int32)
     return off, ioff
@@ -613,7 +643,7 @@ def window_index(filmm, cfg, group, res, nsamp, nch, base, tokens=("standard",),
 def realign(base, elec, nsamp, nch, clu_path=None, max_shift=None, iters=2,
             min_n=20, method="klusters", peak=None, min_score=0.70, upsample=1,
             variant="standard", verbose=True, recenter=False, rmin=0.4, align_index=None,
-            chunks=None, sr=None, chunk_min=12.0, kernel=None, kernel_width=None, only=None):
+            chunks=None, sr=None, chunk_min=12.0, kernel=None, kernel_width=None, only=None, jobs=1):
     """Read the .spk of the VARIANT the clu/res points to, .res, .clu; compute per-spike
     offsets and corrected .res.
 
@@ -676,7 +706,7 @@ def realign(base, elec, nsamp, nch, clu_path=None, max_shift=None, iters=2,
             raise ValueError("klusters method needs the canonical peak sample (cfg['peak'])")
         align_peak = timestamp_index(peak) if align_index is None else int(align_index)
         off, ioff = klusters_offsets(spk, labels_align, align_peak, max_shift, iters, min_n, min_score, upsample,
-                                     recenter=recenter, rmin=rmin, kernel=kernel, kernel_width=kernel_width)
+                                     recenter=recenter, rmin=rmin, kernel=kernel, kernel_width=kernel_width, jobs=jobs)
     else:
         off, ioff = fl.template_offsets(spk, labels_align, max_shift, iters, min_n)
         align_peak = None
@@ -984,6 +1014,8 @@ def main(argv=None):
     ap.add_argument("--iters", type=int, default=_kd("FK_REALIGN_ITERS", int, 2),
                     help="klusters: template/xcorr passes (Klusters --iterations, default 2) [FK_REALIGN_ITERS]")
     ap.add_argument("--min-n", type=int, default=20)
+    ap.add_argument("--jobs", type=int, default=0,
+                    help="klusters: threads for the passes (0 = every CPU); the offsets do not depend on it")
     ap.add_argument("--min-score", type=float, default=_kd("FK_REALIGN_MIN_SCORE", float, 0.70),
                     help="klusters: leave a spike unshifted in a pass if its best normalized xcorr is below "
                          "this (Klusters --threshold, default 0.70) [FK_REALIGN_MIN_SCORE]")
@@ -1170,7 +1202,7 @@ def main(argv=None):
             method=a.align_method, peak=peak, min_score=a.min_score, upsample=a.upsample,
             variant=out_variant, recenter=bool(a.recenter_rms), rmin=a.rmin, align_index=align_index,
             chunks=_fch.parse(a.chunks), sr=cfg["sr"], chunk_min=a.chunk_length,
-            kernel=a.kernel, kernel_width=(a.kernel_width or None), only=_only_clusters(a.only_clusters))
+            kernel=a.kernel, kernel_width=(a.kernel_width or None), only=_only_clusters(a.only_clusters), jobs=a.jobs)
         if a.only_clusters:
             _det("only", f"{len(_only_clusters(a.only_clusters)):,} cluster(s) realigned; every other spike keeps "
                          "its time and window")

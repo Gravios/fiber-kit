@@ -320,6 +320,7 @@ Positional: `session`, `group`
 | `--max-shift` | — | klusters: lag search radius (default Klusters': max(1, (peak-1)//2)) [FK_REALIGN_MAX_SHIFT] |
 | `--iters` | `2` | klusters: template/xcorr passes (Klusters --iterations, default 2) [FK_REALIGN_ITERS] |
 | `--min-n` | `20` |  |
+| `--jobs` | `0` | klusters: threads for the passes (0 = every CPU); the offsets do not depend on it |
 | `--min-score` | `0.7` | klusters: leave a spike unshifted in a pass if its best normalized xcorr is below this (Klusters --threshold, default 0.70) [FK_REALIGN_MIN_SCORE] |
 | `--recenter-rms` | `0` | klusters: 1 = Klusters realign mode 2 (--recenter-rms): after the passes, shift each unit so its channel-summed energy centroid lands on the peak [FK_REALIGN_RECENTER_RMS] |
 | `--rmin` | `0.4` | klusters --recenter-rms: minimum mean resultant length of the energy profile; below it the recenter is skipped (Klusters --rmin, default 0.4) [FK_REALIGN_RMIN] |
@@ -4047,7 +4048,7 @@ Positional: `base`, `elec`
 | `--contract-mode` | `strict` | strict \| warn \| off: a broken contract stops the stage, warns, or is not checked [FK_MORPHO_CONTRACT_MODE; default strict] |
 | `--apical` | `tip` | tip \| surface \| file: the apical dendrites point towards the probe tip (dorsal CA1 from above), towards the top site (neocortex), or as FIBER_PROBE_FLIP_Y leaves the probe file [FK_MORPHO_APICAL; default tip] |
 | `--missing` | `error` | error \| skip: a morphology package that is not there (or, for fiber-morpho-pack, no positions from fiber-morpho-localize) stops the stage, or the stage writes nothing and succeeds -- for profiles where the morphology steps are extras (cluster) [FK_MORPHO_MISSING; default error] |
-| `--jobs` | `-1` | worker processes for simulating the cells (-1 = all cores) [FK_MORPHO_JOBS; default -1] |
+| `--jobs` | `-1` | processes for simulating the cells, threads for the averages and the fits (-1 = all cores) [FK_MORPHO_JOBS; default -1] |
 | `--lineage` | `""` | the cleaning codes of the recording the sort was made on, as the ndm pipeline names it: e = <session>-e (EMG removed), es1 = <session>-es1 (and the round-1 units subtracted); empty = the session as given [FK_MORPHO_LINEAGE; default ] |
 | `--step` | `5.0` | grid step along the shank and away from it, um [FK_MORPHO_STEP; default 5.0] |
 | `--depth-min` | `-60.0` | soma depth from the first site, low end (um; negative = beyond the first site, away from where the apical dendrites point) [FK_MORPHO_DEPTH_MIN; default -60.0] |
@@ -4093,7 +4094,7 @@ Positional: `base`, `elec`
 | `--contract-mode` | `strict` | strict \| warn \| off: a broken contract stops the stage, warns, or is not checked [FK_MORPHO_CONTRACT_MODE; default strict] |
 | `--apical` | `tip` | tip \| surface \| file: the apical dendrites point towards the probe tip (dorsal CA1 from above), towards the top site (neocortex), or as FIBER_PROBE_FLIP_Y leaves the probe file [FK_MORPHO_APICAL; default tip] |
 | `--missing` | `error` | error \| skip: a morphology package that is not there (or, for fiber-morpho-pack, no positions from fiber-morpho-localize) stops the stage, or the stage writes nothing and succeeds -- for profiles where the morphology steps are extras (cluster) [FK_MORPHO_MISSING; default error] |
-| `--jobs` | `-1` | worker processes for simulating the cells (-1 = all cores) [FK_MORPHO_JOBS; default -1] |
+| `--jobs` | `-1` | processes for simulating the cells, threads for the averages and the fits (-1 = all cores) [FK_MORPHO_JOBS; default -1] |
 | `--lineage` | `""` | the cleaning codes of the recording the sort was made on, as the ndm pipeline names it: e = <session>-e (EMG removed), es1 = <session>-es1 (and the round-1 units subtracted); empty = the session as given [FK_MORPHO_LINEAGE; default ] |
 | `--inter` | `""` | the interneuron package (a directory with its morphologies.tsv); empty = pyramidal cells only [FK_MORPHO_INTER; default ] |
 | `--inter-contract` | `ca1-interneurons` | the contract that package is held to [FK_MORPHO_INTER_CONTRACT; default ca1-interneurons] |
@@ -4131,7 +4132,7 @@ Positional: `base`, `elec`
 | `--contract-mode` | `strict` | strict \| warn \| off: a broken contract stops the stage, warns, or is not checked [FK_MORPHO_CONTRACT_MODE; default strict] |
 | `--apical` | `tip` | tip \| surface \| file: the apical dendrites point towards the probe tip (dorsal CA1 from above), towards the top site (neocortex), or as FIBER_PROBE_FLIP_Y leaves the probe file [FK_MORPHO_APICAL; default tip] |
 | `--missing` | `error` | error \| skip: a morphology package that is not there (or, for fiber-morpho-pack, no positions from fiber-morpho-localize) stops the stage, or the stage writes nothing and succeeds -- for profiles where the morphology steps are extras (cluster) [FK_MORPHO_MISSING; default error] |
-| `--jobs` | `-1` | worker processes for simulating the cells (-1 = all cores) [FK_MORPHO_JOBS; default -1] |
+| `--jobs` | `-1` | processes for simulating the cells, threads for the averages and the fits (-1 = all cores) [FK_MORPHO_JOBS; default -1] |
 | `--lineage` | `""` | the cleaning codes of the recording the sort was made on, as the ndm pipeline names it: e = <session>-e (EMG removed), es1 = <session>-es1 (and the round-1 units subtracted); empty = the session as given [FK_MORPHO_LINEAGE; default ] |
 | `--max-rmse` | `0.07` | units whose localize fit is worse are not used [FK_MORPHO_DRIFT_MAX_RMSE; default 0.07] |
 | `--min-unit-spikes` | `400` | a unit needs this many spikes to be used [FK_MORPHO_DRIFT_MIN_UNIT_SPIKES; default 400] |

@@ -2532,21 +2532,16 @@ scales nearly linearly with cores. Loading dominates the per-cell cost (3.2 s of
 fiber-morpho localize ... --jobs -1        # all cores
 ```
 
-On a 64-core machine the 155-morphology build that took 1,248 s serially should
-take about a minute. **That speedup has not been measured** — the machine this
-was written on has one core, where two workers are *slower* than one (2.9 s
-against 0.1 s on a tiny case) because only the spawn overhead is visible.
-
-BLAS threads are pinned to 1 inside workers: N processes each spawning N threads
-oversubscribes badly, and these matmuls (a few hundred by 8) gain nothing from
-threading. The environment is restored afterwards.
+Every worker has **one BLAS thread**, set in the worker itself (0.191.0). N processes each spawning N threads
+wait for one another, and these matmuls (a few hundred by 8) gain nothing from threading. Until then the build
+set `OMP_NUM_THREADS=1` from inside the program, which a forked worker does not see: its BLAS is loaded and keeps
+the parent's count. Eight cells, two workers, a BLAS of 32 threads on a two-core machine: 16.9 s before, 6.6 s now.
 
 The pool uses **fork** where available, falling back to spawn. `spawn`
 re-imports the parent's `__main__` in every worker — a full numpy import per
-worker, material at 64 of them — and *fails outright* when the parent was
+worker — and *fails outright* when the parent was
 started from stdin, since the worker then tries to re-execute a `<stdin>` path
-that does not exist. The usual fork hazard is inherited threads, and BLAS
-threads are pinned immediately above.
+that does not exist.
 
 Serial and parallel builds produce the same table, which matters because the
 table is cached — its contents must not depend on how many workers built it.
@@ -2623,31 +2618,32 @@ served now. `Ca` and `KCa` remain declared missing for every interneuron type
 including O-LM.
 
 
-### Fitting is threaded, and the obvious vectorization was wrong
+### All units at once, a block of the table at a time (0.191.0)
 
-Once the table is cached, the cost moves to the fits: 344 clusters plus 835
-atoms, each needing its own fit and eight more for its split-half floor — about
-10,600 scans of a 1.4-million-entry table.
+Once the table is cached the cost is in the fits: every cluster and child has its own fit, eight more for its
+split-half floor and one for the audit's runner-up, each a comparison with 3.9 million entries.
 
-`split_half_floor` now builds all its half-profiles first and fits them in one
-`fit_many` call, which threads over queries. Each query is an independent scan
-of a **read-only, shared** table, so there is no per-worker copy, and numpy
-releases the GIL inside the ufunc loops that do the work.
+Before 0.191.0 the units were taken one after another: read and average it, split it, a burst of 16 threads for the
+halves, one scan for the audit, the point source. Every step waited for the one before, so on a machine with many
+cores all but one stood still between the bursts, and in a burst the threads waited for the memory: each query read
+the whole table (250 MB) for itself.
 
-**The GEMM formulation was tried and rejected on measurement.** Expanding
-‖P−q‖² = ‖P‖² − 2P·q + ‖q‖² turns the batch into one matrix product, which BLAS
-would thread for free. But with only 8 channels it saves no arithmetic, and it
-materializes an N×Q intermediate — 2.9 GB at 1.4 M entries and 256 queries —
-turning a memory-bound scan into a badly memory-bound one. Measured: **4.4 s
-against 0.6 s** for the naive loop. Threads keep peak memory at one N-vector per
-thread instead.
+Now each kind of work is done for all the units together, in pieces that do not depend on the units:
 
-**The speedup itself is unmeasured.** The machine this was written on has one
-core, where threading is *slower* (10.2 s against 4.0 s) because there is
-contention and nothing to win. Worse, the same serial measurement moved 0.6 s →
-4.0 s between two runs on identical input, so timings here are not usable at
-all. What is verified is that threaded and serial fits return byte-identical
-results.
+1. **the averages** and the halves, in pieces of 2,048 spikes (`unit_means`);
+2. **the fits** (`PositionTable.nearest`): a thread takes a block of 4,096 entries, which stays in its cache, and compares
+   it with all the queries by one matrix product. The table is read once per 16,384 queries. The product is in
+   float32 and only says which blocks can hold the nearest entry; those are scanned by the exact formula;
+3. **the audit**: the runner-ups in the same way, the point sources in a pool of processes (a least-squares fit in Python);
+4. **the realign** of the joined places (`fiber-realign`): all units pass by pass, in pieces of 1,024 spikes.
+
+An earlier attempt at the matrix product was slower than a scan per query (4.4 s against 0.6 s): it made the whole
+table-by-queries matrix at once, 2.9 GB. In blocks it fits the cache, which is what makes it pay.
+
+**The results are those of a scan per unit, to the last bit** (`test_morpho_fit_batch.py`), for any `--jobs`. Measured on
+two cores, one hour of g6 0312 `-e` (505 clusters and children, a table of 3,913,520 entries from 71 made-up cells): a
+unit took 1.6 s, about 14 min in all; now 23 s for all of them, and the two output files are byte-identical. The realign
+took 55 s, now 17 s. More than two cores have not been measured.
 
 
 ### Limits

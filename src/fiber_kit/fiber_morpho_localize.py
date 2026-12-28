@@ -55,7 +55,7 @@ COMMON = {
                           "for fiber-morpho-pack, no positions from fiber-morpho-localize) stops the stage, or "
                           "the stage writes nothing and succeeds -- for profiles where the morphology steps "
                           "are extras (cluster)"),
-    "FK_MORPHO_JOBS": ("jobs", int, -1, "worker processes for simulating the cells (-1 = all cores)"),
+    "FK_MORPHO_JOBS": ("jobs", int, -1, "processes for simulating the cells, threads for the averages and the fits (-1 = all cores)"),
     "FK_MORPHO_LINEAGE": ("lineage", str, "", "the cleaning codes of the recording the sort was made on, as the "
                           "ndm pipeline names it: e = <session>-e (EMG removed), es1 = <session>-es1 (and the "
                           "round-1 units subtracted); empty = the session as given"),
@@ -273,7 +273,8 @@ def realign_merged(a, res, out):
         import fiber_realign as frl
     clu = nio.session_path(a.base, "clu", a.elec, variant=a.clu_method, tag=out)
     argv = [a.base, str(a.elec), "--clu", clu, "--out-tag", out, "--only-clusters", ",".join(map(str, ids)),
-            "--shift-spk", "--refeaturize", "--no-emit-clu", "--no-park-duplicates"] + REALIGN_ARGS
+            "--shift-spk", "--refeaturize", "--no-emit-clu", "--no-park-duplicates",
+            "--jobs", str(max(0, a.jobs))] + REALIGN_ARGS
     print(f"[{STAGE}] realign: {len(ids)} joined cluster(s) of .{out} ({', '.join(map(str, ids))}), "
           "hann +-12, shift +-8, 5 passes; the shared .res/.spk stay as they are")
     try:
