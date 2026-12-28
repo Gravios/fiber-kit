@@ -945,7 +945,9 @@ label stands; after each band, locked units of one cell join.  The cosine is bli
 than that factor, whichever way they came to it: joins, attachments, locked merges and the last band's assignment.  `--join-band` (0.189.0; 0 = off) asks how
 far apart two groups lie: a cell's spikes keep a tight band about their median on every channel, so the medians of their
 components, at their real size and best shift, must differ by at most that many widths of the band (interquartile range / 1.349)
-on the worst channel, in the mean over the pairs of components (`fiber_bands`).  It holds for joins, attachments and locked
+on the worst channel, in the mean over the pairs of components (`fiber_bands`).  With `--join-grow` (0.193.0) that width grows with
+the amplitude, by this share of the median's root mean square on the channel: a cell's spikes differ in size by a share of their size, so
+in noise alone the pieces of a large cell lie further apart than those of a small one.  It holds for joins, attachments and locked
 merges; not for the last band's assignment, whose spikes are a cell's smallest.  The last band is assignment only: a Gaussian
 fit to each label's spikes in the band above, a chi-square bound and a margin over the runner-up, a refractory
 gate per label and a per-spike veto (against the unit and against each other).  Then `--dump-coh` (0.6; 0 = off,
@@ -967,7 +969,9 @@ over-split, a component whose spikes spread too far about their median waveform 
 (`fiber_tight`; the interquartile range as a variance over the channel's noise variance, averaged over the samples about
 the peak; 1 = the noise alone).  Components under 50 spikes are not cut, no piece is under 20.  Amplitude counts as
 spread here: a bursting cell starts as several clusters, and the joins decide what belongs together -- a joined cluster
-can be wider than the limit.  g6 0312 -e, top band of three chunks: spikes in a component of another ns2 unit 5.1 % ->
+can be wider than the limit.  `--band-grow` (0.193.0) lets the limit rise with the component's size on each channel, by the square of this
+share of its median's root mean square: at one limit a large cell is cut into levels that a small one of the same relative
+variation is not.  g6 0312 -e, top band of three chunks: spikes in a component of another ns2 unit 5.1 % ->
 3.6 % at 2.5; a mixture of 160 components 3.9 %, at nine times the time.
 
 **Units that hold two cells (`--levels 0.1`, 0.181.0; on in the `cluster-morpho` profile).**  Last in each chunk, a unit
@@ -1116,12 +1120,14 @@ Positional: `base`, `elec`
 | `--k-min` | `8` | fewest components per band (FK_CLUSTER_K_MIN; default 8) |
 | `--k-max` | `60` | most components per band (FK_CLUSTER_K_MAX; default 60) |
 | `--band-width` | `0.0` | cut every component of the over-split until its spikes' band about the median -- the robust variance over the noise's -- is within this on every channel (fiber_tight; 1 = the noise alone, 0 = off) (FK_CLUSTER_BAND_WIDTH; default 0) |
+| `--band-grow` | `0.0` | --band-width: how much the limit rises with a component's size: by the square of this share of its median's root mean square on each channel (a cell's spikes differ in size by a share of their size; 0 = one limit for every size) (FK_CLUSTER_BAND_GROW; default 0) |
 | `--baseline` | `3` | --band-width: samples at a window's start whose mean is subtracted before the band is measured (0 = none: for windows cut from the filtered signal, where that mean is noise put on every sample; the band of the noise alone is then about half as wide) (FK_CLUSTER_BASELINE; default 3) |
 | `--gmm-fit-cap` | `20000` | most spikes a band's mixture is fitted on (FK_CLUSTER_GMM_FIT_CAP; default 20000) |
 | `--x-open` | `0.97` | windowed cosine to join components and to attach to an open label (FK_CLUSTER_X_OPEN; default 0.97) |
 | `--amp-ratio` | `1.3` | largest template-norm ratio of an open join (FK_CLUSTER_AMP_RATIO; default 1.3) |
 | `--amp-span` | `0.0` | largest over smallest peak-to-peak among the components of one unit, however it was put together: joins, attachments, locked merges (0 = no limit) (FK_CLUSTER_AMP_SPAN; default 0) |
 | `--join-band` | `0.0` | farthest two groups of components may lie apart to be one unit, in widths of their spikes' band about the median, on the worst channel at the real size (fiber_bands): joins, attachments, locked merges (0 = no limit) (FK_CLUSTER_JOIN_BAND; default 0) |
+| `--join-grow` | `0.0` | --join-band: the band those widths are counted in grows with the amplitude, by this share of it (fiber_bands; 0 = in noise alone) (FK_CLUSTER_JOIN_GROW; default 0) |
 | `--isi-merge` | `0.001` | refractory violations a join may add (FK_CLUSTER_ISI_MERGE; default 0.001) |
 | `--x-locked` | `0.98,0.98,0.97` | windowed cosine to attach to a locked unit, per band; the last value for later bands (FK_CLUSTER_X_LOCKED; default 0.98,0.98,0.97) |
 | `--lock-n` | `50` | lock: fewest spikes (of those it takes) (FK_CLUSTER_LOCK_N; default 50) |
@@ -2270,6 +2276,11 @@ collision in the `.eap` holds, `--min-piece` or more.
 to compare count with the child they follow (0.192.4).  At most 5 % of 20 or more: they fire in each other's bursts and keep one refractory period, and
 the distance counts 0.6 times, because a burst's later spikes are smaller and out of the band.
 
+**The size** (`--grow`, 0.193.0): the band those distances are counted in grows with the amplitude, by this share of it, for `--agree`, `--place`,
+`--join` and the review: a cell's spikes differ in size by a share of their size.  Judged on g6 0312 `-e` by the close pairs alone, no sort
+as a guide: of pairs of pyramidal pieces under a limit of 1.8 without it and under 1.62 with 0.15 (24,115 either way), the 990 that only the
+second lets through have 2 ± 2 % of the close pairs of two separate cells, the 990 that only the first does 53 ± 15 %.
+
 **The drift** (`--drift`, the tag of the sort `fiber-morpho-drift` measured it on).  Without a table the stage goes by time alone and joins nothing across
 a silence.
 
@@ -2285,6 +2296,7 @@ refractory period of their own (six others hold two cells by that measure).
 |---|---|---|---|---|---|
 | `fiber-place-collided` | 150 | 100 | 0.20 | 2.08 | 0.817 |
 | `fiber-cells` | 76 | 58 | 0.23 | 1.50 | 0.866 |
+| ... with `--grow 0.15 --agree 1.6 --join 1.8 --place 1.2` | 69 | 53 | 0.22 | 1.50 | 0.866 |
 | `fiber-cells` 0.192.0-0.192.3 | 59 | 48 | 0.45 | 1.58 | 0.831 |
 
 What is still mixed was mixed in the input: clusters of small spikes.  One session.
@@ -2305,6 +2317,7 @@ Positional: `base`, `elec`
 | `--place` | `1.3` | another child goes to a cell it lies within this many bands of ... [FK_CELLS_PLACE; default 1.3] |
 | `--place-ratio` | `0.75` | ... and at most this share of the distance to the next cell [FK_CELLS_PLACE_RATIO; default 0.75] |
 | `--join` | `2.0` | cells of any cluster are joined up to this many bands apart [FK_CELLS_JOIN; default 2.0] |
+| `--grow` | `0.0` | the band that --agree, --place and --join are counted in grows with the amplitude, by this share of it (fiber_bands; 0 = in noise alone) [FK_CELLS_GROW; default 0.0] |
 | `--review` | `1` | 1 = every child is asked again among the finished cells; 0 = not [FK_CELLS_REVIEW; default 1] |
 | `--min-cell` | `100` | smallest cell, spikes; smaller ones go to the nearest cell [FK_CELLS_MIN_CELL; default 100] |
 | `--gather` | `1` | 1 = small clusters near no cell become one cluster; 0 = they stay clusters [FK_CELLS_GATHER; default 1] |
@@ -2336,7 +2349,7 @@ no clean spike moves.  A cluster that is two units firing together is left to `f
 
 **The children** (`--children`): a unit's noisy spikes are one child per time stretch (`--stretch-min`) and kind -- alone, with a second
 spike, unclear (no cell sure enough), misfit (left over above `--misfit` times the 99 % quantile of the cell's clean spikes) --, and the clean
-children of a unit and stretch within `--join-children` bands of each other, at the real size, are joined.  Burst spikes are out of that band
+children of a unit and stretch within `--join-children` bands of each other, at the real size (`--join-grow` as `fiber-cells --grow`), are joined.  Burst spikes are out of that band
 and stay a child of their own, and so does a cell that drifted.
 
 Writes the stage `<out>` (default `<clu-stage>_sifted`): `.clu/.clc/.clp`, its `.eap` made anew (a sifted spike names its unit and the second
@@ -2383,6 +2396,7 @@ Positional: `base`, `elec`
 | `--misfit` | `1.5` | left over above this x the clean spikes' 99 %% quantile: fits no cell |
 | `--children` | `1` | 1 = tidy the children, 0 = the moved spikes as new children, the others as they were [FK_SIFT_CHILDREN; default 1] |
 | `--join-children` | `1.0` | clean children of a unit and stretch within this many bands are joined (0 = none) [FK_SIFT_JOIN_CHILDREN; default 1.0] |
+| `--join-grow` | `0.0` | --join-children: the band grows with the amplitude, by this share of it (fiber_bands; 0 = in noise alone) [FK_SIFT_JOIN_GROW; default 0.0] |
 | `--stretch-min` | `90.0` | time stretch of a child, min [FK_SIFT_STRETCH_MIN; default 90.0] |
 | `--spkc` | `1` | 1 = write the stage's .spkc (fiber-spkc) [FK_SIFT_SPKC; default 1] |
 | `--seed` | `0` |  |
@@ -2704,7 +2718,7 @@ record of several chunks (`--chunks join`, the default since 0.165.0) the votes 
    `--spread-raw` asks the same in the raw windows, and `--spread-aligned 1` realigns every spike first (0.181.0); in both
    passes a merge must keep every limit.  `--join-band` (0.189.0) limits how far apart the two sides' medians lie, in widths of
    their spikes' band on the worst channel of the raw windows, at the real size (`fiber_bands`): a small cell beside a large one
-   hardly widens the two together, but lies out of the large one's band.
+   hardly widens the two together, but lies out of the large one's band.  `--join-grow` as in `fiber-cluster`.
    A cell's burst spikes are smaller and leave its band too.  `--bursts` then gives a piece to the larger piece it follows: at
    least that share of it 3-30 ms after one of its spikes, less what chance gives, twice as many after as before, hardly any
    inside the refractory period, and in its band with the size free (step `burst` of the report).
@@ -2799,6 +2813,7 @@ Positional: `base`, `elec`
 | `--spread-raw` | `0.0` | chunks: the same limit as --spread in the raw (standard) windows; a merge must pass both (0 = off) [FK_OVERLAP_SPREAD_RAW; default 0.0] |
 | `--spread-aligned` | `0` | --spread, --spread-raw: 1 = every spike realigned to its own side's median first (sub-sample) [FK_OVERLAP_SPREAD_ALIGNED; default 0] |
 | `--baseline` | `3` | --spread-aligned: samples at a window's start whose mean is subtracted before the spikes are realigned (0 = none: for windows cut from the filtered signal) [FK_OVERLAP_BASELINE; default 3] |
+| `--join-grow` | `0.0` | --join-band: the band grows with the amplitude, by this share of it (fiber_bands; 0 = in noise alone) [FK_OVERLAP_JOIN_GROW; default 0.0] |
 | `--join-band` | `0.0` | chunks: farthest two pieces may lie apart, in widths of their spikes' band about the median, on the worst channel of the raw windows at the real size, within the chunk or at the border of two (0 = no limit) [FK_OVERLAP_JOIN_BAND; default 0.0] |
 | `--bursts` | `0.0` | chunks: with --join-band, a smaller piece goes to the piece it follows as burst spikes do: at least this share of it 3-30 ms after a spike of the other, less what chance gives (0 = off) [FK_OVERLAP_BURSTS; default 0.0] |
 | `--spread-before` | `6` | --spread: samples compared before the peak [FK_OVERLAP_SPREAD_BEFORE; default 6] |

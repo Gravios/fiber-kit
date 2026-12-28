@@ -7,6 +7,9 @@ energy levels, a burst's whole range.  Every component wider than the limit on A
 three largest components of its spikes less their median, and the pieces again, until all are tight or too small (MIN_N, MIN_PART).
 What belongs together is the joins' to decide.
 
+With grow > 0 the limit rises with the component's size on each channel, by (grow x its median's root mean square)^2: a cell's spikes differ
+in size by a share of their size, and a limit in noise alone cuts a large cell into levels and leaves a small one whole.
+
 g6 0312 -e, the top band of three 30-minute chunks: spikes in a component of another ns2 unit 5.1 % with 60 mixture
 components, 3.6 % after cutting at 2.5 (143 components, 8 s a chunk); a mixture of 160: 3.9 % (70 s).
 """
@@ -45,15 +48,20 @@ def cut(Y, m, noise, seed=0):
     return GaussianMixture(2, random_state=seed, n_init=2, reg_covar=1e-3).fit(F).predict(F) == 1
 
 
-def tighten(W, comps, peak, limit, noise, *, min_n=MIN_N, min_part=MIN_PART, seed=0, baseline=None):
-    """The components (rows arrays) with every one wider than `limit` on any channel cut until it is not; a component
+def allowed(m, noise, limit, grow=0.0):
+    """(nchan,): the widest band a component with the median m may have, in noise variances."""
+    return limit + float(grow) ** 2 * (m * m).mean(0) / noise
+
+
+def tighten(W, comps, peak, limit, noise, *, min_n=MIN_N, min_part=MIN_PART, seed=0, baseline=None, grow=0.0):
+    """The components (rows arrays) with every one wider than `limit` (allowed()) on any channel cut until it is not; a component
     under min_n spikes, or whose cut leaves under min_part, stays.  Rows stay sorted."""
     out, todo = [], list(comps)[::-1]
     while todo:
         r = todo.pop()
         if len(r) >= min_n:
             Y, m = about_median(W, r, peak, baseline=baseline)
-            if band_width(Y, noise).max() > limit:
+            if (band_width(Y, noise) > allowed(m, noise, limit, grow)).any():
                 s = cut(Y, m, noise, seed)
                 if min(s.sum(), (~s).sum()) >= min_part:
                     todo += [r[s], r[~s]]

@@ -105,6 +105,7 @@ _KNOBS = {
     "FK_OVERLAP_AMP_SPAN": ("amp_span", float), "FK_OVERLAP_SPREAD": ("spread", float),
     "FK_OVERLAP_SPREAD_RAW": ("spread_raw", float), "FK_OVERLAP_SPREAD_ALIGNED": ("spread_aligned", int),
     "FK_OVERLAP_BASELINE": ("baseline", int), "FK_OVERLAP_JOIN_BAND": ("join_band", float),
+    "FK_OVERLAP_JOIN_GROW": ("join_grow", float),
     "FK_OVERLAP_BURSTS": ("bursts", float),
     "FK_OVERLAP_SPREAD_BEFORE": ("spread_before", int), "FK_OVERLAP_SPREAD_AFTER": ("spread_after", int),
     "FK_OVERLAP_CHUNKS": ("chunks", str), "FK_OVERLAP_WAVE": ("wave", str),
@@ -298,7 +299,7 @@ def _median(W, rows, seed, cap):
 
 def join_chunk(ids, rows, tmpl, W, res, dur, refrac, *, cos=0.97, wx=(14, 10, 6), thr=0.3, min_exp=5.0,
                amp_span=0.0, spread=0.0, spread_win=(fsp.BEFORE, fsp.AFTER), spread_raw=0.0, raw=None,
-               spread_aligned=False, seed=0, cap=800, chunk=0, baseline=None, join_band=0.0):
+               spread_aligned=False, seed=0, cap=800, chunk=0, baseline=None, join_band=0.0, join_grow=0.0):
     """The clusters of ONE chunk that are one cell: the most alike pair first, at a windowed cosine of at least
     `cos`, unless the sizes of the joined cluster's members would differ by more than the factor `amp_span` (0 = any), their
     spikes together are wider than `spread` times either side's own (fiber_spread; 0 = any) -- or than `spread_raw` times in
@@ -307,7 +308,7 @@ def join_chunk(ids, rows, tmpl, W, res, dur, refrac, *, cos=0.97, wx=(14, 10, 6)
     the mean over the clusters of each side; 0 = any); the joined cluster's median is taken again before it is
     compared again.  Returns ([{chunk, members, rows, T}], report rows)."""
     G = {i: dict(chunk=chunk, members=[c], rows=rows[c], T=tmpl[c], span=fl.size_of(tmpl[c]),
-                 shapes=[fbn.shape_of(raw, rows[c], wx[0], seed=seed)] if join_band > 0 else []) for i, c in enumerate(ids)}
+                 shapes=[fbn.shape_of(raw, rows[c], wx[0], seed=seed, grow=join_grow)] if join_band > 0 else []) for i, c in enumerate(ids)}
     ver = dict.fromkeys(G, 0)
     heap, out = [], []
 
@@ -399,7 +400,7 @@ def _mutual(M):
 def link_chunks(pieces, spans, res, refrac, *, cos=0.85, min_shared=20, sure=0.1, cos_alone=0.97, gap_cos=0.97,
                 wx=(14, 10, 6), thr=0.3, min_exp=5.0, amp_span=0.0, W=None, spread=0.0,
                 spread_win=(fsp.BEFORE, fsp.AFTER), spread_raw=0.0, raw=None, spread_aligned=False,
-                baseline=None, join_band=0.0):
+                baseline=None, join_band=0.0, join_grow=0.0):
     """Link the pieces of neighbouring chunks (join_chunk's, every chunk's in one list), each to at most ONE before and
     one after it, so a chain never holds two pieces of a chunk:
       shared  mutual best by the spikes both hold (>= min_shared, cosine >= cos).  The refractory gate, on the
@@ -451,7 +452,7 @@ def link_chunks(pieces, spans, res, refrac, *, cos=0.85, min_shared=20, sure=0.1
             if len(s) < fbn.MIN_N:
                 r = r[np.argsort(res[r], kind="stable")]
                 s = np.sort(r[-fbn.CAP:] if last else r[:fbn.CAP])
-            near[i, last] = fbn.shape_of(raw, s, wx[0])
+            near[i, last] = fbn.shape_of(raw, s, wx[0], grow=join_grow)
         return near[i, last]
 
     def apart(i, j, lo, hi):
@@ -535,7 +536,7 @@ def link_chunks(pieces, spans, res, refrac, *, cos=0.85, min_shared=20, sure=0.1
 def merge_chunks(clu, W, res, sr, peak, spans, groups, above, kinds, *, join_cos=0.97, link_cos=0.85, link_shared=20,
                  link_sure=0.1, alone_cos=0.97, gap_cos=0.97, window_ms=0.3, shift=6, refrac_ms=2.0, refrac_thr=0.3,
                  refrac_min_exp=5.0, amp_span=0.0, spread=0.0, spread_win=(fsp.BEFORE, fsp.AFTER), spread_raw=0.0, raw=None,
-                 spread_aligned=False, seed=0, cap=800, baseline=None, join_band=0.0, bursts=0.0):
+                 spread_aligned=False, seed=0, cap=800, baseline=None, join_band=0.0, join_grow=0.0, bursts=0.0):
     """The chunks of a sort joined: join_chunk in every chunk, with `bursts` above 0 join_bursts at that share, then link_chunks
     (module docstring).  W: the windows the medians are taken on; raw: the raw ones, for spread_raw and join_band.  Returns (groups [sorted member lists, every cluster], report rows)."""
     clu = np.asarray(clu, np.int64)
@@ -551,7 +552,7 @@ def merge_chunks(clu, W, res, sr, peak, spans, groups, above, kinds, *, join_cos
             p, r = join_chunk(ids, rows, tmpl, W, res, float(spans[k][1] - spans[k][0]), refrac, cos=join_cos, wx=wx,
                               thr=refrac_thr, min_exp=refrac_min_exp, amp_span=amp_span, spread=spread, spread_win=spread_win,
                               spread_raw=spread_raw, raw=raw, spread_aligned=spread_aligned, seed=seed, cap=cap,
-                              chunk=k, baseline=baseline, join_band=join_band)
+                              chunk=k, baseline=baseline, join_band=join_band, join_grow=join_grow)
             rep += r
             if bursts > 0:
                 p, r = join_bursts(p, res, sr, share=bursts, band=join_band, refrac_ms=refrac_ms, chunk=k)
@@ -560,7 +561,7 @@ def merge_chunks(clu, W, res, sr, peak, spans, groups, above, kinds, *, join_cos
     chains, r = link_chunks(pieces, spans, res, refrac, cos=link_cos, min_shared=link_shared, sure=link_sure,
                             cos_alone=alone_cos, gap_cos=gap_cos, wx=wx, thr=refrac_thr, min_exp=refrac_min_exp,
                             amp_span=amp_span, W=W, spread=spread, spread_win=spread_win, spread_raw=spread_raw, raw=raw,
-                            spread_aligned=spread_aligned, baseline=baseline, join_band=join_band)
+                            spread_aligned=spread_aligned, baseline=baseline, join_band=join_band, join_grow=join_grow)
     out = [sorted(c for i in ch for c in pieces[i]["members"]) for ch in chains]
     out += [[int(c)] for c in np.unique(clu[_skip_labels(clu)])]
     return sorted(out), rep + r
@@ -642,6 +643,8 @@ def build_parser(gcfg=None):
     ap.add_argument("--baseline", type=int, default=3,
                     help="--spread-aligned: samples at a window's start whose mean is subtracted before the spikes are "
                          "realigned (0 = none: for windows cut from the filtered signal)")
+    ap.add_argument("--join-grow", type=float, default=0.0, dest="join_grow",
+                    help="--join-band: the band grows with the amplitude, by this share of it (fiber_bands; 0 = in noise alone)")
     ap.add_argument("--join-band", type=float, default=0.0, dest="join_band",
                     help="chunks: farthest two pieces may lie apart, in widths of their spikes' band about the median, on the worst "
                          "channel of the raw windows at the real size, within the chunk or at the border of two (0 = no limit)")
@@ -692,6 +695,7 @@ def main(argv=None):
                            (a.link_shared >= 1 and a.link_sure >= 0, "--link-shared >= 1, --link-sure >= 0"),
                            (a.spread >= 0 and a.spread_raw >= 0 and a.amp_span >= 0, "--spread, --spread-raw and --amp-span >= 0"),
                            (a.join_band >= 0 and 0 <= a.bursts <= 1, "--join-band >= 0, --bursts from 0 to 1"),
+                           (a.join_grow >= 0, "--join-grow 0 or more"),
                            (a.bursts == 0 or a.join_band > 0, "--bursts needs --join-band"),
                            (a.spread_before >= 1 and a.spread_after >= 1, "--spread-before and --spread-after >= 1"))
            if not ok]
@@ -752,7 +756,7 @@ def main(argv=None):
                                  refrac_ms=a.refrac_ms, refrac_thr=a.refrac_thr, refrac_min_exp=a.refrac_min_exp,
                                  amp_span=a.amp_span, spread=a.spread, spread_win=(a.spread_before, a.spread_after),
                                  spread_raw=a.spread_raw, raw=W, spread_aligned=bool(a.spread_aligned),
-                                 seed=a.seed, baseline=a.baseline, join_band=a.join_band, bursts=a.bursts)
+                                 seed=a.seed, baseline=a.baseline, join_band=a.join_band, join_grow=a.join_grow, bursts=a.bursts)
         done = {s: sum(r["step"] == s and r["result"] in ("joined", "linked") for r in rows)
                 for s in ("chunk", "burst", "shared", "alone", "gap")}
         log(f"[overlap] {os.path.basename(cp)}: {len(clu):,} spikes in {len(spans)} time chunks (.{meta.get('stage', '?')}), "

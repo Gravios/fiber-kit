@@ -67,6 +67,23 @@ def the_distance(rng):
     check("the limit: 0 asks nothing", fb.out_of_band(1.2, S["a"], S["small"]) and not fb.out_of_band(0, S["a"], S["small"]))
 
 
+def the_growth(rng):
+    print("the band grows with the amplitude")
+    # one cell's bursts, a fifth smaller, on a small and on a large cell; and another cell (OTHER) beside the large one
+    W = np.concatenate([spikes(rng, 300, SITES, amp=a) for a in (400, 320, 2400, 1920)] + [spikes(rng, 300, OTHER, amp=2400)])
+    P = [np.arange(300 * i, 300 * (i + 1)) for i in range(5)]
+    S0, S1 = ([fb.shape_of(W, r, PEAK, grow=g) for r in P] for g in (0.0, 0.15))
+    d0, d1 = (lambda i, j: fb.distance([S0[i]], [S0[j]])), (lambda i, j: fb.distance([S1[i]], [S1[j]]))      # noqa: E731
+    print(f"        a fifth smaller: small cell {d0(0, 1):.2f}, large {d0(2, 3):.2f}; with grow {d1(0, 1):.2f}, {d1(2, 3):.2f}; another cell {d1(2, 4):.2f}")
+    check("in noise alone the same share of size lies further apart on a large cell", d0(2, 3) > 1.4 * d0(0, 1))
+    check("with grow 0.15 the large cell's is nearer by a fifth and more, the small one's by less than a tenth",
+          d1(2, 3) < 0.8 * d0(2, 3) and d1(0, 1) > 0.9 * d0(0, 1))
+    check("NEGATIVE CONTROL: another cell still lies further than the cell's own smaller spikes", d1(2, 4) > 1.3 * d1(2, 3))
+    check("NEGATIVE CONTROL: grow 0 is the band as it was", all((x["w2"] == x["s2"]).all() for x in S0))
+    f0, f1 = (fb.distance([S[2]], [S[3]], free=True) for S in (S0, S1))
+    check("with the size free nothing grows", f0 == f1)
+
+
 def trains(rng, dur=1800.0):
     """A cell's spikes, the later spikes of its bursts, and another cell that fires at the same rate."""
     first = np.sort(rng.uniform(1, dur, 1500))
@@ -168,6 +185,7 @@ def the_chunks(rng):
 
 rng = np.random.default_rng(5)
 the_distance(rng)
+the_growth(np.random.default_rng(6))
 the_timing(rng)
 the_sort(rng)
 the_chunks(rng)

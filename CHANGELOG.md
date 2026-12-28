@@ -4,6 +4,29 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.193.0] — limits that grow with the amplitude
+
+A cell's spikes differ in size by a share of their size.  A limit in noise alone cuts a large cell into levels, and finds its pieces further apart than
+those of a small one.
+
+### Added
+- `fiber-cluster --band-grow` (`FK_CLUSTER_BAND_GROW`): the limit of `--band-width` rises with a component's size on each channel.
+- `fiber-cluster --join-grow`, `fiber-overlap-merge --join-grow`, `fiber-cells --grow`, `fiber-sift --join-grow` (`FK_CLUSTER_JOIN_GROW`,
+  `FK_OVERLAP_JOIN_GROW`, `FK_CELLS_GROW`, `FK_SIFT_JOIN_GROW`): the band that a distance at the real size is counted in grows with the amplitude, by this
+  share of it (`fiber_bands.grown`).  With the size free nothing grows.  All are 0 = off.
+
+### Measured
+- No sort as a guide, the timing alone (g6 0312 -e, 1,688 children of pyramidal cells, close pairs over those of independent cells): of as many pairs of
+  children under a limit of 1.8 without and 1.62 with a growth of 0.15, those that only the growth lets through 0.02 +- 0.02, those that only
+  the fixed limit does 0.53 +- 0.15.
+- 50 minutes in two chunks, fiber-cluster and fiber-overlap-merge as `cluster-gates` runs them, `--band-grow 0.08`, both `--join-grow 0.15`, `--join-band 1.1`
+  for 1.2: components of the top band 221 -> 179 and 215 -> 166; pyramidal clusters 70 -> 64; pairs of them that are one cell by their timing 5 -> 2; close
+  pairs inside clusters 0.10 -> 0.07; 2,030 more spikes in the noise cluster (1.1 % of those sorted).  0.12 was no better than 0.08.
+
+### Tests
+- test_bands.py, test_tight.py, test_cells.py: a large and a small cell that vary by the same share.  NEGATIVE CONTROLS: another cell stays further away than
+  a cell's own smaller spikes and is still cut out; 0 is the band as it was.
+
 ## [0.192.4] — fiber-cells: the spikes that follow a child count in the refusal
 
 ### Fixed

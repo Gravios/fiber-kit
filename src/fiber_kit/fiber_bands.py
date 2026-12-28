@@ -15,6 +15,12 @@ distance() compares the medians instead, at their real size:
     group is not reduced to one median: that one moves with every join, and a chain of small steps would pass.
 Ask it WITHIN MINUTES: a cell that drifts leaves its own band in time.
 
+GROW: a cell's spikes differ in size by a share of their size, so on a large channel two sets of one cell lie further apart, in noise,
+than on a small one.  With grow > 0 the band that a distance at the real size is counted in is sqrt(band^2 + (grow x the median's
+root mean square)^2); with the size free nothing grows.  g6 0312 -e, pieces of pyramidal cells, as many pairs under the limit either way (1.8
+at grow 0, 1.62 at 0.15), judged by the pairs of spikes 0.8-2.5 ms apart over those of two separate cells: the 990 pairs that only 0.15 lets
+through 0.02 +- 0.02, the 990 that only 0 does 0.53 +- 0.15.
+
 split_of() asks the same INSIDE one set: cut in two along what its spikes differ in most, how far apart in bands do the
 halves lie?  Any set can be cut; split_limit() is what 95 of 100 sets of one cell stay under.  A width does not tell: a tenth
 of a look-alike cell's spikes leaves the band as it was (g6 0312 -e, blends of children 1.5-2.2 bands apart, 10 %: the
@@ -52,8 +58,14 @@ def _aligned(W, rows, peak, before, after, cap, seed):
     return realign(shifted(np.asarray(W[rows], np.float64), own, a + half, half, baseline=0), amp=(0.5, 1.7))[0]
 
 
-def shape_of(W, rows, peak, *, before=BEFORE, after=AFTER, cap=CAP, min_n=MIN_N, seed=0):
-    """The median and band of spikes `rows` of the windows W (n, samples, channels), or None under min_n of them."""
+def grown(s2, m, grow):
+    """The band's square on each channel with what a size that varies by `grow` of itself adds; m (samples, channels)."""
+    return s2 + float(grow) ** 2 * (m * m).mean(0)
+
+
+def shape_of(W, rows, peak, *, before=BEFORE, after=AFTER, cap=CAP, min_n=MIN_N, seed=0, grow=0.0):
+    """The median and band of spikes `rows` of the windows W (n, samples, channels), or None under min_n of them.  s2 the band's
+    square per channel, w2 the same with grow (module docstring)."""
     try:
         from .fiber_autosort import shift_matrix
     except ImportError:                                  # pragma: no cover
@@ -68,7 +80,8 @@ def shape_of(W, rows, peak, *, before=BEFORE, after=AFTER, cap=CAP, min_n=MIN_N,
     s2 = np.maximum((((q[1] - q[0]) / 1.349) ** 2).mean(0), 1e-9)
     K = shift_matrix(len(m), np.arange(-SHIFT, SHIFT + 1e-9, FINE), SHIFT, len(m) - SHIFT)
     sh = np.einsum("kij,jc->kic", K, m)
-    return dict(m=m[SHIFT:-SHIFT], sh=sh, e=(sh * sh).sum((1, 2)), s2=s2, n=min(n, cap))
+    m = m[SHIFT:-SHIFT]
+    return dict(m=m, sh=sh, e=(sh * sh).sum((1, 2)), s2=s2, w2=grown(s2, m, grow), n=min(n, cap))
 
 
 def split_of(W, rows, peak, *, cap=400, parts=4, few=6, share=0.05, seed=0):
@@ -127,7 +140,9 @@ def _pairs(a, B, free):
     D = ((a["m"] - f * sh[at, k]) ** 2).mean(1)                                            # (b, C)
     s2 = np.stack([b["s2"] for b in B])
     n = np.array([b["n"] for b in B], float)[:, None]
-    D = np.maximum(D - 1.57 * (a["s2"] / a["n"] + s2 / n), 0) / ((a["s2"] + s2) / 2)       # 1.57: the variance of a median
+    key = "s2" if free else "w2"
+    wide = (a.get(key, a["s2"]) + np.stack([b.get(key, b["s2"]) for b in B])) / 2
+    D = np.maximum(D - 1.57 * (a["s2"] / a["n"] + s2 / n), 0) / wide                       # 1.57: the variance of a median
     return np.minimum(np.sqrt(D.max(1)), FAR)
 
 

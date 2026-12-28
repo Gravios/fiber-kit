@@ -55,6 +55,17 @@ def main():
     p = rng.permutation(b)
     check("NEGATIVE CONTROL: a cut at random leaves the band wide", worst(np.sort(p[:300])).max() > 0.8 * worst(b).max())
 
+    print("a limit that grows with the size")
+    big, small = (spikes(rng, rng.normal(a, 0.1 * a, 400), P) for a in (2400, 300))     # both vary by 10 % of their size
+    V = np.concatenate([big, small, spikes(rng, rng.normal(2400, 240, 100), Q)])
+    lv, sm, mixed = np.arange(400), np.arange(400, 800), np.r_[np.arange(300), np.arange(800, 900)]
+    n0, n1 = (len(ft.tighten(V, [lv], 14, 1.6, nz, grow=g)) for g in (0.0, 0.12))
+    check(f"a large cell that varies by a tenth of its size: {n0} levels at one limit, {n1} with --band-grow 0.12", n0 > 2 and n1 == 1)
+    check("a small one is whole either way", all(len(ft.tighten(V, [sm], 14, 1.6, nz, grow=g)) == 1 for g in (0.0, 0.12)))
+    got = ft.tighten(V, [mixed], 14, 1.6, nz, grow=0.12)
+    kept = sum(min((r < 800).sum(), (r >= 800).sum()) for r in got)
+    check(f"NEGATIVE CONTROL: another cell in it is still cut out ({kept} of 400 with the other)", len(got) > 1 and kept <= 20)
+
     print("in fiber-cluster")
     F = np.stack([W[:, 14 - 2:14 + 3, ch].mean(1) for ch in range(8)], 1)
     res = np.sort(rng.integers(0, 32552 * 600, len(W)))

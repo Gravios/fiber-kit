@@ -59,7 +59,7 @@ _KNOBS = {
     "FK_SIFT_NEAR_BAND": ("near_band", float), "FK_SIFT_MIN_SCORE": ("min_score", float), "FK_SIFT_HISTORY": ("history", int),
     "FK_SIFT_MIN_CHILD": ("min_child", int), "FK_SIFT_CHILD_BAND": ("child_band", float),
     "FK_SIFT_CHILD_WIDTH": ("child_width", float), "FK_SIFT_CHILD_SPLIT": ("child_split", float), "FK_SIFT_CHILDREN": ("children", int),
-    "FK_SIFT_JOIN_CHILDREN": ("join_children", float), "FK_SIFT_STRETCH_MIN": ("stretch_min", float),
+    "FK_SIFT_JOIN_CHILDREN": ("join_children", float), "FK_SIFT_JOIN_GROW": ("join_grow", float), "FK_SIFT_STRETCH_MIN": ("stretch_min", float),
     "FK_SIFT_SPKC": ("spkc", int),
 }
 KINDS = ("alone", "second", "unclear", "misfit")
@@ -379,7 +379,7 @@ def _weights(learn, times, train, history_on, seed):
 
 
 # ── the children ─────────────────────────────────────────────────────────────────────────────────────
-def tidy(times, clu, new, clc, spk, peak, r, *, stretch_min=90.0, join=1.0):
+def tidy(times, clu, new, clc, spk, peak, r, *, stretch_min=90.0, join=1.0, grow=0.0):
     """(clc, clp) of the stage: the sifted spikes as children by unit, kind and stretch; the clean children of a unit in one
     stretch joined while their medians lie within `join` bands (0 = as they are).  A joined child keeps the id of its largest."""
     clc = np.asarray(clc, np.int64).copy()
@@ -406,7 +406,7 @@ def tidy(times, clu, new, clc, spk, peak, r, *, stretch_min=90.0, join=1.0):
                 m = [i for i in np.flatnonzero(at == s) if cnt[i] >= fbn.MIN_N]
                 if len(m) < 2:
                     continue
-                for grp in _group([fbn.shape_of(spk, np.sort(kids[i]), peak) for i in m], join):
+                for grp in _group([fbn.shape_of(spk, np.sort(kids[i]), peak, grow=grow) for i in m], join):
                     if len(grp) > 1:
                         big = max((m[i] for i in grp), key=lambda i: cnt[i])
                         for i in grp:
@@ -517,6 +517,8 @@ def build_parser(gcfg=None):
     ap.add_argument("--children", type=int, default=1, help="1 = tidy the children, 0 = the moved spikes as new children, the others as they were")
     ap.add_argument("--join-children", type=float, default=1.0, dest="join_children",
                     help="clean children of a unit and stretch within this many bands are joined (0 = none)")
+    ap.add_argument("--join-grow", type=float, default=0.0, dest="join_grow",
+                    help="--join-children: the band grows with the amplitude, by this share of it (fiber_bands; 0 = in noise alone)")
     ap.add_argument("--stretch-min", type=float, default=90.0, dest="stretch_min", help="time stretch of a child, min")
     ap.add_argument("--spkc", type=int, default=1, help="1 = write the stage's .spkc (fiber-spkc)")
     ap.add_argument("--seed", type=int, default=0)
@@ -546,8 +548,8 @@ def main(argv=None):
                            (a.rivals >= 0 and a.near_band > 0 and a.k >= 1, "--rivals 0 or more, --near-band above 0, --k >= 1"),
                            (a.lag >= 0 and a.min_score > 0 and 0 < a.b_min < a.b_max,
                             "--lag 0 or more, --min-score above 0, --b-min above 0 and below --b-max"),
-                           (0.5 < a.sure < 1 and a.misfit > 0 and a.join_children >= 0,
-                            "--sure between 0.5 and 1, --misfit above 0, --join-children 0 or more"),
+                           (0.5 < a.sure < 1 and a.misfit > 0 and a.join_children >= 0 and a.join_grow >= 0,
+                            "--sure between 0.5 and 1, --misfit above 0, --join-children and --join-grow 0 or more"),
                            (all(v in (0, 1) for v in (a.history, a.children, a.spkc)), "--history, --children and --spkc 0 or 1")) if not ok]
     if bad:
         raise SystemExit(f"{PROG}: " + "; ".join(bad))
@@ -587,7 +589,7 @@ def main(argv=None):
     new[r["rows"]] = r["unit"]
     before, joined = len(np.unique(clc[clu > 1])), 0
     if a.children:
-        clc, clp, joined = tidy(times, clu, new, clc, spk, peak, r, stretch_min=a.stretch_min, join=a.join_children)
+        clc, clp, joined = tidy(times, clu, new, clc, spk, peak, r, stretch_min=a.stretch_min, join=a.join_children, grow=a.join_grow)
     else:
         clc, clp = fco.moved_children(clu, new, clc, clp)
     path = nio.write_clu(a.base, a.elec, new, variant=m, tag=out)

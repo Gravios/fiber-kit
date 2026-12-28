@@ -62,7 +62,7 @@ PROG = "fiber-cells"
 _KNOBS = {
     "FK_CELLS_DRIFT": ("drift", str), "FK_CELLS_DRIFT_MISSING": ("drift_missing", str), "FK_CELLS_WINDOW_MIN": ("window_min", float),
     "FK_CELLS_MIN_PIECE": ("min_piece", int), "FK_CELLS_CORE_SPLIT": ("core_split", float), "FK_CELLS_AGREE": ("agree", float),
-    "FK_CELLS_PLACE": ("place", float), "FK_CELLS_PLACE_RATIO": ("place_ratio", float), "FK_CELLS_JOIN": ("join", float),
+    "FK_CELLS_PLACE": ("place", float), "FK_CELLS_PLACE_RATIO": ("place_ratio", float), "FK_CELLS_JOIN": ("join", float), "FK_CELLS_GROW": ("grow", float),
     "FK_CELLS_REVIEW": ("review", int), "FK_CELLS_MIN_CELL": ("min_cell", int), "FK_CELLS_GATHER": ("gather", int),
     "FK_CELLS_DRIFT_UM": ("drift_um", float), "FK_CELLS_SPKC": ("spkc", int), "FK_CELLS_JOBS": ("jobs", int),
 }
@@ -91,9 +91,10 @@ class Scaled:
 
 class Pieces:
     """The children's shapes by stretch: child (index), stretch, t (min), s (drift, um), n (clean spikes), the split relative
-    to its limit, and as arrays the medians M (p, L, C), at every shift H (p, K, L, C), the bands' squares V (p, C)."""
+    to its limit, and as arrays the medians M (p, L, C), at every shift H (p, K, L, C), the bands' squares V (p, C) and,
+    with `grow`, the widths' Vw (fiber_bands)."""
 
-    def __init__(self, W, rows, kid, minutes, shift, peak, *, window=20.0, min_n=25, jobs=1, split=True):
+    def __init__(self, W, rows, kid, minutes, shift, peak, *, window=20.0, min_n=25, jobs=1, split=True, grow=0.0):
         """rows: the clean spikes; kid (len(rows),) their child's index."""
         o = np.lexsort((minutes[rows], kid))
         rows, kid = rows[o], kid[o]
@@ -103,7 +104,7 @@ class Pieces:
 
         def one(x):
             r = np.sort(rows[x[0]:x[1]])
-            return fbn.shape_of(W, r, peak, min_n=min_n), (fbn.split_of(W, r, peak) / fbn.split_limit(len(r)) if split else 0.0)
+            return fbn.shape_of(W, r, peak, min_n=min_n, grow=grow), (fbn.split_of(W, r, peak) / fbn.split_limit(len(r)) if split else 0.0)
         with cores.one_blas_thread(), ThreadPoolExecutor(max(1, jobs)) as ex:
             got = list(ex.map(one, ab))
         self.child = np.array([kid[a] for a, _ in ab], np.int64)
@@ -116,6 +117,7 @@ class Pieces:
             S = [x[0] for x in got]
             self.M, self.H = np.stack([x["m"] for x in S]).astype(np.float32), np.stack([x["sh"] for x in S]).astype(np.float32)
             self.V, self.used = np.stack([x["s2"] for x in S]), np.array([x["n"] for x in S], float)
+            self.Vw = np.stack([x["w2"] for x in S])                                 # ... with what grows with the size
             self.e = (self.H.astype(float) ** 2).sum((2, 3))
             self._shifts()
 
@@ -153,10 +155,10 @@ def links(P, n, *, near=True, um=3.0, least=0.1, jobs=1):
             return None
         a, m = P.H[js, P.at_free[i, js]].reshape(len(js), -1), P.M[i].ravel()     # at the shift that fits best, the size free
         g = np.clip(a @ m / np.maximum((a * a).sum(1), 1e-9), 0.4, 2.5)[:, None]
-        s2 = (P.V[js] + P.V[i]) / 2
+        wide = (P.Vw[js] + P.Vw[i]) / 2, (P.V[js] + P.V[i]) / 2                      # at the real size; the size free
         noise = 1.57 * (P.V[i] / P.used[i] + P.V[js] / P.used[js][:, None])          # of two medians
-        d = [np.minimum(np.sqrt((np.maximum(((m - x) ** 2).reshape((-1,) + P.M.shape[1:]).mean(1) - noise, 0) / s2).max(1)), fbn.FAR)
-             for x in (a, g * a)]
+        d = [np.minimum(np.sqrt((np.maximum(((m - x) ** 2).reshape((-1,) + P.M.shape[1:]).mean(1) - noise, 0) / v).max(1)), fbn.FAR)
+             for x, v in zip((a, g * a), wide)]
         return P.child[js], w * np.sqrt(P.used[i] * P.used[js]), d
     with cores.one_blas_thread(), ThreadPoolExecutor(max(1, jobs)) as ex:
         for i, x in enumerate(ex.map(one, range(len(P)))):
@@ -312,7 +314,7 @@ def fits(P, n, group, cells, *, um=4.0, drift=True, who=None, jobs=1):
         m = add(W1[:, None] * P.H[js, P.at[i, js]].reshape(len(js), -1)).reshape(-1, L, C)
         v = add(W[:, None] * P.V[js])
         d = ((P.M[i] - m) ** 2).mean(1) - 1.57 * (P.V[i] / P.used[i] + add(W1 ** 2 / P.used[js])[:, None] * v)
-        d = np.sqrt((np.maximum(d, 0) / ((P.V[i] + v) / 2)).max(1))
+        d = np.sqrt((np.maximum(d, 0) / ((P.Vw[i] + add(W[:, None] * P.Vw[js])) / 2)).max(1))
         ok = total >= 0.05
         return h[a][ok], d[ok], total[ok]
     with cores.one_blas_thread(), ThreadPoolExecutor(max(1, jobs)) as ex:
@@ -334,7 +336,7 @@ def timing(pairs, group, cells):
 
 
 def cells(samples, clu, clc, spk, peak, *, sr=32552.0, clean=None, shift=None, window_min=20.0, min_piece=25, core_split=1.0,
-          agree=1.8, place=1.3, place_ratio=0.75, join_at=2.0, review=True, min_cell=100, gather=True, drift_um=4.0, seed=0, jobs=1,
+          agree=1.8, place=1.3, place_ratio=0.75, join_at=2.0, grow=0.0, review=True, min_cell=100, gather=True, drift_um=4.0, seed=0, jobs=1,
           skip=(0, 1), log=None):
     """The cells of the children (module docstring).  clean (N,) bool: the spikes in no known collision; shift (N,) um, or None.
     -> dict: clu (N,) the new clusters, and per child (index in `child`) the arrays the table is written from."""
@@ -357,7 +359,7 @@ def cells(samples, clu, clc, spk, peak, *, sr=32552.0, clean=None, shift=None, w
     old[inv] = clu[inside]
     q = np.flatnonzero(inside & clean)
     free = np.bincount(kid[q], minlength=n)
-    P = Pieces(W, q, kid[q], minutes, shift, peak, window=window_min, min_n=min_piece, jobs=jobs)
+    P = Pieces(W, q, kid[q], minutes, shift, peak, window=window_min, min_n=min_piece, jobs=jobs, grow=grow)
     seen = np.zeros(n, bool)
     seen[P.child] = True
     log(f"[cells] {n:,} children, {int(seen.sum()):,} with {min_piece} clean spikes in a stretch of {window_min:g} min "
@@ -428,7 +430,7 @@ def cells(samples, clu, clc, spk, peak, *, sr=32552.0, clean=None, shift=None, w
     for c in np.unique(old[left]):                                      # by old cluster: of a cluster never compared, all of it
         m = left[old[left] == c]
         small = size[m].sum() < min_cell
-        to = _nearest_cell(W, np.flatnonzero(np.isin(kid, m) & clean), P, group, names, minutes, peak, window_min) \
+        to = _nearest_cell(W, np.flatnonzero(np.isin(kid, m) & clean), P, group, names, minutes, peak, window_min, grow=grow) \
             if small and len(names) else None
         if to is None and small and gather:
             gathered[m] = True
@@ -542,9 +544,9 @@ def _follow(old, G, size):
     return np.array([best.get(int(c), -1) for c in old], np.int64)
 
 
-def _nearest_cell(W, rows, P, group, names, minutes, peak, window, most=2.0, few=10):
+def _nearest_cell(W, rows, P, group, names, minutes, peak, window, most=2.0, few=10, grow=0.0):
     """The index in `names` of the cell nearest to the spikes `rows` in the stretches they lie in, or None past `most` bands."""
-    s = fbn.shape_of(W, rows, peak, min_n=few) if len(rows) >= few else None
+    s = fbn.shape_of(W, rows, peak, min_n=few, grow=grow) if len(rows) >= few else None
     if s is None:
         return None
     w, cnt = np.unique((minutes[rows] // window).astype(np.int64), return_counts=True)
@@ -553,7 +555,7 @@ def _nearest_cell(W, rows, P, group, names, minutes, peak, window, most=2.0, few
     for a, c in zip(w, cnt):
         js = np.flatnonzero((P.w == a) & np.isin(home, names))
         if len(js):
-            d = fbn._pairs(s, [dict(sh=P.H[j], e=P.e[j], s2=P.V[j], n=P.used[j]) for j in js], False)
+            d = fbn._pairs(s, [dict(sh=P.H[j], e=P.e[j], s2=P.V[j], w2=P.Vw[j], n=P.used[j]) for j in js], False)
             u = np.searchsorted(names, home[js])
             k = np.sqrt(P.used[js])
             x = np.bincount(u, k * d, len(names)) / np.maximum(np.bincount(u, k, len(names)), 1e-9)
@@ -658,6 +660,8 @@ def build_parser(gcfg=None):
     ap.add_argument("--place", type=float, default=1.3, help="another child goes to a cell it lies within this many bands of ...")
     ap.add_argument("--place-ratio", type=float, default=0.75, help="... and at most this share of the distance to the next cell")
     ap.add_argument("--join", type=float, default=2.0, help="cells of any cluster are joined up to this many bands apart")
+    ap.add_argument("--grow", type=float, default=0.0, help="the band that --agree, --place and --join are counted in grows with the "
+                    "amplitude, by this share of it (fiber_bands; 0 = in noise alone)")
     ap.add_argument("--review", type=int, default=1, help="1 = every child is asked again among the finished cells; 0 = not")
     ap.add_argument("--min-cell", type=int, default=100, help="smallest cell, spikes; smaller ones go to the nearest cell")
     ap.add_argument("--gather", type=int, default=1, help="1 = small clusters near no cell become one cluster; 0 = they stay clusters")
@@ -684,8 +688,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     log = lambda m: print(m, file=sys.stderr, flush=True)       # noqa: E731
     bad = [m for ok, m in ((a.window_min > 0 and a.min_piece >= fbn.MIN_N, f"--window-min above 0, --min-piece >= {fbn.MIN_N}"),
-                           (a.core_split > 0 and a.agree > 0 and a.join > 0 and a.place >= 0 and 0 < a.place_ratio <= 1,
-                            "--core-split, --agree and --join above 0, --place 0 or more, --place-ratio between 0 and 1"),
+                           (a.core_split > 0 and a.agree > 0 and a.join > 0 and a.place >= 0 and 0 < a.place_ratio <= 1 and a.grow >= 0,
+                            "--core-split, --agree and --join above 0, --grow 0 or more, --place 0 or more, --place-ratio between 0 and 1"),
                            (a.min_cell >= 1 and a.drift_um > 0, "--min-cell >= 1, --drift-um above 0"),
                            (a.drift_missing in ("skip", "error"), "--drift-missing skip or error"),
                            (all(v in (0, 1) for v in (a.review, a.gather, a.spkc)), "--review, --gather and --spkc 0 or 1")) if not ok]
@@ -727,7 +731,7 @@ def main(argv=None):
             raise SystemExit(f"{PROG}: no drift table {dp} (fiber-morpho-drift writes it; --drift-missing skip goes by time alone)")
     taken, pairs, single = fco.known_cells(a.base, a.elec, tag, len(clu))
     r = cells(res, clu, clc, spk, peak, sr=sr, clean=~taken, shift=shift, window_min=a.window_min, min_piece=a.min_piece,
-              core_split=a.core_split, agree=a.agree, place=a.place, place_ratio=a.place_ratio, join_at=a.join,
+              core_split=a.core_split, agree=a.agree, place=a.place, place_ratio=a.place_ratio, join_at=a.join, grow=a.grow,
               review=bool(a.review), min_cell=a.min_cell, gather=bool(a.gather), drift_um=a.drift_um, seed=a.seed,
               jobs=cores.workers(a.jobs), log=log)
     new = r["clu"]

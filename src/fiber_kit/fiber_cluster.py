@@ -181,6 +181,9 @@ OPTIONS = (
     ("band_width", float, 0.0, "cut every component of the over-split until its spikes' band about the median -- the robust "
                                "variance over the noise's -- is within this on every channel (fiber_tight; 1 = the noise "
                                "alone, 0 = off)"),
+    ("band_grow", float, 0.0, "--band-width: how much the limit rises with a component's size: by the square of this share of its "
+                              "median's root mean square on each channel (a cell's spikes differ in size by a share of their size; "
+                              "0 = one limit for every size)"),
     ("baseline", int, 3, "--band-width: samples at a window's start whose mean is subtracted before the band is measured "
                          "(0 = none: for windows cut from the filtered signal, where that mean is noise put on every "
                          "sample; the band of the noise alone is then about half as wide)"),
@@ -192,6 +195,8 @@ OPTIONS = (
     ("join_band", float, 0.0, "farthest two groups of components may lie apart to be one unit, in widths of their spikes' "
                               "band about the median, on the worst channel at the real size (fiber_bands): joins, "
                               "attachments, locked merges (0 = no limit)"),
+    ("join_grow", float, 0.0, "--join-band: the band those widths are counted in grows with the amplitude, by this share of it "
+                              "(fiber_bands; 0 = in noise alone)"),
     ("isi_merge", float, 0.001, "refractory violations a join may add"),
     ("x_locked", "floats", (0.98, 0.98, 0.97),
      "windowed cosine to attach to a locked unit, per band; the last value for later bands"),
@@ -263,7 +268,8 @@ OPTIONS = (
                                "band below that holds spikes the band above had labeled, with its spikes "
                                "(<base>.cluster_overlap.<method>.<elec>.<out>.npz)"),
 )
-SORT_KEYS = ("bands", "overlap", "k_per", "k_min", "k_max", "band_width", "baseline", "gmm_fit_cap", "x_open", "amp_ratio", "amp_span", "join_band", "isi_merge",
+SORT_KEYS = ("bands", "overlap", "k_per", "k_min", "k_max", "band_width", "band_grow", "baseline", "gmm_fit_cap", "x_open", "amp_ratio", "amp_span", "join_band", "join_grow",
+             "isi_merge",
              "x_locked", "lock_n", "lock_rv", "lock_isi", "lock_energy_q", "lock_iso", "last_band", "assign_chi2",
              "assign_margin", "refrac_ms", "window_ms", "shift", "seed", "clean", "clean_q", "clean_min_n",
              "realign", "realign_topch", "realign_maxlag", "realign_max_n")
@@ -551,7 +557,7 @@ class BandSorter:
         """[the shape of one component], for the band distance; [] with no --join-band or too few spikes."""
         if not self.p["join_band"] > 0:
             return []
-        x = fbn.shape_of(self.W, rows, self.wx[0])
+        x = fbn.shape_of(self.W, rows, self.wx[0], grow=self.p["join_grow"])
         return [] if x is None else [x]
 
     def band_ok(self, a, b, seen=None):
@@ -661,9 +667,9 @@ class BandSorter:
         if p["band_width"] > 0:
             n0 = len(comps)
             comps = ft.tighten(self.W, comps, self.wx[0], p["band_width"], self.noise(), seed=int(p["seed"]),
-                               baseline=int(p["baseline"]))
+                               baseline=int(p["baseline"]), grow=p["band_grow"])
             self.log(f"[cluster] band {band}: {n0} components, {len(comps)} once every channel's band is within "
-                     f"{p['band_width']:g} noise variances")
+                     f"{p['band_width']:g} noise variances" + (f" and {p['band_grow']:.0%} of its size" if p["band_grow"] else ""))
         ids = [self.H.add("leaf", band) for _ in comps]
         for c_, i_ in zip(comps, ids):
             self.cnode[c_] = i_
@@ -1508,6 +1514,7 @@ def main(argv=None):
         (len(xl) > 0, "--x-locked needs at least one value"),
         (0.0 <= a.lock_energy_q <= 1.0, f"--lock-energy-q {a.lock_energy_q:g} is not a quantile (0-1)"),
         (0.0 <= a.dump_coh < 1.0, f"--dump-coh {a.dump_coh:g}: a cosine below 1 (0 = off)"),
+        (a.band_grow >= 0 and a.join_grow >= 0, "--band-grow and --join-grow: 0 or more"),
         (a.band_width == 0 or a.band_width > (1 if a.baseline > 0 else 0.5),
          f"--band-width {a.band_width:g}: above 1, the noise alone (above 0.5 with --baseline 0; 0 = off)"),
         (0 <= a.baseline <= 8, f"--baseline {a.baseline}: 0 (none) to 8 samples"),

@@ -183,6 +183,9 @@ check(len(np.unique(r5["clu"])) == 2, "the spikes of the children that follow co
 one = np.isin(clc5, (100, 1000))
 r6 = fcl.cells(res5[one], clu5[one], clc5[one], W5[one], PEAK, **kw)
 check(len(np.unique(r6["clu"])) == 1, "NEGATIVE CONTROL: the two compared children alone show nothing and are joined", np.unique(r6["clu"]))
+r7 = fcl.cells(res, clu, clc, W, PEAK, shift=sh, grow=0.15, **dict(kw, join_at=1.8))
+g7 = groups(r7["clu"], clc, of)
+check(all(len(v) == 1 for v in g7.values()) and len(set.union(*g7.values())) == 4, "--grow 0.15: the same four cells", g7)
 
 print("the stage")
 with tempfile.TemporaryDirectory() as d:

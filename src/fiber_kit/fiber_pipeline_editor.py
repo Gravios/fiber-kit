@@ -233,6 +233,7 @@ CATALOG = {
         _p("agree", "float", 1.8, "cores of one cluster stay together up to this many bands apart"),
         _p("place", "float", 1.3, "another child goes to a cell it lies within this many bands of"),
         _p("join", "float", 2.0, "cells of any cluster are joined up to this many bands apart"),
+        _p("grow", "float", 0.0, "the band these are counted in grows with the amplitude, by this share of it"),
         _p("review", "int", 1, "1 = every child is asked again among the finished cells"),
         _p("min-cell", "int", 100, "smallest cell, spikes"),
         _p("gather", "int", 1, "1 = small clusters near no cell become one cluster")]),
@@ -247,6 +248,7 @@ CATALOG = {
         _p("sure", "float", 0.95, "likelihood from which a spike is a cell's"),
         _p("children", "int", 1, "1 = tidy the children"),
         _p("join-children", "float", 1.0, "clean children of a unit and stretch within this many bands are joined (0 = none)"),
+        _p("join-grow", "float", 0.0, "that band grows with the amplitude, by this share of it"),
         _p("stretch-min", "float", 90.0, "time stretch of a child, min"),
         _p("spkc", "int", 1, "1 = write the stage's .spkc: the collisions with the second spike taken off")]),
     "fiber-collide": dict(input=True, tags=["in", "out"], params=[  # second spikes inside the units; not in `all`
