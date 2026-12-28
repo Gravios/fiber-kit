@@ -4,6 +4,14 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.193.1] — fiber-cells eases a join only on sure timing
+
+### Changed
+- Two groups that keep one refractory period join at 0.6 of their distance (a burst's later spikes are smaller and out of the band).  That took 20 close pairs
+  expected and at most 5 % of them there; 1 of 22 was enough.  It takes so few now that a true share of 20 % would hardly give them (0 of 24, 1 of 34).
+  g6 0312 -e: the second cell of cluster 435, separated by hand, stays apart from the first (3 close pairs of 15 expected); the four pieces of
+  ns2 unit 25 (0 of 82, 80, 40 and 26) are one cell.
+
 ## [0.193.0] — limits that grow with the amplitude
 
 A cell's spikes differ in size by a share of their size.  A limit in noise alone cuts a large cell into levels, and finds its pieces further apart than

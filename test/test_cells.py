@@ -164,6 +164,9 @@ for same, want in ((True, 1), (False, 2)):
     check(n4 == want, "one cell in two clusters is joined" if same else
           "NEGATIVE CONTROL: two cells of one shape that fire into each other's refractory period stay two", n4)
 
+sure = fcl.one_train(np.array([0, 0, 1, 1, 3]), np.array([22.0, 80.0, 22.0, 35.0, 14.6]))
+check(sure.tolist() == [False, True, False, True, False], "a join is eased only where the close pairs surely are too few for two cells", sure)
+
 print("children too small to compare")
 # clusters 2 and 3 are two cells of one shape.  Each has one child that can be compared, too few spikes to show it, and many small ones.
 rng = np.random.default_rng(7)

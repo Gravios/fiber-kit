@@ -2273,7 +2273,7 @@ collision in the `.eap` holds, `--min-piece` or more.
 
 **The timing** counts pairs of spikes 0.8-2.5 ms apart against the number that two cells firing independently would have (from the pairs at 3-15 and
 50-150 ms).  More than 20 % of it, and more than a tenth would give by chance (1 in 100): the two are never joined.  The spikes of children too small
-to compare count with the child they follow (0.192.4).  At most 5 % of 20 or more: they fire in each other's bursts and keep one refractory period, and
+to compare count with the child they follow (0.192.4).  So few that the true share is under 20 % at 99 in 100 (0 of 24 expected, 1 of 34): they fire in each other's bursts and keep one refractory period, and
 the distance counts 0.6 times, because a burst's later spikes are smaller and out of the band.
 
 **The size** (`--grow`, 0.193.0): the band those distances are counted in grows with the amplitude, by this share of it, for `--agree`, `--place`,
@@ -2295,8 +2295,7 @@ refractory period of their own (six others hold two cells by that measure).
 | sort | clusters of 300+ | pyramidal | refractory | pieces per guide unit | F1 |
 |---|---|---|---|---|---|
 | `fiber-place-collided` | 150 | 100 | 0.20 | 2.08 | 0.817 |
-| `fiber-cells` | 76 | 58 | 0.23 | 1.50 | 0.866 |
-| ... with `--grow 0.15 --agree 1.6 --join 1.8 --place 1.2` | 69 | 53 | 0.22 | 1.50 | 0.866 |
+| `fiber-cells` as `cluster-gates` runs it (`--grow 0.15 --agree 1.6 --join 1.8 --place 1.2`) | 72 | 54 | 0.22 | 1.58 | 0.864 |
 | `fiber-cells` 0.192.0-0.192.3 | 59 | 48 | 0.45 | 1.58 | 0.831 |
 
 What is still mixed was mixed in the input: clusters of small spikes.  One session.

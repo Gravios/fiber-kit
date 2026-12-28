@@ -68,7 +68,7 @@ _KNOBS = {
 }
 CLOSE, BURST, FAR = (0.8, 2.5), (3.0, 15.0), (50.0, 150.0)       # ms: refractory (past the detector's own dead time), in a burst, by chance
 MAYBE_REFUSED = dict(need=5.0, share=0.2)    # refused: this many close pairs expected, and more than this share of them there
-BURSTS = dict(need=20.0, share=0.05, free=3.0, ease=0.6)  # eased: ... at most this share there, the size-free distance under free
+BURSTS = dict(share=0.2, p=0.01, free=3.0, ease=0.6)  # eased: so few that the true share is surely (p) under this, the size-free distance under free
 KIN = dict(need=10.0, p=1e-3)                 # a child that keeps its cell's refractory period this surely stays in the review
 GAP = 1.4                                     # a gap in time: the distance at the same place of the shank counts this much more
 NEXT = 0.5                                    # weight of a pair of pieces of neighbouring stretches
@@ -208,6 +208,12 @@ def expected_close(burst, far):
     return np.maximum(burst / (BURST[1] - BURST[0]), far / (FAR[1] - FAR[0])) * width
 
 
+def one_train(close, e):
+    """True where two surely keep one refractory period: so few close pairs that a share of BURSTS' would hardly give them (0 of
+    24 expected, 1 of 34, 3 of 51)."""
+    return poisson.cdf(close, BURSTS["share"] * np.maximum(e, 0)) < BURSTS["p"]
+
+
 # ── joining ──────────────────────────────────────────────────────────────────────────────────────────
 def join(group, near, gap, pairs, limit):
     """Average linkage from the groups `group` (n,) (-1 = not in it): the closest two first, up to `limit` bands.
@@ -236,7 +242,7 @@ def join(group, near, gap, pairs, limit):
         d = np.where(ok, D[i] / np.maximum(C[i], 1e-9), np.inf)
         f = np.where(ok, F[i] / np.maximum(C[i], 1e-9), np.inf)
         e = expected_close(burst[i], far[i])
-        eased = (e >= BURSTS["need"]) & (close[i] <= BURSTS["share"] * e) & (f < BURSTS["free"])
+        eased = one_train(close[i], e) & (f < BURSTS["free"])
         d = np.where(eased, d * BURSTS["ease"], d)
         return np.where(refused(close[i], e), np.inf, d)
     K = np.stack([cost(i) for i in range(m)])
