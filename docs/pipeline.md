@@ -335,6 +335,7 @@ stage, an earlier run's output) keeps its name, so a prefixed run can start from
 still: the artifact mask (the flag steps) and the `.res` / `.spk` / `.fet` that fiber-session's end-of-run realign
 (`FK_SESSION_REALIGN`, on by default) rewrites in place -- for runs that must not see each other's realign, use
 separate session folders or `FK_SESSION_REALIGN=off`.
+The settings that name a stage of the plan (`FK_OVERLAP_FROM`, `FK_AUTOSORT_DRIFT`) follow the prefix too (0.190.2), and the run says so.
 
 **Dispatch precedence:** `--plan <file>` wins; otherwise a `pipeline:` section embedded in
 `$FK_CONFIG` runs **only when no stage is named** (bare or `all`); naming stage(s) runs exactly those.

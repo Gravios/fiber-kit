@@ -42,7 +42,7 @@ set -euo pipefail
 # keeps importing the checkout, so after a `git pull` the copy on PATH is older than the stages it
 # starts.  When the versions differ: hand over to the checkout's own script if there is one,
 # otherwise stop.  FK_RUNNER_ANY_VERSION=1 runs regardless.
-FK_RUNNER_VERSION="0.190.1"
+FK_RUNNER_VERSION="0.190.2"
 if [ -z "${FK_RUNNER_ANY_VERSION:-}" ]; then
     _pk="$("${FK_PYTHON:-python3}" -c 'import os, fiber_kit
 print(fiber_kit.__version__)
@@ -1383,7 +1383,7 @@ except ImportError:                                   # a source checkout run wi
     sys.path.insert(0, os.path.join(sys.argv[1], "..", "src"))
     from fiber_kit import plan_steps
 from fiber_kit import stages
-sys.exit(plan_steps._runner_main(["rows"] + sys.argv[2:], known=set(stages.names())))
+sys.exit(plan_steps._runner_main(([] if sys.argv[2:3] == ["knobs"] else ["rows"]) + sys.argv[2:], known=set(stages.names())))
 PYPLAN
 }
 
@@ -1446,6 +1446,13 @@ run_plan() {           # run an ordered, possibly-repeating plan of steps ($2.. 
     local plan="$1"; shift
     [ -f "$plan" ] || { echo "fiber-pipeline: plan not found: $plan" >&2; exit 2; }
     local spec; spec="$(_plan_parse "$plan" "$@")" || exit $?
+    if [ -n "${FK_PREFIX:-}" ]; then      # the settings that name a stage of this plan follow the prefix too
+        local _pk _pks; _pks="$(_plan_parse knobs "$plan")" || exit $?
+        while IFS= read -r _pk; do
+            [ -n "$_pk" ] || continue
+            export "${_pk?}"; echo "fiber-pipeline: --prefix $FK_PREFIX: $_pk" >&2
+        done <<< "$_pks"
+    fi
     _plan_preflight "$spec"
     # Track the most recent fiber-intrachunk out-stage so a later fiber-link can
     # default its --from-units producer (<stage>.units.npz) to the stage the
@@ -1834,7 +1841,7 @@ for path in sys.argv[2:]:
     fi
     if [ -n "$PLAN" ]; then
         [ -n "${FK_PREFIX:-}" ] && echo "fiber-pipeline: --prefix $FK_PREFIX: on every stage tag the plan writes" \
-            "(shared still: the .res/.spk/.fet fiber-session's realign rewrites, and the artifact mask)" >&2
+            "and on the settings that name one (shared still: the .res/.spk/.fet fiber-session's realign rewrites, and the artifact mask)" >&2
         run_plan "$PLAN" "${STEPSEL[@]+"${STEPSEL[@]}"}"
         return
     fi

@@ -343,6 +343,23 @@ def main():
               "the cluster-gates profile keeps the tight first clusters, the residual limit of fiber-autosort and the join's "
               "cosine, and aligns without a baseline in all three stages (NEGATIVE CONTROL: cluster-morpho sets no baseline "
               "knob, so it keeps the 3 samples, its levels, its spread limit and its threshold)")
+        # --prefix: every setting of a profile that names a stage of its plan follows it (one that did not stopped a run at step 5)
+        from fiber_kit import plan_steps as _ps
+        lost = {}
+        for prof in ic.PROFILES:
+            y = _yaml.safe_load(ic.profile_text(prof)[2])
+            made = {st.get("out") for st in y.get("pipeline") or []} - {None}
+            left = [k for k, v in y.items() if isinstance(v, str) and v in made and k not in _ps.TAG_KNOBS]
+            if left:
+                lost[prof] = left
+        check(not lost, f"every setting of a shipped profile that names a stage of its own plan is one --prefix moves ({lost})")
+        for prof in ("cluster-gates", "cluster-morpho"):
+            r = fk("run", "6", "--profile", prof, "--prefix", "r2_", "--dry-run", cwd=tmp)
+            check(r.returncode == 0 and "FK_OVERLAP_FROM=r2_fc_cluster\n" in r.stderr
+                  and "FK_AUTOSORT_DRIFT=r2_fc_cluster_lowmix_overlap\n" in r.stderr,
+                  f"fk run --profile {prof} --prefix: the overlap record and the drift table are this run's own ({r.stderr[-300:]})")
+        r = fk("run", "6", "--profile", "cluster-gates", "--dry-run", cwd=tmp)
+        check("FK_OVERLAP_FROM=" not in r.stderr, "NEGATIVE CONTROL: without --prefix no setting is moved")
         r = fk("run", "6", "--profile", "cluster-gates", "--dry-run", cwd=tmp)
         pos = [r.stdout.find(x) for x in order[:-1]]
         check(order[-1] == "fiber-pursue" and r.returncode == 0 and all(p >= 0 for p in pos) and pos == sorted(pos)

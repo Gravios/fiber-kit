@@ -4,6 +4,19 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.190.2] — --prefix moves the settings that name a stage
+
+### Fixed
+- `fk run --prefix P` renamed the stages and left two settings on the old names.  `FK_OVERLAP_FROM` stopped `cluster-gates` and
+  `cluster-morpho` at `fiber-overlap-merge` ("no band-overlap record") when the sort without the prefix had used up its record; with that
+  record still there, the wrong one was read.  `FK_AUTOSORT_DRIFT` made `fiber-autosort` read the drift table of the sort without the
+  prefix, with no message.  Both now follow the prefix where they name a stage the plan writes, and so does `--overlap-from` in a plan
+  step; the run says which it moved.  A path or a stage from outside the plan stays.
+
+### Tests
+- test_plan_steps.py, test_profiles.py: the two settings under `--prefix`; every setting of a shipped profile that names a stage of its own
+  plan is one that is moved.  Controls: a path, an outside stage, no prefix.
+
 ## [0.190.1] — cluster-gates sifts the noisy children
 
 ### Changed

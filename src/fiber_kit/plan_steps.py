@@ -230,6 +230,10 @@ def step_args(s):
 
 
 PREFIX_TAGS = ("in", "out", "units", "cpos", "drift")   # the stage-tag fields (spk names a waveform space)
+# Settings whose value is a stage tag, and the tag the stage reads when there is no setting; the flag that sets each in a
+# step's params/args.
+TAG_KNOBS = {"FK_OVERLAP_FROM": "fc_cluster", "FK_AUTOSORT_DRIFT": ""}
+TAG_FLAGS = ("--overlap-from",)
 
 
 def check_prefix(prefix):
@@ -242,7 +246,8 @@ def check_prefix(prefix):
 def apply_prefix(steps, prefix):
     """The steps with `prefix` on every stage tag the plan itself writes: each `out:`, and each `in:`,
     `units:`, `cpos:`, `drift:` naming a tag some step's `out:` writes.  A tag no step writes comes from
-    outside the plan (a curated stage, an earlier run) and keeps its name.  In place; returns steps."""
+    outside the plan (a curated stage, an earlier run) and keeps its name.  So for a tag in a step's own flags
+    (TAG_FLAGS).  In place; returns steps."""
     prefix = check_prefix(prefix)
     if not prefix:
         return steps
@@ -251,7 +256,24 @@ def apply_prefix(steps, prefix):
         for k in PREFIX_TAGS:
             if s[k] and (k == "out" or s[k] in made):
                 s[k] = prefix + s[k]
+        for k, v in s["params"].items():
+            if "--" + str(k).replace("_", "-").lstrip("-") in TAG_FLAGS and v in made:
+                s["params"][k] = prefix + v
+        s["args"] = [prefix + v if i and s["args"][i - 1] in TAG_FLAGS and v in made else v for i, v in enumerate(s["args"])]
+        s["args"] = [f"{v.split('=', 1)[0]}={prefix}{v.split('=', 1)[1]}" if v.split("=", 1)[0] in TAG_FLAGS and "=" in v
+                     and v.split("=", 1)[1] in made else v for v in s["args"]]
     return steps
+
+
+def prefixed_knobs(path, prefix, env=None):
+    """{setting: value} for the settings that name a stage this plan writes (TAG_KNOBS), with `prefix` on it: the run reads
+    its own overlap record and drift table, not those of the run without the prefix.  A path, or a tag no step writes, is
+    left out."""
+    prefix = check_prefix(prefix)
+    env = os.environ if env is None else env
+    made = {s["out"] for s in load_steps(path) if s["out"]} if prefix else set()
+    now = {k: env.get(k) or d for k, d in TAG_KNOBS.items()}
+    return {k: prefix + v for k, v in now.items() if v in made}
 
 
 def runner_rows(path, selectors=(), known=None, prefix=None):
@@ -865,11 +887,15 @@ def main(argv=None):
 
 
 def _runner_main(argv, known=None):
-    """`rows <plan> [selector ...]` -- fiber-pipeline's plan parser (it passes `known`)."""
-    if len(argv) < 2 or argv[0] != "rows":
-        print("usage: python3 -m fiber_kit.plan_steps rows <plan> [selector ...]", file=sys.stderr)
+    """`rows <plan> [selector ...]` -- fiber-pipeline's plan parser (it passes `known`); `knobs <plan>` -- the settings
+    $FK_PREFIX moves, a line NAME=value each (prefixed_knobs)."""
+    if len(argv) < 2 or argv[0] not in ("rows", "knobs"):
+        print("usage: python3 -m fiber_kit.plan_steps rows <plan> [selector ...] | knobs <plan>", file=sys.stderr)
         return 2
     try:
+        if argv[0] == "knobs":
+            sys.stdout.write("".join(f"{k}={v}\n" for k, v in prefixed_knobs(argv[1], os.environ.get("FK_PREFIX", "")).items()))
+            return 0
         sys.stdout.write(runner_rows(argv[1], argv[2:], known))
     except PlanError as e:
         print(f"fiber-pipeline: {e}", file=sys.stderr)

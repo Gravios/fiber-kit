@@ -280,6 +280,24 @@ def main():
               "fiber-pipeline's plan rows carry the prefixed tags ($FK_PREFIX)")
         check([(r[4], r[5]) for r in (x.split("\x1f") for x in ps.runner_rows(pf).split("\n"))]
               == [("", "a"), ("a", "b"), ("curated", "c"), ("b", "d")], "without a prefix the tags are unchanged")
+        with open(pf, "w") as fh:
+            fh.write("pipeline:\n"
+                     "  - {stage: fiber-cluster, out: fc_cluster}\n"
+                     "  - {stage: fiber-overlap-merge, in: fc_cluster, out: j, params: {overlap_from: fc_cluster}}\n"
+                     "  - {stage: fiber-overlap-merge, in: j, out: j2, args: [--overlap-from, fc_cluster]}\n"
+                     "  - {stage: fiber-overlap-merge, in: j2, out: j3, args: [--overlap-from=elsewhere]}\n"
+                     "  - {stage: fiber-overlap-merge, in: j3, out: j4, args: [--overlap-from=j]}\n")
+        st = ps.apply_prefix(ps.load_steps(pf), "t1_")
+        check([ps.step_args(x) for x in st] == [[], ["--overlap-from", "t1_fc_cluster"], ["--overlap-from", "t1_fc_cluster"],
+                                                ["--overlap-from=elsewhere"], ["--overlap-from=t1_j"]],
+              "a stage named in a step's own flags takes the prefix; NEGATIVE CONTROL: one no step writes keeps its name")
+        kn = lambda env, p="t1_": ps.prefixed_knobs(pf, p, env)                      # noqa: E731
+        check(kn({"FK_OVERLAP_FROM": "fc_cluster", "FK_AUTOSORT_DRIFT": "j"})
+              == {"FK_OVERLAP_FROM": "t1_fc_cluster", "FK_AUTOSORT_DRIFT": "t1_j"} and kn({}) == {"FK_OVERLAP_FROM": "t1_fc_cluster"},
+              "the settings that name a stage of the plan take the prefix, the built-in default too")
+        check(kn({"FK_OVERLAP_FROM": "/x/rec.npz", "FK_AUTOSORT_DRIFT": "curated"}) == {}
+              and kn({"FK_OVERLAP_FROM": "t1_fc_cluster", "FK_AUTOSORT_DRIFT": ""}) == {} and kn({"FK_AUTOSORT_DRIFT": "j"}, "") == {},
+              "NEGATIVE CONTROLS: a path, an outside stage, a name that has the prefix, and a run without one stay as they are")
         try:
             ps.check_prefix("bad/prefix"); ok = False
         except ps.PlanError:
