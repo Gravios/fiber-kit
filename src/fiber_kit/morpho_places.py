@@ -65,6 +65,7 @@ def build_grid(sources, site_xy, *, lo=800.0, hi=1e9, jobs=0):
     depths = y0 + DEPTH_STEP * np.arange(-m, n + m)
     xs = np.arange(xy[:, 0].min() - 2 * X_STEP, xy[:, 0].max() + 2 * X_STEP + 1, X_STEP)
     combos = [(lat, x) for lat in LATERALS for x in xs]
+    sites = np.concatenate([me.sites_3d(xy - np.array([x, dy]), z=lat) for lat, x in combos for dy in depths])   # every cell's
 
     def one(i):
         s = sources[i]
@@ -76,7 +77,6 @@ def build_grid(sources, site_xy, *, lo=800.0, hi=1e9, jobs=0):
         out = []
         for rot in ROTATIONS:
             cr = mg.rotate_z(c, rot)
-            sites = np.concatenate([me.sites_3d(xy - np.array([x, dy]), z=lat) for lat, x in combos for dy in depths])
             v = a @ (b @ me.transfer_matrix(cr, sites))
             out.append(np.ptp(v, 0).reshape(len(combos), len(depths), len(xy)))
         return out

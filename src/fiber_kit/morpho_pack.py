@@ -27,11 +27,11 @@ import numpy as np
 try:
     from . import morpho_geom as mg, morpho_cable as mc, morpho_eap as me
     from . import morpho_chan_ca1 as mca
-    from .cores import worker_init, workers
+    from .cores import one_blas_thread, worker_init, workers
 except ImportError:                                   # pragma: no cover - script use
     import morpho_geom as mg, morpho_cable as mc, morpho_eap as me
     import morpho_chan_ca1 as mca
-    from cores import worker_init, workers
+    from cores import one_blas_thread, worker_init, workers
 
 # Layers.  density: somata per mm^3 inside the band; thickness: of the band of somata
 # along the apical axis (um); min_dist: closest two soma centers may come (um);
@@ -201,8 +201,11 @@ def _compartments(src):
     return mg.Compartments(**src["cmp"])
 
 
+TOGETHER = 32            # cells filtered and resampled in one call
+
+
 def footprints(sources, which, rot, pos, site_xy, sr=32552.0, lo=800.0, hi=1e9, sigma=None,
-               nsamp=32, peak=13):
+               nsamp=32, peak=13, jobs=0):
     """What each placed cell puts on the sites.
 
     sources: from simulate_sources; which (n,): index into it; rot (n,): degrees
@@ -214,27 +217,50 @@ def footprints(sources, which, rot, pos, site_xy, sr=32552.0, lo=800.0, hi=1e9, 
     trough of the largest channel, as a .spk would hold it (zeros where the window
     runs off the simulated time).  lo/hi: the recording's filter (Hz); lo <= 0 is
     a low-pass alone.
+
+    The cells are filtered and resampled TOGETHER cells at a time, as columns of one array: designing the filter and
+    the spline costs more than using them.  The batches are shared out over `jobs` threads (0 = every CPU).
     """
     xy = np.asarray(site_xy, float); xy = xy - xy[0]
     kw = {} if sigma is None else dict(sigma=sigma)
     cmp_ = [_compartments(s) for s in sources]
-    V = W = None
-    for i in range(len(which)):
+    n, nch = len(which), len(xy)
+    if not n:
+        return np.zeros((0, 0, nch), np.float32), np.zeros((0, int(nsamp), nch), np.float32)
+
+    def batch(cells):
+        """V and W of these cells, which are of one length and time step."""
+        ve = []
+        for i in cells:
+            cr = mg.rotate_z(cmp_[int(which[i])], float(rot[i]))
+            sites = me.sites_3d(xy - np.array([pos[i, 0], pos[i, 1]]), z=float(pos[i, 2]))
+            ve.append(sources[int(which[i])]["im"] @ me.transfer_matrix(cr, sites, **kw))
+        dt = sources[int(which[cells[0]])]["dt"]
+        v, _ = me.resample(me.bandpass(np.concatenate(ve, 1), dt, lo, hi), dt, sr)
+        m = min(nt, len(v))
+        for k, i in enumerate(cells):
+            u = v[:, k * nch:(k + 1) * nch]
+            V[i, :m] = u[:m]
+            w, _ = me.extract_window(u, int(nsamp), int(peak))
+            if w is not None:
+                W[i] = w
+    like = {}
+    for i in range(n):
         s = sources[int(which[i])]
-        cr = mg.rotate_z(cmp_[int(which[i])], float(rot[i]))
-        sites = me.sites_3d(xy - np.array([pos[i, 0], pos[i, 1]]), z=float(pos[i, 2]))
-        ve = s["im"] @ me.transfer_matrix(cr, sites, **kw)
-        v, _ = me.resample(me.bandpass(ve, s["dt"], lo, hi), s["dt"], sr)
-        if V is None:
-            V = np.zeros((len(which), v.shape[0], v.shape[1]), np.float32)
-            W = np.zeros((len(which), int(nsamp), v.shape[1]), np.float32)
-        nt = min(V.shape[1], v.shape[0])
-        V[i, :nt] = v[:nt]
-        w, _ = me.extract_window(v, int(nsamp), int(peak))
-        if w is not None:
-            W[i] = w
-    if V is None:
-        V = np.zeros((0, 0, len(xy)), np.float32); W = np.zeros((0, int(nsamp), len(xy)), np.float32)
+        like.setdefault((s["dt"], len(s["im"])), []).append(i)
+    todo = [c[a:a + TOGETHER] for c in like.values() for a in range(0, len(c), TOGETHER)]
+    nt = me.resample(np.zeros((len(sources[int(which[0])]["im"]), 1)), sources[int(which[0])]["dt"], sr)[0].shape[0]
+    V = np.zeros((n, nt, nch), np.float32)                   # as long as the first cell's
+    W = np.zeros((n, int(nsamp), nch), np.float32)
+    k = min(workers(jobs), len(todo))
+    with one_blas_thread():
+        if k < 2:
+            for c in todo:
+                batch(c)
+        else:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(k) as ex:
+                list(ex.map(batch, todo))
     return V, W
 
 
@@ -423,7 +449,7 @@ def census(W, noise_sd, k_detect=4.0, d_min=4.0):
 
 def pack(sources, site_xy, layer, radius=150.0, layer_depth=50.0, x_centre=0.0, rng=None,
          population="pyramidal", sr=32552.0, lo=800.0, hi=1e9, sigma=None, nsamp=32, peak=13,
-         shank_half_width=30.0, shank_clear=15.0, avoid=None, n=None):
+         shank_half_width=30.0, shank_clear=15.0, avoid=None, n=None, jobs=0):
     """Place one population and compute what it records.  layer: a LAYERS entry.
     avoid, n: as in place() -- room already taken, and a count instead of the density's.
 
@@ -443,7 +469,7 @@ def pack(sources, site_xy, layer, radius=150.0, layer_depth=50.0, x_centre=0.0, 
     n = len(pos)
     which = rng.integers(0, len(sources), n) if n else np.zeros(0, int)
     rot = rng.random(n) * 360.0
-    V, W = footprints(sources, which, rot, pos, site_xy, sr, lo, hi, sigma, nsamp, peak)
+    V, W = footprints(sources, which, rot, pos, site_xy, sr, lo, hi, sigma, nsamp, peak, jobs)
     amp, ch = amplitude(W)
     dist = np.hypot(pos[:, 0] - x_centre, pos[:, 2]) if n else np.zeros(0)
     return dict(pos=pos, which=which, rot=rot, rate=rate, dist=dist, V=V, W=W, amp=amp,
@@ -555,7 +581,7 @@ def trough_snr(W, sd):
     return (-(np.asarray(W, float) / np.asarray(sd, float)).min(1)).max(1)
 
 
-def seed_units(rows, waves, sources, site_xy, sr=32552.0, lo=800.0, hi=1e9, sigma=None):
+def seed_units(rows, waves, sources, site_xy, sr=32552.0, lo=800.0, hi=1e9, sigma=None, jobs=0):
     """The sorted units as cells of the volume, and the scale between model and recording.
 
     rows: whole-cluster rows of a `localize` sidecar (dicts: cluster, morphology, rot,
@@ -589,7 +615,7 @@ def seed_units(rows, waves, sources, site_xy, sr=32552.0, lo=800.0, hi=1e9, sigm
                     W=np.zeros((0, 0, len(site_xy))), skipped=skipped)
     Wr = np.stack([np.asarray(waves[k], float) for k in keep])
     _, Wm = footprints(sources, np.array(which), np.array(rot), pos, site_xy, sr, lo, hi, sigma,
-                       Wr.shape[1], max(Wr.shape[1] // 2 - 3, 1))
+                       Wr.shape[1], max(Wr.shape[1] // 2 - 3, 1), jobs)
     a_real, _ = amplitude(Wr); a_model, _ = amplitude(Wm)
     ok = a_model > 0
     ratio = np.where(ok, a_real / np.where(ok, a_model, 1.0), np.nan)

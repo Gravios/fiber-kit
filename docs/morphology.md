@@ -2637,6 +2637,11 @@ Now each kind of work is done for all the units together, in pieces that do not 
 3. **the audit**: the runner-ups in the same way, the point sources in a pool of processes (a least-squares fit in Python);
 4. **the realign** of the joined places (`fiber-realign`): all units pass by pass, in pieces of 1,024 spikes.
 
+`fiber-morpho-pack` and `fiber-morpho-drift` had the same shape on a smaller scale: one cell after another, with a filter and a
+spline designed for each. `footprints` now takes 32 cells in one call and shares the batches out over the threads, and the
+drift's grid builds its list of places once instead of once per cell (0.191.1). Same two cores and session: pack 16.5 s, now
+8.2 s; drift 21.9 s, now 15.1 s; the same files.
+
 An earlier attempt at the matrix product was slower than a scan per query (4.4 s against 0.6 s): it made the whole
 table-by-queries matrix at once, 2.9 GB. In blocks it fits the cache, which is what makes it pay.
 

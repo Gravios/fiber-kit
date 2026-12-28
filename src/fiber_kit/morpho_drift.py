@@ -46,13 +46,15 @@ def model_changes(sources, rows, site_xy, dgrid, sr, lo, hi, nsamp):
     out = {}
     k = len(dgrid)
     j0 = int(np.argmin(np.abs(dgrid)))
-    for r in rows:
-        if r["morphology"] not in by:
-            continue
-        pos = np.column_stack([np.full(k, r["x"]), r["depth"] + np.asarray(dgrid, float), np.full(k, r["lateral"])])
-        V, _ = mpk.footprints(sources, np.full(k, by[r["morphology"]]), np.full(k, r["rot"]), pos, site_xy,
-                              sr=sr, lo=lo, hi=hi, nsamp=nsamp, peak=max(nsamp // 2 - 3, 1))
-        M = np.ptp(np.asarray(V, float), axis=1)
+    rows = [r for r in rows if r["morphology"] in by]
+    if not rows:
+        return out
+    pos = np.concatenate([np.column_stack([np.full(k, r["x"]), r["depth"] + np.asarray(dgrid, float), np.full(k, r["lateral"])])
+                          for r in rows])
+    V, _ = mpk.footprints(sources, np.repeat([by[r["morphology"]] for r in rows], k), np.repeat([r["rot"] for r in rows], k), pos,
+                          site_xy, sr=sr, lo=lo, hi=hi, nsamp=nsamp, peak=max(nsamp // 2 - 3, 1))
+    for a, r in enumerate(rows):
+        M = np.ptp(np.asarray(V[a * k:(a + 1) * k], float), axis=1)
         M = M / np.maximum(M.max(axis=1, keepdims=True), 1e-12)
         out[int(r["cluster"])] = M - M[j0]
     return out

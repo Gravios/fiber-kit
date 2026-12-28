@@ -152,6 +152,32 @@ def main():
         check(a[0] > 2 * a[1] > 0, f"footprints: at 20 um the cell is larger than at 60 um ({a[0]:.0f} against {a[1]:.0f} uV)")
         check(abs(a[2] - a[0]) < 0.05 * a[0], "footprints: behind the shank is the mirror image (the shank is not modeled)")
         check(V.shape[0] == 3 and V.shape[2] == 8 and W.shape == (3, 32, 8), "footprints: whole spike and window per cell")
+        # in batches and threads: what one cell at a time gives, also for cells of another length and time step
+        from fiber_kit import morpho_eap as me, morpho_geom as mg
+        r3 = np.random.default_rng(5)
+        longer = dict(src[0], im=np.pad(src[0]["im"], ((0, 60), (0, 0))), label="b")
+        two = [src[0], longer, dict(src[0], dt=0.025, label="c")]
+        m = 90
+        wh, ro = r3.integers(0, 3, m), r3.random(m) * 360
+        wh[0] = 0
+        po = np.column_stack([r3.uniform(-60, 60, m), r3.uniform(-20, 160, m), r3.uniform(15, 90, m)])
+        xy0 = STAG - STAG[0]
+
+        def alone(i):
+            q = two[wh[i]]
+            ve = q["im"] @ me.transfer_matrix(mg.rotate_z(mp._compartments(q), ro[i]), me.sites_3d(xy0 - po[i, :2], z=po[i, 2]))
+            return me.resample(me.bandpass(ve, q["dt"], 800.0, 1e9), q["dt"], 32552.0)[0]
+        ref = [alone(i) for i in range(m)]
+        n0 = len(ref[0])
+
+        def fits(A, w):
+            return all(np.array_equal(a[:len(x)], x[:n0].astype(np.float32)) and not a[len(x):].any() for a, x in zip(A, ref)) and all(
+                np.array_equal(y, x.astype(np.float32)) for y, x in zip(w, [(lambda z: np.zeros((32, 8)) if z is None else z)(
+                    me.extract_window(x, 32, 13)[0]) for x in ref]))
+        got = [mp.footprints(two, wh, ro, po, STAG, lo=800.0, jobs=j) for j in (1, 3)]
+        check(m > 2 * mp.TOGETHER and len({len(x) for x in ref}) > 1 and all(fits(*g) for g in got),
+              "footprints: batches and threads give each cell what it gets alone, bit for bit, for sources of three lengths")
+        check(not fits(got[0][0][::-1], got[0][1]), "NEGATIVE CONTROL: the cells in another order are not taken for it")
         pk = mp.pack(src, STAG, dict(density=100000.0, thickness=40.0, min_dist=10.0, rate_median=1.0, rate_sigma=0.5),
                      radius=60.0, layer_depth=60.0, rng=np.random.default_rng(3))
         check(len(pk["pos"]) == round(mp.n_expected(100000.0, 60.0, 40.0)) == len(pk["W"]) == len(pk["rate"]), "pack: one waveform and one rate per placed cell")

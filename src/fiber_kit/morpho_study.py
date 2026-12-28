@@ -1524,7 +1524,7 @@ def _pack_seeded(args, xy, xc, depth, layer, src, isrc, ilayer, ks):
     rows, waves, sd, how = _seed_inputs(args, len(xy))
     allsrc = list(src) + list(isrc or [])
     inter_labels = {s_["label"] for s_ in (isrc or [])}
-    kn = mpk.seed_units(rows, waves, allsrc, xy, sr=args.sr, lo=args.lo, hi=args.hi)
+    kn = mpk.seed_units(rows, waves, allsrc, xy, sr=args.sr, lo=args.lo, hi=args.hi, jobs=args.jobs)
     if len(kn["cluster"]) == 0 or not np.isfinite(kn["scale"]):
         raise SystemExit("fiber-morpho pack: no unit of the sidecar has a morphology of this set: give "
                          "--morphologies (and --inter) as localize had them")
@@ -1552,14 +1552,14 @@ def _pack_seeded(args, xy, xc, depth, layer, src, isrc, ilayer, ks):
         p = mpk.pack(src, xy, lay, radius=args.radius, layer_depth=depth, x_centre=xc,
                      rng=np.random.default_rng(seed), sr=args.sr, lo=args.lo, hi=args.hi,
                      nsamp=args.nsamp, peak=args.nsamp // 2 - 3, shank_clear=args.shank_clear,
-                     avoid=kpos, n=n_pyr)
+                     avoid=kpos, n=n_pyr, jobs=args.jobs)
         if isrc is not None:
             n_int = int(round(mpk.n_expected(ilayer["density"], args.radius, ilayer["thickness"]))) - int((in_cyl & is_int).sum())
             q = mpk.pack(isrc, xy, ilayer, radius=args.radius, layer_depth=depth, x_centre=xc,
                          rng=np.random.default_rng(seed + 100003), population="interneuron",
                          sr=args.sr, lo=args.lo, hi=args.hi, nsamp=args.nsamp,
                          peak=args.nsamp // 2 - 3, shank_clear=args.shank_clear,
-                         avoid=np.r_[kpos, p["pos"]], n=n_int)
+                         avoid=np.r_[kpos, p["pos"]], n=n_int, jobs=args.jobs)
             p = mpk.join([p, q])
         fill_snr = mpk.trough_snr(p["W"] * kn["scale"], sd)
         cen = mpk.seeded_census(known_snr_all, fill_snr, ks, args.k_ref)
@@ -1733,12 +1733,12 @@ def cmd_pack(args):
         p = mpk.pack(src, xy, layer, radius=args.radius, layer_depth=depth, x_centre=xc,
                      rng=np.random.default_rng(seed), sr=args.sr, lo=args.lo, hi=args.hi,
                      nsamp=args.nsamp, peak=args.nsamp // 2 - 3,
-                     shank_clear=args.shank_clear)
+                     shank_clear=args.shank_clear, jobs=args.jobs)
         if isrc is not None:
             q = mpk.pack(isrc, xy, ilayer, radius=args.radius, layer_depth=depth, x_centre=xc,
                          rng=np.random.default_rng(seed + 100003), population="interneuron",
                          sr=args.sr, lo=args.lo, hi=args.hi, nsamp=args.nsamp,
-                         peak=args.nsamp // 2 - 3, shank_clear=args.shank_clear)
+                         peak=args.nsamp // 2 - 3, shank_clear=args.shank_clear, jobs=args.jobs)
             p = mpk.join([p, q])
         extra = float(args.extra_sd)
         if match is not None:
@@ -2270,7 +2270,8 @@ def main(argv=None):
                     help=".npy, (nchan, nchan): a measured background covariance to compare with")
     pk.add_argument("--seeds", type=int, default=6, help="random packings")
     pk.add_argument("--seed", type=int, default=0)
-    pk.add_argument("--jobs", type=int, default=1)
+    pk.add_argument("--jobs", type=int, default=-1,
+                    help="processes that simulate the cells and threads for their footprints; -1 = all cores")
     pk.add_argument("--seed-from", default=None, dest="seed_from",
                     help="a localize sidecar: the sorted units are put at their fitted places "
                          "with their real waveforms, the rest of the volume is packed around "

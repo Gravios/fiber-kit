@@ -4,6 +4,20 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.191.1] — fiber-morpho-pack and fiber-morpho-drift: the cells in batches
+
+### Changed
+- `fiber-morpho-pack` computed what each packed cell puts on the sites one after another on one core, with a filter and a spline designed for
+  every cell.  32 cells go through one call now and the batches are shared out over the cores (`FK_MORPHO_JOBS`).  `fiber-morpho pack
+  --jobs` defaults to every core.
+- `fiber-morpho-drift` uses the same batches for its units' models, and its grid lists the places once instead of once per cell and angle:
+  that list was built in Python, where threads wait for one another.
+- Two cores, one hour of g6 0312 -e, made-up cells: pack 16.5 -> 8.2 s, drift 21.9 -> 15.1 s; the output is the same to the last bit.
+
+### Tests
+- test_morpho_pack.py: batches and threads against one cell at a time, bit for bit, for sources of different lengths and time steps.
+  Control: the cells in another order.
+
 ## [0.191.0] — fiber-morpho-localize keeps the cores busy
 
 ### Changed
