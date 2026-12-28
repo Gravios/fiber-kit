@@ -2,7 +2,7 @@
 #  fiber-kit-cluster-gates.yaml  —  the `cluster-morpho` stages with EACH GATE USED ONCE: what cuts does not veto a join.
 #
 #  The stages and their order are cluster-morpho's (fiber-kit-cluster-morpho.yaml has the walk through them), with
-#  fiber-cells, fiber-sift and fiber-collide after fiber-place-collided, WITHOUT fiber-pursue FOR NOW (0.185.2): the plan ends at fc_cluster_final, the profile's sort and the stage to
+#  fiber-cells, fiber-divide, fiber-sift and fiber-collide after fiber-place-collided, WITHOUT fiber-pursue FOR NOW (0.185.2): the plan ends at fc_cluster_final, the profile's sort and the stage to
 #  curate.  The step waits as a comment at the end of `pipeline:` and its knobs are kept: one line puts it back.
 #  Made from an audit of that profile on g6 0312 -e (two 30-min chunks sharing 10; 0.183.0): every gate
 #  on pairs of clusters whose truth is known, every stage on one scorecard, the ns2 sort as a guide only.
@@ -17,6 +17,8 @@
 #    CELLS  fiber-cells (0.192.3): the cells built from the children, the pure ones first: what does not agree with its cluster
 #           leaves it, then the cells are joined across clusters, by shape at the same time and drift position and by the spike
 #           timing.  Whole children only.
+#    PART   fiber-divide (0.195.1): the look-alike units inside each parent taken apart, by features made from that parent alone along the
+#           drift, while the spikes of a burst keep to one side; then the children move to the parent whose children they are linked to.
 #    SIFT   fiber-sift (0.190.1): the noisy children of the units, spike by spike: a second spike taken off, then the clean
 #           spikes of the look-alike cells from the same minutes and the cells' firing history say whose it is; no clean spike
 #           moves.  The children tidied: alone, second spike, unclear, misfit, per time stretch; clean ones in one band joined.
@@ -68,7 +70,8 @@ pipeline:
   - {stage: fiber-xcorr-merge, name: xcorr, in: fc_cluster_lowmix_overlap_autosort, out: fc_cluster_merged}
   - {stage: fiber-place-collided, name: place, in: fc_cluster_merged, out: fc_cluster_placed}
   - {stage: fiber-cells, name: cells, in: fc_cluster_placed, out: fc_cluster_cells}
-  - {stage: fiber-sift, name: sift, in: fc_cluster_cells, out: fc_cluster_sifted}
+  - {stage: fiber-divide, name: divide, in: fc_cluster_cells, out: fc_cluster_divided}
+  - {stage: fiber-sift, name: sift, in: fc_cluster_divided, out: fc_cluster_sifted}
   - {stage: fiber-collide, name: collide, in: fc_cluster_sifted, out: fc_cluster_final}
   - {stage: fiber-morpho-localize, name: morpho_final, in: fc_cluster_final}
   - {stage: fiber-morpho-drift, name: drift_final, in: fc_cluster_final}     # the drift once more, from the finished cells
@@ -262,7 +265,7 @@ FK_XCM_AMP_SPAN:         1.75     # 1.75 | 0 = no limit.  Largest over smallest 
 FK_XCM_MIN_N:            40       # 40.  Smallest cluster compared.
 
 # fiber-cells: the cells from the pure children first (fiber-kit-exp.yaml has every FK_CELLS_* knob with its comment).  To leave the stage out,
-# comment its line in `pipeline:` and give fiber-sift `in: fc_cluster_placed`.
+# comment its line in `pipeline:` and give fiber-divide `in: fc_cluster_placed`.
 FK_CELLS_DRIFT:          fc_cluster_lowmix_overlap # The drift table fiber-morpho-drift measured on the joined sort; without one (no morphology package) the
                                   #   stage goes by time alone and joins nothing across a silence.
 FK_CELLS_AGREE:          1.6      # 1.6 (1.8 with GROW 0) | 1.4-2.7.  Cores of one cluster stay together up to this many bands apart.
@@ -271,8 +274,18 @@ FK_CELLS_JOIN:           1.8      # 1.8 (2.0 with GROW 0) | 1.4-2.0.  Cells of a
                                   #   more: 150 before, 72 after.  Lower = more, purer cells.
 FK_CELLS_GROW:           0.15     # 0.15 | 0 = in noise alone.  The band AGREE, PLACE and JOIN are counted in grows with the amplitude, by this share of it.
 
+FK_CELLS_COBURST:        0.5      # 0.5 | 0 = off.  Children that burst alone but surely not with each other, under this share of what one cell gives, are never
+                                  #   put together.
+
+# fiber-divide: the look-alike units inside each parent (fiber-kit-exp.yaml has every FK_DIVIDE_* knob with its comment).  To leave the stage
+# out, comment its line in `pipeline:` and give fiber-sift `in: fc_cluster_cells`.
+FK_DIVIDE_DRIFT:         fc_cluster_lowmix_overlap # As FK_CELLS_DRIFT.
+FK_DIVIDE_SPKC:          fc_cluster_placed # The stage whose .spkc holds the collided spikes less their second spike.
+FK_DIVIDE_DIP:           0.3      # 0.3 | 0.2-0.5.  Two units: the count falls by this share of the smaller heap between the two.  Higher = fewer parents divided.
+FK_DIVIDE_MIGRATE:       1        # 1 | 0 = the children stay under their parent.
+
 # fiber-sift: the noisy children of the units (fiber-kit-exp.yaml has every FK_SIFT_* knob with its comment).  To leave the stage out, comment
-# its line in `pipeline:` and give fiber-collide `in: fc_cluster_cells`.
+# its line in `pipeline:` and give fiber-collide `in: fc_cluster_divided`.
 FK_SIFT_SURE:            0.95     # 0.95 | 0.9-0.99.  Likelihood from which a spike is a cell's.  One hour of g6 0312 -e, spikes with a second spike
                                   #   added and handed to the nearest look-alike (1.5 bands away or more): 49 % put right, 41 % unclear, the
                                   #   sure ones right 97 %.

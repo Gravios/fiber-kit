@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.195.1] — cluster-gates divides the parents
+
+### Changed
+- The `cluster-gates` profile runs `fiber-divide` between `fiber-cells` and `fiber-sift` (`fc_cluster_cells` -> `fc_cluster_divided`), with the drift table
+  and the cleaned collided spikes it already makes, and sets `FK_CELLS_COBURST: 0.5`.  g6 0312 -e: 9 parents hold more than one unit; pyramidal clusters of 300
+  spikes or more 55 -> 67, close pairs inside them over those of separate cells 0.222 -> 0.219, agreement with the twelve clean units of the curated sort 0.854 -> 0.864.
+
 ## [0.195.0] — fiber-divide, the look-alike units inside a parent
 
 ### Added

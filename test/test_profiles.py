@@ -306,15 +306,16 @@ def main():
         diff = {k: (cm.get(k), cg.get(k)) for k in sorted(set(cm) | set(cg)) if k != "pipeline" and cm.get(k) != cg.get(k)}
         # ... and fiber-sift and fiber-collide between fiber-place-collided and the final sort
         no_mark = [dict(st, out="fc_cluster_final") if st["stage"] == "fiber-place-collided" else st
-                   for st in cg["pipeline"] if st["stage"] not in ("fiber-cells", "fiber-sift", "fiber-collide") and st.get("name") != "drift_final"]
+                   for st in cg["pipeline"] if st["stage"] not in ("fiber-cells", "fiber-divide", "fiber-sift", "fiber-collide") and st.get("name") != "drift_final"]
         at = [st["stage"] for st in cg["pipeline"]].index("fiber-collide")
         check(cg["pipeline"][at] == {"stage": "fiber-collide", "name": "collide", "in": "fc_cluster_sifted", "out": "fc_cluster_final"}
-              and cg["pipeline"][at - 1] == {"stage": "fiber-sift", "name": "sift", "in": "fc_cluster_cells", "out": "fc_cluster_sifted"}
-              and cg["pipeline"][at - 2] == {"stage": "fiber-cells", "name": "cells", "in": "fc_cluster_placed", "out": "fc_cluster_cells"}
-              and cg["pipeline"][at - 3]["stage"] == "fiber-place-collided" and cg["pipeline"][at - 3]["out"] == "fc_cluster_placed"
-              and not {"fiber-cells", "fiber-collide", "fiber-sift"} & {st["stage"] for st in cm["pipeline"]},
-              "the cluster-gates profile builds the cells from the children right after the collided spikes are placed, sifts the noisy ones, "
-              "then marks the second spikes inside the units, into fc_cluster_final (NEGATIVE CONTROL: cluster-morpho has none of the three)")
+              and cg["pipeline"][at - 1] == {"stage": "fiber-sift", "name": "sift", "in": "fc_cluster_divided", "out": "fc_cluster_sifted"}
+              and cg["pipeline"][at - 2] == {"stage": "fiber-divide", "name": "divide", "in": "fc_cluster_cells", "out": "fc_cluster_divided"}
+              and cg["pipeline"][at - 3] == {"stage": "fiber-cells", "name": "cells", "in": "fc_cluster_placed", "out": "fc_cluster_cells"}
+              and cg["pipeline"][at - 4]["stage"] == "fiber-place-collided" and cg["pipeline"][at - 4]["out"] == "fc_cluster_placed"
+              and not {"fiber-cells", "fiber-divide", "fiber-collide", "fiber-sift"} & {st["stage"] for st in cm["pipeline"]},
+              "the cluster-gates profile builds the cells from the children right after the collided spikes are placed, takes the look-alikes in a parent apart, sifts the noisy ones, "
+              "then marks the second spikes inside the units, into fc_cluster_final (NEGATIVE CONTROL: cluster-morpho has none of the four)")
         last = [(st["stage"], st.get("in")) for st in cg["pipeline"][at + 1:]]
         check(last == [("fiber-morpho-localize", "fc_cluster_final"), ("fiber-morpho-drift", "fc_cluster_final"), ("fiber-morpho-pack", "fc_cluster_final")]
               and cg["FK_MORPHO_CLEAN"] == 1 and cg["FK_CELLS_DRIFT"] in [st.get("in") for st in cg["pipeline"] if st["stage"] == "fiber-morpho-drift"],
@@ -335,7 +336,9 @@ def main():
                            "FK_CLUSTER_JOIN_BAND": (None, 1.1), "FK_OVERLAP_JOIN_BAND": (None, 1.1), "FK_OVERLAP_BURSTS": (None, 0.35),
                            "FK_CELLS_DRIFT": (None, "fc_cluster_lowmix_overlap"), "FK_CELLS_AGREE": (None, 1.6), "FK_CELLS_JOIN": (None, 1.8), "FK_CELLS_PLACE": (None, 1.2),
                            "FK_CLUSTER_BAND_GROW": (None, 0), "FK_CLUSTER_JOIN_GROW": (None, 0.15), "FK_OVERLAP_JOIN_GROW": (None, 0.15),
-                           "FK_CELLS_GROW": (None, 0.15), "FK_SIFT_JOIN_GROW": (None, 0.15),
+                           "FK_CELLS_GROW": (None, 0.15), "FK_SIFT_JOIN_GROW": (None, 0.15), "FK_CELLS_COBURST": (None, 0.5),
+                           "FK_DIVIDE_DRIFT": (None, "fc_cluster_lowmix_overlap"), "FK_DIVIDE_SPKC": (None, "fc_cluster_placed"),
+                           "FK_DIVIDE_DIP": (None, 0.3), "FK_DIVIDE_MIGRATE": (None, 1),
                            "FK_SIFT_CHILD_SPLIT": (None, 1.2), "FK_MORPHO_CLEAN": (None, 1),
                            "FK_SIFT_SURE": (None, 0.95), "FK_SIFT_RIVALS": (None, 3),
                            "FK_SIFT_JOIN_CHILDREN": (None, 0.9), "FK_SIFT_STRETCH_MIN": (None, 90),
@@ -375,8 +378,8 @@ def main():
         pos = [r.stdout.find(x) for x in order[:-1]]
         check(order[-1] == "fiber-pursue" and r.returncode == 0 and all(p >= 0 for p in pos) and pos == sorted(pos)
               and r.stdout.count("fiber-morpho-localize") >= 2 and "fiber-pursue" not in r.stdout and "fiber-pursue" in o
-              and r.stdout.find("fiber-place-collided") < r.stdout.find("fiber-cells") < r.stdout.find("fiber-sift") < r.stdout.find("fiber-collide") < r.stdout.find("fiber-morpho-pack"),
-              "fk run --profile cluster-gates: the steps of cluster-morpho, in its order, with fiber-cells, fiber-sift and fiber-collide and without fiber-pursue "
+              and r.stdout.find("fiber-place-collided") < r.stdout.find("fiber-cells") < r.stdout.find("fiber-divide") < r.stdout.find("fiber-sift") < r.stdout.find("fiber-collide") < r.stdout.find("fiber-morpho-pack"),
+              "fk run --profile cluster-gates: the steps of cluster-morpho, in its order, with fiber-cells, fiber-divide, fiber-sift and fiber-collide and without fiber-pursue "
               "(NEGATIVE CONTROL: the dry run of cluster-morpho names it)")
         head = ic.profile_text("cluster-gates")[2].splitlines()[1]
         check(ic.describe(ic.profile_text("cluster-gates")[2]).startswith("the `cluster-morpho` stages")
