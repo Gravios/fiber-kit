@@ -4,7 +4,7 @@
     fiber-sift <session> <group> --clu-stage <tag> [--clu-method stderiv] [--out-tag <tag>_sifted]
 
 A finished unit holds clean children and noisy ones: the collided spikes fiber-place-collided gave back, small pieces,
-children wider than the unit or off its shape.  A clustering cannot sort those: their spikes differ by what lies on them, not
+children wider than the unit or off its shape, children that hold two shapes (--child-split).  A clustering cannot sort those: their spikes differ by what lies on them, not
 by their cell.  The unit's clean children can.  In stretches of --block-min minutes, every noisy spike of a unit is asked
 which cell it is, its own unit or one of the --rivals units most like it there (fiber_bands, within --near-band):
 
@@ -58,7 +58,7 @@ _KNOBS = {
     "FK_SIFT_MIN_UNIT": ("min_unit", int), "FK_SIFT_SURE": ("sure", float), "FK_SIFT_RIVALS": ("rivals", int),
     "FK_SIFT_NEAR_BAND": ("near_band", float), "FK_SIFT_MIN_SCORE": ("min_score", float), "FK_SIFT_HISTORY": ("history", int),
     "FK_SIFT_MIN_CHILD": ("min_child", int), "FK_SIFT_CHILD_BAND": ("child_band", float),
-    "FK_SIFT_CHILD_WIDTH": ("child_width", float), "FK_SIFT_CHILDREN": ("children", int),
+    "FK_SIFT_CHILD_WIDTH": ("child_width", float), "FK_SIFT_CHILD_SPLIT": ("child_split", float), "FK_SIFT_CHILDREN": ("children", int),
     "FK_SIFT_JOIN_CHILDREN": ("join_children", float), "FK_SIFT_STRETCH_MIN": ("stretch_min", float),
     "FK_SIFT_SPKC": ("spkc", int),
 }
@@ -72,9 +72,11 @@ REFRAC = 0.001                       # s
 
 
 # ── which spikes ─────────────────────────────────────────────────────────────────────────────────────
-def noisy_children(times, clu, clc, spk, peak, units, free, *, min_child=30, child_band=1.5, child_width=1.3, within=900.0):
+def noisy_children(times, clu, clc, spk, peak, units, free, *, min_child=30, child_band=1.5, child_width=1.3, child_split=0.0,
+                   within=900.0):
     """(N,) bool: the spikes of the units' children that are no reference: under min_child clean spikes; or their median, its
-    size free, more than child_band bands from the unit's other spikes near in time; or their band child_width times as wide.
+    size free, more than child_band bands from the unit's other spikes near in time; or their band child_width times as wide;
+    or two shapes (child_split > 0): cut in two, the halves lie further apart than child_split x fiber_bands.split_limit.
     A child that is more than half of its unit is never noisy.  free (N,) bool: the spikes in no known collision."""
     out = np.zeros(len(clu), bool)
     for u in units:
@@ -90,6 +92,12 @@ def noisy_children(times, clu, clc, spk, peak, units, free, *, min_child=30, chi
                 out[r[m]] = True
                 continue
             tc = float(np.median(t[m]))
+            if child_split > 0:                                          # its spikes nearest in time: a drift is no second shape
+                q = m[np.abs(t[m] - tc) <= within]
+                q = q[np.argsort(np.abs(t[q] - tc), kind="stable")[:400]]
+                if len(q) >= MIN_REF and fbn.split_of(spk, np.sort(r[q]), peak) > child_split * fbn.split_limit(len(q)):
+                    out[r[m]] = True
+                    continue
             a, b = np.searchsorted(t, [tc - within, tc + within])
             near = np.arange(a, b)
             near = near[inv[near] != k]
@@ -100,6 +108,18 @@ def noisy_children(times, clu, clc, spk, peak, units, free, *, min_child=30, chi
             wide = float(np.sqrt((x["s2"] / y["s2"]).mean()))
             out[r[m]] = wide > child_width or fbn.distance([y], [x], free=True) > child_band
     return out
+
+
+def clean_spikes(times, clu, clc, spk, peak, free, *, min_n=100, child_split=1.2, skip=(0, 1), **kw):
+    """(N,) bool: the spikes that stand for their cluster: in no known collision and in a clean child.  A cluster that has under
+    min_n of them is taken whole."""
+    clu, free = np.asarray(clu, np.int64), np.asarray(free, bool)
+    ids, cnt = np.unique(clu[free], return_counts=True)
+    units = [int(u) for u, n in zip(ids, cnt) if int(u) not in skip and not fch.is_reserved(u) and n >= min_n]
+    ok = free & ~noisy_children(np.asarray(times, float), clu, np.asarray(clc, np.int64), spk, peak, units, free,
+                                child_split=child_split, **kw)
+    ids, at = np.unique(clu, return_inverse=True)
+    return ok | (np.bincount(at, ok, len(ids)) < min_n)[at]
 
 
 # ── the parts of the score ───────────────────────────────────────────────────────────────────────────
@@ -196,7 +216,7 @@ def history(t, train, rate_s=600.0):
 
 # ── the sort ─────────────────────────────────────────────────────────────────────────────────────────
 def sift(times, clu, spk, peak, *, clc=None, named=None, sr=32552.0, min_unit=100, min_child=30, child_band=1.5, child_width=1.3,
-         block_min=20.0, within_min=15.0, rivals=3, near_band=4.0, lag=20, min_score=0.4, b_min=0.6, b_max=1.5, k=10,
+         child_split=0.0, block_min=20.0, within_min=15.0, rivals=3, near_band=4.0, lag=20, min_score=0.4, b_min=0.6, b_max=1.5, k=10,
          history_on=True, sure=0.95, misfit=1.5, skip=(0, 1), seed=0, log=None):
     """Every noisy spike's cell (module docstring).  named {row: [(unit, lag), ...]}: the known collisions, all of them noisy.
     -> dict: units, two_cell, noisy (N,) bool, weights, and per sifted row (`rows`): source, unit, kind (index in KINDS), p,
@@ -218,7 +238,7 @@ def sift(times, clu, spk, peak, *, clc=None, named=None, sr=32552.0, min_unit=10
     sd = fco.noise_sd(spk, rng)
     get = lambda r: np.asarray(spk[r], np.float32) / sd                 # noqa: E731
     noisy = noisy_children(times, clu, clc, spk, peak, units, free, min_child=min_child, child_band=child_band,
-                           child_width=child_width, within=within_min * 60)
+                           child_width=child_width, child_split=child_split, within=within_min * 60)
     inside = np.isin(clu, units)
     noisy = (noisy | ~free) & inside
     ref = inside & ~noisy
@@ -478,6 +498,9 @@ def build_parser(gcfg=None):
                     help="a child is noisy when its median, the size free, lies more than this many bands from its unit's other "
                          "spikes near in time")
     ap.add_argument("--child-width", type=float, default=1.3, help="... or when its own band is this many times as wide as theirs")
+    ap.add_argument("--child-split", type=float, default=0.0, dest="child_split",
+                    help="... or when it holds two shapes: cut in two, its halves lie further apart than this x what 95 of 100 children "
+                         "of one cell stay under (0 = not asked)")
     ap.add_argument("--block-min", type=float, default=20.0, help="stretch sifted at once, min")
     ap.add_argument("--within-min", type=float, default=15.0, help="clean spikes from up to this far outside the stretch, min")
     ap.add_argument("--rivals", type=int, default=3, help="look-alike units asked beside a spike's own (0 = none: no spike changes its unit)")
@@ -516,7 +539,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     log = lambda m: print(m, file=sys.stderr, flush=True)       # noqa: E731
     bad = [m for ok, m in ((a.min_unit >= MIN_REF and a.min_child >= 1, f"--min-unit >= {MIN_REF}, --min-child >= 1"),
-                           (a.child_band > 0 and a.child_width >= 1, "--child-band above 0, --child-width 1 or more"),
+                           (a.child_band > 0 and a.child_width >= 1 and a.child_split >= 0,
+                            "--child-band above 0, --child-width 1 or more, --child-split 0 or more"),
                            (a.block_min > 0 and a.within_min >= 0 and a.stretch_min > 0,
                             "--block-min and --stretch-min above 0, --within-min 0 or more"),
                            (a.rivals >= 0 and a.near_band > 0 and a.k >= 1, "--rivals 0 or more, --near-band above 0, --k >= 1"),
@@ -556,7 +580,7 @@ def main(argv=None):
     _, pairs, single = fco.known_cells(a.base, a.elec, tag, len(clu))
     times = res / sr
     r = sift(times, clu, spk, peak, clc=clc, named=pairs, sr=sr, min_unit=a.min_unit, min_child=a.min_child, child_band=a.child_band,
-             child_width=a.child_width, block_min=a.block_min, within_min=a.within_min, rivals=a.rivals, near_band=a.near_band,
+             child_width=a.child_width, child_split=a.child_split, block_min=a.block_min, within_min=a.within_min, rivals=a.rivals, near_band=a.near_band,
              lag=a.lag, min_score=a.min_score, b_min=a.b_min, b_max=a.b_max, k=a.k, history_on=bool(a.history), sure=a.sure,
              misfit=a.misfit, seed=a.seed, log=log)
     new = clu.copy()

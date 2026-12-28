@@ -2315,7 +2315,8 @@ Positional: `base`, `elec`
 The noisy children of the units sorted spike by spike, and the children tidied (0.190.0).  A finished unit (`--min-unit` clean spikes)
 holds clean children and noisy ones: the spikes its `.eap` says are collisions, children under `--min-child` spikes, and children
 that lie, the size free, more than `--child-band` bands from the unit's other spikes near in time or are `--child-width` times as
-wide (`fiber_bands`).  A clustering cannot sort these: they differ by what lies on them.  The clean children can.
+wide (`fiber_bands`), and with `--child-split` those that hold two shapes: cut in two, their halves lie further apart than that many times
+what one cell's do.  A clustering cannot sort these: they differ by what lies on them.  The clean children can.
 
 In stretches of `--block-min` minutes (clean spikes from up to `--within-min` outside), each noisy spike is asked which cell it is, its
 own unit or one of the `--rivals` units nearest to it there, within `--near-band` bands:
@@ -2365,6 +2366,7 @@ Positional: `base`, `elec`
 | `--min-child` | `30` | a child under this many clean spikes is noisy [FK_SIFT_MIN_CHILD; default 30] |
 | `--child-band` | `1.5` | a child is noisy when its median, the size free, lies more than this many bands from its unit's other spikes near in time [FK_SIFT_CHILD_BAND; default 1.5] |
 | `--child-width` | `1.3` | ... or when its own band is this many times as wide as theirs [FK_SIFT_CHILD_WIDTH; default 1.3] |
+| `--child-split` | `0.0` | ... or when it holds two shapes: cut in two, its halves lie further apart than this x what 95 of 100 children of one cell stay under (0 = not asked) [FK_SIFT_CHILD_SPLIT; default 0.0] |
 | `--block-min` | `20.0` | stretch sifted at once, min |
 | `--within-min` | `15.0` | clean spikes from up to this far outside the stretch, min |
 | `--rivals` | `3` | look-alike units asked beside a spike's own (0 = none: no spike changes its unit) [FK_SIFT_RIVALS; default 3] |

@@ -1855,6 +1855,8 @@ FK_SIFT_MIN_CHILD:       30       # 30 (--min-child).  A child under this many c
 FK_SIFT_CHILD_BAND:      1.5      # 1.5 (--child-band).  ... or when its median, the size free, lies this many bands from its unit's other
                                   #   spikes near in time (a cell's burst spikes: 0.9 in the median) ...
 FK_SIFT_CHILD_WIDTH:     1.3      # 1.3 (--child-width).  ... or when its band is this many times as wide as theirs.
+FK_SIFT_CHILD_SPLIT:     0        # 0 = not asked | 1.0-1.5 (--child-split).  ... or when it holds two shapes: cut in two, its halves lie further apart than
+                                  #   this times what 95 of 100 children of one cell stay under (fiber_bands.split_of).
 FK_SIFT_RIVALS:          3        # 3 | 0 (--rivals).  Look-alike units asked beside a spike's own; 0 = no spike changes its unit.
 FK_SIFT_NEAR_BAND:       4        # 4 (--near-band).  How far apart in bands (fiber_bands) two units still are look-alikes.
 FK_SIFT_MIN_SCORE:       0.4      # 0.4 (--min-score).  A second spike is taken off from this score (as FK_COLLIDE_MIN_SCORE).

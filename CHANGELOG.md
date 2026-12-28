@@ -4,6 +4,21 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.192.1] — fiber-sift takes the children that hold two shapes
+
+### Added
+- `fiber-sift --child-split` (`FK_SIFT_CHILD_SPLIT`, 0 = off): a child is noisy, and its spikes are sifted one by one, when its two halves lie further
+  apart than this many times what one cell's do (`fiber_bands.split_of`).  Its median and the width of its band do not show a fifth of another
+  cell's spikes.
+- `fiber_sift.clean_spikes`: the spikes that stand for their cluster, those in a clean child and no known collision.
+
+### Measured
+- g6 0312 -e, full session after `fiber-cells`, `--child-split 1.2`: 5,523 more spikes sifted (405,056), 64 more to another unit; against ns2's sort no
+  difference (F1 0.647 both).  Few children of that sort hold two shapes; the test is there for sorts that have them.
+
+### Tests
+- test_sift.py: such a child; NEGATIVE CONTROLS: without the test it passes as clean, and the children of one cell hold no two shapes.
+
 ## [0.192.0] — fiber-cells: the cells built from the children, the pure ones first
 
 ### Added

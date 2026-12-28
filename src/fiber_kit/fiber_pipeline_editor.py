@@ -239,6 +239,7 @@ CATALOG = {
     "fiber-sift": dict(input=True, tags=["in", "out"], params=[  # the noisy children, spike by spike; not in `all`
         _p("min-unit", "int", 100, "smallest cluster that is a unit, clean spikes"),
         _p("min-child", "int", 30, "a child under this many clean spikes is noisy"),
+        _p("child-split", "float", 0.0, "a child whose halves lie further apart than this x what one cell's do is noisy (0 = not asked)"),
         _p("rivals", "int", 3, "look-alike units asked beside a spike's own (0 = no spike changes its unit)"),
         _p("near-band", "float", 4.0, "how far apart in bands two units still are look-alikes"),
         _p("min-score", "float", 0.4, "a second spike is taken off from this score"),

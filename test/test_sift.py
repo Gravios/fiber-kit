@@ -116,6 +116,26 @@ check((r2["kind"] == 2).sum() > (r["kind"] == 2).sum() and r2["weights"][1] == 0
 r3 = fs.sift(times, clu, W, PEAK, rivals=0, **kw)
 check((r3["unit"] == r3["source"]).all() and not (r3["kind"] == 2).any(), "NEGATIVE CONTROL: --rivals 0: no spike changes its unit, none is unclear")
 
+print("a child that holds two shapes")
+SITES[5] = SITES[2] * np.array([1.4, 1.1, 1, 0.5, 0.2, 0, 0, 0])                 # a cell about 2 bands from A
+clean0 = np.flatnonzero(clc == 21)                                             # a clean child of A, a fifth of it made that cell's
+put = np.sort(np.random.default_rng(8).choice(clean0, 60, False))
+WX = W.copy()
+WX[put] = np.clip(np.rint(spikes(np.random.default_rng(9), 5, 60) + np.random.default_rng(10).normal(0, NOISE, (60, NS, NC))), -32768, 32767)
+free0 = ~coll
+nk = dict(within=900.0, min_child=30)
+on, off, no = (fs.noisy_children(times, clu, clc, x, PEAK, [2, 3, 4], free0, child_split=v, **nk) for x, v in ((WX, 1.2), (WX, 0.0), (W, 1.2)))
+check(on[clean0].all(), "--child-split: a child of A with a fifth of another cell's spikes is noisy")
+check(not off[clean0].any(), "NEGATIVE CONTROL: its median and the width of its band do not tell")
+kids0 = [c for c in range(20, 37) if (clc == c).any()]
+check(np.mean([no[(clc == c) & free0].any() for c in kids0]) < 0.12, "NEGATIVE CONTROL: the children of one cell hold no two shapes",
+      [c for c in kids0 if no[(clc == c) & free0].any()])
+ok = fs.clean_spikes(times, clu, clc, WX, PEAK, free0)
+check(not ok[clean0].any() and not ok[coll].any() and ok[(clc == 20) & free0].all(), "clean_spikes: neither that child nor a known collision, but the clean children")
+few = clu.copy()
+few[clc == 61] = 9                                                             # a cluster of 25 spikes, one odd child
+check(fs.clean_spikes(times, few, clc, WX, PEAK, free0)[few == 9].all(), "clean_spikes: a cluster with hardly any clean spikes is taken whole")
+
 print("the children")
 c1, p1, joined = fs.tidy(times, clu, new, clc, W, PEAK, r, stretch_min=60.0, join=1.0)
 kids = lambda c, u: np.unique(c[new == u])                                     # noqa: E731
