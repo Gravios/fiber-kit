@@ -124,6 +124,10 @@ STAGES = (
           "the cells built from the children, the pure ones first: inside each cluster, then across clusters, by their shape at the "
           "same time and drift position and by the spike timing; whole children only -> .<in>_cells (+ .clc/.clp, its .eap, a table "
           "with a row per child)"),
+    Stage("fiber-divide", "fiber_divide", "post",
+          "the look-alike units inside each parent taken apart, by features made from that parent alone along the drift, while spikes of one "
+          "burst keep to one side; then the children moved to the parent whose children they are linked to -> .<in>_divided (+ .clc/.clp, "
+          "its .eap, a table of the parents asked)"),
     Stage("fiber-sift", "fiber_sift", "post",
           "the noisy children of the units sorted spike by spike: a second spike taken off, then the clean spikes of the look-alike "
           "cells from the same minutes and the cells' firing history say whose it is; the children tidied -> .<in>_sifted "
@@ -175,7 +179,7 @@ for _n in ("fiber-peel", "fiber-cpos", "fiber-intrachunk", "fiber-link", "fiber-
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-stage", "--method": "--clu-method"}
 for _n in ("fiber-consensus", "fiber-lowmix", "fiber-manifold", "fiber-polish", "fiber-polish-pca", "fiber-unmix",
            "fiber-cnn", "fiber-clean", "fiber-autoclean", "fiber-sparse", "fiber-autosort", "fiber-overlap-merge",
-           "fiber-place-collided", "fiber-cells", "fiber-sift", "fiber-collide",
+           "fiber-place-collided", "fiber-cells", "fiber-divide", "fiber-sift", "fiber-collide",
            "fiber-recluster",
            "fiber-morpho-localize", "fiber-morpho-pack", "fiber-morpho-drift", "fiber-pursue"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-tag", "--method": "--clu-method"}

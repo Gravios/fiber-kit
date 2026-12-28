@@ -239,6 +239,17 @@ CATALOG = {
         _p("review", "int", 1, "1 = every child is asked again among the finished cells"),
         _p("min-cell", "int", 100, "smallest cell, spikes"),
         _p("gather", "int", 1, "1 = small clusters near no cell become one cluster")]),
+    "fiber-divide": dict(input=True, tags=["in", "out"], params=[  # the look-alike units inside a parent; not in `all`
+        _p("drift", "str", "", "fiber-morpho-drift's table, for the links between children: the tag of the sort it was measured on"),
+        _p("spkc-from", "str", "", "the stage whose .spkc holds the collided spikes less their second spike; empty = the input's"),
+        _p("window-min", "float", 70.0, "length of the moving window a unit's shape is made in, min"),
+        _p("dip", "float", 0.3, "two units: the count falls by this share of the smaller heap between the two"),
+        _p("flips", "float", 0.45, "two units: the spikes of a burst change sides at most this often, over a coin"),
+        _p("min-unit", "int", 100, "smallest unit parted from a parent, clean spikes"),
+        _p("migrate", "int", 1, "1 = the children then move to the parent whose children they are linked to"),
+        _p("move-ratio", "float", 0.6, "a child moves at this share of the distance to its own parent's children, or less"),
+        _p("move-within", "float", 1.2, "... and within this many bands"),
+        _p("join", "float", 0.0, "above 0: parents are joined up to this many bands apart after that")]),
     "fiber-sift": dict(input=True, tags=["in", "out"], params=[  # the noisy children, spike by spike; not in `all`
         _p("min-unit", "int", 100, "smallest cluster that is a unit, clean spikes"),
         _p("min-child", "int", 30, "a child under this many clean spikes is noisy"),

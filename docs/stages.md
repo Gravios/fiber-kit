@@ -2326,6 +2326,69 @@ Positional: `base`, `elec`
 | `--spkc` | `0` | 1 = write the stage's .spkc too (fiber-sift writes its own) [FK_CELLS_SPKC; default 0] |
 | `--jobs` | `0` | threads (0 = every CPU) [FK_CELLS_JOBS; default 0] |
 | `--seed` | `0` |  |
+### `fiber-divide`
+
+The look-alike units inside a parent taken apart, then the children moved to the parent they are linked to (0.195.0).  A parent isolates a small
+part of the space: two cells that look alike in the whole session's features stand apart in features made from that parent alone, along the drift.
+
+1. **two shapes**: the parent's spikes, their sizes free, less what the parent looks like at that time, are parted along the directions they differ in
+   most, and towards each child that differs from it.  Each part gets its shape in moving windows of `--window-min`.  The shapes are made from one half of the
+   spikes and tried on the other.  Distances count in the noise between samples and channels, taken from the spikes themselves;
+2. **two units?**  All must hold: the spikes lie in two heaps, the count between them falling by `--dip` of the smaller one or more; the spikes of a burst
+   keep to one heap (`--flips`: how often they change, over a coin); and the two take turns within the minute (0.6 of a coin at least), which one cell that drifts
+   faster than the windows follow does not;
+3. **again** in each part, until nothing parts;
+4. **the children**: a child goes with the side most of its spikes are on; a clean spike surely on another side goes to that side's child of the same minutes;
+5. **the migration** (`--migrate`): all children are linked to all others along the drift (as in `fiber-cells`, with the drift table), and a child goes to the parent
+   whose nearest five children lie within `--move-within` bands and `--move-ratio` of the distance to those of its own.  A child that keeps its parent's refractory
+   period stays, and none goes where the timing refuses it.
+
+**Spikes with a second spike** (the `.eap`) shape nothing.  Where the `.spkc` of `--spkc-from` holds them less the second spike they are judged all the
+same, that one fitted together with the two units.  Second spikes planted on clean ones of eight look-alike pairs, spikes given to the wrong unit: raw
+16.5 %, taken off 2.5 %, its channels and samples weighted down 2.4 %, fitted together 1.7 %, no second spike 0.8 %.  Records that no longer lie on
+their raw spikes (a realignment moved those) are not used, and the log says how many.
+
+**The proportions** (`--sizes`): one cell's spikes grow and shrink on all channels together (7.5 % of their size), and what is left on a channel is
+hardly more than the noise; two look-alikes differ by a quarter to a half on several channels while they lie within the band limit of a join.  Channels out of
+proportion therefore count as distance between children.
+
+Writes the stage `<out>` (default `<clu-stage>_divided`): `.clu/.clc/.clp`, the `.eap` with the parents' numbers, and `<base>.divide.<method>.<g>.<out>.tsv`, a row
+per parent asked: dip, flips, turns, divided or not, into which sizes.  The larger part keeps the number.
+
+g6 0312 `-e`, the full session (1.35 M spikes, two cores, 3-4 min, 3 GB).  None of 13 cells with a clean refractory period was divided.  Of 24 pairs of alike
+ones put together 19 were found, 18 of them parted right.  The curator's two units in one cluster, which 2 close pairs of 22.6 had passed as one cell, came apart as he had
+cut them (96 and 90 of 100 spikes).  Of children put under the most similar wrong parent 93 of 100 came back; by each parent's average 76.
+
+| sort | clusters of 300+ | pyramidal | refractory | pieces per guide unit | F1 |
+|---|---|---|---|---|---|
+| `fiber-cells` (`--coburst 0.5`) | 76 | 59 | 0.22 | 1.17 | 0.854 |
+| `fiber-divide` | 85 | 67 | 0.22 | 1.08 | 0.864 |
+
+It does not help a parent that holds small shares of many cells: those make no second heap.  The limits were set on this one session.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from |
+| `--clu-stage` (`--in`) | `fc_cluster_cells` | the sort: <base>.clu.<method>.<g>.<stage>, with its .clc |
+| `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_divided) |
+| `--drift` | `""` | fiber-morpho-drift's table, for the links between children: a file, or the tag of the sort it was measured on; '' = by time alone [FK_DIVIDE_DRIFT; default ''] |
+| `--drift-missing` | `skip` | no table: go by time alone, or stop [FK_DIVIDE_DRIFT_MISSING; default 'skip'] — choices: `skip`, `error` |
+| `--spkc-from` | `""` | the stage whose .spkc holds the collided spikes less their second spike ('' = the input's) [FK_DIVIDE_SPKC; default ''] |
+| `--window-min` | `70.0` | length of the moving window a unit's shape is made in, min [FK_DIVIDE_WINDOW_MIN; default 70.0] |
+| `--dip` | `0.3` | two units: the count falls by this share of the smaller heap between the two, or more [FK_DIVIDE_DIP; default 0.3] |
+| `--flips` | `0.45` | two units: successive spikes of a burst lie on different sides at most this often, over what a coin gives [FK_DIVIDE_FLIPS; default 0.45] |
+| `--min-unit` | `100` | smallest unit parted from a parent, clean spikes [FK_DIVIDE_MIN_UNIT; default 100] |
+| `--migrate` | `1` | 1 = the children then move to the parent whose children they are linked to; 0 = not [FK_DIVIDE_MIGRATE; default 1] |
+| `--move-ratio` | `0.6` | a child moves when the other parent's nearest children lie at this share of the distance to its own parent's, or less ... [FK_DIVIDE_MOVE_RATIO; default 0.6] |
+| `--move-within` | `1.2` | ... and within this many bands [FK_DIVIDE_MOVE_WITHIN; default 1.2] |
+| `--join` | `0.0` | above 0: parents are joined up to this many bands apart after that [FK_DIVIDE_JOIN; default 0.0] |
+| `--grow` | `0.15` | the band grows with the amplitude, by this share of it (fiber_bands) [FK_DIVIDE_GROW; default 0.15] |
+| `--sizes` | `0.07` | channels that do not keep their proportions within this share count as distance too (fiber_bands.size_gap; 0 = the band alone) [FK_DIVIDE_SIZES; default 0.07] |
+| `--coburst` | `0.5` | children that burst alone but surely not with a parent, under this share of what one cell gives, never go to it (0 = not asked) [FK_DIVIDE_COBURST; default 0.5] |
+| `--jobs` | `0` | threads (0 = every CPU) [FK_DIVIDE_JOBS; default 0] |
+| `--seed` | `0` |  |
 ### `fiber-sift`
 
 The noisy children of the units sorted spike by spike, and the children tidied (0.190.0).  A finished unit (`--min-unit` clean spikes)

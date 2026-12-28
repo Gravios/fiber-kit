@@ -573,6 +573,21 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_CELLS_DRIFT_UM` | `4` | `4` | — | 4 (--drift-um).  How far in drift position a cell's pieces still tell of a child, um. |
 | `FK_CELLS_SPKC` | `0` | `0` | — | 0 \| 1 (--spkc).  Write the stage's .spkc too; fiber-sift, which comes next, writes its own. |
 | `FK_CELLS_JOBS` | `0` | `0` | — | 0 = every CPU (--jobs). |
+| `FK_DIVIDE_DRIFT` | `""` | `""` | — | "" \| a stage tag or a file (--drift).  As FK_CELLS_DRIFT: for the links between children that never fire together. |
+| `FK_DIVIDE_DRIFT_MISSING` | `skip` | `skip` | — | skip \| error (--drift-missing).  No table there: go by time alone, or stop. |
+| `FK_DIVIDE_SPKC` | `""` | `""` | — | "" = the input's \| a stage tag (--spkc-from).  The .spkc with the collided spikes less their second spike: they are judged with it; without one they follow their child.  fiber-place-collided writes one, fiber-cells not (CELLS_SPKC). |
+| `FK_DIVIDE_WINDOW_MIN` | `70` | `70` | — | 70 (--window-min).  Length of the moving window in which a unit's shape is made, min. |
+| `FK_DIVIDE_DIP` | `0.3` | `0.3` | — | 0.3 \| 0.2-0.5 (--dip).  Two units: the count falls by this share of the smaller heap between the two.  g6 0312 -e, 13 single cells: 0.18 at most; 24 pairs of alike cells put together: 20 above 0.3. |
+| `FK_DIVIDE_FLIPS` | `0.45` | `0.45` | — | 0.45 (--flips).  Two units: successive spikes of a burst lie on different sides at most this often, over a coin. |
+| `FK_DIVIDE_MIN_UNIT` | `100` | `100` | — | 100 (--min-unit).  Smallest unit parted from a parent, clean spikes. |
+| `FK_DIVIDE_MIGRATE` | `1` | `1` | — | 1 \| 0 (--migrate).  The children then move to the parent whose children they are linked to. |
+| `FK_DIVIDE_MOVE_RATIO` | `0.6` | `0.6` | — | 0.6 \| 0.5-0.7 (--move-ratio).  At this share of the distance to the nearest children of its own parent, or less ... |
+| `FK_DIVIDE_MOVE_WITHIN` | `1.2` | `1.2` | — | 1.2 (--move-within).  ... and within this many bands. |
+| `FK_DIVIDE_JOIN` | `0` | `0` | — | 0 = none \| 1.4-1.8 (--join).  Parents joined up to this many bands apart after that; at 1.8 divided ones came together again. |
+| `FK_DIVIDE_GROW` | `0.15` | `0.15` | — | 0.15 (--grow).  As FK_CELLS_GROW. |
+| `FK_DIVIDE_SIZES` | `0.07` | `0.07` | — | 0.07 \| 0 = off (--sizes).  As FK_CELLS_SIZES. |
+| `FK_DIVIDE_COBURST` | `0.5` | `0.5` | — | 0.5 \| 0 = off (--coburst).  As FK_CELLS_COBURST. |
+| `FK_DIVIDE_JOBS` | `0` | `0` | — | 0 = every CPU (--jobs). |
 | `FK_SIFT_MIN_UNIT` | `100` | `100` | — | 100 (--min-unit).  Smallest cluster that is a unit, clean spikes. |
 | `FK_SIFT_MIN_CHILD` | `30` | `30` | — | 30 (--min-child).  A child under this many clean spikes is noisy ... |
 | `FK_SIFT_CHILD_BAND` | `1.5` | `1.5` | — | 1.5 (--child-band).  ... or when its median, the size free, lies this many bands from its unit's other spikes near in time (a cell's burst spikes: 0.9 in the median) ... |

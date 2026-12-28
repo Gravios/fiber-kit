@@ -4,6 +4,21 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.195.0] — fiber-divide, the look-alike units inside a parent
+
+### Added
+- `fiber-divide` (`FK_DIVIDE_*`, plan stage, after `fiber-cells`): a parent isolates a small part of the space, and features made from it alone part two
+  units that the whole session's cannot.  Two shapes are fitted along the drift, made from one half of the spikes and tried on the other.  The parent is divided where
+  the spikes lie in two heaps (`--dip`), the spikes of a burst keep to one of them (`--flips`), and the two take turns within the minute; then each
+  part is asked again.  g6 0312 -e: none of 13 single cells divided; of 24 pairs of alike cells put together 19 found; a cluster the curator called two units, which
+  the refractory period had passed (2 close pairs of 22.6), divided as he had, 94 of 100 spikes.
+- Spikes with a second spike shape nothing.  With `--spkc-from` (`FK_DIVIDE_SPKC`) they are judged all the same, the second spike fitted together with the
+  two units: planted on known spikes, 1.7 % go to the wrong unit, 2.5 % when it is only taken off and 16.5 % raw.
+  Records of the `.spkc` that no longer lie on their raw spikes are not used.
+- The migration (`--migrate`): all children linked to all others along the drift; one goes to the parent whose nearest children it is linked to.  Of children
+  put under the most similar wrong parent 93 of 100 come back; compared with each parent's average, 76.
+- `<base>.divide.<method>.<g>.<out>.tsv`: a row per parent asked.
+
 ## [0.194.0] — fiber-cells can ask for proportions and for bursts
 
 ### Added
