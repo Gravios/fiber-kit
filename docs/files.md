@@ -99,7 +99,7 @@ section of [stages.md](stages.md).
 | `.overlap_merge.…tsv` | [`fiber-overlap-merge`](stages.md#fiber-overlap-merge) (each candidate pair, its votes and the gates; for time chunks each pair judged, by step) |
 | `.place_collided.…tsv` | [`fiber-place-collided`](stages.md#fiber-place-collided) (each collided spike: its unit, the partner and its lag, the fit about the peak, placed or not) |
 | `.cells.…tsv` | [`fiber-cells`](stages.md#fiber-cells) (each child: the cluster it came from, its cell, its split, the distance to its cell and to the next one, close spike pairs found and expected, what to look at) |
-| `.divide.…tsv` | [`fiber-divide`](stages.md#fiber-divide) (each parent asked: how deep the dip between its two heaps is, how often the spikes of a burst change sides, divided or not, into which sizes) |
+| `.divide.…tsv` | [`fiber-divide`](stages.md#fiber-divide) (each parent asked: how deep the dip between its two heaps is, how often the spikes of a burst change sides, divided or not, into which sizes, told by which minutes; the parents put together) |
 | `.sift.…tsv` | [`fiber-sift`](stages.md#fiber-sift) (each noisy spike: the cluster it came from, its unit, kind, likelihood, the second spike and its lag, what is left) |
 | `.addrows.<g>.<stage>`, `.resadd` / `.spkadd` / `.fetadd[.<method>].<g>.<stage>` | [`fiber-pursue`](stages.md#fiber-pursue) (the rows its stage adds to the group's, and their places; neurosuite-3 `doc/ndmanager-plugins/formats/addedrows.md`). Klusters reads such a stage; no other fiber-kit stage does |
 | `.pursue.…tsv` | [`fiber-pursue`](stages.md#fiber-pursue) (each cluster's cut-off, the spikes added, the decoy and refractory counts) |

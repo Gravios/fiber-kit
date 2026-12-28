@@ -339,6 +339,7 @@ def main():
                            "FK_CELLS_GROW": (None, 0.15), "FK_SIFT_JOIN_GROW": (None, 0.15), "FK_CELLS_COBURST": (None, 0.5),
                            "FK_DIVIDE_DRIFT": (None, "fc_cluster_lowmix_overlap"), "FK_DIVIDE_SPKC": (None, "fc_cluster_placed"),
                            "FK_DIVIDE_DIP": (None, 0.3), "FK_DIVIDE_MIGRATE": (None, 1),
+                           "FK_DIVIDE_STRETCH_MIN": (None, 90), "FK_DIVIDE_CARRY_ON": (None, 0.65),
                            "FK_SIFT_CHILD_SPLIT": (None, 1.2), "FK_MORPHO_CLEAN": (None, 1),
                            "FK_SIFT_SURE": (None, 0.95), "FK_SIFT_RIVALS": (None, 3),
                            "FK_SIFT_JOIN_CHILDREN": (None, 0.9), "FK_SIFT_STRETCH_MIN": (None, 90),

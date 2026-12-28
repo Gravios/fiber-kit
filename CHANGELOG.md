@@ -4,6 +4,19 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.197.0] — fiber-divide asks by stretches, and joins a parent to the one it carries on
+
+### Added
+- `fiber-divide --stretch-min` (`FK_DIVIDE_STRETCH_MIN`, 90 min, 0 = off): a parent that stays whole is asked again by overlapping stretches.  Two units may share only a part
+  of the recording, and the one that fires alone the rest of the time then leads the search.  A stretch must show more than the whole: 20 burst pairs, two thirds
+  of `--flips`, 60 changes of side while both are there, and near the limit two of three random halves of its spikes.  From there both shapes are carried along the drift.
+- `fiber-divide --carry-on` (`FK_DIVIDE_CARRY_ON`, 0.65 bands, 0 = off): two parents that are one cell where they meet are put together, by the children that link
+  them: near each other in the same minutes, and one refractory period.
+- The stage's table names the stretch that told two units apart (`minutes`) and the parents put together.
+
+g6 0312 -e, the full session: 7 more pyramidal clusters of 300 spikes or more (65 -> 72), close pairs of the clean spikes 0.082 -> 0.081 of chance, agreement with the twelve
+clean units of the curated sort 0.865 -> 0.867; a cluster the curator called two units comes apart, 99 and 87 of 100 spikes right, and its first cell is
+joined to the parent that held its later hours.
 ## [0.196.0] — fiber-collide finds a cluster of two units by its children
 
 ### Added

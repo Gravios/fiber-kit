@@ -2337,11 +2337,19 @@ part of the space: two cells that look alike in the whole session's features sta
 2. **two units?**  All must hold: the spikes lie in two heaps, the count between them falling by `--dip` of the smaller one or more; the spikes of a burst
    keep to one heap (`--flips`: how often they change, over a coin); and the two take turns within the minute (0.6 of a coin at least), which one cell that drifts
    faster than the windows follow does not;
-3. **again** in each part, until nothing parts;
+3. **by stretches** (`--stretch-min`, 0.197.0).  Two units may share only a part of the recording, and the one that fires alone the rest of the time then leads
+   the search.  A parent that stays whole is asked again of overlapping stretches, half of one apart.  Many are asked, so more is asked of each: 20 burst pairs, two
+   thirds of `--flips`, and, near the limit, two of three random halves of its spikes must agree.  The two must take turns while both are there, for long enough
+   (60 changes of side expected).  Stretches that overlap and agree are put together; from there both shapes are carried along the drift, window by window, and the
+   children of a window go to the nearer one;
+   and **again** in each part, until nothing parts;
 4. **the children**: a child goes with the side most of its spikes are on; a clean spike surely on another side goes to that side's child of the same minutes;
 5. **the migration** (`--migrate`): all children are linked to all others along the drift (as in `fiber-cells`, with the drift table), and a child goes to the parent
    whose nearest five children lie within `--move-within` bands and `--move-ratio` of the distance to those of its own.  A child that keeps its parent's refractory
-   period stays, and none goes where the timing refuses it.
+   period stays, and none goes where the timing refuses it;
+6. **one cell in two parents** (`--carry-on`, 0.197.0).  Where two parents meet, in the same minutes and the next, the children of each lie within so many bands of the
+   other's nearest three, and the children that link them, without the known collisions, keep one refractory period: they are put together.  `--join` takes the
+   average over all children instead, and a cell that one parent leaves and another takes up has drifted elsewhere by then.
 
 **Spikes with a second spike** (the `.eap`) shape nothing.  Where the `.spkc` of `--spkc-from` holds them less the second spike they are judged all the
 same, that one fitted together with the two units.  Second spikes planted on clean ones of eight look-alike pairs, spikes given to the wrong unit: raw
@@ -2362,8 +2370,13 @@ cut them (96 and 90 of 100 spikes).  Of children put under the most similar wron
 | sort | clusters of 300+ | pyramidal | refractory | pieces per guide unit | F1 |
 |---|---|---|---|---|---|
 | `fiber-cells` (`--coburst 0.5`) | 76 | 59 | 0.22 | 1.17 | 0.854 |
-| `fiber-divide` | 85 | 67 | 0.22 | 1.08 | 0.864 |
+| `fiber-divide` (0.195.0) | 85 | 67 | 0.22 | 1.08 | 0.864 |
 
+**By stretches and carried on** (0.197.0; about 5 min for the stage on two cores).  The same session: parents 5, 36, 37, 611, 632, a part of 14 and more of 472 come
+apart, after `fiber-sift` and `fiber-collide` 65 -> 72 pyramidal clusters of 300 or more, F1 0.865 -> 0.867, close pairs among the spikes in no known collision
+0.082 -> 0.081 of chance.  Of two cells the curator named in one cluster, sharing an hour of six, 99 and 87 of 100 spikes come to their own; of two in another 86
+and 81.  Two random seeds give the same parent to 98 of 100 spikes.  Three pairs of parents are one cell where they meet, 0.45-0.58 bands apart; of 204 pairs whose timing says
+two cells the nearest lies at 0.87, and the parts of a divided parent at 0.83 or more.  Without the 60 changes of side a cell that drifted fast at the end was cut in two.
 It does not help a parent that holds small shares of many cells: those make no second heap.  The limits were set on this one session.
 
 Positional: `base`, `elec`
@@ -2377,12 +2390,14 @@ Positional: `base`, `elec`
 | `--drift-missing` | `skip` | no table: go by time alone, or stop [FK_DIVIDE_DRIFT_MISSING; default 'skip'] — choices: `skip`, `error` |
 | `--spkc-from` | `""` | the stage whose .spkc holds the collided spikes less their second spike ('' = the input's) [FK_DIVIDE_SPKC; default ''] |
 | `--window-min` | `70.0` | length of the moving window a unit's shape is made in, min [FK_DIVIDE_WINDOW_MIN; default 70.0] |
+| `--stretch-min` | `90.0` | a parent that stays whole is asked again by overlapping stretches of this many minutes, for units that share a part of the recording only (0 = not) [FK_DIVIDE_STRETCH_MIN; default 90.0] |
 | `--dip` | `0.3` | two units: the count falls by this share of the smaller heap between the two, or more [FK_DIVIDE_DIP; default 0.3] |
 | `--flips` | `0.45` | two units: successive spikes of a burst lie on different sides at most this often, over what a coin gives [FK_DIVIDE_FLIPS; default 0.45] |
 | `--min-unit` | `100` | smallest unit parted from a parent, clean spikes [FK_DIVIDE_MIN_UNIT; default 100] |
 | `--migrate` | `1` | 1 = the children then move to the parent whose children they are linked to; 0 = not [FK_DIVIDE_MIGRATE; default 1] |
 | `--move-ratio` | `0.6` | a child moves when the other parent's nearest children lie at this share of the distance to its own parent's, or less ... [FK_DIVIDE_MOVE_RATIO; default 0.6] |
 | `--move-within` | `1.2` | ... and within this many bands [FK_DIVIDE_MOVE_WITHIN; default 1.2] |
+| `--carry-on` | `0.65` | parents whose children lie within this many bands of the other's nearest where the two meet, and that keep one refractory period, are one cell: put together (0 = not) [FK_DIVIDE_CARRY_ON; default 0.65] |
 | `--join` | `0.0` | above 0: parents are joined up to this many bands apart after that [FK_DIVIDE_JOIN; default 0.0] |
 | `--grow` | `0.15` | the band grows with the amplitude, by this share of it (fiber_bands) [FK_DIVIDE_GROW; default 0.15] |
 | `--sizes` | `0.07` | channels that do not keep their proportions within this share count as distance too (fiber_bands.size_gap; 0 = the band alone) [FK_DIVIDE_SIZES; default 0.07] |

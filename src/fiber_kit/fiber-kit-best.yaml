@@ -1864,6 +1864,8 @@ FK_DIVIDE_DRIFT_MISSING: skip     # skip | error (--drift-missing).  No table th
 FK_DIVIDE_SPKC:          ""       # "" = the input's | a stage tag (--spkc-from).  The .spkc with the collided spikes less their second spike: they are
                                   #   judged with it; without one they follow their child.  fiber-place-collided writes one, fiber-cells not (CELLS_SPKC).
 FK_DIVIDE_WINDOW_MIN:    70       # 70 (--window-min).  Length of the moving window in which a unit's shape is made, min.
+FK_DIVIDE_STRETCH_MIN:   90       # 90 | 0 = off (--stretch-min).  A parent that stays whole is asked again by overlapping stretches of so many minutes, for
+                                  #   units that share a part of the recording only: over all of it the one that fires alone the rest of the time leads.
 FK_DIVIDE_DIP:           0.3      # 0.3 | 0.2-0.5 (--dip).  Two units: the count falls by this share of the smaller heap between the two.  g6 0312 -e, 13 single
                                   #   cells: 0.18 at most; 24 pairs of alike cells put together: 20 above 0.3.
 FK_DIVIDE_FLIPS:         0.45     # 0.45 (--flips).  Two units: successive spikes of a burst lie on different sides at most this often, over a coin.
@@ -1871,6 +1873,8 @@ FK_DIVIDE_MIN_UNIT:      100      # 100 (--min-unit).  Smallest unit parted from
 FK_DIVIDE_MIGRATE:       1        # 1 | 0 (--migrate).  The children then move to the parent whose children they are linked to.
 FK_DIVIDE_MOVE_RATIO:    0.6      # 0.6 | 0.5-0.7 (--move-ratio).  At this share of the distance to the nearest children of its own parent, or less ...
 FK_DIVIDE_MOVE_WITHIN:   1.2      # 1.2 (--move-within).  ... and within this many bands.
+FK_DIVIDE_CARRY_ON:      0.65     # 0.65 | 0 = off (--carry-on).  Parents put together that are one cell where they meet: each one's children within this many
+                                  #   bands of the other's nearest, one refractory period.  g6 0312 -e: one cell 0.58 at most, two 0.83 at least.
 FK_DIVIDE_JOIN:          0        # 0 = none | 1.4-1.8 (--join).  Parents joined up to this many bands apart after that; at 1.8 divided ones came together again.
 FK_DIVIDE_GROW:          0.15     # 0.15 (--grow).  As FK_CELLS_GROW.
 FK_DIVIDE_SIZES:         0.07     # 0.07 | 0 = off (--sizes).  As FK_CELLS_SIZES.

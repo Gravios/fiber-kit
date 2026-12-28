@@ -18,7 +18,8 @@
 #           leaves it, then the cells are joined across clusters, by shape at the same time and drift position and by the spike
 #           timing.  Whole children only.
 #    PART   fiber-divide (0.195.1): the look-alike units inside each parent taken apart, by features made from that parent alone along the
-#           drift, while the spikes of a burst keep to one side; then the children move to the parent whose children they are linked to.
+#           drift, while the spikes of a burst keep to one side; also by stretches, for units that share a part of the recording only (0.197.0);
+#           then the children move to the parent whose children they are linked to, and a parent that carries on another joins it.
 #    SIFT   fiber-sift (0.190.1): the noisy children of the units, spike by spike: a second spike taken off, then the clean
 #           spikes of the look-alike cells from the same minutes and the cells' firing history say whose it is; no clean spike
 #           moves.  The children tidied: alone, second spike, unclear, misfit, per time stretch; clean ones in one band joined.
@@ -283,7 +284,9 @@ FK_CELLS_COBURST:        0.5      # 0.5 | 0 = off.  Children that burst alone bu
 FK_DIVIDE_DRIFT:         fc_cluster_lowmix_overlap # As FK_CELLS_DRIFT.
 FK_DIVIDE_SPKC:          fc_cluster_placed # The stage whose .spkc holds the collided spikes less their second spike.
 FK_DIVIDE_DIP:           0.3      # 0.3 | 0.2-0.5.  Two units: the count falls by this share of the smaller heap between the two.  Higher = fewer parents divided.
-FK_DIVIDE_MIGRATE:       1        # 1 | 0 = the children stay under their parent.
+FK_DIVIDE_STRETCH_MIN:   90       # 90 | 0 = off.  A parent that stays whole is asked again by overlapping stretches of so many minutes.
+FK_DIVIDE_MIGRATE:       1        # 1 | 0 = the children stay under their parent (and no parents are put together).
+FK_DIVIDE_CARRY_ON:      0.65     # 0.65 | 0 = off.  Parents that are one cell where they meet are put together: within this many bands, one refractory period.
 
 # fiber-sift: the noisy children of the units (fiber-kit-exp.yaml has every FK_SIFT_* knob with its comment).  To leave the stage out, comment
 # its line in `pipeline:` and give fiber-collide `in: fc_cluster_divided`.
