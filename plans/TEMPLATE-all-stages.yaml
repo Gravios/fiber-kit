@@ -224,6 +224,7 @@ pipeline:
   #       max-shift: ""                   # klusters: lag search radius (default Klusters': max(1, (peak-1)//2)) [FK_REALIGN_MAX_SHIFT]
   #       iters: 2                        # klusters: template/xcorr passes (Klusters --iterations, default 2) [FK_REALIGN_ITERS]
   #       min-n: 20
+  #       jobs: 0                         # klusters: threads for the passes (0 = every CPU); the offsets do not depend on it
   #       min-score: 0.7                  # klusters: leave a spike unshifted in a pass if its best normalized xcorr is below this (Klusters --threshold, default 0.70) [FK_REALIGN_MIN_SCORE]
   #       recenter-rms: 0                 # klusters: 1 = Klusters realign mode 2 (--recenter-rms): after the passes, shift each unit so its channel-summed energy centroid lands on the peak [FK_REALIGN_RECENTER_RMS]
   #       rmin: 0.4                       # klusters --recenter-rms: minimum mean resultant length of the energy profile; below it the recenter is skipped (Klusters --rmin, default 0.4) [FK_REALIGN_RMIN]
