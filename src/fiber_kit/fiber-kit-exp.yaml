@@ -1829,6 +1829,9 @@ FK_COLLIDE_MISLABELED:   0.4      # 0.4 | 0 = off, 0.3-0.7 (--mislabeled).  List
 FK_COLLIDE_MOVE_TWO_CELLS: 1      # 1 | 0 (--move-two-cells).  A cluster that is only two other units firing together, by its median or by its clean
                                   #   children and the silence of the larger unit around them (0.196.0): its spikes go to the larger of the
                                   #   two, the smaller one their partner, the rest to the reserved cluster 16777215; 0 = it is only named.
+FK_COLLIDE_GIVE_BACK: 1           # 1 | 0 (--give-back).  The collided spikes without a unit (the reserved cluster 16777215) are asked once more against the
+                                  # finished units: what two units explain goes to the larger with the smaller as its partner, what one explains back to it,
+                                  # each only where the unit is silent around them; the rest stays.  0 = they all stay.
 FK_COLLIDE_SPKC:         1        # 1 | 0 (--spkc).  Write the stage's .spkc: the collisions less the partner; the .spk is not changed.
 
 # ============================================================================

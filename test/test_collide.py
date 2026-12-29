@@ -14,6 +14,7 @@ hold A.  Checks:
     smaller one as the partner; the .clc/.clp follow; a pair that named that cluster names its two cells;  * swapped labels are listed;
   * such a cluster whose median other spikes blur, with a different partner from child to child, is named by its clean children and the
     larger cell's silence; what is no such pair is left over and names nothing;
+  * the reserved cluster of collided spikes: two units' go to the larger with the partner, one unit's back to it, a strange shape and noise stay;
   * the command: stage <out> .clu copied, .eap with the partner's class at the lag in planted rows and
     only the own class in clean rows, .spkc rows = the accepted rows, the tables; what the input stage's .eap names stays;
   * NEGATIVE CONTROLS: a cell of a shape of its own is not two cells, nor is a piece of one cell, nor are such spikes when no cell is silent; clean spikes are neither unnamed nor listed;
@@ -208,6 +209,53 @@ def heard_checks():
     check("... and too few to tell are left as the shapes say", len(few) == 10)
 
 
+def aside_checks():
+    """The reserved cluster of the collided spikes: what goes back to a unit, and what stays."""
+    rng = np.random.default_rng(21)
+    gone = 16777215
+    odd = lambda: 330 * np.roll(templ(75, 1.0, 1.0), 9, 0)[:, ::2].repeat(2, 1) - 200 * templ(20, 1.0, 3.0)        # noqa: E731  no cell of the sort
+    kinds = [("one", 120, lambda: cell(2, 0.95)), ("two", 160, None), ("odd", 120, odd), ("noise", 120, lambda: np.zeros((NS, NC)))]
+    lags = rng.integers(3, 9, 160) * rng.choice([-1, 1], 160)
+    parts = [rows_of(rng, u, 1200, lambda u=u: cell(u)) for u in CELLS]
+    for name, n, wave in kinds:
+        if name == "two":
+            W = np.stack([cell(2) + shift(cell(3), int(d)) + rng.normal(0, 14, (NS, NC)) for d in lags])
+            parts.append((np.sort(rng.uniform(0, 900, n)), np.full(n, gone), W))
+        else:
+            parts.append(rows_of(rng, gone, n, wave))
+    t, c, W, o = joined(parts)
+    kind = np.concatenate([[""] * 1200 * len(CELLS)] + [[k] * n for k, n, _ in kinds])[o]
+    d = np.zeros(len(c), int)
+    d[np.flatnonzero(kind == "two")] = lags                               # times are sorted within the part
+    r = fc.collide(t, c, W, sr=SR)
+    row = {int(x): i for i, x in enumerate(r["rows"])}
+    two, one = np.flatnonzero(kind == "two"), np.flatnonzero(kind == "one")
+    ok = [x for x in two if x in row and r["own"][row[x]] == 2 and r["partner"][row[x]] == 3 and abs(r["lag"][row[x]] - d[x]) <= 1]
+    check(f"spikes of two units without one go to the larger, the smaller their partner at its lag ({len(ok)} of 160, >= 130)", len(ok) >= 130)
+    ok = [x for x in one if x in row and r["own"][row[x]] == 2 and r["partner"][row[x]] < 0]
+    check(f"spikes of one unit go back to it alone ({len(ok)} of 120, >= 100)", len(ok) >= 100)
+    n = {k: int(np.isin(np.flatnonzero(kind == k), r["back"]).sum()) for k in ("odd", "noise")}
+    check(f"NEGATIVE CONTROL: a shape of no unit ({n['odd']} of 120) and noise ({n['noise']}) stay (<= 3)", max(n.values()) <= 3)
+    check("the log line counts them", f"{len(r['aside']):,} collided spikes" in fc.back_line(r) and fc.back_line(r).endswith(f"stay in {gone}"))
+    off = fc.collide(t, c, W, sr=SR, give_back=False)
+    check("NEGATIVE CONTROL: --give-back 0 gives none back", not len(off["back"]) and not np.isin(np.flatnonzero(c == gone), off["rows"]).any())
+    few = fc.collide(t[kind == ""], c[kind == ""], W[kind == ""], sr=SR)
+    check("a sort without that cluster has no such line", fc.back_line(few) is None)
+    # the timing: 40 kinds of pairs, too few of each to tell; unit 2 is in none of them, unit 3 in all
+    t = np.sort(rng.uniform(0, 1000, 2000))
+    busy = np.sort(np.r_[rng.uniform(0, 1000, 30000)])
+    at = np.searchsorted(t, busy)
+    gap = np.minimum(np.abs(busy - t[np.clip(at, 0, 1999)]), np.abs(busy - t[np.clip(at - 1, 0, 1999)]))
+    trains = {2: busy, 3: busy[gap > 0.003]}
+    m = len(t)
+    fit = dict(left=np.full(m, 3.0), left2=np.full(m, 1.0), turned=np.full(m, 2.0), next=np.full(m, 3.1), usual=np.full(m, 1.2), usual2=np.full(m, 1.2),
+               unit=np.full(m, 3), at=np.zeros(m), size=np.ones(m), at_big=np.zeros(m), at_small=np.ones(m), size_big=np.ones(m), size_small=np.ones(m),
+               big=np.where(np.arange(m) % 2, 2, 3), small=100 + np.arange(m) % 40)
+    got = {q["row"] for q in fc.given_back(np.arange(m), fit, np.full(m, gone), t, trains)}
+    check("the timing is asked of all that name a unit, whatever the partner: a unit silent around them keeps them, NEGATIVE CONTROL: one that "
+          "fires there loses them", got == set(range(0, m, 2)), str(len(got)))
+
+
 def record_checks():
     """The move in the files: the hierarchy, and the pairs the input stage's .eap named."""
     clu = np.array([2, 2, 3, 9, 9, 9, 9, 4, 4, 9])
@@ -368,6 +416,7 @@ def main():
     fit_checks()
     children_checks()
     heard_checks()
+    aside_checks()
     record_checks()
     unsure_checks()
     print("the command")

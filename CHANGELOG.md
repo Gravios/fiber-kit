@@ -4,6 +4,17 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.198.0] — fiber-collide gives collided spikes without a unit back
+
+### Added
+- `fiber-collide --give-back` (`FK_COLLIDE_GIVE_BACK`, 1): the reserved cluster of the collided spikes (16777215) is asked once more against the
+  finished units.  A spike that two units explain, much better than one and better than two of which the second has its channels reversed, goes to the larger with the
+  smaller as its partner; one that a single unit explains, and no other as well, goes back to it.  They go back only to a unit that is silent around them.
+  The log and the table's notes say how many.
+
+g6 0312 -e, the full session: 5,505 of 23,875 spikes go back (3,137 of two units, 2,368 of one); their units have 12 spikes 1-2 ms from them for 211 expected.
+Agreement with the twelve clean units of the curated sort 0.867 -> 0.868.
+
 ## [0.197.0] — fiber-divide asks by stretches, and joins a parent to the one it carries on
 
 ### Added
