@@ -288,7 +288,7 @@ fk run 5 --session <sub> --final-clu <sub>.clu.5   # the plan on a sub-session (
 fk run 5 --prefix test1_               # the plan with test1_ before every tag it writes: test1_fc_session ... test1_fc_rc_xcm
 fk list --prefix test1_                # the steps with the tags such a run uses
 fk ls                                  # the stages of each group: spikes, clusters, tree, age, the curated one (*)
-fk copy fc_cluster fc_mine -g 7        # the fc_cluster triplet (and its per-row files) as stage fc_mine
+fk copy fc_cluster fc_mine -g 7        # the fc_cluster triplet (its per-row files and collision record) as stage fc_mine
 fk diff fc_cluster fc_cluster_lowmix -g 7   # kept / merged / split / to noise, ARI
 fk clean fc_test -g 7                  # delete a stage's files, reports included (asks first)
 fk upgrade -n                          # .npz files from before 0.156.0 that hold pickles; without -n: rewritten

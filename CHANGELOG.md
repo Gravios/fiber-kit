@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.198.1] — fk copy takes the stage's collision record along
+
+### Fixed
+- `fk copy OLD NEW` left the stage's `.eap` behind, and with `--method` its `.spkc` too (the `.eap` has no method, the `.spkc` is in the waveform
+  space, not the sort's).  Klusters reads the group's base `.eap` for a stage without one: another sort's collisions.  The `.eap`, `.spkc`, `.spkr`
+  and `.fetr` of the stage are now copied; `--method` chooses the sort, and the files that go with it are copied whatever their method.
+
 ## [0.198.0] — fiber-collide gives collided spikes without a unit back
 
 ### Added

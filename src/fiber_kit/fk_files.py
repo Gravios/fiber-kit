@@ -8,11 +8,11 @@
 #
 #  scan() reads them from the session folder and, in a databank `units` session, the
 #  units/probe_*/spk_group_* folders.  The cluster triplet of a stage is its .clu, .clc
-#  and .clp; the stage's own per-row files (.res, .rsf, .spk, .fet, .spkx, .spkc) and its
+#  and .clp; the stage's own per-row files (.res, .rsf, .spk, .fet, .spkx), its collision record (.eap, .spkc, .spkr, .fetr) and its
 #  cluster information and curation log (.cli, .cur) belong with it.
 #
 #    fk ls [-g G ...]                    the stages of each group: spikes, clusters, hierarchy, age
-#    fk copy OLD NEW [-g G ...]          the triplet of OLD (with its per-row files) under NEW
+#    fk copy OLD NEW [-g G ...]          the triplet of OLD (with its per-row files and collision record) under NEW
 #    fk diff A B -g G                    which clusters of A were kept, merged, split, moved to noise in B
 #    fk clean TAG ... [-g G ...] --yes   delete a stage's files (the curated sort is kept unless --force)
 #    fk upgrade [FILE ...] [-n]          rewrite .npz files that hold pickles without them (npz_safe.py)
@@ -36,7 +36,10 @@ except ImportError:                                   # script / direct executio
     import npz_safe
 
 TRIPLET = ("clu", "clc", "clp")
-WITH = ("cli", "cur", "res", "rsf", "spk", "fet", "spkx", "spkc")   # what belongs with a stage's triplet
+# what belongs with a stage's triplet, in whatever method: the rows a stage added, and its collision record (the .eap has no
+# method, the .spkc/.spkr/.fetr are in the waveform spaces, not the sort's).  Klusters reads the group's base .eap for a
+# stage without one of its own, which is another sort's.
+WITH = ("cli", "cur", "res", "rsf", "spk", "fet", "spkx", "eap", "spkc", "spkr", "fetr")
 # trailing words that are not a stage: a backup or a temporary copy of an untagged file
 NOT_A_TAG = {"bak", "tmp", "old", "stalebkp", "chunkshield", "pending", "fk-backup"}
 TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")   # Klusters reads '.' as a field separator
@@ -219,7 +222,9 @@ def cmd_copy(base, old, new, groups=(), method=None, triplet_only=False, everyth
         raise FilesError("the new name is the old one")
     files = scan(base)
     types = TRIPLET if triplet_only else TRIPLET + WITH
-    src = stage_files(files, old, groups, method, None if everything else types, own=not everything)
+    # --method chooses the sort (.clu/.clc/.clp); the files that go with it are in other methods, or in none
+    src = [f for f in stage_files(files, old, groups, None, None if everything else types, own=not everything)
+           if method is None or f.method == method or f.type not in TRIPLET]
     clu_groups = sorted({(f.method, f.group) for f in src if f.type == "clu" and not f.suffix})
     if not clu_groups:
         known = tags_of(files)
@@ -447,13 +452,13 @@ def add_parsers(sub):
     p.add_argument("--method", default=None, help="only this method (the feature space before the group)")
     p.add_argument("--json", action="store_true", help="the stages as JSON")
     _session_args(p)
-    p = sub.add_parser("copy", help="fk copy OLD NEW: copy a stage's .clu/.clc/.clp (and its .cli, .cur and per-row "
-                                    ".res/.rsf/.spk/.fet/.spkx/.spkc) under a new stage name")
+    p = sub.add_parser("copy", help="fk copy OLD NEW: copy a stage's .clu/.clc/.clp (and its .cli, .cur, per-row "
+                                    ".res/.rsf/.spk/.fet/.spkx and collision record .eap/.spkc/.spkr/.fetr) under a new stage name")
     p.add_argument("old", metavar="OLD", help="the stage to copy (its tag)")
     p.add_argument("new", metavar="NEW", help="the new stage name")
     p.add_argument("-g", "--group", type=int, action="append", default=[], help="only this group (default: every "
                                                                                   "group with the stage)")
-    p.add_argument("--method", default=None, help="only this method")
+    p.add_argument("--method", default=None, help="only the sort of this method (the files that go with a stage are copied whatever theirs)")
     p.add_argument("--triplet", action="store_true", help="the .clu/.clc/.clp only")
     p.add_argument("--all", dest="everything", action="store_true",
                    help="every file of the stage, reports and sidecars included")

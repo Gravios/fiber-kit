@@ -89,9 +89,26 @@ def main():
         check(raises(ff.cmd_copy, base, "fc_a", "fc_c", out=io.StringIO()) is not None, "copy: refuses an existing stage")
         ff.cmd_copy(base, "fc_a", "fc_c", force=True, out=io.StringIO())
         check(True, "copy --force overwrites")
+        # the collision record: no method (.eap) or the waveform space's (.spkc, .spkr, .fetr), not the sort's
+        rec = [".eap.7.", ".spkc.standard.7.", ".spkr.standard.7.", ".fetr.stderiv.7."]
+        for k, r in enumerate(rec):
+            with open(base + r + "fc_a", "wb") as fh:
+                fh.write(bytes([k]) * 40)
+        with open(base + ".eap.7", "wb") as fh:                              # the group's base table: another sort's
+            fh.write(b"base")
+        ff.cmd_copy(base, "fc_a", "fc_m", groups=[7], method="stderiv", out=io.StringIO())
+        got = []
+        for r in rec:
+            with open(base + r + "fc_m", "rb") as fh:
+                got.append(fh.read())
+        check(got == [bytes([k]) * 40 for k in range(len(rec))],
+              "copy --method: the stage's .eap, .spkc, .spkr and .fetr go with the sort, whatever their method")
+        e = raises(ff.cmd_copy, base, "fc_a", "fc_o", groups=[7], method="nomethod", out=io.StringIO())
+        check(e is not None and not os.path.exists(base + ".eap.7.fc_o"), "NEGATIVE CONTROL: no sort of that method, nothing copied")
         ff.cmd_copy(base, "fc_a", "fc_t", groups=[7], triplet_only=True, out=io.StringIO())
         check(os.path.isfile(base + ".clu.stderiv.7.fc_t") and not os.path.exists(base + ".res.stderiv.7.fc_t")
-              and not os.path.exists(g9 + ".clu.stderiv.9.fc_t"), "copy --triplet -g 7: the triplet of group 7 only")
+              and not os.path.exists(g9 + ".clu.stderiv.9.fc_t") and not os.path.exists(base + ".eap.7.fc_t"),
+              "copy --triplet -g 7: the triplet of group 7 only, NEGATIVE CONTROL: no collision record")
         ff.cmd_copy(base, "fc_a", "fc_all", groups=[7], everything=True, out=io.StringIO())
         check(os.path.isfile(base + ".autosort.stderiv.7.fc_all.tsv"), "copy --all: the reports too")
         e = raises(ff.cmd_copy, base, "fc_a", "x.y", out=io.StringIO())
