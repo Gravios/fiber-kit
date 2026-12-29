@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.198.1-orange)
+![version](https://img.shields.io/badge/version-0.198.2-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -639,11 +639,19 @@ test/                  run_all.py, test_*.py (one check each), the *_vectors.tsv
 ## Tests
 
 ```sh
-python3 test/run_all.py                                   # everything
-python3 test/run_all.py --fast                            # skip the ~1 min checks
+python3 test/run_all.py                                   # everything, on every core (-j N for fewer)
+python3 test/run_all.py --fast                            # skip the checks of over a minute
+python3 test/run_all.py -k collide -k copy                # only the checks with these words in their name
+python3 test/run_all.py --failed                          # only what did not pass in the last report
 NS3_ROOT=/path/to/neurosuite-3 python3 test/run_all.py    # also compare the shared tables
 python3 test/test_wtl.py                                  # one check
 ```
+
+Every run writes `test-report/report.txt`: the machine and versions, and for each failure its kind
+(`check failed`, `exception: <Type>`, `missing package: <name>`, `timeout`, `crash (signal N)`,
+`generated file out of date`, `lint`, `exit code N`), the lines that name what failed and the end of
+its output. That file is the one to send when something fails; `test-report/logs/` holds the whole
+output of each failed check and `report.json` the same for a program.
 
 A new `test/test_*.py` is picked up without editing `run_all.py`; it only has to
 exit non-zero on failure. CI (`.github/workflows/ci.yml`) runs `run_all.py` on

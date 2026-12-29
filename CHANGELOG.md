@@ -4,6 +4,21 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.198.2] — the tests run side by side and leave a report
+
+### Added
+- `test/run_all.py` runs the checks side by side (`-j N`, default: the cores; the longest first, by the last report) and writes
+  `test-report/report.txt`, `report.json` and `logs/<check>.log`: the machine and versions, and for each failure its kind (`check failed`,
+  `exception: <Type>`, `missing package: <name>`, `timeout`, `crash (signal N)`, `generated file out of date`, `lint`, `exit code N`), the
+  lines that name what failed and the end of its output.  `-k TEXT` runs the checks with TEXT in their name, `--failed` those that
+  did not pass in the last report, `--timeout S` bounds one check.
+- `test/test_run_all.py`: the kinds and the report.
+
+### Changed
+- `--fast` also leaves out the eight checks of over 100 s (the runner's knobs, the CNN, the profiles, the rounds); they run without it and in CI.
+
+`--fast` on two cores: 181 of 182 checks pass side by side in 32 min (58 min of checks); `test_session_commit_peak.py` fails as before.
+
 ## [0.198.1] — fk copy takes the stage's collision record along
 
 ### Fixed
