@@ -4,6 +4,13 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.199.0] — ndm_fiber-kit takes a stage prefix
+
+### Added
+- `ndm_fiber-kit` parameter `prefix` (empty by default): put before every stage name the profile's plan writes, as `fk run --prefix`
+  (`$FK_PREFIX`).  A pipeline node can so make a new sort of the same spikes beside the ones on disk (`r3_fc_cluster_final`), and the
+  check for a group already sorted asks for the prefixed stages.  Letters, digits, `_` and `-`.
+
 ## [0.198.2] — the tests run side by side and leave a report
 
 ### Added

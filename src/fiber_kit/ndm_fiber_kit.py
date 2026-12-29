@@ -19,6 +19,8 @@ Config:     profile (cluster-gates | cluster-morpho | cluster | morpho | rounds 
             auto (default) rewrites it when the profile, the overrides or the fiber-kit release changed and
             leaves a hand-edited one alone; force always rewrites it; never only writes a missing one.
             Empty profile: nothing is written; ./fiber-kit.yaml is read if present, as before.
+            prefix: put before every stage name the plan writes (r3_ -> r3_fc_cluster_final), as fk run
+            --prefix: a new sort of the same spikes beside the ones there.
 Protocol:   ndm_fiber-kit --ndm-describe [--format yaml]  NDManager program: schema (YAML; the source of truth)
             ndm_fiber-kit --ndm-programs                   the session.yaml `programs:` entry to paste in
             ndm_fiber-kit --ndm-version                    protocol, plugin version, format versions
@@ -170,6 +172,15 @@ def main(argv=None):
         env["FK_SKIP_DONE"] = "1"
     else:
         env.pop("FK_SKIP_DONE", None)
+    # prefix: the stage names of this run (fk run --prefix, $FK_PREFIX): a new sort beside the ones there.
+    # The check for "already sorted" above reads the plan with it, so it asks for the prefixed stages.
+    prefix = str(params.get("prefix") or "").strip()
+    if prefix:
+        import re
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", prefix):
+            sys.stderr.write("ndm_fiber-kit: prefix %r: letters, digits, _ and - only (it becomes part of file names)\n" % prefix)
+            return 2
+        env["FK_PREFIX"] = prefix
     cfg = session_config(os.path.join(d, base), d)
     if cfg is False:
         return 2

@@ -652,7 +652,7 @@ class FiberKitPlugin(Plugin):
     name = "ndm_fiber-kit"
     stages = (("intrachunk", IntrachunkConfig),)
     options = (("profile", ""), ("profileOverrides", ""), ("profileFile", "fiber-kit.yaml"),
-               ("profileUpdate", "auto"), ("overwrite", "no"))
+               ("profileUpdate", "auto"), ("overwrite", "no"), ("prefix", ""))
     help = ("fiber-kit drift-stable spike-sorting pipeline (standalone CLI: fiber-pipeline). Parameters are\n"
             "flattened as <stage>.<knob>; only the intrachunk stage is typed so far -- the others use\n"
             "fiber-pipeline's --profile/env defaults until they are converted to StageConfig.\n"
@@ -662,4 +662,7 @@ class FiberKitPlugin(Plugin):
             "release changed and keeps a hand-edited one; force always rewrites; never writes a missing one only.\n"
             "Empty profile: ./fiber-kit.yaml is read if present.\n"
             "overwrite (no | yes): no (default) skips a spike group already sorted -- every .clu its plan\n"
-            "writes is there, the newest newer than the group's .res; yes sorts it again.")
+            "writes is there, the newest newer than the group's .res; yes sorts it again.\n"
+            "prefix: put before every stage name the profile's plan writes (r3_ -> r3_fc_cluster_final), as\n"
+            "fk run --prefix does: a new sort of the same spikes beside the ones there, none overwritten.\n"
+            "Letters, digits, _ and -.  Empty (default): the plan's own names.  Needs a profile with a plan.")
