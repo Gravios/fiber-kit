@@ -2,7 +2,8 @@
 
 The measures the sorting stages share (A.1 to A.3), the stages of the `cluster-gates` plan from
 `fiber-cluster` to `fiber-collide` (A.4 to A.11), and the measures used in the journal's tests
-(A.12).  Written for fiber-kit 0.199.0.
+(A.12).  Written for fiber-kit 0.199.0.  The papers behind them are in
+[references.md](references.md); a number in square brackets is its entry there.
 
 **How to read it.**
 - A formula marked *(code)* was read from the function named beside it.  The pseudocode follows the
@@ -138,7 +139,8 @@ neighbouring samples sharing their noise.  Off by default in `fiber-cells`.
 ## A.2 Timing
 
 Shape measures cannot tell two cells that look alike; the spike times can, because one cell does
-not fire twice inside its refractory period.
+not fire twice inside its refractory period.  Background: refractory violations as a measure of a
+sort [7]; the bursts of CA1 pyramidal cells [8]; bursts in a cross-correlogram [9].
 
 ### A.2.1 The refractory ratio and gate — `fiber_ccg` *(code)*
 
@@ -504,7 +506,9 @@ with it off (journal, entry 6).
 
 ## A.11 `fiber-collide`
 
-Finds the second spikes inside the kept clusters, down to a lag of 0.
+Finds the second spikes inside the kept clusters, down to a lag of 0.  Background: overlapping
+spikes as a sum of templates [14, 15], fitted jointly at short lags [16]; what collisions cost a
+sorter [17].
 
 ### A.11.1 The fit of one spike
 
@@ -601,6 +605,9 @@ and they are not moved.
 
 ## A.12 Measures used in the journal's tests
 
+Background: how far a hand sort can be trusted [1]; cell type by the width of the waveform [10]; the
+spike in the wide-band signal [19].
+
 ### A.12.1 Pairing the spikes of two sorts (entry 20)
 
 ```
@@ -651,7 +658,7 @@ not explained = | median(half 2) - fit(half 1) |^2 / | median(half 2) |^2
 
 ### A.12.5 A spike's waveform on the wide-band signal (entry 2)
 
-The local, linear form of Zanos et al. 2011.  `y` is the averaged wide-band window around a unit's
+The local, linear form of Zanos et al. 2011 [19].  `y` is the averaged wide-band window around a unit's
 spikes with 10 ms on each side, `S` the samples of the spike's window (−1 to +2.5 ms), `G` the
 Toeplitz covariance of the recording at those lags (from its spectrum), `G^-1` its inverse:
 

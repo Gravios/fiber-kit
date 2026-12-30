@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.199.1-orange)
+![version](https://img.shields.io/badge/version-0.199.2-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -58,8 +58,8 @@ The narrative sections below are the overview.  Exhaustive per-stage / per-param
 - **[docs/methods.md](docs/methods.md)** — the core primitives: energy-scaled median±σ band overlap,
   the Omlor–Giese drift-warp veto, waveform complexity, and the refractory cross-correlogram gate.
 - **[docs/research/](docs/research/README.md)** — the research journal (what was tested, how, and
-  what may be wrong with each test) and an appendix with the stages of the `cluster-gates` plan as
-  formulas and pseudocode.
+  what may be wrong with each test), an appendix with the stages of the `cluster-gates` plan as
+  formulas and pseudocode, and the references of both.
 
 ---
 

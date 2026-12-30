@@ -34,7 +34,8 @@ with the Qt/C++ **neurosuite-3** toolchain (klusters, neuroscope, ndmanager) for
   stages were built, how, and what may be wrong with each test, entry by entry
   ([journal-2026-12.md](research/journal-2026-12.md)); and an **appendix** with the shared measures
   and the stages of the `cluster-gates` plan as formulas and pseudocode
-  ([appendix-algorithms.md](research/appendix-algorithms.md)).
+  ([appendix-algorithms.md](research/appendix-algorithms.md)); the papers behind both
+  ([references.md](research/references.md)).
 
 - **[organization-audit.md](organization-audit.md)** — a legibility and organization **audit** of the
   source (2026-11-25): function sizes, the two routes of a knob, the stage lists that disagree, option

@@ -14,6 +14,8 @@ changes, including the ones that led to nothing.
 - **[appendix-algorithms.md](appendix-algorithms.md)** — the measures the stages share and the
   stages of the `cluster-gates` plan from `fiber-cluster` to `fiber-collide`, each as formulas and
   pseudocode, and the measures the journal's tests use.
+- **[references.md](references.md)** — the papers behind the journal's entries and the appendix's
+  measures, each with a checked DOI, what it was used for and whether it was read in full.
 
 Earlier work (before 2026-12-26) is not in the journal yet.  It is described where it ended up:
 [../methods.md](../methods.md) (the numerical primitives with their validation),

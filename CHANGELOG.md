@@ -4,6 +4,19 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.199.2] — references for the research section (docs)
+
+### Added
+- `docs/research/references.md`: 27 papers behind the journal's entries and the appendix's measures, by subject (sorting and how far a
+  sort can be trusted; timing; cell types and the extracellular spike; collisions and template fits; the spike in the field potential;
+  electrodes).  Each has a DOI resolved against its Crossref record (title, first author, year), the entry or appendix section it is used
+  in and what for, and the mark "(not read in full)" where the paper was not read for this section.  Two papers the documentation names
+  have no record that could be checked (Omlor & Giese 2011; "SLAy") and are listed without a link.
+- The appendix points at the list by number (A.2, A.11, A.12, A.12.5), the journal at its head and in entries 2, 14 and 20.
+
+### Changed
+- `docs/research/README.md`, `docs/index.md` and the README list it.  No code changed.
+
 ## [0.199.1] — a research journal and the algorithms as formulas (docs)
 
 ### Added

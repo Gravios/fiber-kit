@@ -2,7 +2,8 @@
 
 Entries of 2026-12-26 to 2026-12-30, oldest first.  The form of an entry, the data and what "the
 guide" is: [README.md](README.md).  The formulas and pseudocode of the stages and measures:
-[appendix-algorithms.md](appendix-algorithms.md) (A.n below).
+[appendix-algorithms.md](appendix-algorithms.md) (A.n below).  The papers, with what each was used
+for and whether it was read in full: [references.md](references.md).
 
 Unless an entry says otherwise the data is `sirotaA-jg-000005-20120312-e`, group 6, and every limit
 was set on that one shank.
@@ -121,7 +122,8 @@ Papers: [Zanos 2011](https://doi.org/10.1152/jn.00642.2010),
 [Banaie Boroujeni 2020](https://doi.org/10.1016/j.jneumeth.2019.108485),
 [Schomburg 2012](https://doi.org/10.1523/JNEUROSCI.0656-12.2012),
 [Belluscio 2012](https://doi.org/10.1523/JNEUROSCI.4122-11.2012),
-[Molden 2013](https://doi.org/10.1371/journal.pone.0082141).
+[Molden 2013](https://doi.org/10.1371/journal.pone.0082141); also read for this entry, with less
+bearing on it: [references](references.md) 9, 24 and 25.
 
 ---
 
@@ -498,7 +500,8 @@ channel fitted on half of 65 pyramidal clusters and scored on the other half, 10
 
 **Outcome.** No impedance term in the models.  Papers:
 [Nelson 2008](https://doi.org/10.1016/j.jneumeth.2007.12.010),
-[Neto 2018](https://doi.org/10.3389/fnins.2018.00715).
+[Neto 2018](https://doi.org/10.3389/fnins.2018.00715) ([references](references.md) 26, 27; the
+cell models: 13).
 
 ### 15. A cluster that is two interneurons firing together
 
@@ -658,7 +661,8 @@ other 58 are 21 % new in the median.  12,038 pyramidal-cluster spikes are in the
   checked for being single units.
 - The count is of the `r2` sort, not of the `r3` round the question meant.
 
-**Outcome.** None.
+**Outcome.** None.  Background: [references](references.md) 1 (how far a hand sort can be
+trusted) and 10 (cell type by the width of the waveform).
 
 ---
 
