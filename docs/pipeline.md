@@ -220,6 +220,42 @@ clusters are kept in the `.clu`.
 `fiber-envelope --merge 7` (envelope d' merge with the inflation and refractory cannot-links) is a
 standalone alternative to intrachunk's merge; it is not in the plan.
 
+## The cluster-gates plan
+
+The plan of the `cluster-gates` profile (`src/fiber_kit/fiber-kit-cluster-gates.yaml`, whose comments
+say what each knob was measured on) sorts a group from its waveforms without `fiber-session`: it
+cuts tight first clusters in time chunks, joins them with each gate used once, and then works on
+the finished units' children.  It is the plan of neurosuite-3's presets *Two cleaning rounds with
+the cluster-gates sort* and *A new fiber-kit sort of the spikes already detected*.
+
+| step | stage | writes | what it is for |
+|---|---|---|---|
+| cluster | `fiber-cluster` | `fc_cluster` | CUT: tight first clusters in energy bands, in 30-min chunks sharing 10; the collided spikes set aside in the reserved cluster |
+| autoclean, sparse, lowmix | `fiber-autoclean`, `fiber-sparse`, `fiber-lowmix` | `fc_cluster_autoclean`, `_sparse`, `_lowmix` | CUT: the clean-up of messy children (core cut, residual-outlier strip); sparse large units a cluster swallowed split off; low-amplitude units that are mixtures of sources split (needs the continuous `.fil`) |
+| overlap | `fiber-overlap-merge` | `fc_cluster_lowmix_overlap` | JOIN: the clusters of one cell inside a chunk, then chunk to chunk one to one |
+| morpho, drift | `fiber-morpho-localize`, `fiber-morpho-drift` | tables, no `.clu` | the units' places and the shank's drift (skipped without a morphology package) |
+| autosort | `fiber-autosort` | `fc_cluster_lowmix_overlap_autosort` | JOIN: small fragments whose medians agree |
+| xcorr | `fiber-xcorr-merge` | `fc_cluster_merged` | JOIN: the near-identical at a shift |
+| place | `fiber-place-collided` | `fc_cluster_placed` | PLACE: the collided spikes to finished units, each fitted as two cells |
+| cells | `fiber-cells` | `fc_cluster_cells` | CELLS: the cells built from the children, the pure ones first, across clusters |
+| divide | `fiber-divide` | `fc_cluster_divided` | PART: look-alike units inside a parent taken apart; children moved to the parent they follow |
+| sift | `fiber-sift` | `fc_cluster_sifted` | SIFT: the noisy children sorted spike by spike; the children tidied |
+| collide | `fiber-collide` | `fc_cluster_final` | MARK: the second spikes inside the units; clusters that are two units firing together; the reserved spikes given back |
+| morpho_final, drift_final, pack | `fiber-morpho-*` | tables | the places and the drift once more, from the finished cells |
+
+`fc_cluster_final` is the profile's sort and the stage to curate.  `fiber-pursue` is not in the plan
+for now; its step waits as a comment at the end of the profile's `pipeline:`.
+
+```
+fk run 6 --profile cluster-gates                       # the whole plan on group 6
+fk run 6 --profile cluster-gates --prefix r2_ -n       # the commands of a second run beside the first (r2_fc_cluster_final), not run
+fk run 6 --profile cluster-gates --lineage e           # on the session's -e recording
+fk status 6                                            # each step: done / stale / missing
+```
+
+How each of these stages decides, as formulas and pseudocode: [research/appendix-algorithms.md](research/appendix-algorithms.md).
+What its limits were tested on: [research/journal-2026-12.md](research/journal-2026-12.md).
+
 ## Alternative linkers
 
 Instead of `intrachunk → link`, you can link the over-split `fiber_session` output directly:

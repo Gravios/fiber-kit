@@ -4,6 +4,21 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.199.1] — a research journal and the algorithms as formulas (docs)
+
+### Added
+- `docs/research/`: a **research journal** (`journal-2026-12.md`, 21 entries of 2026-12-26 to 12-30): for each test the question, the
+  data, the method, the result, the problems with the test and what it led to; `README.md` has the form of an entry and the rules (the
+  guide is no truth, timing is the independent check, a limit chosen on the data it is judged on is said to be so).
+- `docs/research/appendix-algorithms.md`: the band distance, the timing measures and the windowed cosine as formulas, and
+  `fiber-cluster`, `fiber-overlap-merge`, `fiber-autosort`, `fiber-place-collided`, `fiber-cells`, `fiber-divide`, `fiber-sift` and
+  `fiber-collide` as pseudocode; the measures the journal's tests use.  Formulas marked *(code)* were read from the function named.
+- `docs/pipeline.md`: a section on the `cluster-gates` plan, its steps in order and how to run it.
+
+### Changed
+- `docs/index.md` and the README list the research section.  No code changed.
+- README: `fiber-sparse` was said to be in no profile; it is a step of the `cluster-gates` plan.
+
 ## [0.199.0] — ndm_fiber-kit takes a stage prefix
 
 ### Added

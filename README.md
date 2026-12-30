@@ -5,7 +5,7 @@
 
 ![python](https://img.shields.io/badge/python-%E2%89%A53.9-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![version](https://img.shields.io/badge/version-0.199.0-orange)
+![version](https://img.shields.io/badge/version-0.199.1-orange)
 
 Drift-stable **fiber** reorganization of over-split spike sorts, for the
 [neurosuite-3](https://github.com/Gravios/neurosuite-3) electrophysiology toolchain.
@@ -57,6 +57,9 @@ The narrative sections below are the overview.  Exhaustive per-stage / per-param
 - **[docs/config.md](docs/config.md)** — every `FK_*` configuration knob, grouped by stage.
 - **[docs/methods.md](docs/methods.md)** — the core primitives: energy-scaled median±σ band overlap,
   the Omlor–Giese drift-warp veto, waveform complexity, and the refractory cross-correlogram gate.
+- **[docs/research/](docs/research/README.md)** — the research journal (what was tested, how, and
+  what may be wrong with each test) and an appendix with the stages of the `cluster-gates` plan as
+  formulas and pseudocode.
 
 ---
 
@@ -488,7 +491,7 @@ shipped yaml.  Run stages through the pipeline with `fiber-pipeline <elec> [<sta
 | `fiber-lowmix` | Split low-amplitude units that are mixtures of sources; return the parts that copy existing units. |
 | `fiber-clean` | Separate the clean part of a sort: Klusters' core cut per cluster and the quality value of what is left; cut-off spikes (a cluster per source), dirty clusters and clusters left too small stay clusters, listed as doubtful for the merge, fiber-unmix and the hierarchy step (flat `.clu` + report + doubtful list). |
 | `fiber-autoclean` | The curator's clean-up of messy children: spikes with a zero channel go to cluster 0; every child (or cluster) with a red quality value gets Klusters' core cut and residual-outlier strip, the pieces becoming new children of the same cluster. |
-| `fiber-sparse` | Sparse high-amplitude units a sort swallowed: large spikes unlike their cluster are grouped by shape, grown along a line in amplitude, and split off as new clusters. Also splits off groups of odd spikes; in no profile. |
+| `fiber-sparse` | Sparse high-amplitude units a sort swallowed: large spikes unlike their cluster are grouped by shape, grown along a line in amplitude, and split off as new clusters. Also splits off groups of odd spikes; a step of the `cluster-gates` plan. |
 | `fiber-recluster` | Klusters' Recluster Against References, per cluster of 100–5,000 spikes, in rounds: the cluster is sorted by KlustaKwik (2..12) pooled with 3 random good clusters that overlap it (the references, up to max(1000, 3 x its size) spikes each, coming out unchanged); its largest piece keeps its id, and each new cluster is checked by a windowed waveform xcorr (Hamming ±0.3 ms, ≥ 0.98, refractory CCG veto): it joins its own cluster, is folded into a good existing one after the round's checks (`--no-fold`: reported), or stays; messy clusters are grouped by xcorr into ~300-spike groups and reclustered again (`.clu/.clc/.clp`, a child per piece, + report + doubtful list). In `fiber-kit.yaml`'s plan it is the last-but-one step, followed by a second fiber-xcorr-merge. |
 | `fiber-spkc` | Write a stage's sparse `.spkc`: every collision row (two or more classes in its `.eap` row) with its partners' fitted templates subtracted — what Klusters shows for it. The `.spk` is not changed. |
 | `fiber-cells` | The cells built from the children of a sort, the pure ones first: put together inside each cluster, where a second cell is let go, then across clusters, by their shape at the same time and drift position and by the spike timing; every child is asked again at the end. Whole children only (`fc_cluster_placed` -> `<in>_cells`). |

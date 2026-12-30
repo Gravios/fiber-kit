@@ -30,6 +30,12 @@ with the Qt/C++ **neurosuite-3** toolchain (klusters, neuroscope, ndmanager) for
   refractory cross-correlogram gate and the burst signature, template deconvolution (`fiber_deconv`),
   with signatures, parameters and validation.
 
+- **[research/](research/README.md)** — the **research journal**: what was tested while the sorting
+  stages were built, how, and what may be wrong with each test, entry by entry
+  ([journal-2026-12.md](research/journal-2026-12.md)); and an **appendix** with the shared measures
+  and the stages of the `cluster-gates` plan as formulas and pseudocode
+  ([appendix-algorithms.md](research/appendix-algorithms.md)).
+
 - **[organization-audit.md](organization-audit.md)** — a legibility and organization **audit** of the
   source (2026-11-25): function sizes, the two routes of a knob, the stage lists that disagree, option
   names, the profiles; findings and fixes, nothing changed.
@@ -75,6 +81,9 @@ statistics, curation/merge-validation, visualization (`fiber-view`), and design 
 | know a stage's flags and defaults | [stages.md](stages.md) (or `fiber-<stage> -h`) |
 | tune a stage without editing code | [config.md](config.md) — set the `FK_*` knob |
 | understand band matching / the warp veto | [methods.md](methods.md) |
+| see how a stage of the `cluster-gates` plan decides, as formulas and pseudocode | [research/appendix-algorithms.md](research/appendix-algorithms.md) |
+| know what a limit or a rule was tested on, and what the test cannot show | [research/journal-2026-12.md](research/journal-2026-12.md) |
+| run the `cluster-gates` plan on a group | [pipeline.md § The cluster-gates plan](pipeline.md#the-cluster-gates-plan) |
 | link the over-split output directly (skip refine/intrachunk) | `fiber-backbone-link` in [stages.md](stages.md) |
 | fuse near-identical clusters after linking | `fiber-xcorr-merge`, or `fiber-residual-merge` (the residual strip in reverse), in [stages.md](stages.md) |
 | see whether a unit reaches the other shanks | `fiber-footprint`, [footprint.md](footprint.md) |
