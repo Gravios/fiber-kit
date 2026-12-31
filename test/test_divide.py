@@ -195,6 +195,8 @@ x = np.sort(rng.uniform(0, 5400, 700))
 one = turned = x > 2700                                                # one place after the other, five minutes of both
 mid = np.abs(x - 2700) < 150
 one = np.where(mid, rng.random(len(x)) < 0.5, turned)
+check(fdv.turns_here(x[:0], one[:0]) == 0 and fdv.turns_here(x[:1], one[:1]) == 0 and fdv.turns_here(x, rng.random(len(x)) < 0.3) > 0.8,
+      "a parting that leaves no spike with a share is answered, not an error (NEGATIVE CONTROL: with spikes the turns are still counted)")
 check(fdv.turns_here(x, one) == 0 and fdv.turns_here(x, rng.random(len(x)) < 0.3) > 0.8, "NEGATIVE CONTROL: two shapes a few minutes side by side are not two units that take turns",
       (fdv.turns_here(x, one), fdv.turns_here(x, rng.random(len(x)) < 0.3)))
 

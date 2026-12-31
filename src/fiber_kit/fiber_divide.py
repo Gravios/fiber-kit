@@ -231,6 +231,8 @@ def flips(times, side, within=None):
 def turns_here(times, side, step=600.0):
     """flips() for spikes SOON after each other, over a coin of the shares in the same `step` seconds: units that are there together a part of
     the time only are asked in that part.  0 where they hardly meet (fewer than TOGETHER changes expected): one after the other."""
+    if len(times) < 2:                                                 # no pair to ask (no spike has a share): they do not meet
+        return 0.0
     o = np.argsort(times, kind="stable")
     d, l, b = np.diff(times[o]), side[o].astype(float), ((times[o] - times.min()) // step).astype(np.int64)
     p = np.bincount(b, l) / np.maximum(np.bincount(b), 1)
@@ -243,6 +245,8 @@ def two_shapes(X, t, sec, clean, kids, *, length=70.0, dip=0.3, max_flips=0.45, 
     """Part one parent's spikes (X whitened, t minutes, sec seconds) in two.  -> dict(share, cut, dip, flips, pairs, ok) of the best
     parting that passes, or of the best that does not; share nan where only one of the two shapes is there.  here: the turns by turns_here()."""
     n = len(X)
+    if clean.sum() < 2 * min_unit:                                     # too few spikes outside a collision to shape two units
+        return None
     w = Windows(t, length)
     D, off = np.zeros_like(X), np.zeros(n)
     for k, q in enumerate(w.judge):                                    # less the parent as it looks then, sizes free

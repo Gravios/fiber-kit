@@ -4,6 +4,16 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.200.2] — fiber-divide: a parting that leaves no spike to ask is answered
+
+### Fixed
+- `fiber-divide` stopped with `ValueError: zero-size array to reduction operation minimum` (seen on g5 of 0312 -e,
+  step 12 of `cluster-gates`): asked by stretches, a parting can leave no spike that is both outside a known collision
+  and in a window where both shapes are there, and the count of turns took the first time of none.  Such a parting
+  now counts as one the units do not meet in, so it does not pass, as before for partings with too few spikes.
+- `fiber-divide`: a parent, or a stretch of one, with fewer spikes outside a collision than two units need is not
+  asked, before the percentile of none is taken (an `IndexError` on a stretch whose spikes are all in collisions).
+
 ## [0.200.1] — fiber-partner-rows asks every unit before a spike goes to none
 
 ### Changed
