@@ -646,6 +646,8 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_PARTNER_ROWS_MIN_CORR` | `0.6` | `0.6` | — | 0.6 (--min-corr).  Least correlation with the named unit for the new row to go to it. |
 | `FK_PARTNER_ROWS_MIN_SCALE` | `0.5` | `0.5` | — | 0.5 (--min-scale).  ... at this share of its size or more. |
 | `FK_PARTNER_ROWS_MAX_SCALE` | `1.6` | `1.6` | — | 1.6 (--max-scale).  ... and at most this. |
+| `FK_PARTNER_ROWS_ANY_UNIT` | `1` | `1` | — | 1 \| 0 (--any-unit).  A spike that is not the named unit's is tested against every other unit. |
+| `FK_PARTNER_ROWS_ANY_MARGIN` | `0.05` | `0.05` | — | 0.05 (--any-margin).  ... and goes to the best one when it beats the next by this correlation. |
 | `FK_PARTNER_ROWS_LOCAL_N` | `300` | `300` | — | 300 (--local-n).  Spikes per local median of a unit. |
 | `FK_PARTNER_ROWS_BUCKET_S` | `300.0` | `300.0` | — | 300 (--bucket-s).  Time block of the medians, s. |
 | `FK_PARTNER_ROWS_DROP_EMPTY` | `1` | `1` | — | 1 \| 0 (--drop-empty).  A partner that was tested and is not there is no longer named in the .eap. |

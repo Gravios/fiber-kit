@@ -4361,8 +4361,11 @@ Unit by unit, for every partner the `.eap` names at `--gap` samples or more from
 4. **Is it a row already?**  One within `--near` samples of a row, or of another new spike (the deeper stays), is
    left out.
 5. **Whose?**  If what is left correlates at `--min-corr` or more with the named unit's median there, at
-   `--min-scale` to `--max-scale` of its size, the spike goes to that unit as **one new child** of it.  Else it goes
-   to one new cluster of second spikes no unit explains.
+   `--min-scale` to `--max-scale` of its size, the spike goes to that unit as **one new child** of it.  If not, it
+   is tested against every other unit except its row's own, which cannot fire again that soon (`--any-unit`,
+   0.200.1): the unit whose median fits best, by the same limits and `--any-margin` ahead of the next, gets it, as
+   a **second new child** of that unit.  What fits no unit goes to one new cluster of second spikes no unit
+   explains.
 
 **The record follows the test.**  A partner that was tested and is not there is no longer named in the stage's
 `.eap` (`--drop-empty 0` keeps the name), so its row is a clean spike of its unit again.  One that became a row is
@@ -4382,8 +4385,13 @@ fiber-partner-rows <session> <group> --clu-stage fc_cluster_pursued --out-tag fc
 
 **Measured** on g6 0312 -e, sort r2 (2026-12-30, with the session's records, not this stage): about 4 in 5 of the
 testable partners that `fiber-place-collided` named hold a real deflection at the 0.95 level, and the units named
-are named far more often than they fire.  The stage itself was run on a synthetic recording only
-(`test/test_partner_rows.py`); its limits are not tuned on a session yet.
+are named far more often than they fire.
+
+**First run** (g6 0312 -e, `r4_`, 0.200.0, 2026-12-31): about 360,000 rows added by `fiber-pursue` and this stage
+together (+27 %).  For the units that received most (32, 29, 27, 6, 2, 5) the added spikes are as refractory against
+the unit's old spikes as those are among themselves and have its shape (medians correlate 0.97 to 0.99) at 0.7 to
+1.0 of its size.  About 94,000 went to the cluster no unit explains, most of them 2.3 to 3.7 noise SD deep; that is
+what `--any-unit` was added for.  The limits are not tuned on a session yet.
 
 Positional: `base`, `elec`
 
@@ -4404,6 +4412,8 @@ Positional: `base`, `elec`
 | `--min-corr` | `0.6` | least correlation with the named unit to go to it |
 | `--min-scale` | `0.5` | ... at this share of its size or more |
 | `--max-scale` | `1.6` | ... and at most this |
+| `--any-unit` | `1` | 1 = a spike that is not the named unit's is tested against every other unit and goes to the one that fits |
+| `--any-margin` | `0.05` | ... when its correlation beats the next unit's by this much |
 | `--local-n` | `300` | spikes per local median of a unit |
 | `--bucket-s` | `300.0` | time block of the medians, s |
 | `--skip` | `0,1` | clusters that are no units (noise) |

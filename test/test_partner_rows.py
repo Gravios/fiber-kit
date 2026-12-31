@@ -2,18 +2,20 @@
 
 A synthetic .fil of 8 channels with three cells (2, 3, 4) at different depths.  The sort `fin` holds every spike
 of 2 and 3 and most of 4's.  Planted, and in no row: spikes of cell 4 twelve samples after 150 rows of cell 2
-(and ten before 100 rows of cell 3), and spikes of cell 3 twelve samples after 60 other rows of cell 2.  The
+(and ten before 100 rows of cell 3), spikes of cell 3 twelve samples after 60 other rows of cell 2, and spikes of a
+shape no unit has twelve samples after 80 more.  The
 .eap of `fin` names:
 
   * the planted spikes of cell 4 as partner 4 at their offset (true);
-  * the planted spikes of cell 3 as partner 4 (a spike is there, the name is wrong);
+  * the planted spikes of cell 3, and those of no unit's shape, as partner 4 (a spike is there, the name is wrong);
   * partner 4 at +12 on 150 rows of cell 2 that hold nothing else (NEGATIVE CONTROL: nothing is there);
   * partner 4 at +5 on 60 rows of cell 2 where a spike of 4 was planted 5 samples on (nearer than --gap).
 
 Checked:
 
   * the true partners become rows, on their sample, in cluster 4, as one new child of 4;
-  * the wrongly named ones become rows of one new cluster, not of 4;
+  * the wrongly named ones become rows of the unit whose shape they have (3), as a new child of it (NEGATIVE
+    CONTROL: --any-unit 0 sends them to the new cluster); planted spikes of no unit's shape go to one new cluster;
   * NEGATIVE CONTROL: of the names with nothing there, (almost) none becomes a row;
   * the partners nearer than --gap stay names; --gap 4 makes rows of them (the control of that rule);
   * the new rows' records are the recording at their time; the stage's .eap names, for a new row, its row's unit;
@@ -84,9 +86,15 @@ def build(d, rng):
     lonely = lambda v: v[np.array([np.sum(np.abs(allt - q) < 200) == 1 for q in v])]      # noqa: E731
     t = {c: lonely(v) for c, v in t.items()}
     pick2 = rng.permutation(len(t[2]))
-    a, b, empty, close = (t[2][pick2[i:j]] for i, j in ((0, 150), (150, 210), (210, 360), (360, 420)))
+    a, b, empty, close, odd = (t[2][pick2[i:j]] for i, j in ((0, 150), (150, 210), (210, 360), (360, 420), (420, 500)))
     c3 = t[3][rng.permutation(len(t[3]))[:100]]
-    planted = {"true_after_2": (a + 12, 4), "true_before_3": (c3 - 10, 4), "wrong_name": (b + 12, 3), "close": (close + 5, 4)}
+    planted = {"true_after_2": (a + 12, 4), "true_before_3": (c3 - 10, 4), "wrong_name": (b + 12, 3), "close": (close + 5, 4),
+               "stranger": (odd + 12, 99)}
+    tk = np.arange(NS) - IDX                                   # a spike of no unit of the sort: two troughs, on channels 2 and 3
+    strange = 330 * (-np.exp(-0.5 * (tk / 1.2) ** 2) - 0.9 * np.exp(-0.5 * ((tk - 6) / 1.5) ** 2))[:, None] \
+        * np.exp(-0.5 * ((np.arange(NC) - 2.5) / 0.6) ** 2)[None]
+    for k in range(NS):
+        np.add.at(x, planted["stranger"][0] - IDX + k, strange[k])
     for c, (dep, amp) in CELLS.items():
         tt = np.concatenate([t[c]] + [p for p, cc in planted.values() if cc == c])
         g = np.exp(rng.normal(0, 0.08, len(tt)))
@@ -115,7 +123,7 @@ def build(d, rng):
         nio.write_fet(base, 1, fr.refeaturize(w, T, fpca.read_pcad(f"{base}.pca.{v}.1")), variant=v)
     nio.write_clu(base, 1, L, variant="stderiv", tag="fin")
     row = {int(tt): i for i, tt in enumerate(T)}
-    names = [(a, 12), (b, 12), (empty, 12), (close, 5)]
+    names = [(a, 12), (b, 12), (empty, 12), (close, 5), (odd, 12)]
     manifest = [dict(source_idx=row[int(q)], k1=2, tau1=0, k2=4, tau2=lag) for ts, lag in names for q in ts]
     manifest += [dict(source_idx=row[int(q)], k1=3, tau1=0, k2=4, tau2=-10) for q in c3]
     named = {m["source_idx"] for m in manifest}
@@ -158,14 +166,25 @@ def main():
         check("... and are rows of cluster 4", (new_clu[is4] == 4).mean() >= 0.95)
         clc = np.asarray(nio.read_clu_file(f"{base}.clc.stderiv.1.rows")[1])
         clp = np.asarray(nio.read_clu_file(f"{base}.clp.stderiv.1.rows")[1])
-        kids = np.unique(clc[pos][new_clu == 4])
+        kids = np.unique(clc[pos][is4 & (new_clu == 4)])
         check("... as one new child of 4, which holds no old row", len(kids) == 1 and clp[kids[0] - 1] == 4
               and not np.isin(np.delete(clc, pos), kids).any())
         wrong = planted["wrong_name"][0]
         isw = np.array([np.min(np.abs(wrong - q)) <= 1 for q in add])
+        kw = np.unique(clc[pos][isw & (new_clu == 3)])
+        check(f"the wrongly named ones become rows ({hit(add, wrong):.2f}) of the unit whose shape they have, 3, as one new child of it",
+              hit(add, wrong) >= 0.9 and (new_clu[isw] == 3).mean() >= 0.9 and len(kw) == 1 and clp[kw[0] - 1] == 3
+              and not np.isin(np.delete(clc, pos), kw).any())
+        odd_t = planted["stranger"][0]
+        iso = np.array([np.min(np.abs(odd_t - q)) <= 2 for q in add])
         other = int(clu.max())
-        check(f"the wrongly named ones become rows ({hit(add, wrong):.2f}) of one new cluster, not of 4",
-              hit(add, wrong) >= 0.9 and other > 4 and (new_clu[isw] == other).mean() >= 0.95)
+        check(f"spikes of no unit's shape become rows ({hit(add, odd_t, 2):.2f}) of one new cluster",
+              hit(add, odd_t, 2) >= 0.8 and other > 4 and (new_clu[iso] == other).mean() >= 0.9)
+        r0 = run("fiber_partner_rows", base, "--in", "fin", "--out", "named", "--any-unit", "0")
+        n0, p0, c0, a0 = stage(base, "named") if r0.returncode == 0 else (0, np.zeros(0, int), np.zeros(0, int), np.zeros(0))
+        w0 = np.array([np.min(np.abs(wrong - q)) <= 1 for q in a0]) if len(a0) else np.zeros(0, bool)
+        check("NEGATIVE CONTROL: --any-unit 0 asks only the unit named, and the wrongly named ones go to the new cluster",
+              r0.returncode == 0 and w0.sum() >= 0.9 * len(wrong) and (c0[p0][w0] == int(c0.max())).mean() >= 0.95 and int(c0.max()) > 4)
         check(f"NEGATIVE CONTROL: where the .eap names a partner and nothing is there, no row is made ({hit(add, empty_t, 3):.3f})",
               hit(add, empty_t, 3) <= 0.03)
         close = planted["close"][0]

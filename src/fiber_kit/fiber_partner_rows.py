@@ -25,8 +25,10 @@ from its row's peak:
      stays), is left out.
   5. WHOSE?  If what is left correlates at --min-corr or more with the named unit's median there, at --min-scale
      to --max-scale of its size, the spike goes to that unit, as ONE NEW CHILD of it (as fiber-pursue's do), so
-     fiber-cells, fiber-divide and fiber-sift judge it and a curator can take it out again.  Else it goes to one
-     new cluster of second spikes no unit explains: the place to look for cells the sort does not hold.
+     fiber-cells, fiber-divide and fiber-sift judge it and a curator can take it out again.  If not, it is tested
+     against every other unit but its row's own (--any-unit, 0.200.1): the unit whose median fits best, by the same
+     limits and --any-margin ahead of the next, gets it, as a SECOND new child of that unit.  What fits no unit goes
+     to one new cluster of second spikes no unit explains: the place to look for cells the sort does not hold.
 
 A partner nearer than --gap stays what it was, a name in the .eap.  What the test finds goes into the record: a
 partner that was tested and is not there is no longer named (--drop-empty 0 keeps the name), so its row is a clean
@@ -76,6 +78,7 @@ _KNOBS = {
     "FK_PARTNER_ROWS_NULL_Q": ("null_q", float), "FK_PARTNER_ROWS_MIN_DEPTH": ("min_depth", float),
     "FK_PARTNER_ROWS_MIN_NULL": ("min_null", int), "FK_PARTNER_ROWS_MIN_CORR": ("min_corr", float),
     "FK_PARTNER_ROWS_MIN_SCALE": ("min_scale", float), "FK_PARTNER_ROWS_MAX_SCALE": ("max_scale", float),
+    "FK_PARTNER_ROWS_ANY_UNIT": ("any_unit", int), "FK_PARTNER_ROWS_ANY_MARGIN": ("any_margin", float),
     "FK_PARTNER_ROWS_LOCAL_N": ("local_n", int), "FK_PARTNER_ROWS_BUCKET_S": ("bucket_s", float),
     "FK_PARTNER_ROWS_DROP_EMPTY": ("drop_empty", int), "FK_PARTNER_ROWS_SPKC": ("spkc", int),
 }
@@ -130,10 +133,12 @@ def cut(sig, cfg, elec, times, index):
 
 
 def find(res, clu, spk, sig, cfg, elec, index, taken, R, V, D, *, sr, gap=8, align=2, near=6, null_q=0.99, min_depth=3.0,
-         min_null=50, min_corr=0.6, min_scale=0.5, max_scale=1.6, local_n=300, bucket_s=300.0, skip=(0, 1), seed=0, log=None):
+         min_null=50, min_corr=0.6, min_scale=0.5, max_scale=1.6, any_unit=True, any_margin=0.05, local_n=300, bucket_s=300.0,
+         skip=(0, 1), seed=0, log=None):
     """The partners that become rows.  res, clu, spk: the stage's rows; taken (N,) bool: its collision rows, in no
     median; R, V, D: partners().  Returns (times, unit or -1 for no unit, source row, offset from it, depth, index into
-    R of each), by time; the indices into R of the partners that were tested and are not there; the report's lines."""
+    R of each, how the unit was found: 0 = the one named, 1 = another unit's shape fits, -1 = none), by time; the indices
+    into R of the partners that were tested and are not there; the report's lines."""
     log = log or (lambda m: None)
     ns, nc = spk.shape[1:]
     rng = np.random.default_rng(seed)
@@ -155,11 +160,11 @@ def find(res, clu, spk, sig, cfg, elec, index, taken, R, V, D, *, sr, gap=8, ali
         return shapes[(u, b)]
 
     inside = lambda t: (t - index - 1 >= 0) & (t - index + ns <= len(sig))     # noqa: E731
-    out_t, out_v, out_r, out_d, out_z, out_k, empty, lines = [], [], [], [], [], [], [], []
+    out_t, out_v, out_r, out_d, out_z, out_k, out_h, empty, lines = [], [], [], [], [], [], [], [], []
     src_unit = clu[R]
     for u in units:
         m = np.flatnonzero(src_unit == u)
-        line = dict(unit=u, spikes=int((clu == u).sum()), far=len(m), limit=float("nan"), passed=0, named=0, unnamed=0, empty=0)
+        line = dict(unit=u, spikes=int((clu == u).sum()), far=len(m), limit=float("nan"), passed=0, named=0, other=0, unnamed=0, empty=0)
         lines.append(line)
         if not len(m):
             continue
@@ -214,13 +219,33 @@ def find(res, clu, spk, sig, cfg, elec, index, taken, R, V, D, *, sr, gap=8, ali
                     scale = (w @ tv) / max(float(tv @ tv), 1e-9)
                     corr = (w @ tv) / np.maximum(np.linalg.norm(w, axis=1) * np.linalg.norm(tv), 1e-9)
                     who[s[(corr >= min_corr) & (scale >= min_scale) & (scale <= max_scale)]] = v
+            how = np.where(who >= 0, 0, -1)
+            if any_unit:                                               # not the unit named: does another unit's shape fit?
+                for x in np.unique(b[who < 0]):
+                    s = np.flatnonzero((who < 0) & (b == x))
+                    cand = [c for c in units if c != u and shape(c, int(x)) is not None]     # not the row's own unit: it
+                    if not len(cand):                                                         #   cannot fire again so soon
+                        continue
+                    M = np.stack([shapes[(c, int(x))].ravel() for c in cand])
+                    w = Rw[s].reshape(len(s), -1)
+                    dots = w @ M.T
+                    scale = dots / np.maximum((M * M).sum(1), 1e-9)[None]
+                    corr = dots / np.maximum(np.linalg.norm(w, axis=1)[:, None] * np.linalg.norm(M, axis=1)[None], 1e-9)
+                    corr = np.where((scale >= min_scale) & (scale <= max_scale), corr, -1.0)
+                    o = np.argsort(-corr, axis=1)
+                    z1 = corr[np.arange(len(s)), o[:, 0]]
+                    z2 = corr[np.arange(len(s)), o[:, 1]] if len(cand) > 1 else np.full(len(s), -1.0)
+                    good = (z1 >= min_corr) & (z1 - np.maximum(z2, 0.0) >= any_margin)
+                    who[s[good]] = np.array(cand)[o[good, 0]]
+                    how[s[good]] = 1
             line["passed"] += len(i)
             out_t.append(res[r] + d2); out_v.append(who); out_r.append(r); out_d.append(d2); out_z.append(z); out_k.append(i)
+            out_h.append(how)
     empty = np.concatenate(empty) if empty else np.zeros(0, np.int64)
     if not out_t:
         e = np.zeros(0, np.int64)
-        return e, e, e, e, np.zeros(0), e, empty, lines
-    t, v, r, d, z, k = (np.concatenate(x) for x in (out_t, out_v, out_r, out_d, out_z, out_k))
+        return e, e, e, e, np.zeros(0), e, e, empty, lines
+    t, v, r, d, z, k, h = (np.concatenate(x) for x in (out_t, out_v, out_r, out_d, out_z, out_k, out_h))
     # no row twice: not beside a row of the stage, and of new ones beside each other the deepest
     idx = np.flatnonzero(fp.distance_to(t, np.sort(res)) >= near)
     final = []
@@ -231,11 +256,22 @@ def find(res, clu, spk, sig, cfg, elec, index, taken, R, V, D, *, sr, gap=8, ali
             continue
         final.append(j)
     final = np.array(final, np.int64)
-    t, v, r, d, z, k = t[final], v[final], r[final], d[final], z[final], k[final]
+    t, v, r, d, z, k, h = t[final], v[final], r[final], d[final], z[final], k[final], h[final]
     by = {ln["unit"]: ln for ln in lines}
-    for uu, vv in zip(clu[r], v):
-        by[int(uu)]["named" if vv >= 0 else "unnamed"] += 1
-    return t, v, r, d, z, k, empty, lines
+    for uu, hh in zip(clu[r], h):
+        by[int(uu)][("named", "other", "unnamed")[int(hh) if hh >= 0 else 2]] += 1
+    return t, v, r, d, z, k, h, empty, lines
+
+
+def add_children(clu, clc, clusters, kinds):
+    """As fiber_pursue.add_children, with a child per (cluster, kind) of the added rows: the spikes named for a unit
+    and those another test found for it are two children."""
+    clc, clp = fp.fas.hierarchy(clu, clu, clc)
+    nxt = max(int(clc.max()), len(clp)) + 1
+    keys = sorted({(int(c), int(k)) for c, k in zip(clusters, kinds)})
+    atom = {key: nxt + i for i, key in enumerate(keys)}
+    clp = np.concatenate([clp, np.zeros(nxt - 1 - len(clp), np.int64), np.array([c for c, _ in keys], np.int64)])
+    return clc, np.array([atom[(int(c), int(k))] for c, k in zip(clusters, kinds)], np.int64), clp
 
 
 def write_report(path, lines, a, named, n_rows):
@@ -243,10 +279,10 @@ def write_report(path, lines, a, named, n_rows):
         fh.write(f"# fiber-partner-rows: of {named:,} partners the .eap names, those {a.gap} samples or more from their row; a partner "
                  f"passes above the unit's limit (the {a.null_q:g} quantile of its clean spikes, at least {a.min_depth:g} noise SD); "
                  f"{n_rows:,} became rows\n")
-        fh.write("unit\tspikes\tpartners_far\tlimit_sd\tnot_there\tpassed\trows_named_unit\trows_no_unit\tnote\n")
+        fh.write("unit\tspikes\tpartners_far\tlimit_sd\tnot_there\tpassed\trows_named_unit\trows_other_unit\trows_no_unit\tnote\n")
         for ln in lines:
             lim = "" if not np.isfinite(ln["limit"]) else f"{ln['limit']:.2f}"
-            fh.write(f"{ln['unit']}\t{ln['spikes']}\t{ln['far']}\t{lim}\t{ln['empty']}\t{ln['passed']}\t{ln['named']}\t{ln['unnamed']}\t{ln.get('why', '')}\n")
+            fh.write(f"{ln['unit']}\t{ln['spikes']}\t{ln['far']}\t{lim}\t{ln['empty']}\t{ln['passed']}\t{ln['named']}\t{ln['other']}\t{ln['unnamed']}\t{ln.get('why', '')}\n")
     return path
 
 
@@ -310,6 +346,10 @@ def build_parser(gcfg=None):
     ap.add_argument("--min-corr", type=float, default=0.6, dest="min_corr", help="least correlation with the named unit to go to it")
     ap.add_argument("--min-scale", type=float, default=0.5, dest="min_scale", help="... at this share of its size or more")
     ap.add_argument("--max-scale", type=float, default=1.6, dest="max_scale", help="... and at most this")
+    ap.add_argument("--any-unit", type=int, default=1, dest="any_unit",
+                    help="1 = a spike that is not the named unit's is tested against every other unit and goes to the one that fits")
+    ap.add_argument("--any-margin", type=float, default=0.05, dest="any_margin",
+                    help="... when its correlation beats the next unit's by this much")
     ap.add_argument("--local-n", type=int, default=300, dest="local_n", help="spikes per local median of a unit")
     ap.add_argument("--bucket-s", type=float, default=300.0, dest="bucket_s", help="time block of the medians, s")
     ap.add_argument("--skip", default="0,1", help="clusters that are no units (noise)")
@@ -355,7 +395,8 @@ def main(argv=None):
                            (a.min_depth >= 0 and a.min_null >= 10, "--min-depth 0 or more, --min-null 10 or more"),
                            (0 < a.min_corr < 1 and 0 < a.min_scale < a.max_scale, "--min-corr between 0 and 1, --min-scale below --max-scale"),
                            (a.local_n >= 10 and a.bucket_s > 0, "--local-n 10 or more, --bucket-s above 0"),
-                           (a.spkc in (0, 1) and a.drop_empty in (0, 1), "--spkc and --drop-empty 0 or 1")) if not ok]
+                           (a.spkc in (0, 1) and a.drop_empty in (0, 1) and a.any_unit in (0, 1), "--spkc, --drop-empty and --any-unit 0 or 1"),
+                           (0 <= a.any_margin < 1, "--any-margin between 0 and 1")) if not ok]
     if bad:
         raise SystemExit(f"{PROG}: " + "; ".join(bad))
     m, tag = a.clu_method, a.clu_stage
@@ -413,9 +454,10 @@ def main(argv=None):
     else:
         index = wi.index
     skip = tuple(int(x) for x in str(a.skip).replace(",", " ").split())
-    t, v, r, d, z, kx, empty, lines = find(res, clu, spk, sig, cfg, a.elec, index, taken, R, V, D, sr=sr, gap=a.gap, align=a.align,
+    t, v, r, d, z, kx, how, empty, lines = find(res, clu, spk, sig, cfg, a.elec, index, taken, R, V, D, sr=sr, gap=a.gap, align=a.align,
                                 near=a.near, null_q=a.null_q, min_depth=a.min_depth, min_null=a.min_null, min_corr=a.min_corr,
-                                min_scale=a.min_scale, max_scale=a.max_scale, local_n=a.local_n, bucket_s=a.bucket_s, skip=skip,
+                                min_scale=a.min_scale, max_scale=a.max_scale, any_unit=bool(a.any_unit), any_margin=a.any_margin,
+                                local_n=a.local_n, bucket_s=a.bucket_s, skip=skip,
                                 seed=a.seed, log=log)
     real = clu[(clu > 1) & ~np.asarray(fch.is_reserved(clu), bool)]
     no_unit = (int(real.max()) if len(real) else 1) + 1                 # the cluster of second spikes no unit explains
@@ -446,7 +488,7 @@ def main(argv=None):
     old_clc = np.asarray(nio.read_clu_file(pc)[1], np.int64) if os.path.exists(pc) and os.path.exists(pp) else None
     if old_clc is not None and len(old_clc) != len(clu):
         old_clc = None
-    clc, atoms, clp = fp.add_children(clu, old_clc, c_new)
+    clc, atoms, clp = add_children(clu, old_clc, c_new, how)
     srw.clear_stage(base, a.elec, out)
     grp = of_group >= 0
     add_clu, add_clc = np.r_[clu[old_added], c_new][order], np.r_[clc[old_added], atoms][order]
@@ -486,9 +528,10 @@ def main(argv=None):
             fum._write_spkc(base, a.elec, new_clu, out, m, nsamp, nchan, lambda s: log(s.replace("[unmix]", "[partner-rows]", 1)))
     rep = write_report(nio.session_path(base, "partner_rows", a.elec, variant=m, tag=out) + ".tsv", lines, a, named, len(t))
     log(f"[partner-rows] {len(empty):,} partners are not there" + (" and are no longer named" if a.drop_empty else " (still named: --drop-empty 0)"))
-    log(f"[partner-rows] {len(t):,} second spikes became rows (+{len(t) / max(1, len(clu)):.1%}): {int((v >= 0).sum()):,} to the unit "
-        f"named, {int((v < 0).sum()):,} to cluster {no_unit} (no unit explains them); wrote {os.path.basename(wrote)} "
-        f"(+ .clc/.clp, a child of new spikes per unit) and {os.path.basename(rep)}")
+    log(f"[partner-rows] {len(t):,} second spikes became rows (+{len(t) / max(1, len(clu)):.1%}): {int((how == 0).sum()):,} to the unit "
+        f"named, {int((how == 1).sum()):,} to another unit whose shape fits, {int((how < 0).sum()):,} to cluster {no_unit} (no unit "
+        f"explains them); wrote {os.path.basename(wrote)} "
+        f"(+ .clc/.clp, per unit a child of the spikes named for it and one of those found for it) and {os.path.basename(rep)}")
     return 0
 
 

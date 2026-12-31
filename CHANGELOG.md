@@ -4,6 +4,22 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.200.1] — fiber-partner-rows asks every unit before a spike goes to none
+
+### Changed
+- `fiber-partner-rows`: a second spike that does not look like the unit the `.eap` names is tested against every other
+  unit except its row's own (`--any-unit`, on; `FK_PARTNER_ROWS_ANY_UNIT`).  The unit whose median fits best, within
+  `--min-corr`, `--min-scale` and `--max-scale` and `--any-margin` (0.05) ahead of the next, gets it, as a second new
+  child of that unit: the spikes named for a unit and those found for it are two children.  What fits no unit still goes
+  to the one new cluster.  The report has a column `rows_other_unit`.
+- Why: in the first run on g6 0312 -e (`r4_`), 94,000 of about 360,000 added rows went to that cluster, and its two
+  largest groups by shape look like small spikes of an existing unit.  docs/stages.md has the run's numbers.
+
+### Tests
+- `test/test_partner_rows.py`: wrongly named spikes go to the unit whose shape they have, as one new child of it
+  (NEGATIVE CONTROL: `--any-unit 0` sends them to the new cluster); planted spikes of no unit's shape go to the new
+  cluster.
+
 ## [0.200.0] — the spikes no row holds become rows, and the cells are judged once more
 
 ### Added

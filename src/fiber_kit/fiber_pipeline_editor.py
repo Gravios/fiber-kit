@@ -279,6 +279,7 @@ CATALOG = {
         _p("null-q", "float", 0.99, "a partner must be deeper than this quantile of the unit's clean spikes"),
         _p("min-depth", "float", 3.0, "... and than this many noise SD"),
         _p("min-corr", "float", 0.6, "least correlation with the named unit for the new row to go to it"),
+        _p("any-unit", "int", 1, "1 = a spike that is not the named unit's is tested against every other unit"),
         _p("drop-empty", "int", 1, "1 = a partner that is not there is no longer named in the .eap")]),
     "fiber-pursue": dict(input=True, tags=["in", "out"], params=[  # the spikes the detector missed; not in `all`
         _p("chunk-min", "float", 30.0, "time chunks, min: a template is a chunk's median (0 = the whole recording)"),
