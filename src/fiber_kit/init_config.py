@@ -40,8 +40,9 @@ the package:
                                  cells from the pure children first, fiber-divide (0.195.1) takes
                                  the look-alike units inside each parent apart and fiber-sift (0.190.1) sorts the units' noisy
                                  children spike by spike and tidies the children.  Joins stay within a cell's band, 1.1 of its widths
-                                 (0.189.1); that band grows with the amplitude (0.193.2).  Without fiber-pursue for now (0.185.2): it ends at
-                                 fc_cluster_final
+                                 (0.189.1); that band grows with the amplitude (0.193.2).  Then the spikes no row holds become rows (fiber-pursue,
+                                 fiber-partner-rows) and the four stages run once more on them (0.200.0); it ends at
+                                 fc_cluster_grown_final (fc_cluster_final: the sort before, on the group's own rows)
     morpho  fiber-kit-morpho.yaml  the morphology profile: fiber-morpho-localize, then fiber-morpho-pack, on a
                                  finished sort (where the cells sit, from packages of reconstructions held to
                                  their contracts, and how many cells are missing at each noise level; no .clu)

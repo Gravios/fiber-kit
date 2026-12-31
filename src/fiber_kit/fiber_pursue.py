@@ -33,8 +33,9 @@ formats/addedrows.md, as Klusters' Add Residual Spikes writes them): the .clu of
 new spikes of each cluster as ONE CHILD of its own (so a curator sees them, and can take them out again) and
 the .clp; <base>.addrows.<g>.<out> with their places among the group's rows; and a delta beside each of the
 group's .res, .spk and .fet (.resadd, .spkadd, .fetadd).  The group's own files and every other stage stay
-as they are, and Klusters opens the stage.  No other fiber-kit stage reads such a stage, so this is a plan's
-last step.  Report: <base>.pursue.<method>.<g>.<out>.tsv, a row per cluster: its cut-off, the spikes added,
+as they are, and Klusters opens the stage.  fiber-partner-rows, fiber-cells, fiber-divide, fiber-sift and fiber-collide
+read such a stage (stage_rows, 0.200.0), the other stages do not.  The input stage's .eap is written for the new stage, each new
+spike naming its cluster.  Report: <base>.pursue.<method>.<g>.<out>.tsv, a row per cluster: its cut-off, the spikes added,
 the decoy's count, the refractory counts, and why it stopped.
 
 Not FK_CHUNKS-aware (those are reserved-cluster chunk runs, another thing).
@@ -65,6 +66,11 @@ except ImportError:                                       # pragma: no cover
     import neuro_io as nio
     import session_yaml as sy
 
+try:
+    from . import stage_rows as srw
+except ImportError:                                       # pragma: no cover - script use
+    import stage_rows as srw
+
 PROG = "fiber-pursue"
 # FK_* knobs (CLI > env > $FK_CONFIG > default).
 _KNOBS = {
@@ -83,7 +89,7 @@ CORR_STEP = 0.05
 FLANK_MS = (10.0, 50.0)                                   # the level a refractory count is held against
 MARGIN = 8                                                # samples a template's trough may sit off the time
 MATCH = np.dtype([("time", "<i8"), ("cluster", "<i8"), ("decoy", "?"), ("corr", "<f4"), ("gain", "<f4")])
-ADDROWS_MAGIC = b"NSAR"
+ADDROWS_MAGIC = srw.ADDROWS_MAGIC
 
 
 # ── the templates and the search ─────────────────────────────────────────────────────────────────────
@@ -320,66 +326,9 @@ def pursue(m, clu, res, sr, reach, *, collision, min_corr=0.6, max_corr=0.95, mi
 
 
 # ── the added-rows stage (neurosuite-3 formats/addedrows.md) ─────────────────────────────────────────
-def addrows_path(base, elec, stage):
-    return nio.session_path(nio.layout_base(base, "clu", elec), "addrows", elec, tag=stage)
-
-
-def delta_path(shared, stage):
-    """<dir>/<base>.<type>add[.<method>].<g>.<stage> for the group file <dir>/<base>.<type>[.<method>].<g>."""
-    d, name = os.path.split(shared)
-    for typ in ("res", "spk", "fet"):
-        head, dot, tail = name.rpartition(f".{typ}.")
-        if dot:
-            return os.path.join(d, f"{head}.{typ}add.{tail}.{stage}")
-    raise ValueError(f"{shared}: not a .res, .spk or .fet of a group")
-
-
-def write_addrows(path, n_shared, positions):
-    pos = np.asarray(positions, "<i8")
-    if len(pos) and (np.any(np.diff(pos) <= 0) or pos[0] < 0 or pos[-1] >= n_shared + len(pos)):
-        raise ValueError("write_addrows: positions must ascend, each below n_shared + n_added")
-    with nio.atomic_write(path) as fh:
-        fh.write(ADDROWS_MAGIC + np.uint32(1).tobytes() + np.array([n_shared, len(pos)], "<i8").tobytes() + pos.tobytes())
-    return path
-
-
-def read_addrows(path):
-    """(rows of the group, positions of the added rows among the stage's)."""
-    with open(path, "rb") as fh:
-        b = fh.read()
-    if b[:4] != ADDROWS_MAGIC or len(b) < 24 or int(np.frombuffer(b, "<u4", 1, 4)[0]) != 1:
-        raise ValueError(f"{path}: not an added-rows index of version 1")
-    n, k = (int(v) for v in np.frombuffer(b, "<i8", 2, 8))
-    if len(b) != 24 + 8 * k:
-        raise ValueError(f"{path}: holds {len(b)} bytes, its header says {k} added rows")
-    return n, np.frombuffer(b, "<i8", k, 24).copy()
-
-
-def places_among(res, times):
-    """Positions of the added rows (`times` ascending) among the stage's: each after the group's last row at
-    or before its time."""
-    before = np.searchsorted(np.maximum.accumulate(np.asarray(res, np.int64)), np.asarray(times, np.int64), "right")
-    return before + np.arange(len(before))
-
-
-def interleave(shared, added, positions):
-    out = np.empty(len(shared) + len(added), np.asarray(shared).dtype)
-    is_new = np.zeros(len(out), bool)
-    is_new[positions] = True
-    out[is_new], out[~is_new] = added, shared
-    return out
-
-
-def clear_stage(base, elec, stage):
-    """Remove the index and the deltas an earlier run left at this stage (they would describe other rows)."""
-    ix = addrows_path(base, elec, stage)
-    gone = [ix] if os.path.exists(ix) else []
-    for typ in ("res", "spk", "fet"):
-        b = nio.layout_base(base, typ, elec)
-        gone += glob.glob(f"{glob.escape(b)}.{typ}add.{elec}.{stage}") + glob.glob(f"{glob.escape(b)}.{typ}add.*.{elec}.{stage}")
-    for p in gone:
-        os.remove(p)
-    return len(gone)
+addrows_path, delta_path = srw.addrows_path, srw.delta_path          # the format is stage_rows' (0.200.0)
+write_addrows, read_addrows = srw.write_addrows, srw.read_addrows
+places_among, interleave, clear_stage = srw.places_among, srw.interleave, srw.clear_stage
 
 
 def write_deltas(base, elec, stage, times, sig, cfg, index, log):
@@ -624,6 +573,12 @@ def main(argv=None):
     nio.write_clu_file(nio.session_path(base, "clc", a.elec, variant=m, tag=out), new_clc)
     nio.write_clu_file(nio.session_path(base, "clp", a.elec, variant=m, tag=out), clp)
     wrote = nio.write_clu(base, a.elec, new_clu, variant=m, tag=out)
+    try:                                                 # the collision record goes with the rows (0.200.0)
+        from . import fiber_partner_rows as fpr
+    except ImportError:                                  # pragma: no cover
+        import fiber_partner_rows as fpr
+    if fpr.pass_eap(base, a.elec, tag, out, new_clu, pos if len(t) else np.zeros(0, np.int64), c):
+        log(f"[pursue] wrote the stage's .eap: .{tag}'s, and each new spike names its cluster")
     rep = write_report(nio.session_path(base, "pursue", a.elec, variant=m, tag=out) + ".tsv", rows, a, spans)
     took = sum(r["added"] > 0 for r in rows)
     log(f"[pursue] {len(t):,} spikes added to {took} of {len(np.unique(clu[real]))} clusters (+{len(t) / max(1, len(clu)):.1%}); "

@@ -635,6 +635,21 @@ built-in default applies), then the yaml's own description, which usually starts
 | `FK_PURSUE_REFRAC_RATIO` | `0.25` | `0.25` | — | 0.25 (--refrac-ratio).  Refractory: most pairs, of the expected. |
 | `FK_PURSUE_REFRAC_MIN_EXP` | `5.0` | `5.0` | — | 5.0 (--refrac-min-exp).  Refractory: fewest expected pairs to judge. |
 | `FK_PURSUE_MIN_NEW` | `20` | `20` | — | 20 (--min-new).  Fewest new spikes a cluster is given. |
+| `FK_PARTNER_ROWS_SIGNAL` | `""` | `""` | — | "" \| path (--signal).  The continuous filtered file the new rows are cut from; "" = <base>.fil. |
+| `FK_PARTNER_ROWS_SIGNAL_MISSING` | `error` | `error` | — | error \| skip (--signal-missing).  No such file: stop, or pass the input stage on unchanged. |
+| `FK_PARTNER_ROWS_GAP` | `8` | `8` | — | 8 (--gap).  Least samples between a partner and its row's peak for it to become a row. |
+| `FK_PARTNER_ROWS_ALIGN` | `2` | `2` | — | 2 (--align).  Samples either side of the named offset the partner's peak is looked for. |
+| `FK_PARTNER_ROWS_NEAR` | `6` | `6` | — | 6 (--near).  A new spike within this many samples of a row, or of another new one, is left out. |
+| `FK_PARTNER_ROWS_NULL_Q` | `0.99` | `0.99` | — | 0.99 (--null-q).  A partner must be deeper than this quantile of the unit's clean spikes. |
+| `FK_PARTNER_ROWS_MIN_DEPTH` | `3.0` | `3.0` | — | 3.0 (--min-depth).  ... and than this many noise SD. |
+| `FK_PARTNER_ROWS_MIN_NULL` | `50` | `50` | — | 50 (--min-null).  Fewest clean spikes of a unit for its limit; below, none of its partners passes. |
+| `FK_PARTNER_ROWS_MIN_CORR` | `0.6` | `0.6` | — | 0.6 (--min-corr).  Least correlation with the named unit for the new row to go to it. |
+| `FK_PARTNER_ROWS_MIN_SCALE` | `0.5` | `0.5` | — | 0.5 (--min-scale).  ... at this share of its size or more. |
+| `FK_PARTNER_ROWS_MAX_SCALE` | `1.6` | `1.6` | — | 1.6 (--max-scale).  ... and at most this. |
+| `FK_PARTNER_ROWS_LOCAL_N` | `300` | `300` | — | 300 (--local-n).  Spikes per local median of a unit. |
+| `FK_PARTNER_ROWS_BUCKET_S` | `300.0` | `300.0` | — | 300 (--bucket-s).  Time block of the medians, s. |
+| `FK_PARTNER_ROWS_DROP_EMPTY` | `1` | `1` | — | 1 \| 0 (--drop-empty).  A partner that was tested and is not there is no longer named in the .eap. |
+| `FK_PARTNER_ROWS_SPKC` | `1` | `1` | — | 1 \| 0 (--spkc).  Write the stage's .spkc. |
 
 ## [E] FIBER-RDR -- contamination QC from the residual's temporal derivative  (opt-in step; not in the plan)
 

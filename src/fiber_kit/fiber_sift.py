@@ -53,6 +53,11 @@ except ImportError:                                       # pragma: no cover - s
     import fiber_decollide as fdc
     import neuro_io as nio
 
+try:
+    from . import stage_rows as srw
+except ImportError:                                       # pragma: no cover - script use
+    import stage_rows as srw
+
 PROG = "fiber-sift"
 _KNOBS = {
     "FK_SIFT_MIN_UNIT": ("min_unit", int), "FK_SIFT_SURE": ("sure", float), "FK_SIFT_RIVALS": ("rivals", int),
@@ -571,6 +576,7 @@ def main(argv=None):
     if not rs.found:
         raise SystemExit(f"{PROG}: no raw .spk for group {a.elec}")
     spk = nio.open_spk_file(rs.path, nsamp, nchan)
+    res, spk = srw.times(res, rr.path, base, a.elec, tag), srw.waves(spk, rs.path, tag)    # a stage with added rows
     if not len(spk) == len(clu) == len(res):
         raise SystemExit(f"{PROG}: .res {len(res):,}, .clu {len(clu):,}, .spk {len(spk):,} rows: not one sort")
     if os.path.exists(p["clc"]) and os.path.exists(p["clp"]):
@@ -593,6 +599,7 @@ def main(argv=None):
     else:
         clc, clp = fco.moved_children(clu, new, clc, clp)
     path = nio.write_clu(a.base, a.elec, new, variant=m, tag=out)
+    srw.carry(base, a.elec, tag, out)                             # the added rows of the input stage are this stage's
     nio.write_clu_file(nio.session_path(a.base, "clc", a.elec, variant=m, tag=out), clc)
     nio.write_clu_file(nio.session_path(a.base, "clp", a.elec, variant=m, tag=out), clp)
     own, manifest = membership(clu, new, r, pairs, single)

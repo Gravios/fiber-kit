@@ -2,8 +2,11 @@
 #  fiber-kit-cluster-gates.yaml  —  the `cluster-morpho` stages with EACH GATE USED ONCE: what cuts does not veto a join.
 #
 #  The stages and their order are cluster-morpho's (fiber-kit-cluster-morpho.yaml has the walk through them), with
-#  fiber-cells, fiber-divide, fiber-sift and fiber-collide after fiber-place-collided, WITHOUT fiber-pursue FOR NOW (0.185.2): the plan ends at fc_cluster_final, the profile's sort and the stage to
-#  curate.  The step waits as a comment at the end of `pipeline:` and its knobs are kept: one line puts it back.
+#  fiber-cells, fiber-divide, fiber-sift and fiber-collide after fiber-place-collided.  Since 0.200.0 the spikes no row holds become rows
+#  (fiber-pursue: the ones the detector missed; fiber-partner-rows: the collision rows' second spikes) and fiber-cells, fiber-divide,
+#  fiber-sift and fiber-collide run once more with them, into fc_cluster_grown_final: the profile's sort and the stage to curate.
+#  fc_cluster_final is the sort before that, on the group's own rows: the one neurosuite-3's ndm_stripdat and fiber-rounds read
+#  (they do not read a stage with added rows), and the one to curate in a cleaning round.
 #  Made from an audit of that profile on g6 0312 -e (two 30-min chunks sharing 10; 0.183.0): every gate
 #  on pairs of clusters whose truth is known, every stage on one scorecard, the ns2 sort as a guide only.
 #
@@ -13,7 +16,7 @@
 #    JOIN   fiber-overlap-merge (the spikes two clusters both hold, inside a chunk and from chunk to chunk),
 #           fiber-autosort (two medians, each free in size; one median for both as the limit),
 #           fiber-xcorr-merge (the near-identical at a shift).
-#    PLACE  fiber-place-collided: single spikes to finished units (and fiber-pursue, when it is back in the plan).
+#    PLACE  fiber-place-collided: single spikes to finished units.
 #    CELLS  fiber-cells (0.192.3): the cells built from the children, the pure ones first: what does not agree with its cluster
 #           leaves it, then the cells are joined across clusters, by shape at the same time and drift position and by the spike
 #           timing.  Whole children only.
@@ -53,7 +56,10 @@
 #
 #  WITHOUT A MORPHOLOGY PACKAGE (FK_MORPHO_PYR beside the session file) the morphology steps write nothing
 #  (FK_MORPHO_MISSING: skip) and fiber-autosort sorts without the drift (FK_AUTOSORT_DRIFT_MISSING: skip).  fiber-lowmix
-#  NEEDS THE CONTINUOUS .fil (FK_LOWMIX_SIGNAL).
+#    GROW   fiber-pursue, fiber-partner-rows (0.200.0): the spikes no row holds become rows, each unit's as one new child of it, and
+#           CELLS, PART, SIFT and MARK run once more on the rows.  A second spike that fits no unit goes to one new cluster.
+#
+#  NEEDS THE CONTINUOUS .fil (FK_LOWMIX_SIGNAL, FK_PURSUE_SIGNAL, FK_PARTNER_ROWS_SIGNAL).
 #
 #  fiber-kit-cluster.yaml has the comments on the sort's knobs, fiber-kit-morpho.yaml on the morphology's.
 #  FK_CHUNKS must stay empty: those are the reserved-cluster chunk runs, another thing; this profile's time chunks
@@ -78,7 +84,14 @@ pipeline:
   - {stage: fiber-morpho-localize, name: morpho_final, in: fc_cluster_final}
   - {stage: fiber-morpho-drift, name: drift_final, in: fc_cluster_final}     # the drift once more, from the finished cells
   - {stage: fiber-morpho-pack, name: pack, in: fc_cluster_final}
-  # - {stage: fiber-pursue, name: pursue, in: fc_cluster_final, out: fc_cluster_final_pursue}   # left out for now: take the first '#' away to run it
+  # the spikes no row holds become rows (0.200.0), and the cells are judged once more with them: stages that hold more rows
+  # than the group's files (added-rows stages), which Klusters opens and these six steps read
+  - {stage: fiber-pursue, name: pursue, in: fc_cluster_final, out: fc_cluster_pursued}
+  - {stage: fiber-partner-rows, name: rows, in: fc_cluster_pursued, out: fc_cluster_grown}
+  - {stage: fiber-cells, name: cells_2, in: fc_cluster_grown, out: fc_cluster_grown_cells}
+  - {stage: fiber-divide, name: divide_2, in: fc_cluster_grown_cells, out: fc_cluster_grown_divided}
+  - {stage: fiber-sift, name: sift_2, in: fc_cluster_grown_divided, out: fc_cluster_grown_sifted}
+  - {stage: fiber-collide, name: collide_2, in: fc_cluster_grown_sifted, out: fc_cluster_grown_final}
 
 FK_AUTO_TUNE:            off      # off | on | report (fiber-kit-exp.yaml has the full comment)
 FK_CHUNKS:               ""       # must stay empty: fiber-cluster sorts the whole group at once
@@ -307,14 +320,24 @@ FK_COLLIDE_MIN_SCORE:    0.4      # 0.4 | 0.3-0.6.  Least limit of the score.  O
                                   #   86 % at 0.4, 78 % at 0.5, with 1.6 and 1.2 % of the clean spikes (median unit).
 FK_COLLIDE_MISLABELED:   0.4      # 0.4 | 0 = off.  List the spikes another unit fits e^this times better; nothing is moved.
 
-# fiber-pursue: NOT IN THE PLAN FOR NOW (see `pipeline:`); its knobs wait for it (fiber-kit-exp.yaml has every FK_PURSUE_* knob
-# with its comment; the others keep their defaults)
+# fiber-pursue (fiber-kit-exp.yaml has every FK_PURSUE_* knob with its comment; the others keep their defaults)
 FK_PURSUE_SIGNAL:        ""       # "" = <session>.fil | path.  The continuous filtered int16 file; the stage needs it.
 FK_PURSUE_CHUNK_MIN:     30       # 30 (min).  Time chunks, as the sort's: a template is a unit's median in one chunk.
 FK_PURSUE_CHUNK_OVERLAP_MIN: 10   # 10 (min).  Minutes two neighboring chunks share.
 FK_PURSUE_JOBS:          0        # 0 = a process per chunk, up to one per core.
 FK_PURSUE_BLIND_CORR:    0.8      # 0.8 | 0.7.  Lowest correlation where there are too few spikes for the refractory test;
                                   #   0.7 finds more of the small units' spikes.
+
+# fiber-partner-rows (0.200.0): the collision rows' second spikes that stand apart from their row become rows
+FK_PARTNER_ROWS_SIGNAL:  ""       # "" = <session>.fil | path.  The continuous filtered int16 file the new rows are cut from.
+FK_PARTNER_ROWS_GAP:     8        # 8 (samples).  Least distance of a partner from its row's peak for it to become a row; a nearer
+                                  #   one stays a name in the .eap.
+FK_PARTNER_ROWS_NULL_Q:  0.99     # 0.99 | 0.95.  A partner must be deeper than this quantile of the same measure on the unit's clean
+                                  #   spikes.  On g6 0312 -e (sort r2) about 4 in 5 of the testable partners passed at 0.95.
+FK_PARTNER_ROWS_MIN_DEPTH: 3.0    # 3.0 (noise SD).  ... and than this.
+FK_PARTNER_ROWS_MIN_CORR: 0.6     # 0.6.  Least correlation with the unit the .eap names for the new row to go to it; below, it
+                                  #   goes to the cluster of second spikes no unit explains.
+FK_PARTNER_ROWS_DROP_EMPTY: 1     # 1 | 0.  A partner that was tested and is not there is no longer named in the stage's .eap.
 
 FK_MORPHO_MISSING:       skip     # error | skip.  skip: no morphology package (or no positions for pack) -> the
                                   #   morpho steps write nothing and the sort goes on.

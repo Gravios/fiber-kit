@@ -529,6 +529,12 @@ def eap_manifest(u):
     return rows
 
 
+try:
+    from . import stage_rows as srw
+except ImportError:                                       # pragma: no cover - script use
+    import stage_rows as srw
+
+
 def _write_spkc(base, elec, clu, tag, method, nsamp, nchan, log):
     """The stage's sparse .spkc, per waveform variant present (standard and the method's): every row
     whose .eap row names a partner, with that partner's fitted template subtracted (fiber_spkc)."""
@@ -549,7 +555,7 @@ def _write_spkc(base, elec, clu, tag, method, nsamp, nchan, log):
         files.append((mp, mv))
     decide = None                               # the raw records decide; the method's space follows them
     for path, v in files:
-        spk = nio.open_spk_file(path, nsamp, nchan)
+        spk = srw.waves(nio.open_spk_file(path, nsamp, nchan), path, tag)      # with the stage's added rows
         if spk.shape[0] != len(clu):
             log(f"[unmix] {os.path.basename(path)} holds {spk.shape[0]:,} spikes: no .spkc for it")
             continue

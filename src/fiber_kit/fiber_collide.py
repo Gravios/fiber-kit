@@ -65,6 +65,11 @@ except ImportError:                                   # pragma: no cover - scrip
     import neuro_io as nio, fiber_decollide as fdc, morpho_drift as mdr, fiber_chunks as fch
     import fiber_spkc as fsp
 
+try:
+    from . import stage_rows as srw
+except ImportError:                                       # pragma: no cover - script use
+    import stage_rows as srw
+
 PROG = "fiber-collide"
 _KNOBS = {
     "FK_COLLIDE_MIN_UNIT": ("min_unit", int), "FK_COLLIDE_LAG": ("lag", int), "FK_COLLIDE_NULL_Q": ("null_q", float),
@@ -1078,6 +1083,7 @@ def main(argv=None):
     if not rs.found:
         raise SystemExit(f"{PROG}: no raw .spk for group {a.elec}")
     spk = nio.open_spk_file(rs.path, nsamp, nchan)
+    res_t, spk = srw.times(res_t, rr.path, base, a.elec, tag), srw.waves(spk, rs.path, tag)    # a stage with added rows
     if not len(spk) == len(clu) == len(res_t):
         raise SystemExit(f"{PROG}: .res {len(res_t):,}, .clu {len(clu):,}, .spk {len(spk):,} rows: not one sort")
     lp = nio.session_path(a.base, "clc", a.elec, variant=m, tag=tag)
@@ -1153,6 +1159,7 @@ def main(argv=None):
             nio.write_clu_file(dst_p["clc"], c2)
             nio.write_clu_file(dst_p["clp"], p2)
         clu = new
+    srw.carry(base, a.elec, tag, out)                             # the added rows of the input stage are this stage's
     own, manifest = membership(clu, r, pairs_in, single)
     em = fdc.write_eap_membership(a.base, a.elec, parent_tag=out, n_spikes=len(clu), manifest=manifest, own=own, fresh=True)
     if em:

@@ -4341,6 +4341,75 @@ Positional: `base`, `elec`
 | `--range` | `40.0` | largest shift tried, um [FK_MORPHO_DRIFT_RANGE; default 40.0] |
 | `--refit` | `12` | rounds of fitting each unit's fixed place to all times and the drift to the places; 0 = the places localize fitted to the mean profile, no morpho-moves file [FK_MORPHO_DRIFT_REFIT; default 12] |
 | `--clean` | `0` | 1 = a cluster is measured by its clean children alone (one shape, inside the cluster's band) without the known collisions, in fiber-morpho-localize and fiber-morpho-drift; 0 = by every spike [FK_MORPHO_CLEAN; default 0] |
+### `fiber-partner-rows`
+
+The second spikes of the collision rows become rows of their own (0.200.0).  A collision row holds two spikes,
+its own unit's and a partner's.  The detector does not fire twice within its dead time, so the partner is no row:
+the stage's `.eap` only names it, by a unit and an offset from its row ([`fiber-place-collided`](#fiber-place-collided),
+[`fiber-collide`](#fiber-collide)).  That name comes from a fit inside one row's window.  This stage makes rows of the
+partners that stand apart from their row, so that the stages after it sort them by their own waveforms.
+
+Unit by unit, for every partner the `.eap` names at `--gap` samples or more from its row's peak:
+
+1. **The window.**  The recording is cut at the partner's time, and the row's own unit is taken off it: the median
+   of the unit's `--local-n` clean spikes nearest in time, at the size it has in the row.
+2. **Its peak.**  The deepest trough left within `--align` samples of that time, on any channel, in noise SD.  The
+   partner's time moves to it.
+3. **Is a spike there?**  The same measure on the unit's clean spikes (rows that name no partner), at offsets drawn
+   from the unit's own partners, says what a row without a second spike leaves there.  A partner must be deeper than
+   the `--null-q` quantile of that, and than `--min-depth`.
+4. **Is it a row already?**  One within `--near` samples of a row, or of another new spike (the deeper stays), is
+   left out.
+5. **Whose?**  If what is left correlates at `--min-corr` or more with the named unit's median there, at
+   `--min-scale` to `--max-scale` of its size, the spike goes to that unit as **one new child** of it.  Else it goes
+   to one new cluster of second spikes no unit explains.
+
+**The record follows the test.**  A partner that was tested and is not there is no longer named in the stage's
+`.eap` (`--drop-empty 0` keeps the name), so its row is a clean spike of its unit again.  One that became a row is
+named by that row's cluster and offset.  A new row is cut as recorded and so holds its row's spike too: it names its
+unit at 0 and the row's unit as its partner.  A partner nearer than `--gap` stays a name.
+
+**The output** is an added-rows stage, like [`fiber-pursue`](#fiber-pursue)'s: `.clu/.clc/.clp` of all rows,
+`.addrows.<g>.<out>`, the deltas of the group's `.res`, `.spk` and `.fet`, the stage's `.eap` and `.spkc`, and
+`<base>.partner_rows.<method>.<g>.<out>.tsv` (per unit: its limit, the partners that are not there, those that
+passed, the rows made).  The rows the input stage added are among them.  `fiber-cells`, `fiber-divide`, `fiber-sift`
+and `fiber-collide` read such a stage and pass its rows on (`stage_rows`); the other stages read the group's own rows
+only.  It needs the continuous `.fil` (`--signal`); `--signal-missing skip` passes the input stage on unchanged.
+
+```
+fiber-partner-rows <session> <group> --clu-stage fc_cluster_pursued --out-tag fc_cluster_grown
+```
+
+**Measured** on g6 0312 -e, sort r2 (2026-12-30, with the session's records, not this stage): about 4 in 5 of the
+testable partners that `fiber-place-collided` named hold a real deflection at the 0.95 level, and the units named
+are named far more often than they fire.  The stage itself was run on a synthetic recording only
+(`test/test_partner_rows.py`); its limits are not tuned on a session yet.
+
+Positional: `base`, `elec`
+
+| flag | default | description |
+|---|---|---|
+| `--clu-method` (`--method`) | `stderiv` | method the clu stems from |
+| `--clu-stage` (`--in`) | — | the sort: <base>.clu.<method>.<g>.<stage> (may itself hold added rows) |
+| `--eap-stage` | `""` | the stage whose .eap names the partners ('' = --clu-stage; a stage of the group's own rows otherwise) |
+| `--out-tag` (`--out`) | — | output stage tag (default <clu-stage>_rows) |
+| `--signal` | `""` | continuous filtered int16 file the spikes were cut from ('' = <base>.fil) |
+| `--signal-missing` | `error` | without the signal: stop, or pass the input stage on unchanged — choices: `error`, `skip` |
+| `--gap` | `8` | least samples between a partner and its row's peak for it to become a row |
+| `--align` | `2` | samples either side of the named offset the partner's peak is looked for |
+| `--near` | `6` | a new spike within this many samples of a row, or of another, is left out |
+| `--null-q` | `0.99` | a partner must be deeper than this quantile of the same measure on the unit's clean spikes |
+| `--min-depth` | `3.0` | ... and than this many noise SD |
+| `--min-null` | `50` | fewest clean spikes of a unit for its limit |
+| `--min-corr` | `0.6` | least correlation with the named unit to go to it |
+| `--min-scale` | `0.5` | ... at this share of its size or more |
+| `--max-scale` | `1.6` | ... and at most this |
+| `--local-n` | `300` | spikes per local median of a unit |
+| `--bucket-s` | `300.0` | time block of the medians, s |
+| `--skip` | `0,1` | clusters that are no units (noise) |
+| `--drop-empty` | `1` | 1 = a partner that was tested and is not there is no longer named in the stage's .eap |
+| `--spkc` | `1` | 1 = write the stage's .spkc (fiber-spkc) |
+| `--seed` | `0` |  |
 ### `fiber-pursue`
 
 The spikes the detector missed, found with each cluster's own median waveform (0.162.0): Klusters' Template
@@ -4372,7 +4441,8 @@ A cluster that passes nowhere, or finds fewer than `--min-new`, gets nothing.
 places among the group's rows; and `.resadd`, `.spkadd[.<method>]` and `.fetadd[.<method>]` with `.<g>.<out>` beside
 the group's files, which stay as they are, as do all other stages.  Klusters opens the stage (`<out>` in its list).
 A space whose rows the `.fil` or its basis cannot give (super-sampled waveforms, no `.pca`) is named in the log and
-cannot be shown there.  No other fiber-kit stage reads an added-rows stage, so this is a plan's last step.
+cannot be shown there.  `fiber-partner-rows`, `fiber-cells`, `fiber-divide`, `fiber-sift` and `fiber-collide` read an added-rows stage
+(0.200.0); the other stages do not.  The input stage's `.eap` is written for the new stage, each new spike naming its cluster.
 
 **Report** `<base>.pursue.<method>.<g>.<out>.tsv`: per cluster its spikes, cut-off, spikes added, matches of the
 reversed template, the refractory pairs seen and expected, and what stopped the cut-off (`lowest tried`: nothing).

@@ -151,7 +151,11 @@ STAGES = (
     Stage("fiber-pursue", "fiber_pursue", "post",
           "the spikes the detector missed: each cluster's median waveform in each time chunk searched in the .fil, a "
           "cut-off per cluster tested on reversed templates and the refractory period -> .<in>_pursue, an added-rows "
-          "stage (+ .clc/.clp); a plan's last step"),
+          "stage (+ .clc/.clp) that fiber-partner-rows, fiber-cells, fiber-divide, fiber-sift and fiber-collide read"),
+    Stage("fiber-partner-rows", "fiber_partner_rows", "post",
+          "the second spikes of the collision rows that stand apart from their row become rows: each cut from the .fil "
+          "at its own peak, tested against the unit's clean spikes, given to the unit the .eap names when it looks like "
+          "it, else to one cluster no unit explains -> .<in>_rows, an added-rows stage (+ .clc/.clp, .eap, .spkc)"),
 )
 _BY_NAME = {s.name: s for s in STAGES}
 
@@ -181,7 +185,7 @@ for _n in ("fiber-consensus", "fiber-lowmix", "fiber-manifold", "fiber-polish", 
            "fiber-cnn", "fiber-clean", "fiber-autoclean", "fiber-sparse", "fiber-autosort", "fiber-overlap-merge",
            "fiber-place-collided", "fiber-cells", "fiber-divide", "fiber-sift", "fiber-collide",
            "fiber-recluster",
-           "fiber-morpho-localize", "fiber-morpho-pack", "fiber-morpho-drift", "fiber-pursue"):
+           "fiber-morpho-localize", "fiber-morpho-pack", "fiber-morpho-drift", "fiber-pursue", "fiber-partner-rows"):
     IO[_n] = {"--in": "--clu-stage", "--out": "--out-tag", "--method": "--clu-method"}
 del _n
 

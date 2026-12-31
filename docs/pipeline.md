@@ -185,6 +185,7 @@ The embedded plan of `fiber-kit-exp.yaml` from 0.60.0 to 0.71.24, in order:
 | (opt) | fiber-morpho-pack | the same stage and its `fk-cpos` -> `.morpho-pack.<method>.<g>.<in>.tsv` (+ `.morpho-cells…tsv`, `.morpho-pack…npz`, `.morpho-src.<g>.*.npz`); no `.clu` | the layer packed with cells around the sorted units: how many cells are missing at each noise level |
 | (opt) | fiber-morpho-drift | a sorted stage and its `fk-cpos` -> `.morpho-drift.<method>.<g>.<in>.tsv`; no `.clu` | the shank's drift along its axis from the placed units, several timescales combined (docs/morphology.md); `fiber-autosort --drift <in>` reads it; in the `cluster-morpho` profile (0.140.0) |
 | (opt) | fiber-pursue | a sorted stage (+ `.clc/.clp`), the group's `.res` and the continuous `.fil` -> `<in>_pursue`, an added-rows stage (`.clu/.clc/.clp`, `.addrows.<g>.<out>`, `.resadd/.spkadd/.fetadd`, `.pursue.<method>.<g>.<out>.tsv`) | the spikes the detector missed: each cluster's median waveform in each time chunk searched in the `.fil`, a cut-off per cluster tested on reversed templates and the refractory period; Klusters opens the stage, no fiber-kit stage reads it (docs/stages.md); the last step of the `cluster-morpho` profile (0.163.0) |
+| (opt) | fiber-partner-rows | a sorted stage with an `.eap` (its own rows or added ones) and the continuous `.fil` -> `<in>_rows`, an added-rows stage (`.clu/.clc/.clp`, `.addrows.<g>.<out>`, `.resadd/.spkadd/.fetadd`, `.eap`, `.spkc`, `.partner_rows.<method>.<g>.<out>.tsv`) | the collision rows' second spikes that stand apart from their row become rows: cut at their own peak, tested against the unit's clean spikes, to the named unit as one new child or to one cluster no unit explains; `fiber-cells`, `fiber-divide`, `fiber-sift` and `fiber-collide` read the stage |
 | (opt) | fiber-unmix | a cleaned stage -> `<in>_unmix` (flat `.clu` + `.unmix.<method>.<g>.<out>.tsv` + `.eap` + sparse `.spkc`) | explain the NOISE cluster's detections on the `.fil` by the kept units of their time block: one unit / collision / shadow leave the noise, partial / unexplained stay for the next sort; needs the `.fil`; reserved clusters skipped by the stage (docs/stages.md) |
 | (opt) | fiber-cnn | a cleaned stage -> `<in>_cnn` (flat `.clu` + `.cnn.<method>.<g>.<out>.*.tsv` tables) | the question of fiber-unmix answered by a small net trained per time block on the kept units' clean spikes, checked by the residual; needs `fiber-kit[cnn]` (JAX) |
 | (opt) | fiber-rounds | round 2's signal base -> `.r1` (assign) or round 1's base `.rounds` (merge) | cleaning rounds with neurosuite-3: each spike round 2 found is given to one of round 1's curated units when the unit explains it (fiber-cnn's net or the nearest template, residual bound, refractory and cap guards); then both curated rounds as one sort. The `rounds` profile runs it alone (`FK_ROUNDS_*`; [stages.md](stages.md), `fiber-rounds`) |
@@ -242,9 +243,19 @@ the cluster-gates sort* and *A new fiber-kit sort of the spikes already detected
 | sift | `fiber-sift` | `fc_cluster_sifted` | SIFT: the noisy children sorted spike by spike; the children tidied |
 | collide | `fiber-collide` | `fc_cluster_final` | MARK: the second spikes inside the units; clusters that are two units firing together; the reserved spikes given back |
 | morpho_final, drift_final, pack | `fiber-morpho-*` | tables | the places and the drift once more, from the finished cells |
+| pursue | `fiber-pursue` | `fc_cluster_pursued` | GROW: the spikes the detector missed become rows, each cluster's as one new child |
+| rows | `fiber-partner-rows` | `fc_cluster_grown` | GROW: the collision rows' second spikes that stand apart become rows; a partner that is not there is no longer named |
+| cells_2, divide_2, sift_2 | `fiber-cells`, `fiber-divide`, `fiber-sift` | `fc_cluster_grown_cells`, `_divided`, `_sifted` | the cells judged once more, with the new rows as children of their own |
+| collide_2 | `fiber-collide` | `fc_cluster_grown_final` | MARK once more, on all rows |
 
-`fc_cluster_final` is the profile's sort and the stage to curate.  `fiber-pursue` is not in the plan
-for now; its step waits as a comment at the end of the profile's `pipeline:`.
+`fc_cluster_grown_final` is the profile's sort and the stage to curate.  From `fc_cluster_pursued` on the stages
+hold more rows than the group's files (added-rows stages, [files](files.md)): Klusters opens them, and of
+fiber-kit's stages `fiber-partner-rows`, `fiber-cells`, `fiber-divide`, `fiber-sift` and `fiber-collide` read them.
+
+`fc_cluster_final` is the sort before that, on the group's own rows.  It is the one every other stage reads, the
+morphology steps included, and the one neurosuite-3's `ndm_stripdat` and `fiber-rounds` read: **in a cleaning round,
+curate `fc_cluster_final`**.  The lineage record (`fiber-pcatree`) notes nothing for a step whose input and output
+hold different rows.
 
 ```
 fk run 6 --profile cluster-gates                       # the whole plan on group 6

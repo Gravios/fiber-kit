@@ -274,6 +274,12 @@ CATALOG = {
         _p("move-two-cells", "int", 1, "1 = a cluster of two units firing together goes to the larger one, the smaller its partner"),
         _p("mislabeled", "float", 0.4, "list the spikes another unit fits e^this times better (0 = off)"),
         _p("spkc", "int", 1, "1 = write the stage's .spkc: the collisions with the partner taken off")]),
+    "fiber-partner-rows": dict(input=True, tags=["in", "out"], params=[  # the collision rows' second spikes become rows; not in `all`
+        _p("gap", "int", 8, "least samples between a partner and its row's peak for it to become a row"),
+        _p("null-q", "float", 0.99, "a partner must be deeper than this quantile of the unit's clean spikes"),
+        _p("min-depth", "float", 3.0, "... and than this many noise SD"),
+        _p("min-corr", "float", 0.6, "least correlation with the named unit for the new row to go to it"),
+        _p("drop-empty", "int", 1, "1 = a partner that is not there is no longer named in the .eap")]),
     "fiber-pursue": dict(input=True, tags=["in", "out"], params=[  # the spikes the detector missed; not in `all`
         _p("chunk-min", "float", 30.0, "time chunks, min: a template is a chunk's median (0 = the whole recording)"),
         _p("chunk-overlap-min", "float", 10.0, "minutes two neighboring chunks share"),

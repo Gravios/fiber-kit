@@ -58,6 +58,11 @@ except ImportError:                                       # pragma: no cover - s
     import morpho_drift as mdr
     import neuro_io as nio
 
+try:
+    from . import stage_rows as srw
+except ImportError:                                       # pragma: no cover - script use
+    import stage_rows as srw
+
 PROG = "fiber-cells"
 _KNOBS = {
     "FK_CELLS_DRIFT": ("drift", str), "FK_CELLS_DRIFT_MISSING": ("drift_missing", str), "FK_CELLS_WINDOW_MIN": ("window_min", float),
@@ -768,6 +773,7 @@ def main(argv=None):
     if not rs.found:
         raise SystemExit(f"{PROG}: no raw .spk for group {a.elec}")
     spk = nio.open_spk_file(rs.path, nsamp, nchan)
+    res, spk = srw.times(res, rr.path, base, a.elec, tag), srw.waves(spk, rs.path, tag)    # a stage with added rows
     if not len(spk) == len(clu) == len(clc) == len(res):
         raise SystemExit(f"{PROG}: .res {len(res):,}, .clu {len(clu):,}, .clc {len(clc):,}, .spk {len(spk):,} rows: not one sort")
     shift = None
@@ -791,6 +797,7 @@ def main(argv=None):
     clp = np.r_[clp, np.zeros(max(0, int(r["child"].max(initial=0)) - len(clp)), np.int64)]
     clp[r["child"] - 1] = r["unit"]
     path = nio.write_clu(a.base, a.elec, new, variant=m, tag=out)
+    srw.carry(base, a.elec, tag, out)                             # the added rows of the input stage are this stage's
     nio.write_clu_file(nio.session_path(a.base, "clc", a.elec, variant=m, tag=out), clc)
     nio.write_clu_file(nio.session_path(a.base, "clp", a.elec, variant=m, tag=out), clp)
     if pairs or len(single[0]) or os.path.exists(nio.session_path(a.base, "eap", a.elec, variant="", tag=out)):

@@ -4,6 +4,45 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.200.0] — the spikes no row holds become rows, and the cells are judged once more
+
+### Added
+- `fiber-partner-rows` (`fk partner-rows`, plan step, `FK_PARTNER_ROWS_*`): the second spikes of the collision rows that stand
+  `--gap` (8) samples or more from their row's peak become rows.  Unit by unit: the recording is cut at the partner's time, the
+  row's unit is taken off, and the deepest trough left there must beat what the unit's clean spikes leave at the same offsets
+  (`--null-q` 0.99, `--min-depth` 3 noise SD).  A spike that looks like the unit the `.eap` names goes to it as one new child;
+  any other goes to one new cluster of second spikes no unit explains.  The record follows the test: a partner that is not there
+  is no longer named (`--drop-empty`), one that became a row is named by that row's cluster and offset.  Writes an added-rows
+  stage with its `.eap`, `.spkc` and a report per unit.
+- `stage_rows`: a stage that holds more rows than the group's files can be read.  `fiber-cells`, `fiber-divide`, `fiber-sift`,
+  `fiber-collide` and the `.spkc` they write take the stage's times and waveforms through it, and pass the added rows on to
+  the stage they write.  The added-rows format's code moved here from `fiber-pursue`.
+- `docs/research/journal-2026-12.md`, entry 22: how many of the named second spikes are there (g6 0312 -e).
+
+### Changed
+- The `cluster-gates` profile: `fiber-pursue` is back, followed by `fiber-partner-rows`, and `fiber-cells`, `fiber-divide`,
+  `fiber-sift` and `fiber-collide` run once more on the rows (`cells_2` … `collide_2`), into `fc_cluster_grown_final`: the
+  profile's sort and the stage to curate.  `fc_cluster_final` is as before, the sort on the group's own rows: the morphology
+  steps read it, and so do neurosuite-3's `ndm_stripdat` and `fiber-rounds`, which do not read a stage with added rows; in a
+  cleaning round it stays the stage to curate.  23 steps.
+- `fiber-pursue` writes its stage's `.eap`: the input stage's, with each new spike naming its cluster.  It is no longer a plan's
+  last step.
+- `fiber-divide`: when `FK_DIVIDE_SPKC` names a stage of other rows (the second pass), it reads its input stage's own `.spkc`.
+
+### Not changed, to know
+- `fiber-collide` still keeps the partners its input `.eap` names without fitting them again; `fiber-partner-rows` only tests
+  those at `--gap` samples or more.
+- The lineage record (`fiber-pcatree`) notes nothing for a step whose input and output hold different rows.
+- The new stage was run on a synthetic recording only; its limits are not tuned on a session.
+
+### Tests
+- `test/test_partner_rows.py`: planted second spikes become rows on their sample, in their unit, as one new child; wrongly named
+  ones go to one new cluster; NEGATIVE CONTROL: a name with nothing there makes no row and is dropped from the record
+  (`--drop-empty 0` keeps it); a partner nearer than `--gap` stays a name (`--gap 4` makes it a row); `stage_rows` by index,
+  mask, slice and number; `fiber-cells`, `fiber-divide`, `fiber-sift` and `fiber-collide` run on the stage and keep its rows;
+  after `fiber-pursue` the pursued rows are in the output; no `.fil` stops the stage or passes the input on.
+- `test/test_profiles.py`: the plan's new steps, their names and stages.
+
 ## [0.199.2] — references for the research section (docs)
 
 ### Added

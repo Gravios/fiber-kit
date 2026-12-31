@@ -716,3 +716,48 @@ aligning in standard (better in 46, worse in 88).
 - No example cluster of the effect was at hand.
 
 **Outcome.** Open.  A realign to several shapes instead of one mean was proposed and not tested.
+
+### 22. How many of the named second spikes are there
+
+**Question.** (Curator) In Klusters 368,710 rows of the group show as collision rows, and some
+partners look like nothing is there.  How many are false?
+
+**Data.** `r2_c9_final` (the stage of `r2_auto_cells6`): 1,354,419 rows, 378,922 of them naming a
+partner (28.0 %).  Not the curator's own stage; the counts are close.
+
+**Method.** Where the partners come from (the `.collide` table against the `.eap`).  Then three
+checks on 120,000 of the partners kept from earlier stages and on all of `fiber-collide`'s own:
+(1) the row less its unit's median at the best size; the deepest trough within one sample of the
+partner's place, in noise SD, against rows that name no partner at the same offsets; (2) that
+depth over the named unit's own trough; (3) how often each unit is named against what its detected
+firing gives by chance inside the range of offsets (42 samples).
+
+**Result.**
+- 366,432 partners are **kept from the input stage's `.eap`** and never fitted again
+  (`fiber-place-collided` wrote them); `fiber-collide` adds about 21,000 rows of its own.
+- Offsets of the kept ones run from −15 to +26 samples, with 18,310 at +24.  The record's trough is
+  at sample 13 of 32, so for 33.9 % the partner's trough lies outside the record.
+- Check 1: 82.1 % of the testable kept partners (65 % are testable) lie above the control's 95 %
+  level, so at least 81 % hold a real deflection; `fiber-collide`'s own: 82.7 %.  Median depth 4.4
+  noise SD, control 1.3.
+- Check 2: 78.6 % lie within 0.6 to 1.5 of the named unit's size (control rows: 5.7 %).
+- Check 3: named 366,432 times, 80,334 by chance: 4.6 times.  27 units are named more often than
+  they have rows; they hold 57 % of all partners (unit 41: 60,141 rows, named 81,429 times; unit
+  2388: 6,803 rows, 30,455 times).
+- No partner is a detected row: 0.4 % have a row within 2 samples, 0.1 % at the mirrored time.  Only
+  0.6 % of the gaps between rows are below 32 samples (independent firing at this rate: 6.1 %), a
+  dead time of one record; that alone costs about 90,000 spikes.
+
+**Problems with the test.**
+- Check 1 is partly circular: the rows were set aside for having a second deflection.
+- A third of the partners cannot be tested from the record at all.
+- Chance from detected rows is a lower bound for small units, which may have many undetected spikes.
+  A factor of 17 to 54 for single units is still not plausible.
+- "The named unit is wrong" is inferred from counts and size, not shown spike by spike.
+
+**Outcome.** `fiber-partner-rows` and `stage_rows` (0.200.0): the partners that stand apart
+become rows, tested with check 1 against the unit's own clean spikes, and a partner that is not
+there is no longer named; `fiber-pursue` is back in `cluster-gates`, and `fiber-cells`,
+`fiber-divide`, `fiber-sift` and `fiber-collide` run once more on the rows.  Not run on a session
+yet.  Open: `fiber-collide` still keeps the names it is given for partners nearer than 8 samples.
+

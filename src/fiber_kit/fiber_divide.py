@@ -62,6 +62,11 @@ except ImportError:                                       # pragma: no cover - s
     import morpho_drift as mdr
     import neuro_io as nio
 
+try:
+    from . import stage_rows as srw
+except ImportError:                                       # pragma: no cover - script use
+    import stage_rows as srw
+
 PROG = "fiber-divide"
 _KNOBS = {
     "FK_DIVIDE_DRIFT": ("drift", str), "FK_DIVIDE_DRIFT_MISSING": ("drift_missing", str), "FK_DIVIDE_SPKC": ("spkc_from", str),
@@ -887,6 +892,7 @@ def main(argv=None):
     if not rs.found:
         raise SystemExit(f"{PROG}: no raw .spk for group {a.elec}")
     spk = nio.open_spk_file(rs.path, nsamp, nchan)
+    res, spk = srw.times(res, rr.path, base, a.elec, tag), srw.waves(spk, rs.path, tag)    # a stage with added rows
     if not len(spk) == len(clu) == len(clc) == len(res):
         raise SystemExit(f"{PROG}: .res {len(res):,}, .clu {len(clu):,}, .clc {len(clc):,}, .spk {len(spk):,} rows: not one sort")
     shift = None
@@ -904,6 +910,11 @@ def main(argv=None):
     taken, pairs, single = fco.known_cells(a.base, a.elec, tag, len(clu))
     sp = nio.session_path(a.base, "spkc", a.elec, variant="standard", tag=a.spkc_from or tag)
     spkc = nio.read_spkc_file(sp) if os.path.exists(sp) else None
+    if a.spkc_from and a.spkc_from != tag and not (spkc is not None and spkc["ok"] and spkc["nSpikes"] == len(clu)):
+        own_sp = nio.session_path(a.base, "spkc", a.elec, variant="standard", tag=tag)     # a sort of other rows (a second pass
+        if os.path.exists(own_sp):                                                          #   after rows were added): its own
+            log(f"[divide] {os.path.basename(sp)} is not of these {len(clu):,} rows: reading {os.path.basename(own_sp)}")
+            sp, spkc = own_sp, nio.read_spkc_file(own_sp)
     if spkc is not None and not (spkc["ok"] and spkc["nSpikes"] == len(clu) and spkc["waves"].shape[1:] == (nsamp, nchan)):
         log(f"[divide] {os.path.basename(sp)} is not this sort's: the collided spikes follow their child")
         spkc = None
@@ -917,6 +928,7 @@ def main(argv=None):
     ids, at = np.unique(kid[kid > 0], return_index=True)
     clp[ids - 1] = new[kid > 0][at]
     path = nio.write_clu(a.base, a.elec, new, variant=m, tag=out)
+    srw.carry(base, a.elec, tag, out)                             # the added rows of the input stage are this stage's
     nio.write_clu_file(nio.session_path(a.base, "clc", a.elec, variant=m, tag=out), kid)
     nio.write_clu_file(nio.session_path(a.base, "clp", a.elec, variant=m, tag=out), clp)
     if pairs or len(single[0]) or os.path.exists(nio.session_path(a.base, "eap", a.elec, variant="", tag=out)):
