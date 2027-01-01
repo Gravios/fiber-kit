@@ -4315,7 +4315,7 @@ raw .spk, the .res and the simulated cells (the pyramidal package, kept in `<roo
 writes `<base>.morpho-drift.<method>.<g>.<out>.tsv`, with the sites' coordinates along the shank in a `#` line
 for `fiber-autosort --drift`, and `<base>.morpho-moves.<method>.<g>.<out>.npz`, every cluster's amplitudes at every
 shift from its fixed place fitted to all times (0.179.0, docs/morphology.md).  No .clu.  `FK_MORPHO_MISSING: skip` writes nothing without the package or the
-fk-cpos file.  On g7 0316 (38 placed units): −2.8 … +4.4 um; `fiber-autosort` with it made 226 merges
+fk-cpos file, or when fewer than 4 units are placed well enough (0.200.3).  On g7 0316 (38 placed units): −2.8 … +4.4 um; `fiber-autosort` with it made 226 merges
 instead of 212 on 421 clusters and agreed better with the old curation (ARI 0.855 vs 0.847; the sign flipped,
 0.758).
 

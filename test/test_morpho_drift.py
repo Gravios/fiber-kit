@@ -130,6 +130,31 @@ def main():
                            capture_output=True, text=True, env=env)
         check("NEGATIVE CONTROL: error -> stops, naming fiber-morpho-localize",
               r.returncode != 0 and "fiber-morpho-localize" in (r.stdout + r.stderr), (r.stdout + r.stderr)[-300:])
+        # too few placed units (a group with few cells the model fits): skip goes on without a table, error stops
+        import fiber_kit.fiber_morpho_drift as fmd
+        ms, nio = fmd.morpho_study, fmd.nio
+        pkg = os.path.join(d, "pkg"); os.makedirs(pkg)
+        open(nio.session_path(base, "fk-cpos", 1, variant="stderiv", tag="x"), "w").close()
+        real, keep_env = ms.main, {k: os.environ.get(k) for k in ("FK_MORPHO_MISSING", "FK_MORPHO_PYR")}
+
+        def few(cmd):
+            raise ms.TooFewUnits("fiber-morpho drift: fewer than 4 units to fit")
+        ms.main = few
+        try:
+            os.environ.update(FK_MORPHO_MISSING="skip", FK_MORPHO_PYR=pkg)
+            rc = fmd.main([base, "1", "--in", "x"])
+            check("fiber-morpho-drift: too few units and FK_MORPHO_MISSING skip -> ends well, no table",
+                  rc == 0 and not any("morpho-drift" in f for f in os.listdir(d)), str(rc))
+            os.environ["FK_MORPHO_MISSING"] = "error"
+            try:
+                fmd.main([base, "1", "--in", "x"]); stopped = False
+            except SystemExit as e:
+                stopped = "fewer than 4 units" in str(e)
+            check("NEGATIVE CONTROL: with error the same sort stops the plan", stopped)
+        finally:
+            ms.main = real
+            for k, v in keep_env.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
     print("test_morpho_drift:", "PASS" if not fails else f"{fails} FAILED")
     return 1 if fails else 0
 

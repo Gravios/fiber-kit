@@ -1850,6 +1850,11 @@ def cmd_clu(args):
     return 0
 
 
+class TooFewUnits(SystemExit):
+    """The sort has too few placed units for a drift: nothing is wrong with the files.  fiber-morpho-drift goes on
+    without a table where FK_MORPHO_MISSING is skip."""
+
+
 def cmd_drift(args):
     """fiber-morpho drift: the shank's movement along its axis from the units' fitted cells
     (morpho_drift)."""
@@ -1899,7 +1904,7 @@ def cmd_drift(args):
     print(f"drift: {len(keep)} of {len(rows)} fitted units with rmse <= {args.max_rmse:g} and >= "
           f"{args.min_unit_spikes} spikes: {', '.join(r['cluster'] for r in keep)}")
     if len(keep) < 4:
-        raise SystemExit("fiber-morpho drift: fewer than 4 units to fit: the halves that measure the noise need 2 each")
+        raise TooFewUnits("fiber-morpho drift: fewer than 4 units to fit: the halves that measure the noise need 2 each")
     cache = fml_names(args)["cache"]
     if args.morphologies:
         src = _pack_sources(_pack_paths(args.morphologies), {}, args.kind, args.jobs, cache + ".pyr.npz", "pyramidal")

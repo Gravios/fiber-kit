@@ -4,6 +4,16 @@ All notable changes to **fiber-kit**. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses semantic-ish
 `0.MINOR.PATCH` versions (each minor adds a tool or a self-contained capability).
 
+## [0.200.3] — fiber-morpho-drift: too few placed units is no drift, not a stop
+
+### Fixed
+- `fiber-morpho-drift` ended a run when fewer than 4 units were placed well enough (`fewer than 4 units to fit`; seen on
+  g3 of 0312 -e, 2 of 15 fitted units, step 7 of `cluster-gates`).  With `FK_MORPHO_MISSING: skip`, which the profiles
+  set so that a group without a morphology package goes on, this now counts the same way: no table is written, the stage
+  ends well and says why, and `fiber-autosort`, `fiber-cells` and `fiber-divide` go on by time alone, as they do without
+  a table.  With `error` it stops as before.  A table of an earlier run under the same name is left, and the message
+  says that it will be read.
+
 ## [0.200.2] — fiber-divide: a parting that leaves no spike to ask is answered
 
 ### Fixed

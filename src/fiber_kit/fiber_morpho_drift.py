@@ -16,7 +16,8 @@ Writes  <base>.morpho-drift.<method>.<g>.<out>.tsv   the drift per bin (um, + = 
                                                      one at the mean place, from the cell's one fixed place fitted to
                                                      all times (morpho_places; FK_MORPHO_DRIFT_REFIT)
 No .clu is written.  <out> defaults to <in>.  FK_MORPHO_MISSING: skip writes nothing when the package or the
-fk-cpos file is not there, so a profile goes on without the drift.
+fk-cpos file is not there, or when fewer than 4 units are placed well enough to measure a drift, so a profile
+goes on without the drift.
 """
 import argparse
 import os
@@ -77,7 +78,16 @@ def main(argv=None):
     if not os.path.exists(nm["cache"] + ".pyr.npz"):          # the cells localize had: simulated once, kept
         cmd += ["--morphologies", fml.package_dir(a.pyr, a.base)]
     print(f"[{STAGE}] {out}")
-    return morpho_study.main(cmd)
+    try:
+        return morpho_study.main(cmd)
+    except morpho_study.TooFewUnits as e:
+        # A group with few cells the model places well: no drift can be measured, and the steps that read the
+        # table go on without one (fiber-autosort, fiber-cells, fiber-divide), as when the package is missing.
+        if a.missing != "skip":
+            raise
+        stale = "; the table of an earlier run stays and will be read" if os.path.exists(out) else ""
+        print(f"[{STAGE}] skipped (FK_MORPHO_MISSING: skip): {e}; no drift table is written{stale}")
+        return 0
 
 
 if __name__ == "__main__":
